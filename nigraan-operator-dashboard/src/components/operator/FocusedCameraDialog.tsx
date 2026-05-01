@@ -1,0 +1,46 @@
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import type { Alert, Camera } from "@/data/mock";
+import { Button } from "@/components/ui/button";
+import { Maximize, Pause, Play, Volume2 } from "lucide-react";
+import { StatusDot } from "./StatusDot";
+import { crimeLabel } from "./utils";
+
+export const FocusedCameraDialog = ({ camera, alert, onClose }: { camera: Camera | null; alert?: Alert; onClose: () => void }) => {
+  if (!camera) return null;
+  return (
+    <Dialog open={!!camera} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-5xl border-border bg-surface p-0">
+        <DialogHeader className="border-b border-border px-4 py-3">
+          <DialogTitle className="flex items-center gap-3 text-base">
+            <StatusDot status={camera.status} />
+            <span className="font-mono">{camera.id}</span>
+            <span>· {camera.name}</span>
+            <span className="ml-auto font-mono text-xs text-muted-foreground">{camera.zone}</span>
+          </DialogTitle>
+        </DialogHeader>
+        <div className="relative aspect-video w-full overflow-hidden bg-black">
+          <img src={camera.thumbnail} alt={camera.name} className="h-full w-full object-cover" />
+          <div className="absolute inset-0 scanlines pointer-events-none" />
+          {alert && (
+            <div className="absolute left-1/2 top-1/3 -translate-x-1/2 rounded-sm border-2 border-destructive bg-destructive/10 px-3 py-1.5 text-xs font-bold text-destructive-foreground shadow-popup">
+              <span className="rounded-sm bg-destructive px-1.5 py-0.5">{crimeLabel(alert.crimeType)} · {Math.round(alert.confidence * 100)}%</span>
+            </div>
+          )}
+          <div className="absolute right-3 top-3 flex items-center gap-2 font-mono text-xs text-white">
+            <span className="rounded-sm bg-black/60 px-2 py-0.5">1280×720 · 20fps</span>
+            <span className="inline-flex items-center gap-1 rounded-sm bg-black/60 px-2 py-0.5">
+              <span className="h-1.5 w-1.5 animate-blink rounded-full bg-destructive" /> REC
+            </span>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 border-t border-border bg-surface-muted px-4 py-2">
+          <Button size="sm" variant="ghost" className="h-8 w-8 p-0"><Pause className="h-4 w-4" /></Button>
+          <Button size="sm" variant="ghost" className="h-8 w-8 p-0"><Play className="h-4 w-4" /></Button>
+          <Button size="sm" variant="ghost" className="h-8 w-8 p-0"><Volume2 className="h-4 w-4" /></Button>
+          <div className="ml-2 font-mono text-xs text-muted-foreground">Live · {new Date().toLocaleTimeString("en-GB", { hour12: false })}</div>
+          <Button size="sm" variant="outline" className="ml-auto h-8 gap-1.5"><Maximize className="h-3.5 w-3.5" /> Fullscreen 1080p/30</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+};
