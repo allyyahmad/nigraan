@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 
+import LandingPage from './pages/LandingPage';
 import LoginPage from './pages/LoginPage';
 import OperatorPage from './pages/OperatorPage';
 import PlaceholderPage from './pages/PlaceholderPage';
@@ -16,7 +17,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<RootRedirect />} />
+        <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
 
         <Route element={<RequireAuth allow={['OPERATOR', 'ADMIN']} />}>
