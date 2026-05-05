@@ -1,73 +1,77 @@
-# React + TypeScript + Vite
+# Nigraan Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Canonical web frontend for Nigraan — hosts the **Operator Surveillance Dashboard (M07)**, **Security Command Dashboard (M08)**, **Admin Panel (M13)**, and **Crime Analytics + Chatbot (M09 + M12)** behind role-gated routes.
 
-Currently, two official plugins are available:
+## Stack (locked per `docs/SCOPE_v2.md` §14.2)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- **React 19** + **Vite 7** + **TypeScript 5.9**
+- **Redux Toolkit + RTK Query** — single store covering client state + server-state cache + async thunks (replaces React Query + axios)
+- **Tailwind CSS 3** + shadcn/Radix primitives — dark surveillance theme
+- **socket.io-client 4** — real-time alert push (Phase 0: stub; Phase 2 of milestone-2: wired)
+- **react-router-dom 7** — role-aware routing
+- **Recharts** + **HLS.js** — analytics + evidence playback
+- **Vitest** + **@testing-library/react** — tests
+- **pnpm 10.33+** — package manager (do not switch to npm/bun without team consensus)
 
-## React Compiler
+## Running
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```bash
+# Install (first time, or after pulling)
+pnpm install
 
-## Expanding the ESLint configuration
+# Dev server — http://localhost:5173
+pnpm dev
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+# Type-check
+pnpm exec tsc -b --noEmit
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+# Production build → dist/
+pnpm build
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+# Tests (Vitest)
+pnpm test
+pnpm test:watch
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## Demo accounts (mock auth, password `demo`)
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+| Email | Role | Lands on |
+|---|---|---|
+| operator@nigraan.local | OPERATOR | `/operator` |
+| command@nigraan.local | SECURITY_COMMAND | `/command` |
+| admin@nigraan.local | ADMIN | `/admin` |
+| manager@nigraan.local | SOCIETY_MANAGER | `/analytics` |
+| guard@nigraan.local | FIELD_GUARD | redirected (guards use the mobile app) |
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+The `VITE_USE_MOCKS=true` env var (default) routes API calls through `src/mocks/`. Set `VITE_USE_MOCKS=false` and `VITE_API_URL=http://localhost:8000` after milestone 2 to talk to the real FastAPI backend.
+
+## Project layout
+
 ```
+src/
+├── App.tsx                      Route map (role-gated)
+├── main.tsx                     Provider + StrictMode
+├── components/
+│   └── RequireAuth.tsx          Role-checking route guard
+├── pages/
+│   ├── LoginPage.tsx            M01 login
+│   ├── OperatorPage.tsx         M07 shell (Phase 1 fills it)
+│   └── PlaceholderPage.tsx      M08/M13/M09 stubs
+├── store/                       Redux Toolkit
+│   ├── index.ts                 store + typed hooks
+│   ├── baseApi.ts               RTK Query base API + cache tags
+│   ├── authSlice.ts             session state (persisted to localStorage)
+│   ├── uiSlice.ts               grid layout, popups, sound, banners
+│   └── api/
+│       └── authApi.ts           M01 login + me endpoints (mock today, FastAPI later)
+├── types/index.ts               Canonical domain types — mirrors SRS_v2 §7.1
+├── mocks/auth.ts                Phase-0 mock auth provider
+├── lib/
+│   ├── utils.ts                 cn() + role→home-route map
+│   └── socket.ts                Socket.IO client singleton (lazy)
+└── test/setup.ts                Vitest setup
+```
+
+## Source-of-truth contract
+
+The TypeScript unions in `src/types/index.ts` are **load-bearing**: they encode the 5 roles (locked per IDEA §5) and the 8-state incident machine (locked per FR-M06-02). `src/types/index.test.ts` will fail at build time if anyone removes a value. **Update the v2 docs first** if you genuinely need to change either.

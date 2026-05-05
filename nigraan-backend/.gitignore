@@ -1,3 +1,10 @@
+# Project-specific
+data/
+.env
+.env.local
+alembic.ini.local
+*.pid
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]

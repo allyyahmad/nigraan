@@ -1,3 +1,15 @@
+# Project-specific
+weights/*.pt
+weights/*.onnx
+weights/*.bin
+weights/*.pkl
+weights/*.h5
+training/runs/
+training/datasets/
+training/exports/
+.env
+.env.local
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
