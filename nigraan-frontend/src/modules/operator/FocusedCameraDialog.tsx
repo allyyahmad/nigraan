@@ -1,12 +1,42 @@
+import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { Alert, Camera } from "@/data/mock";
 import { Button } from "@/components/ui/button";
-import { Maximize, Pause, Play, Volume2 } from "lucide-react";
+import { Loader2, Maximize, Pause, Play, Volume2, VolumeX, WifiOff } from "lucide-react";
 import { StatusDot } from "./StatusDot";
 import { crimeLabel } from "./utils";
+import { useHls } from "@/hooks/useHls";
 
 export const FocusedCameraDialog = ({ camera, alert, onClose }: { camera: Camera | null; alert?: Alert; onClose: () => void }) => {
+  const offline = camera?.status === "offline";
+  const { videoRef, state } = useHls({ src: camera?.streamUrl, enabled: !!camera && !offline });
+  const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(true);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.muted = muted;
+  }, [muted, videoRef]);
+
+  const togglePlay = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.paused) {
+      v.play().catch(() => undefined);
+      setPaused(false);
+    } else {
+      v.pause();
+      setPaused(true);
+    }
+  };
+
+  const enterFullscreen = () => videoRef.current?.requestFullscreen?.().catch(() => undefined);
+
   if (!camera) return null;
+  const showSpinner = !offline && (state === "loading" || state === "stalled");
+  const errored = !offline && state === "error";
+
   return (
     <Dialog open={!!camera} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-5xl border-border bg-surface p-0">
@@ -19,8 +49,35 @@ export const FocusedCameraDialog = ({ camera, alert, onClose }: { camera: Camera
           </DialogTitle>
         </DialogHeader>
         <div className="relative aspect-video w-full overflow-hidden bg-black">
-          <img src={camera.thumbnail} alt={camera.name} className="h-full w-full object-cover" />
-          <div className="absolute inset-0 scanlines pointer-events-none" />
+          {offline ? (
+            <div className="flex h-full w-full flex-col items-center justify-center text-muted-foreground">
+              <WifiOff className="mb-2 h-8 w-8" />
+              <span className="font-mono text-xs">SIGNAL LOST</span>
+            </div>
+          ) : (
+            <>
+              <video
+                ref={videoRef}
+                muted
+                playsInline
+                autoPlay
+                poster={camera.thumbnail}
+                className="h-full w-full object-cover"
+              />
+              <div className="absolute inset-0 scanlines pointer-events-none" />
+              {showSpinner && (
+                <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+                  <Loader2 className="h-6 w-6 animate-spin text-white/80" />
+                </div>
+              )}
+              {errored && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60 text-white/80">
+                  <WifiOff className="mb-1 h-6 w-6" />
+                  <span className="font-mono text-xs">STREAM UNAVAILABLE</span>
+                </div>
+              )}
+            </>
+          )}
           {alert && (
             <div className="absolute left-1/2 top-1/3 -translate-x-1/2 rounded-sm border-2 border-destructive bg-destructive/10 px-3 py-1.5 text-xs font-bold text-destructive-foreground shadow-popup">
               <span className="rounded-sm bg-destructive px-1.5 py-0.5">{crimeLabel(alert.crimeType)} · {Math.round(alert.confidence * 100)}%</span>
@@ -29,16 +86,22 @@ export const FocusedCameraDialog = ({ camera, alert, onClose }: { camera: Camera
           <div className="absolute right-3 top-3 flex items-center gap-2 font-mono text-xs text-white">
             <span className="rounded-sm bg-black/60 px-2 py-0.5">1280×720 · 20fps</span>
             <span className="inline-flex items-center gap-1 rounded-sm bg-black/60 px-2 py-0.5">
-              <span className="h-1.5 w-1.5 animate-blink rounded-full bg-destructive" /> REC
+              <span className={state === "playing" ? "h-1.5 w-1.5 animate-blink rounded-full bg-destructive" : "h-1.5 w-1.5 rounded-full bg-white/40"} />
+              {state === "playing" ? "LIVE" : "REC"}
             </span>
           </div>
         </div>
         <div className="flex items-center gap-2 border-t border-border bg-surface-muted px-4 py-2">
-          <Button size="sm" variant="ghost" className="h-8 w-8 p-0"><Pause className="h-4 w-4" /></Button>
-          <Button size="sm" variant="ghost" className="h-8 w-8 p-0"><Play className="h-4 w-4" /></Button>
-          <Button size="sm" variant="ghost" className="h-8 w-8 p-0"><Volume2 className="h-4 w-4" /></Button>
+          <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={togglePlay} aria-label={paused ? "Play" : "Pause"}>
+            {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+          </Button>
+          <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={() => setMuted((m) => !m)} aria-label={muted ? "Unmute" : "Mute"}>
+            {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+          </Button>
           <div className="ml-2 font-mono text-xs text-muted-foreground">Live · {new Date().toLocaleTimeString("en-GB", { hour12: false })}</div>
-          <Button size="sm" variant="outline" className="ml-auto h-8 gap-1.5"><Maximize className="h-3.5 w-3.5" /> Fullscreen 1080p/30</Button>
+          <Button size="sm" variant="outline" className="ml-auto h-8 gap-1.5" onClick={enterFullscreen}>
+            <Maximize className="h-3.5 w-3.5" /> Fullscreen
+          </Button>
         </div>
       </DialogContent>
     </Dialog>

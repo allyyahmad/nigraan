@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { Header } from "@/modules/operator/Header";
 import { Sidebar, type View } from "@/modules/operator/Sidebar";
 import { CameraGrid } from "@/modules/operator/CameraGrid";
@@ -10,37 +10,66 @@ import { EvidencePanel } from "@/modules/operator/EvidencePanel";
 import { PersonTrailView } from "@/modules/operator/PersonTrailView";
 import { SystemStatus } from "@/modules/operator/SystemStatus";
 import { Settings } from "@/modules/operator/Settings";
-import { initialAlerts, cameras, type Alert, type AlertStatus } from "@/data/mock";
+import { OfflineBanner } from "@/modules/operator/OfflineBanner";
+import { DismissalRateBanner } from "@/modules/operator/DismissalRateBanner";
 import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+  DismissReasonSheet,
+  type DismissReason,
+} from "@/modules/operator/DismissReasonSheet";
+import { initialAlerts, cameras, type Alert, type Camera } from "@/data/mock";
 import { toast } from "sonner";
 import { usePreferences } from "@/contexts/PreferencesContext";
 import { useAlertSound } from "@/hooks/useAlertSound";
+import { CommandPalette } from "@/modules/operator/CommandPalette";
+import { useAuth } from "@/contexts/AuthContext";
+import { useNavigate } from "react-router-dom";
+import { useLiveAlerts } from "@/hooks/useLiveAlerts";
 
 /**
  * Operator Surveillance Dashboard (M07).
  *
- * 30%-milestone: alert + camera state is in-memory mock data. Status
- * transitions are local — milestone-2 wires them to RTK Query mutations
- * against POST /incidents/{id}/verify and POST /incidents/{id}/dismiss,
- * with Socket.IO `incident:status_changed` invalidating the cache tag.
+ * Verify flow: single click → optimistic VERIFIED state + 5-second undo
+ * toast. After 5s the dispatch finalises (real backend will commit the
+ * notification fan-out at this point — currently a mock log).
  *
- * The presentation-layer `Alert` model maps to canonical `Incident` per
- * SRS §7.1; the mapping happens at the RTK Query transform layer in
- * milestone-2 (out of scope at 30%).
+ * Dismiss flow: bounded reason sheet (FR-M07-06). No silent dismissals —
+ * every false positive is labelled for the active-learning loop.
+ *
+ * Connectivity: mock-driven `online` state until M06's Socket.IO
+ * `connectivity:status` event ships in milestone-2.
  */
 export default function OperatorPage() {
   const { sound, popup } = usePreferences();
   const playAlert = useAlertSound();
   const playedFor = useRef<Set<string>>(new Set());
+  const { signOut } = useAuth();
+  const navigate = useNavigate();
 
   const [view, setView] = useState<View>("grid");
   const [alerts, setAlerts] = useState<Alert[]>(initialAlerts);
   const [popupAlert, setPopupAlert] = useState<Alert | null>(null);
   const [evidenceAlert, setEvidenceAlert] = useState<Alert | null>(null);
-  const [confirm, setConfirm] = useState<{ kind: "verify" | "dismiss"; alert: Alert } | null>(null);
+  const [dismissAlert, setDismissAlert] = useState<Alert | null>(null);
+  const [online, setOnline] = useState(true);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [focusedCamera, setFocusedCamera] = useState<Camera | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [queueOpen, setQueueOpen] = useState(true);
+
+  // Pending undo timers, keyed by alert id, so we can cancel on undo.
+  const pendingDispatch = useRef<Map<string, number>>(new Map());
+
+  // M06 Socket.IO consumption — prepend new incidents into local state.
+  const handleIncoming = useCallback((a: Alert) => {
+    setAlerts((prev) => (prev.some((x) => x.id === a.id) ? prev : [a, ...prev]));
+  }, []);
+  const handleIncidentUpdate = useCallback((id: string, patch: Partial<Alert>) => {
+    setAlerts((prev) => prev.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+  }, []);
+  const { simulate } = useLiveAlerts({
+    onIncident: handleIncoming,
+    onIncidentUpdate: handleIncidentUpdate,
+  });
 
   const pending = useMemo(() => alerts.filter((a) => a.status === "PENDING"), [alerts]);
   const activeCameras = cameras.filter((c) => c.status === "online").length;
@@ -53,49 +82,117 @@ export default function OperatorPage() {
       playedFor.current.add(high.id);
       playAlert();
     }
-    if (popup && !popupAlert && !confirm && view === "grid") {
+    if (popup && !popupAlert && !dismissAlert && view === "grid") {
       const t = setTimeout(() => setPopupAlert(high), 600);
       return () => clearTimeout(t);
     }
-  }, [pending, popupAlert, confirm, view, sound, popup, playAlert]);
+  }, [pending, popupAlert, dismissAlert, view, sound, popup, playAlert]);
 
-  const handleVerify = (a: Alert) => setConfirm({ kind: "verify", alert: a });
-  const handleDismiss = (a: Alert) => setConfirm({ kind: "dismiss", alert: a });
+  /* Single-click verify + 5-second undo ─────────────────────────────────── */
+  const handleVerify = (a: Alert) => {
+    // Optimistic flip
+    setAlerts((prev) => prev.map((x) => (x.id === a.id ? { ...x, status: "VERIFIED" } : x)));
+    if (popupAlert?.id === a.id) setPopupAlert(null);
+
+    const tid = window.setTimeout(() => {
+      pendingDispatch.current.delete(a.id);
+      // Real fan-out commit would happen here.
+    }, 5000);
+    pendingDispatch.current.set(a.id, tid);
+
+    toast.success(`Dispatched · ${a.crimeType}`, {
+      description: online
+        ? "Security Command notified via WhatsApp, SMS, email, FCM."
+        : "Queued — will flush when internet returns.",
+      duration: 5000,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          // Cancel finalisation and revert.
+          const handle = pendingDispatch.current.get(a.id);
+          if (handle) {
+            clearTimeout(handle);
+            pendingDispatch.current.delete(a.id);
+          }
+          setAlerts((prev) =>
+            prev.map((x) => (x.id === a.id ? { ...x, status: "PENDING" } : x)),
+          );
+          toast.info("Verification undone");
+        },
+      },
+    });
+  };
+
+  /* Dismiss → bounded reason sheet ──────────────────────────────────────── */
+  const handleDismissOpen = (a: Alert) => {
+    setDismissAlert(a);
+    // Close the popup if dismissing the alert that's currently shown
+    if (popupAlert?.id === a.id) setPopupAlert(null);
+  };
+
+  const handleDismissSubmit = (reason: DismissReason, note?: string) => {
+    if (!dismissAlert) return;
+    const id = dismissAlert.id;
+    setAlerts((prev) =>
+      prev.map((x) => (x.id === id ? { ...x, status: "FALSE_POSITIVE" } : x)),
+    );
+    // In milestone-2 this maps to POST /incidents/{id}/dismiss with body
+    // { reason, note }. The active-learning exporter consumes the reason.
+    console.info("[active-learning]", { id, reason, note });
+    toast.info("Logged for retraining", {
+      description: `Reason: ${reasonLabel(reason)}.`,
+      duration: 4000,
+    });
+    setDismissAlert(null);
+  };
+
   const handleViewEvidence = (a: Alert) => {
     setEvidenceAlert(a);
     setView("evidence");
   };
 
-  const applyConfirm = () => {
-    if (!confirm) return;
-    const targetId = confirm.alert.id;
-    const next: AlertStatus = confirm.kind === "verify" ? "VERIFIED" : "FALSE_POSITIVE";
-    setAlerts((prev) => prev.map((x) => (x.id === targetId ? { ...x, status: next } : x)));
-    const isVerify = confirm.kind === "verify";
-    const body = isVerify
-      ? `Security command notified via WhatsApp, SMS, Email & FCM. Crime: ${confirm.alert.crimeType}.`
-      : `Marked as false positive. Logged for active-learning retraining.`;
-    toast[isVerify ? "success" : "info"](body);
-    setPopupAlert((p) => (p && p.id === targetId ? null : p));
-    setConfirm(null);
-  };
-
   return (
     <div className="flex h-screen flex-col bg-background">
-      <Header pendingCount={pending.length} onNavigate={(v) => setView(v)} />
-      <div className="flex flex-1 overflow-hidden">
-        <Sidebar
-          active={view}
-          onChange={(v) => {
-            setView(v);
-            if (v !== "evidence") setEvidenceAlert(null);
-          }}
-          pendingCount={pending.length}
-        />
+      <Header
+        pendingCount={pending.length}
+        systemOnline={online}
+        onNavigate={(v) => setView(v)}
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={() => setSidebarOpen((o) => !o)}
+        queueOpen={queueOpen}
+        onToggleQueue={() => setQueueOpen((o) => !o)}
+        queueAvailable={view === "grid" || view === "evidence" || view === "alerts"}
+      />
+      <OfflineBanner
+        online={online}
+        queuedCount={3}
+        onToggle={() => setOnline((o) => !o)}
+      />
+      <DismissalRateBanner
+        alerts={alerts}
+        onReview={() => setView("alerts")}
+      />
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {sidebarOpen && (
+          <Sidebar
+            active={view}
+            onChange={(v) => {
+              setView(v);
+              if (v !== "evidence") setEvidenceAlert(null);
+            }}
+            pendingCount={pending.length}
+          />
+        )}
 
-        <main className="flex flex-1 overflow-hidden">
-          <div className="flex flex-1 flex-col overflow-hidden">
-            {view === "grid" && <CameraGrid alerts={alerts} />}
+        <main className="flex min-w-0 flex-1 overflow-hidden">
+          <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            {view === "grid" && (
+              <CameraGrid
+                alerts={alerts}
+                focused={focusedCamera}
+                onFocusChange={setFocusedCamera}
+              />
+            )}
             {view === "alerts" && <AlertsOverview alerts={alerts} />}
             {view === "evidence" && (
               <EvidencePanel
@@ -112,15 +209,15 @@ export default function OperatorPage() {
               totalCameras={cameras.length}
               pendingCount={pending.length}
               onVerify={() => pending[0] && handleVerify(pending[0])}
-              onDismiss={() => pending[0] && handleDismiss(pending[0])}
+              onDismiss={() => pending[0] && handleDismissOpen(pending[0])}
             />
           </div>
 
-          {(view === "grid" || view === "evidence" || view === "alerts") && (
+          {(view === "grid" || view === "evidence" || view === "alerts") && queueOpen && (
             <AlertQueue
               alerts={alerts}
               onVerify={handleVerify}
-              onDismiss={handleDismiss}
+              onDismiss={handleDismissOpen}
               onView={handleViewEvidence}
             />
           )}
@@ -131,44 +228,52 @@ export default function OperatorPage() {
         alert={popupAlert}
         onClose={() => setPopupAlert(null)}
         onVerify={() => popupAlert && handleVerify(popupAlert)}
-        onDismiss={() => popupAlert && handleDismiss(popupAlert)}
+        onDismiss={() => popupAlert && handleDismissOpen(popupAlert)}
       />
 
-      <AlertDialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {confirm?.kind === "verify" ? "Confirm Alert Verification" : "Dismiss Alert"}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirm?.kind === "verify" ? (
-                <>
-                  Are you sure you want to verify{" "}
-                  <span className="font-mono font-semibold">{confirm.alert.id}</span> and notify
-                  Security Command? This action cannot be undone.
-                </>
-              ) : (
-                <>
-                  Mark{" "}
-                  <span className="font-mono font-semibold">{confirm?.alert.id}</span> as a false
-                  positive? This will be recorded for active-learning retraining.
-                </>
-              )}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={applyConfirm}
-              className={
-                confirm?.kind === "verify" ? "bg-success text-success-foreground hover:bg-success/90" : ""
-              }
-            >
-              {confirm?.kind === "verify" ? "Verify & Dispatch" : "Dismiss"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DismissReasonSheet
+        alert={dismissAlert}
+        onCancel={() => setDismissAlert(null)}
+        onSubmit={handleDismissSubmit}
+      />
+
+      <CommandPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        cameras={cameras}
+        alerts={alerts}
+        onNavigate={(v) => {
+          setView(v);
+          if (v !== "evidence") setEvidenceAlert(null);
+        }}
+        onFocusCamera={(cam) => {
+          setView("grid");
+          setFocusedCamera(cam);
+        }}
+        onVerify={handleVerify}
+        onDismiss={handleDismissOpen}
+        onSignOut={async () => {
+          await signOut();
+          toast.success("Signed out");
+          navigate("/login", { replace: true });
+        }}
+        onSimulate={simulate}
+      />
     </div>
   );
+}
+
+function reasonLabel(r: DismissReason): string {
+  switch (r) {
+    case "friends_playful":
+      return "Friends / playful";
+    case "camera_artefact":
+      return "Camera artefact";
+    case "animal_or_vehicle":
+      return "Animal or vehicle";
+    case "low_video_quality":
+      return "Low video quality";
+    case "other":
+      return "Other";
+  }
 }

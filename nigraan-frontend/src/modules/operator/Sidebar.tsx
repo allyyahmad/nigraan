@@ -21,7 +21,7 @@ export const Sidebar = ({ active, onChange, pendingCount }: { active: View; onCh
   const handleSignOut = async () => {
     await signOut();
     toast.success("Signed out");
-    nav("/auth", { replace: true });
+    nav("/login", { replace: true });
   };
   return (
     <aside className="hidden w-56 shrink-0 flex-col border-r border-border bg-surface lg:flex">

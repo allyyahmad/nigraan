@@ -20,7 +20,7 @@ export const AlertsOverview = ({ alerts }: { alerts: Alert[] }) => {
   }, {});
 
   return (
-    <div className="flex h-full flex-1 flex-col overflow-y-auto bg-background p-4">
+    <div className="min-h-0 flex-1 overflow-y-auto bg-background p-4">
       <div className="mb-3 flex items-end justify-between">
         <div>
           <h2 className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Incident Operations</h2>

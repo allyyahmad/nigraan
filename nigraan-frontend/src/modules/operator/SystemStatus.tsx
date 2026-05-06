@@ -5,6 +5,7 @@ import { StatusDot } from "./StatusDot";
 import { formatRelative } from "./utils";
 import { useState } from "react";
 import { toast } from "sonner";
+import { GatekeeperFunnel } from "./GatekeeperFunnel";
 
 export const SystemStatus = () => {
   const [reconnecting, setReconnecting] = useState<string | null>(null);
@@ -26,7 +27,7 @@ export const SystemStatus = () => {
   ];
 
   return (
-    <div className="flex h-full flex-1 flex-col gap-4 overflow-y-auto bg-background p-4">
+    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-background p-4">
       <div>
         <h2 className="font-mono text-xs uppercase tracking-widest text-muted-foreground">System Status Monitor</h2>
         <p className="text-lg font-bold">Service Health & Stream Diagnostics</p>
@@ -46,6 +47,8 @@ export const SystemStatus = () => {
           </div>
         ))}
       </div>
+
+      <GatekeeperFunnel />
 
       <div className="overflow-hidden rounded-sm border border-border bg-surface shadow-card">
         <div className="border-b border-border px-3 py-2">

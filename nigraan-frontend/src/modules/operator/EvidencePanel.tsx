@@ -1,8 +1,11 @@
+import { useState } from "react";
 import type { Alert } from "@/data/mock";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Download, FileText, Flag, Play, Send, ShieldCheck, Pause, Maximize, SkipForward } from "lucide-react";
+import { ArrowLeft, Download, EyeOff, FileText, Flag, Play, Send, ShieldCheck, Pause, Maximize, SkipForward } from "lucide-react";
 import { crimeLabel } from "./utils";
 import { cn } from "@/lib/utils";
+import { IncidentTimeline, deriveEvents } from "./IncidentTimeline";
+import { UnmaskRequestDialog } from "./UnmaskRequestDialog";
 
 interface Props {
   alert: Alert | null;
@@ -10,6 +13,7 @@ interface Props {
 }
 
 export const EvidencePanel = ({ alert, onBack }: Props) => {
+  const [unmaskFor, setUnmaskFor] = useState<string | null>(null);
   if (!alert) {
     return (
       <div className="flex h-full flex-1 flex-col items-center justify-center bg-background p-8 text-center text-muted-foreground">
@@ -18,6 +22,12 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
       </div>
     );
   }
+
+  // Stable mock counts derived from incident ID so the same alert always
+  // shows the same blur metadata across renders. Real value comes from M05.
+  const hash = alert.id.split("").reduce((s, c) => s + c.charCodeAt(0), 0);
+  const blurredFaces = (hash % 4) + 1;
+  const blurredPlates = hash % 3;
 
   const meta: [string, string][] = [
     ["Incident ID", alert.id],
@@ -31,7 +41,7 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
   ];
 
   return (
-    <div className="flex h-full flex-1 flex-col bg-background">
+    <div className="flex min-h-0 flex-1 flex-col bg-background">
       <div className="flex items-center gap-3 border-b border-border bg-surface px-4 py-2">
         <Button variant="ghost" size="sm" className="h-8 gap-1.5" onClick={onBack}>
           <ArrowLeft className="h-4 w-4" /> Back to dashboard
@@ -49,7 +59,7 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
         </div>
       </div>
 
-      <div className="grid flex-1 gap-4 overflow-auto p-4 lg:grid-cols-[1fr_320px]">
+      <div className="grid min-h-0 flex-1 gap-4 overflow-auto p-4 lg:grid-cols-[1fr_320px]">
         <div className="flex flex-col gap-4">
           {/* Video player */}
           <div className="overflow-hidden rounded-sm border border-border bg-black shadow-card">
@@ -63,6 +73,11 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
               </div>
               <div className="absolute right-3 top-3 rounded-sm bg-black/60 px-2 py-1 font-mono text-[10px] text-white">
                 30s pre-incident clip · {alert.id}
+              </div>
+              <div className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-sm border border-warning/60 bg-black/70 px-2 py-1 font-mono text-[10px] text-warning">
+                <EyeOff className="h-3 w-3" />
+                PRIVACY · {blurredFaces} {blurredFaces === 1 ? "face" : "faces"}
+                {blurredPlates > 0 && ` · ${blurredPlates} ${blurredPlates === 1 ? "plate" : "plates"}`} blurred
               </div>
             </div>
             <div className="flex items-center gap-2 border-t border-border bg-surface-muted px-3 py-2">
@@ -79,6 +94,9 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
             </div>
           </div>
 
+          {/* Lifecycle timeline */}
+          <IncidentTimeline events={deriveEvents({ status: alert.status, createdAt: alert.createdAt })} />
+
           {/* Keyframe strip */}
           <div>
             <h3 className="mb-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Detection key frames</h3>
@@ -88,6 +106,17 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
                 return (
                   <div key={i} className={cn("group relative cursor-pointer overflow-hidden rounded-sm border", isPeak ? "border-destructive" : "border-border")}>
                     <img src={alert.thumbnail} alt={`frame ${i}`} className="aspect-video w-full object-cover" />
+                    {/* Mock auto-blur regions (M05) */}
+                    <div
+                      className="pointer-events-none absolute"
+                      style={{ left: "18%", top: "30%", width: "22%", height: "26%", backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)", background: "rgba(0,0,0,0.05)" }}
+                    />
+                    {i % 2 === 0 && (
+                      <div
+                        className="pointer-events-none absolute"
+                        style={{ left: "55%", top: "55%", width: "18%", height: "16%", backdropFilter: "blur(5px)", WebkitBackdropFilter: "blur(5px)", background: "rgba(0,0,0,0.05)" }}
+                      />
+                    )}
                     <div className="absolute inset-x-1 bottom-1 flex items-center justify-between font-mono text-[9px] text-white">
                       <span className="rounded-sm bg-black/60 px-1">+{(i * 5).toString().padStart(2, "0")}s</span>
                       <span className={cn("rounded-sm px-1 font-bold", isPeak ? "bg-destructive" : "bg-black/60")}>
@@ -122,11 +151,15 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
               <Button variant="outline" size="sm" className="justify-start gap-2"><Download className="h-3.5 w-3.5" /> Export video clip</Button>
               <Button variant="outline" size="sm" className="justify-start gap-2"><Send className="h-3.5 w-3.5" /> Share with officials</Button>
               <Button variant="outline" size="sm" className="justify-start gap-2"><ShieldCheck className="h-3.5 w-3.5" /> Mark as reviewed</Button>
+              <Button variant="outline" size="sm" className="justify-start gap-2 text-warning hover:text-warning" onClick={() => setUnmaskFor(alert.id)}>
+                <EyeOff className="h-3.5 w-3.5" /> Request unmask (audit-logged)
+              </Button>
               <Button variant="outline" size="sm" className="justify-start gap-2 text-destructive hover:text-destructive"><Flag className="h-3.5 w-3.5" /> Flag for priority review</Button>
             </div>
           </div>
         </div>
       </div>
+      <UnmaskRequestDialog incidentId={unmaskFor} onClose={() => setUnmaskFor(null)} />
     </div>
   );
 };

@@ -1,6 +1,7 @@
 import { personTrail } from "@/data/mock";
 import { AlertTriangle, Clock, Footprints, MapPin, Play } from "lucide-react";
 import { formatTime } from "./utils";
+import { TrailPolylineMap } from "./TrailPolylineMap";
 
 export const PersonTrailView = () => {
   const { sightings, personId } = personTrail;
@@ -11,7 +12,7 @@ export const PersonTrailView = () => {
   const totalMin = Math.max(1, Math.round((end - start) / 60000));
 
   return (
-    <div className="flex h-full flex-1 flex-col overflow-y-auto bg-background p-4">
+    <div className="min-h-0 flex-1 overflow-y-auto bg-background p-4">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-sm border border-border bg-surface p-4 shadow-card">
         <div>
           <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">AI-Assigned Re-ID</div>
@@ -25,6 +26,11 @@ export const PersonTrailView = () => {
           <Stat icon={Clock} label="Total duration" value={`${totalMin} min`} />
           <Stat icon={AlertTriangle} label="Blind-spot gaps" value={`${blindSpots}`} accent={blindSpots > 0} />
         </div>
+      </div>
+
+      <div className="mb-4">
+        <h3 className="mb-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Site map · reconstructed path</h3>
+        <TrailPolylineMap sightings={sightings} />
       </div>
 
       <ol className="relative space-y-3 border-l-2 border-dashed border-border pl-6">

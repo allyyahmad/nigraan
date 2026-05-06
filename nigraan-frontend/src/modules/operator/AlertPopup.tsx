@@ -1,4 +1,4 @@
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { AnimatePresence, motion } from "framer-motion";
 import type { Alert } from "@/data/mock";
 import { Button } from "@/components/ui/button";
 import { AlertTriangle, ShieldCheck, X } from "lucide-react";
@@ -11,74 +11,86 @@ interface Props {
   onClose: () => void;
 }
 
+/**
+ * High-priority alert toast (FR-M07-03). Bottom-right slide-in so the
+ * operator can keep watching the grid while deciding. The X collapses
+ * the toast without acting on the alert; explicit Verify or Dismiss
+ * remain the only ways to clear the underlying incident.
+ */
 export const AlertPopup = ({ alert, onVerify, onDismiss, onClose }: Props) => {
-  if (!alert) return null;
   return (
-    <Dialog open={!!alert} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
-        className="max-w-2xl overflow-hidden border-2 border-destructive bg-surface p-0 shadow-popup"
-        onInteractOutside={(e) => e.preventDefault()}
-      >
-        <div className="bg-destructive px-5 py-3 text-destructive-foreground">
-          <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.25em]">
-            <AlertTriangle className="h-4 w-4 animate-blink" />
-            High-Priority Alert · AI Detected
+    <AnimatePresence>
+      {alert && (
+        <motion.div
+          key={alert.id}
+          initial={{ opacity: 0, x: 60, y: 12 }}
+          animate={{ opacity: 1, x: 0, y: 0 }}
+          exit={{ opacity: 0, x: 60, y: 12 }}
+          transition={{ type: "spring", stiffness: 320, damping: 28 }}
+          className="pointer-events-auto fixed bottom-4 right-4 z-50 w-[380px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-sm border-2 border-destructive bg-surface shadow-popup"
+          role="alertdialog"
+          aria-labelledby="alert-popup-title"
+        >
+          {/* Title bar */}
+          <div className="flex items-center gap-2 bg-destructive px-3 py-2 text-destructive-foreground">
+            <AlertTriangle className="h-3.5 w-3.5 animate-blink" />
+            <span id="alert-popup-title" className="font-mono text-[10px] uppercase tracking-[0.2em]">
+              High-Priority Alert
+            </span>
+            <button
+              onClick={onClose}
+              aria-label="Hide popup (alert remains in queue)"
+              title="Hide popup (alert remains in queue)"
+              className="ml-auto rounded-sm p-0.5 hover:bg-destructive-foreground/15"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
           </div>
-        </div>
-        <div className="p-6">
-          <div className="mb-4 flex items-start justify-between gap-4">
-            <div>
-              <div className="text-3xl font-bold uppercase tracking-wide text-destructive">
-                {crimeLabel(alert.crimeType)}
+
+          {/* Body */}
+          <div className="p-3">
+            <div className="flex gap-3">
+              <div className="relative h-16 w-24 shrink-0 overflow-hidden rounded-sm border border-border bg-black">
+                <img src={alert.thumbnail} alt="Trigger frame" className="h-full w-full object-cover" />
+                <div className="absolute inset-0 scanlines pointer-events-none" />
               </div>
-              <div className="mt-1 inline-flex items-center gap-2 rounded-sm bg-destructive/10 px-2 py-1 text-xs">
-                <span className="font-mono font-bold text-destructive">{Math.round(alert.confidence * 100)}% confidence</span>
-                <span className="text-muted-foreground">·</span>
-                <span className="font-mono text-muted-foreground">{alert.id}</span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-bold uppercase tracking-wide text-destructive">
+                  {crimeLabel(alert.crimeType)}
+                </div>
+                <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+                  {alert.id} · {Math.round(alert.confidence * 100)}% confidence
+                </div>
+                <div className="mt-1 truncate text-xs">
+                  <span className="font-mono">{alert.cameraId}</span>
+                  <span className="text-muted-foreground"> · {alert.cameraName}</span>
+                </div>
+                <div className="font-mono text-[10px] text-muted-foreground">
+                  {formatTime(alert.createdAt)} · {formatRelative(alert.createdAt)} · {alert.zone}
+                </div>
               </div>
             </div>
-            <div className="text-right font-mono text-xs text-muted-foreground">
-              <div className="tabular-nums">{formatTime(alert.createdAt)}</div>
-              <div>{formatRelative(alert.createdAt)}</div>
-            </div>
-          </div>
 
-          <div className="mb-4 grid grid-cols-3 gap-3 rounded-sm border border-border bg-surface-muted p-3 text-xs">
-            <div>
-              <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Camera</div>
-              <div className="font-semibold">{alert.cameraId}</div>
-            </div>
-            <div>
-              <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Location</div>
-              <div className="font-semibold">{alert.cameraName}</div>
-            </div>
-            <div>
-              <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Zone</div>
-              <div className="font-semibold">{alert.zone}</div>
+            <div className="mt-3 flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 flex-1 gap-1.5 text-xs"
+                onClick={onDismiss}
+              >
+                <X className="h-3.5 w-3.5" /> Dismiss
+              </Button>
+              <Button
+                size="sm"
+                className="h-8 flex-1 gap-1.5 bg-success text-xs text-success-foreground hover:bg-success/90"
+                onClick={onVerify}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" /> Verify
+              </Button>
             </div>
           </div>
-
-          <div className="relative mb-4 overflow-hidden rounded-sm border border-border bg-black">
-            <img src={alert.thumbnail} alt="Trigger frame" className="aspect-video w-full object-cover" />
-            <div className="absolute inset-0 scanlines pointer-events-none" />
-            <div className="absolute left-1/3 top-1/4 h-1/2 w-1/3 border-2 border-destructive">
-              <span className="absolute -top-5 left-0 rounded-sm bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground">
-                {crimeLabel(alert.crimeType)} · {Math.round(alert.confidence * 100)}%
-              </span>
-            </div>
-            <div className="absolute bottom-2 left-2 font-mono text-[10px] text-white/80">Trigger frame · key snapshot</div>
-          </div>
-
-          <div className="flex gap-2">
-            <Button variant="outline" className="gap-2" onClick={onDismiss}>
-              <X className="h-4 w-4" /> Dismiss
-            </Button>
-            <Button className="ml-auto gap-2 bg-success text-success-foreground hover:bg-success/90" onClick={onVerify}>
-              <ShieldCheck className="h-4 w-4" /> Verify & Notify Police
-            </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

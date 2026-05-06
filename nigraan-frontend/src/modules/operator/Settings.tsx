@@ -43,7 +43,7 @@ export const Settings = () => {
   };
 
   return (
-    <div className="flex h-full flex-1 flex-col overflow-y-auto bg-background p-4">
+    <div className="min-h-0 flex-1 overflow-y-auto bg-background p-4">
       <h2 className="mb-4 font-mono text-xs uppercase tracking-widest text-muted-foreground">Operator Settings & Profile</h2>
 
       <div className="grid gap-4 lg:grid-cols-3">

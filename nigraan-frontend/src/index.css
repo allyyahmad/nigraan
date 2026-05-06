@@ -2,124 +2,158 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Design system — preserved from operator-dashboard scaffold for Phase 1 visual fidelity.
-   Phase 2 (UI revamp) will switch to a dark surveillance theme. */
+/* ─────────────────────────────────────────────────────────────────────────
+   Nigraan design tokens — editorial monochrome + deep navy.
+   Anchor brand: #0F3460 (deep trust-navy). Light mode uses it directly;
+   dark mode uses a lifted variant (#5485E5) for contrast.
+   Foreground is warm bone in dark, rich black in light — premium pairing.
+   ───────────────────────────────────────────────────────────────────────── */
 
 @layer base {
+  /* DARK = default (control-room / landing) */
   :root {
-    --background: 210 25% 98%;
-    --foreground: 217 33% 12%;
+    --background: 217 38% 7%;       /* #08111F warm-shifted near-black */
+    --foreground: 42 17% 91%;       /* #EDEAE3 warm bone */
 
-    --surface: 0 0% 100%;
-    --surface-muted: 210 30% 96%;
+    --surface: 217 38% 7%;
+    --surface-muted: 218 31% 11%;   /* #131C2A */
 
-    --card: 0 0% 100%;
-    --card-foreground: 217 33% 12%;
+    --card: 218 31% 11%;            /* #131C2A */
+    --card-foreground: 42 17% 91%;
+    --popover: 217 35% 9%;
+    --popover-foreground: 42 17% 91%;
 
-    --popover: 0 0% 100%;
-    --popover-foreground: 217 33% 12%;
+    /* Brand — lifted navy on dark for visibility */
+    --primary: 220 80% 58%;         /* #5485E5 */
+    --primary-foreground: 217 38% 7%;
+    --primary-glow: 218 76% 71%;    /* #92AEEC */
+    --primary-deep: 213 73% 22%;    /* #0F3460 the anchor — used in gradients */
+    --accent: 220 80% 58%;
+    --accent-foreground: 217 38% 7%;
 
-    --primary: 220 70% 18%;
-    --primary-foreground: 210 40% 98%;
-    --primary-glow: 220 65% 32%;
+    /* Neutrals */
+    --secondary: 218 25% 17%;       /* #1F2840 */
+    --secondary-foreground: 42 17% 91%;
+    --muted: 218 25% 14%;            /* #1A2233 */
+    --muted-foreground: 220 14% 65%;
 
-    --accent: 42 78% 48%;
-    --accent-foreground: 220 70% 12%;
-
-    --secondary: 210 30% 94%;
-    --secondary-foreground: 220 60% 18%;
-
-    --muted: 210 30% 95%;
-    --muted-foreground: 215 18% 42%;
-
-    --destructive: 0 78% 48%;
+    /* Semantic — non-negotiable */
+    --destructive: 0 84% 60%;       /* #EF4444 alarm */
     --destructive-foreground: 0 0% 100%;
+    --warning: 38 92% 55%;          /* #F5B82E */
+    --warning-foreground: 30 100% 8%;
+    --success: 160 75% 45%;         /* #1FCB94 */
+    --success-foreground: 217 38% 7%;
+    --info: 220 80% 58%;
+    --info-foreground: 217 38% 7%;
 
-    --warning: 38 92% 50%;
-    --warning-foreground: 30 40% 12%;
+    --border: 218 22% 19%;          /* #1F2840 */
+    --input: 218 22% 19%;
+    --ring: 220 80% 58%;
 
-    --success: 145 65% 35%;
-    --success-foreground: 0 0% 100%;
+    --radius: 0.5rem;
 
-    --info: 210 90% 45%;
-    --info-foreground: 0 0% 100%;
+    --gradient-header: linear-gradient(180deg, hsl(217 38% 9%), hsl(217 38% 7%));
+    --gradient-accent: linear-gradient(135deg, hsl(213 73% 22%), hsl(220 80% 58%));
+    --shadow-elevated: 0 1px 3px hsl(217 50% 2% / 0.6), 0 4px 12px hsl(217 50% 2% / 0.5);
+    --shadow-card: 0 1px 2px hsl(217 50% 2% / 0.5);
+    --shadow-popup: 0 20px 60px -10px hsl(217 50% 2% / 0.85);
 
-    --border: 215 24% 88%;
-    --input: 215 24% 88%;
-    --ring: 220 70% 30%;
+    --sidebar-background: 217 35% 8%;
+    --sidebar-foreground: 220 12% 80%;
+    --sidebar-primary: 220 80% 58%;
+    --sidebar-primary-foreground: 217 38% 7%;
+    --sidebar-accent: 218 25% 13%;
+    --sidebar-accent-foreground: 42 17% 91%;
+    --sidebar-border: 218 22% 17%;
+    --sidebar-ring: 220 80% 58%;
 
-    --radius: 0.375rem;
-
-    --gradient-header: linear-gradient(180deg, hsl(220 70% 18%), hsl(220 65% 25%));
-    --gradient-accent: linear-gradient(135deg, hsl(42 78% 48%), hsl(42 90% 60%));
-    --shadow-elevated: 0 1px 3px hsl(220 40% 20% / 0.08), 0 4px 12px hsl(220 40% 20% / 0.06);
-    --shadow-card: 0 1px 2px hsl(220 40% 20% / 0.05);
-    --shadow-popup: 0 20px 60px -10px hsl(220 50% 15% / 0.35);
-
-    --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 220 30% 22%;
-    --sidebar-primary: 220 70% 18%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 210 30% 95%;
-    --sidebar-accent-foreground: 220 70% 18%;
-    --sidebar-border: 215 24% 90%;
-    --sidebar-ring: 220 70% 30%;
+    /* Hero showcase card — always one step "darker than the page" so the
+       framed hero reads as an immersive panel in both themes. */
+    --hero-card: 218 31% 11%;        /* slightly elevated in dark */
+    --hero-card-foreground: 42 17% 91%;
+    --hero-card-border: 218 22% 19%;
   }
 
-  .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
+  /* LIGHT — society manager analytics, marketing reading mode */
+  .light {
+    --background: 42 38% 95%;       /* #F7F4EE warm cream paper */
+    --foreground: 0 0% 4%;          /* #0A0A0A rich black */
+    --surface: 0 0% 100%;
+    --surface-muted: 41 30% 92%;    /* #F1ECE2 */
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 4%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 4%;
 
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
+    --primary: 213 73% 22%;         /* #0F3460 anchor navy */
+    --primary-foreground: 42 38% 95%;
+    --primary-glow: 220 80% 58%;
+    --primary-deep: 213 73% 22%;
+    --accent: 213 73% 22%;
+    --accent-foreground: 42 38% 95%;
 
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
+    --secondary: 41 25% 90%;
+    --secondary-foreground: 0 0% 4%;
+    --muted: 41 30% 92%;
+    --muted-foreground: 220 9% 35%;
 
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 47.4% 11.2%;
+    --destructive: 0 84% 53%;       /* slightly deeper for white bg contrast */
+    --destructive-foreground: 0 0% 100%;
+    --warning: 38 92% 45%;
+    --warning-foreground: 30 100% 8%;
+    --success: 160 75% 32%;
+    --success-foreground: 0 0% 100%;
+    --info: 213 73% 22%;
+    --info-foreground: 42 38% 95%;
 
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
+    --border: 38 18% 84%;           /* #E2DDD0 warm hairline */
+    --input: 38 18% 84%;
+    --ring: 213 73% 22%;
 
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
+    --gradient-header: linear-gradient(180deg, hsl(42 38% 97%), hsl(42 38% 95%));
+    --gradient-accent: linear-gradient(135deg, hsl(213 73% 22%), hsl(220 80% 45%));
+    --shadow-elevated: 0 1px 3px hsl(220 30% 60% / 0.18), 0 4px 14px hsl(220 30% 60% / 0.12);
+    --shadow-card: 0 1px 2px hsl(220 30% 60% / 0.10);
+    --shadow-popup: 0 20px 60px -10px hsl(220 30% 30% / 0.22);
 
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 0 0% 18%;
+    --sidebar-primary: 213 73% 22%;
+    --sidebar-primary-foreground: 42 38% 95%;
+    --sidebar-accent: 41 30% 94%;
+    --sidebar-accent-foreground: 213 73% 22%;
+    --sidebar-border: 38 18% 86%;
+    --sidebar-ring: 213 73% 22%;
 
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 212.7 26.8% 83.9%;
-
-    --sidebar-background: 240 5.9% 10%;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    /* Hero card flips to dark navy for dramatic contrast in light mode. */
+    --hero-card: 213 73% 14%;        /* deep navy for cream-on-deep contrast */
+    --hero-card-foreground: 42 38% 95%;
+    --hero-card-border: 213 60% 22%;
   }
 }
 
 @layer base {
-  * {
-    @apply border-border;
-  }
+  * { @apply border-border; }
 
-  html,
-  body,
-  #root {
-    @apply h-full;
-  }
+  html, body, #root { @apply h-full; }
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
+    color-scheme: dark;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  .light body { color-scheme: light; }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.30);
+    color: hsl(var(--foreground));
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring) / 0.7);
+    outline-offset: 2px;
   }
 }
 
@@ -136,8 +170,8 @@
   .scanlines {
     background-image: repeating-linear-gradient(
       0deg,
-      hsl(0 0% 0% / 0.06) 0px,
-      hsl(0 0% 0% / 0.06) 1px,
+      hsl(0 0% 100% / 0.04) 0px,
+      hsl(0 0% 100% / 0.04) 1px,
       transparent 1px,
       transparent 3px
     );
@@ -154,12 +188,10 @@
   0% { opacity: 1; transform: scale(1); }
   100% { opacity: 0; transform: scale(1.04); }
 }
-
 @keyframes blink {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.35; }
 }
-
 @keyframes pulse-dot {
   0%, 100% { box-shadow: 0 0 0 0 hsl(var(--destructive) / 0.55); }
   70% { box-shadow: 0 0 0 8px hsl(var(--destructive) / 0); }

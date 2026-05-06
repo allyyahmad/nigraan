@@ -8,23 +8,33 @@ import { FocusedCameraDialog } from "./FocusedCameraDialog";
 
 type Layout = "2x2" | "3x3" | "4x4";
 
+// All 8 cameras always render — layout only changes the column count.
 const layoutClass: Record<Layout, string> = {
   "2x2": "grid-cols-1 sm:grid-cols-2",
   "3x3": "grid-cols-2 lg:grid-cols-3",
   "4x4": "grid-cols-2 md:grid-cols-3 xl:grid-cols-4",
 };
 
-const layoutCount: Record<Layout, number> = { "2x2": 4, "3x3": 6, "4x4": 8 };
+interface GridProps {
+  alerts: Alert[];
+  focused?: Camera | null;
+  onFocusChange?: (cam: Camera | null) => void;
+}
 
-export const CameraGrid = ({ alerts }: { alerts: Alert[] }) => {
+export const CameraGrid = ({ alerts, focused: focusedProp, onFocusChange }: GridProps) => {
   const [layout, setLayout] = useState<Layout>("4x4");
-  const [focused, setFocused] = useState<Camera | null>(null);
+  const [focusedLocal, setFocusedLocal] = useState<Camera | null>(null);
+  const focused = focusedProp !== undefined ? focusedProp : focusedLocal;
+  const setFocused = (cam: Camera | null) => {
+    if (onFocusChange) onFocusChange(cam);
+    else setFocusedLocal(cam);
+  };
 
-  const cams = initialCameras.slice(0, layoutCount[layout]);
+  const cams = initialCameras;
   const alertByCamera = new Map(alerts.filter((a) => a.status === "PENDING").map((a) => [a.cameraId, a]));
 
   return (
-    <section className="flex h-full flex-col">
+    <section className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center justify-between border-b border-border bg-surface px-4 py-2">
         <div>
           <h2 className="font-mono text-xs uppercase tracking-[0.2em] text-muted-foreground">Live Camera Grid</h2>
@@ -55,7 +65,7 @@ export const CameraGrid = ({ alerts }: { alerts: Alert[] }) => {
         </div>
       </div>
 
-      <div className="flex-1 overflow-auto bg-background p-3">
+      <div className="min-h-0 flex-1 overflow-y-auto bg-background p-3">
         <div className={cn("grid gap-3", layoutClass[layout])}>
           {cams.map((cam) => (
             <CameraTile

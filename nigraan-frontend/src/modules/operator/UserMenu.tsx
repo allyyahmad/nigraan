@@ -17,7 +17,7 @@ export const UserMenu = ({ onNavigate }: { onNavigate?: (v: "settings" | "system
   const handleSignOut = async () => {
     await signOut();
     toast.success("Signed out");
-    nav("/auth", { replace: true });
+    nav("/login", { replace: true });
   };
 
   return (

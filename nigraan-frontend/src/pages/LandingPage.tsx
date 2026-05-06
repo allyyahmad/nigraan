@@ -1,34 +1,25 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AnimatePresence,
   motion,
   useScroll,
   useSpring,
-  useTransform,
-  type MotionValue,
 } from 'framer-motion';
 import {
-  Activity,
   ArrowRight,
   ArrowUpRight,
-  Bell,
+  Camera,
   CheckCircle2,
   Cpu,
   Eye,
-  FileVideo,
   Fingerprint,
-  Footprints,
-  Globe2,
-  LayoutGrid,
   Map as MapIcon,
   Pause,
-  PlayCircle,
   Radar,
   Radio,
   Shield,
   ShieldCheck,
-  Siren,
   Smartphone,
   Sparkles,
   TrendingUp,
@@ -38,22 +29,12 @@ import {
 
 import { useAppSelector } from '../store';
 import { HOME_ROUTE_BY_ROLE } from '../lib/utils';
-
-/* ────────────────────────────────────────────────────────────────────────── */
-/* Hero photography (used inside ProductMock camera tiles)                   */
-/* ────────────────────────────────────────────────────────────────────────── */
-const NIGHT_FEED =
-  'https://images.unsplash.com/photo-1528312635006-8ea0bc49ec63?fm=jpg&q=80&w=600&auto=format&fit=crop';
-const STAIR_FEED =
-  'https://images.unsplash.com/photo-1496368077930-c1e31b4e5b44?fm=jpg&q=80&w=600&auto=format&fit=crop';
-const POST_FEED =
-  'https://images.unsplash.com/photo-1712095314547-31ab72fdc1b9?fm=jpg&q=80&w=600&auto=format&fit=crop';
+import { ThemeToggle } from '../components/ThemeToggle';
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /* Crime classes — feeds the marquee + terminal in sync                      */
 /* ────────────────────────────────────────────────────────────────────────── */
 const CRIME_CLASSES = ['FIGHTING', 'ASSAULT', 'ROBBERY', 'SHOOTING', 'INTRUSION'] as const;
-type CrimeClass = (typeof CRIME_CLASSES)[number];
 
 /* Deterministic 0..1 pseudo-random — keeps render pure under React 19. */
 function det(i: number, salt = 1): number {
@@ -156,7 +137,6 @@ function useHideOnScroll(idleMs = 2800) {
 function Nav() {
   const user = useAppSelector((s) => s.auth.user);
   const navigate = useNavigate();
-  const [tab, setTab] = useState<'society' | 'campus'>('society');
   const { hidden, scrolled } = useHideOnScroll();
 
   const ctaTarget = user ? HOME_ROUTE_BY_ROLE[user.role] : '/login';
@@ -171,70 +151,48 @@ function Nav() {
       <div
         className={`mx-auto flex h-14 max-w-[1320px] items-center gap-6 rounded-full border px-2 pl-5 pr-2 transition-colors ${
           scrolled
-            ? 'border-white/10 bg-[#0B0D10]/80 shadow-[0_10px_40px_-12px_rgba(0,0,0,0.7)] backdrop-blur-2xl'
-            : 'border-white/8 bg-[#0B0D10]/45 backdrop-blur-xl'
+            ? 'border-foreground/10 bg-background/85 shadow-[0_10px_40px_-12px_hsl(var(--foreground)/0.18)] backdrop-blur-2xl'
+            : 'border-foreground/8 bg-background/55 backdrop-blur-xl'
         }`}
       >
-        <Link to="/" className="flex items-center gap-2.5 text-[#F4F4F5]">
+        <Link to="/" className="flex items-center gap-2.5 text-foreground">
           <BrandMark />
           <span className="text-[15px] font-semibold tracking-tight">Nigraan</span>
         </Link>
 
-        <div className="ml-2 hidden items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] p-1 md:flex">
-          {(['society', 'campus'] as const).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`relative rounded-full px-3.5 py-1.5 text-xs font-medium capitalize transition-colors ${
-                tab === t ? 'text-[#0B0D10]' : 'text-white/65 hover:text-white'
-              }`}
-            >
-              {tab === t && (
-                <motion.span
-                  layoutId="nav-tab"
-                  className="absolute inset-0 rounded-full bg-[#F4F4F5]"
-                  transition={{ type: 'spring', stiffness: 400, damping: 32 }}
-                />
-              )}
-              <span className="relative">{t === 'society' ? 'Societies' : 'Campuses'}</span>
-            </button>
-          ))}
-        </div>
-
-        <nav className="ml-auto hidden items-center gap-7 text-sm text-white/70 lg:flex">
+        <nav className="ml-auto hidden items-center gap-7 text-sm text-foreground/70 lg:flex">
           {[
             ['How it works', '#how'],
             ['Pipeline', '#pipeline'],
             ['Roles', '#roles'],
             ['Offline', '#offline'],
           ].map(([label, href]) => (
-            <a key={href} href={href} className="transition-colors hover:text-white">
+            <a key={href} href={href} className="transition-colors hover:text-foreground">
               {label}
             </a>
           ))}
         </nav>
 
-        {/* CTA cluster — divider visually separates Sign in from Get a Demo */}
+        {/* CTA cluster — sign-in (text) · demo (filled) · theme toggle (far right) */}
         <div className="ml-auto flex items-center gap-3 lg:ml-0">
           {!user && (
-            <>
-              <Link
-                to="/login"
-                className="hidden items-center rounded-full border border-white/15 bg-white/[0.02] px-4 py-2 text-sm font-medium text-white/85 transition-colors hover:border-white/25 hover:bg-white/[0.06] hover:text-white sm:inline-flex"
-              >
-                Sign in
-              </Link>
-              <span aria-hidden className="hidden h-5 w-px bg-white/10 sm:block" />
-            </>
+            <Link
+              to="/login"
+              className="hidden text-sm font-medium text-foreground/70 transition-colors hover:text-foreground sm:inline"
+            >
+              Sign in
+            </Link>
           )}
           <button
             onClick={() => navigate(ctaTarget)}
-            className="group relative inline-flex items-center gap-1.5 overflow-hidden rounded-full bg-[#5B82F8] px-4 py-2 text-sm font-semibold text-white shadow-[0_4px_18px_-4px_rgba(91,130,248,0.55)] transition-transform hover:scale-[1.02]"
+            className="group relative inline-flex items-center gap-1.5 overflow-hidden rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-[0_4px_18px_-4px_hsl(var(--primary)/0.55)] transition-transform hover:scale-[1.02]"
           >
             <span className="relative z-10">{user ? 'Open dashboard' : 'Get a demo'}</span>
             <ArrowRight className="relative z-10 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-            <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/40 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
+            <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-foreground/30 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
           </button>
+          <span aria-hidden className="hidden h-5 w-px bg-foreground/10 sm:block" />
+          <ThemeToggle />
         </div>
       </div>
     </motion.header>
@@ -242,726 +200,215 @@ function Nav() {
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
-/* Hero — Humanly composition: centered hero + arc + product mock below      */
+/* Hero — Agents-style two-column with framed showcase card                  */
 /* ────────────────────────────────────────────────────────────────────────── */
 function Hero() {
-  const heroRef = useRef<HTMLDivElement>(null);
-  const { scrollYProgress } = useScroll({ target: heroRef, offset: ['start start', 'end start'] });
-  const mockY = useTransform(scrollYProgress, [0, 1], [0, 60]);
-  const [activeClass, setActiveClass] = useState<CrimeClass>('INTRUSION');
-
   return (
-    <section
-      ref={heroRef}
-      className="relative overflow-hidden pb-20 pt-28 sm:pt-32"
-    >
-      <BackgroundField scrollProgress={scrollYProgress} />
+    <section className="relative px-3 pt-24 sm:px-5 sm:pt-28">
+      <div className="mx-auto max-w-[1440px]">
+        <div
+          className="relative overflow-hidden rounded-[28px] border"
+          style={{
+            background: 'hsl(var(--hero-card))',
+            color: 'hsl(var(--hero-card-foreground))',
+            borderColor: 'hsl(var(--hero-card-border))',
+          }}
+        >
+          {/* subtle radial halo top-right */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                'radial-gradient(ellipse 60% 50% at 80% 0%, hsl(var(--primary)/0.18), transparent 60%)',
+            }}
+          />
+          {/* faint grid mask */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 opacity-[0.06]"
+            style={{
+              backgroundImage:
+                'linear-gradient(currentColor 1px, transparent 1px), linear-gradient(90deg, currentColor 1px, transparent 1px)',
+              backgroundSize: '64px 64px',
+              maskImage: 'radial-gradient(ellipse at center, black 30%, transparent 75%)',
+              WebkitMaskImage: 'radial-gradient(ellipse at center, black 30%, transparent 75%)',
+            }}
+          />
 
-      {/* CENTERED HERO COPY ─────────────────────────────────────────── */}
-      <div className="relative mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
-        <div className="relative mx-auto max-w-[920px] text-center">
-          <HorizonArc />
+          <div className="relative grid items-center gap-12 px-6 py-14 sm:px-10 sm:py-20 lg:grid-cols-[1.05fr_1fr] lg:gap-16 lg:px-16 lg:py-24">
+            {/* LEFT — text */}
+            <div className="max-w-xl">
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5 }}
+                className="inline-flex items-center gap-2 rounded-full border border-current/20 bg-current/[0.05] px-3 py-1 font-mono text-[10.5px] uppercase tracking-[0.18em] text-current/85 backdrop-blur"
+              >
+                <span className="relative flex h-1.5 w-1.5">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-warning opacity-75" />
+                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-warning" />
+                </span>
+                On-premises AI surveillance
+              </motion.div>
 
-          <motion.div
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1, duration: 0.7 }}
-            className="relative inline-flex items-center gap-2 rounded-full border border-[#5B82F8]/25 bg-[#5B82F8]/10 px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#A4BBFC] backdrop-blur"
-          >
-            <span className="relative flex h-1.5 w-1.5">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#5B82F8] opacity-75" />
-              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#5B82F8]" />
-            </span>
-            Born to watch · Built to alert
-          </motion.div>
+              <motion.h1
+                initial={{ opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.7, delay: 0.08 }}
+                className="mt-8 font-serif text-[68px] font-medium leading-[0.92] tracking-[-0.025em] sm:text-[88px] lg:text-[124px]"
+              >
+                Vigilance.
+              </motion.h1>
 
-          <motion.h1
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.18, duration: 0.85 }}
-            className="relative mt-6 text-balance font-serif text-[44px] font-medium leading-[0.95] tracking-[-0.02em] text-[#F4F4F5] sm:text-6xl lg:text-[82px]"
-          >
-            <span className="block">AI eyes on every</span>
-            <span className="block italic">
-              camera{' '}
-              <span className="bg-[linear-gradient(180deg,#A4BBFC_0%,#5B82F8_55%,#1E47D6_100%)] bg-clip-text text-transparent">
-                you already own.
-              </span>
-            </span>
-          </motion.h1>
+              <motion.p
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.6, delay: 0.18 }}
+                className="mt-7 max-w-[24rem] text-[15px] leading-relaxed text-current/65"
+              >
+                Real-time AI detection for cameras you already own.
+              </motion.p>
 
-          <motion.p
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.32, duration: 0.7 }}
-            className="relative mx-auto mt-7 max-w-xl text-balance text-[15px] leading-relaxed text-white/65 sm:text-base"
-          >
-            Real-time detection of fighting, assault, robbery, shooting, and intrusion across every RTSP feed
-            in your premises. Triage in under three seconds. Zero cloud dependency.
-          </motion.p>
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: 0.28 }}
+                className="mt-10 flex flex-wrap items-center gap-1"
+              >
+                <a
+                  href="#cta"
+                  className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full bg-warning px-6 py-3 text-sm font-semibold text-warning-foreground shadow-[0_6px_24px_-6px_hsl(var(--warning)/0.45)] transition-transform hover:scale-[1.02]"
+                >
+                  <span className="relative z-10">Schedule a demo</span>
+                  <ArrowRight className="relative z-10 h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                  <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
+                </a>
+                <a
+                  href="#pipeline"
+                  className="group inline-flex items-center gap-2 px-4 py-3 text-sm font-medium text-current/70 transition-colors hover:text-current"
+                >
+                  See how it works
+                  <ArrowRight className="h-3.5 w-3.5 opacity-60 transition-transform group-hover:translate-x-0.5" />
+                </a>
+              </motion.div>
+            </div>
 
-          <motion.div
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.42, duration: 0.6 }}
-            className="relative mt-10 flex flex-wrap items-center justify-center gap-3"
-          >
-            <a
-              href="#cta"
-              className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full bg-[#5B82F8] px-6 py-3 text-sm font-semibold text-white shadow-[0_4px_24px_-6px_rgba(91,130,248,0.55)] transition-transform hover:scale-[1.02]"
-            >
-              <span className="relative z-10">Schedule a demo</span>
-              <ArrowRight className="relative z-10 h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-              <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/40 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
-            </a>
-            <a
-              href="#pipeline"
-              className="group inline-flex items-center gap-2 px-2 py-3 text-sm font-medium text-white/65 transition-colors hover:text-white"
-            >
-              <PlayCircle className="h-4 w-4 text-[#5B82F8]" />
-              See how it works
-              <ArrowRight className="h-3.5 w-3.5 opacity-60 transition-transform group-hover:translate-x-0.5" />
-            </a>
-          </motion.div>
+            {/* RIGHT — showcase */}
+            <HeroShowcase />
+          </div>
         </div>
-
-        {/* PRODUCT MOCK — operator dashboard preview ─────────────── */}
-        <motion.div
-          style={{ y: mockY }}
-          initial={{ opacity: 0, y: 60 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.6, duration: 1.0, ease: [0.22, 1, 0.36, 1] }}
-          className="relative mx-auto mt-20 max-w-[1180px]"
-        >
-          {/* glow pad behind the mock — bleeds the arc into the screenshot */}
-          <div className="pointer-events-none absolute inset-x-0 -top-24 h-48 bg-[radial-gradient(ellipse_at_center,rgba(91,130,248,0.28),transparent_70%)] blur-2xl" />
-          <ProductMock />
-          {/* fade at the bottom of the mock so it dissolves into the page */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-b from-transparent to-[#0B0D10]" />
-        </motion.div>
-
-        {/* STAT ROW under the mock */}
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: '-100px' }}
-          transition={{ duration: 0.7 }}
-          className="mx-auto mt-10 grid max-w-[920px] grid-cols-1 gap-3 sm:grid-cols-3"
-        >
-          <StatusCard icon={Globe2} kicker="Cameras" value="8–30" sub="Per site · any vendor" />
-          <StatusCard icon={TrendingUp} kicker="Latency" value="2.4s" sub="Camera → operator">
-            <Sparkline />
-          </StatusCard>
-          <StatusCard icon={ShieldCheck} kicker="Confidence" value="94%" sub="Tier-2 verified" />
-        </motion.div>
       </div>
-
-      {/* CRIME MARQUEE — synced with terminal */}
-      <CrimeMarquee active={activeClass} />
-
-      {/* INFERENCE TERMINAL — drives the active class */}
-      <div className="relative mx-auto mt-10 max-w-[1180px] px-5 sm:px-8 lg:px-12">
-        <InferenceTerminal onActiveClass={setActiveClass} />
-      </div>
-
-      {/* fade into next section */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-[#0B0D10]" />
     </section>
   );
 }
 
-/* Animated grid + drifting beams + periodic scan-line sweep */
-function BackgroundField({ scrollProgress }: { scrollProgress: MotionValue<number> }) {
-  const gridY = useTransform(scrollProgress, [0, 1], [0, 60]);
+/* ── Stylized product showcase (replaces the busy product mock) ────────── */
+function HeroShowcase() {
   return (
-    <>
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(91,130,248,0.08),transparent_60%)]" />
+    <div className="relative mx-auto w-full max-w-[460px]">
+      {/* Top: 3 concept circles with sparkle decorations */}
       <motion.div
-        aria-hidden
-        style={{ y: gridY }}
-        className="pointer-events-none absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.6, delay: 0.35 }}
+        className="relative flex items-center justify-center gap-3"
       >
-        <div
-          className="absolute inset-0 opacity-[0.16]"
-          style={{
-            backgroundImage:
-              'linear-gradient(rgba(245,242,236,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(245,242,236,0.06) 1px, transparent 1px)',
-            backgroundSize: '64px 64px',
-          }}
+        <ConceptCircle icon={Eye} />
+        <ConceptCircle icon={Camera} />
+        <ConceptCircle icon={ShieldCheck} />
+
+        <Sparkles
+          className="absolute -left-2 -top-3 h-3.5 w-3.5 text-current/40"
+          aria-hidden
+        />
+        <Sparkles
+          className="absolute -right-3 top-1 h-3 w-3 text-warning/80"
+          aria-hidden
         />
       </motion.div>
-      {/* vertical light beams */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-        {[12, 28, 52, 74, 88].map((leftPct, i) => (
-          <motion.span
-            key={i}
-            className="absolute top-0 h-full w-px bg-gradient-to-b from-transparent via-[#5B82F8]/15 to-transparent"
-            style={{ left: `${leftPct}%` }}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: [0, 0.7, 0] }}
-            transition={{ duration: 4 + i * 0.6, delay: i * 0.4, repeat: Infinity, ease: 'easeInOut' }}
-          />
-        ))}
-      </div>
-      {/* periodic full-height scan sweep */}
+
+      {/* DETECT / VERIFY / DISPATCH */}
       <motion.div
-        aria-hidden
-        className="pointer-events-none absolute inset-y-0 w-[180px]"
-        style={{
-          background:
-            'linear-gradient(90deg, transparent 0%, rgba(91,130,248,0.04) 35%, rgba(91,130,248,0.18) 50%, rgba(91,130,248,0.04) 65%, transparent 100%)',
-        }}
-        initial={{ x: '-180px' }}
-        animate={{ x: ['-180px', 'calc(100vw + 180px)'] }}
-        transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut', repeatDelay: 3 }}
-      />
-    </>
-  );
-}
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.6, delay: 0.5 }}
+        className="mt-8 flex items-center justify-center gap-2"
+      >
+        <StagePill label="DETECT" />
+        <StagePill label="VERIFY" active />
+        <StagePill label="DISPATCH" />
+      </motion.div>
 
-/* ── Luminous horizon arc behind the headline (Humanly-inspired, retuned to NV-green) ── */
-function HorizonArc() {
-  return (
-    <motion.div
-      aria-hidden
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ delay: 0.8, duration: 1.4 }}
-      className="pointer-events-none absolute inset-x-[-18%] top-[52%] -z-0 h-[480px]"
-    >
-      <svg viewBox="0 0 1000 420" preserveAspectRatio="none" className="h-full w-full">
-        <defs>
-          <linearGradient id="arc-grad" x1="0" y1="0" x2="1000" y2="0" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stopColor="#5B82F8" stopOpacity="0" />
-            <stop offset="0.18" stopColor="#5B82F8" stopOpacity="0.55" />
-            <stop offset="0.5" stopColor="#A4BBFC" stopOpacity="1" />
-            <stop offset="0.82" stopColor="#5B82F8" stopOpacity="0.55" />
-            <stop offset="1" stopColor="#5B82F8" stopOpacity="0" />
-          </linearGradient>
-          <filter id="arc-blur-soft" x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="14" />
-          </filter>
-          <filter id="arc-blur-tight" x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="2" />
-          </filter>
-        </defs>
-        {/* outer halo (very soft) */}
-        <motion.path
-          d="M -50 80 Q 500 460 1050 80"
-          fill="none"
-          stroke="url(#arc-grad)"
-          strokeWidth="14"
-          filter="url(#arc-blur-soft)"
-          opacity="0.55"
-          initial={{ pathLength: 0 }}
-          animate={{ pathLength: 1 }}
-          transition={{ duration: 1.6, ease: 'easeOut', delay: 0.3 }}
-        />
-        {/* mid glow */}
-        <motion.path
-          d="M -50 80 Q 500 460 1050 80"
-          fill="none"
-          stroke="url(#arc-grad)"
-          strokeWidth="3"
-          filter="url(#arc-blur-tight)"
-          opacity="0.95"
-          initial={{ pathLength: 0 }}
-          animate={{ pathLength: 1 }}
-          transition={{ duration: 1.6, ease: 'easeOut', delay: 0.45 }}
-        />
-        {/* sharp line on top */}
-        <motion.path
-          d="M -50 80 Q 500 460 1050 80"
-          fill="none"
-          stroke="url(#arc-grad)"
-          strokeWidth="1"
-          opacity="0.9"
-          initial={{ pathLength: 0 }}
-          animate={{ pathLength: 1 }}
-          transition={{ duration: 1.8, ease: 'easeOut', delay: 0.55 }}
-        />
-        {/* sweeping bright pulse along the arc */}
-        <motion.circle
-          r="3.5"
-          fill="#A4BBFC"
-          filter="url(#arc-blur-tight)"
-        >
-          <animateMotion dur="6s" repeatCount="indefinite" path="M -50 80 Q 500 460 1050 80" />
-        </motion.circle>
-      </svg>
-    </motion.div>
-  );
-}
-
-/* ── Operator-dashboard product mock (Humanly-style hero anchor) ──────── */
-function ProductMock() {
-  return (
-    <div
-      className="relative overflow-hidden rounded-[20px] border border-white/10 bg-[rgba(11,13,16,0.85)] shadow-[0_60px_120px_-30px_rgba(0,0,0,0.95),0_0_0_1px_rgba(91,130,248,0.06)] backdrop-blur-2xl"
-      style={{ transform: 'perspective(2000px) rotateX(2deg)' }}
-    >
-      {/* window chrome */}
-      <div className="flex items-center gap-3 border-b border-white/8 bg-[rgba(6,17,14,0.7)] px-4 py-2.5">
-        <div className="flex gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-rose-500/80" />
-          <span className="h-2.5 w-2.5 rounded-full bg-amber-400/80" />
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/80" />
-        </div>
-        <div className="ml-3 hidden items-center gap-2 font-mono text-[11px] text-white/45 sm:flex">
-          <BrandMark size={14} />
-          <span>nigraan / operator console</span>
-        </div>
-        <div className="ml-auto flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.18em] text-emerald-300">
+      {/* Alert card */}
+      <motion.div
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.7, delay: 0.65 }}
+        className="mt-6 rounded-2xl border border-current/15 bg-current/[0.04] p-4 backdrop-blur-sm"
+      >
+        <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.2em] text-current/50">
           <span className="relative flex h-1.5 w-1.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-destructive opacity-75" />
+            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-destructive" />
           </span>
-          live · 12 streams
+          Alert · CAM-04 · Lobby
         </div>
-      </div>
-
-      {/* dashboard body: sidebar + camera grid + alert queue */}
-      <div className="grid h-[460px] grid-cols-[180px_1fr] sm:grid-cols-[180px_1fr_280px]">
-        {/* sidebar */}
-        <div className="hidden border-r border-white/8 bg-[rgba(11,13,16,0.5)] p-3 sm:block">
-          <div className="mb-3 px-2 font-mono text-[9px] uppercase tracking-[0.2em] text-white/35">
-            Operator console
-          </div>
-          {[
-            { icon: LayoutGrid, label: 'Camera Grid', active: true },
-            { icon: Bell, label: 'Alerts', count: 7 },
-            { icon: FileVideo, label: 'Evidence' },
-            { icon: Footprints, label: 'Trail' },
-            { icon: Activity, label: 'System' },
-          ].map((item) => {
-            const Ic = item.icon;
-            return (
-              <div
-                key={item.label}
-                className={`mb-1 flex items-center gap-2.5 rounded-md px-2.5 py-2 text-xs ${
-                  item.active
-                    ? 'bg-[#5B82F8]/12 text-[#A4BBFC]'
-                    : 'text-white/55'
-                }`}
-              >
-                <Ic className={`h-3.5 w-3.5 ${item.active ? 'text-[#5B82F8]' : 'text-white/45'}`} />
-                <span className="flex-1 truncate">{item.label}</span>
-                {item.count != null && (
-                  <span className="rounded-full bg-rose-500/85 px-1.5 text-[9px] font-bold text-white">
-                    {item.count}
-                  </span>
-                )}
-              </div>
-            );
-          })}
-          <div className="mt-6 rounded-lg border border-white/8 bg-white/[0.02] p-2.5">
-            <div className="font-mono text-[9px] uppercase tracking-wider text-white/40">Pipeline</div>
-            <div className="mt-1.5 flex items-center gap-2 text-[11px] text-white/70">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              All gates green
-            </div>
-          </div>
-        </div>
-
-        {/* main camera grid */}
-        <div className="overflow-hidden p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <div>
-              <div className="font-mono text-[9px] uppercase tracking-[0.2em] text-white/35">
-                live camera grid
-              </div>
-              <div className="text-[12px] font-semibold text-white/85">8 active feeds · 12 cameras</div>
-            </div>
-            <div className="hidden gap-1 rounded-md border border-white/8 bg-white/[0.02] p-1 text-[10px] sm:flex">
-              {['2×2', '3×3', '4×4'].map((l, i) => (
-                <span
-                  key={l}
-                  className={`rounded-sm px-2 py-1 font-mono ${
-                    i === 1 ? 'bg-[#5B82F8]/15 text-[#A4BBFC]' : 'text-white/55'
-                  }`}
-                >
-                  {l}
-                </span>
-              ))}
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            <CameraTileMock src={NIGHT_FEED} id="01" zone="LOBBY" alert />
-            <CameraTileMock id="02" zone="GATE-N" gradient={1} />
-            <CameraTileMock src={POST_FEED} id="04" zone="PERIMETER" />
-            <CameraTileMock id="05" zone="POOL" gradient={2} />
-            <CameraTileMock src={STAIR_FEED} id="07" zone="STAIRS" />
-            <CameraTileMock id="11" zone="BLOCK-C" gradient={3} offline />
-          </div>
-        </div>
-
-        {/* alert queue panel */}
-        <div className="hidden border-l border-white/8 bg-[rgba(11,13,16,0.45)] p-3 lg:block">
-          <div className="mb-3 flex items-center justify-between">
-            <div>
-              <div className="font-mono text-[9px] uppercase tracking-[0.2em] text-white/35">
-                alert queue
-              </div>
-              <div className="text-[12px] font-semibold text-white/85">Live AI detections</div>
-            </div>
-            <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-white">3</span>
-          </div>
-          <AlertRowMock priority="HIGH" crime="INTRUSION" cam="04" conf={0.94} ago="just now" />
-          <AlertRowMock priority="MEDIUM" crime="FIGHTING" cam="08" conf={0.79} ago="42s" />
-          <AlertRowMock priority="LOW" crime="LOITER" cam="02" conf={0.61} ago="2m" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function CameraTileMock({
-  src,
-  id,
-  zone,
-  alert,
-  offline,
-  gradient,
-}: {
-  src?: string;
-  id: string;
-  zone: string;
-  alert?: boolean;
-  offline?: boolean;
-  gradient?: 1 | 2 | 3;
-}) {
-  const grad =
-    gradient === 1
-      ? 'bg-gradient-to-br from-[#0e1d18] via-[#0a1612] to-[#0B0D10]'
-      : gradient === 2
-      ? 'bg-gradient-to-tr from-[#0c1a16] via-[#0a1714] to-[#0B0D10]'
-      : 'bg-gradient-to-bl from-[#0d1b17] via-[#13161B] to-[#0B0D10]';
-
-  return (
-    <div
-      className={`relative overflow-hidden rounded-md border ${
-        alert ? 'border-rose-500/60 shadow-[0_0_0_1px_rgba(244,63,94,0.35)]' : 'border-white/8'
-      } ${grad}`}
-    >
-      <div className="aspect-video w-full">
-        {src && !offline ? (
-          <img
-            src={src}
-            alt=""
-            className="h-full w-full object-cover opacity-80 [filter:saturate(0.55)_brightness(0.85)_contrast(1.05)]"
-          />
-        ) : null}
-        {offline && (
-          <div className="flex h-full w-full flex-col items-center justify-center text-white/35">
-            <WifiOff className="mb-1 h-4 w-4" />
-            <span className="font-mono text-[8.5px] uppercase tracking-widest">signal lost</span>
-          </div>
-        )}
-      </div>
-      {/* scanlines */}
-      {!offline && (
-        <div
-          className="pointer-events-none absolute inset-0 mix-blend-overlay opacity-40"
-          style={{
-            backgroundImage:
-              'repeating-linear-gradient(0deg, rgba(0,0,0,0.5) 0px, rgba(0,0,0,0.5) 1px, transparent 1px, transparent 3px)',
-          }}
-        />
-      )}
-      {/* top label */}
-      <div className="absolute inset-x-0 top-0 flex items-center justify-between px-1.5 py-1 text-[8.5px] text-white">
-        <span className="flex items-center gap-1 rounded-sm bg-black/55 px-1 py-0.5 font-mono backdrop-blur">
-          <span className={`h-1 w-1 rounded-full ${offline ? 'bg-rose-500' : 'bg-emerald-400'}`} />
-          CAM-{id}
-        </span>
-        {!offline && (
-          <span className="flex items-center gap-1 rounded-sm bg-black/55 px-1 py-0.5 font-mono backdrop-blur">
-            <span className="h-1 w-1 animate-pulse rounded-full bg-rose-500" />
-            REC
+        <p className="mt-2 font-serif text-[20px] font-medium leading-tight">
+          Intrusion detected · 0.94
+        </p>
+        <div className="mt-4 flex items-center gap-2">
+          <span className="rounded-full bg-success/90 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-success-foreground">
+            Verify
           </span>
-        )}
-      </div>
-      {/* bottom zone */}
-      <div className="absolute inset-x-0 bottom-0 px-1.5 py-1 text-[8.5px] text-white/60">
-        <span className="rounded-sm bg-black/45 px-1 py-0.5 font-mono backdrop-blur">{zone}</span>
-      </div>
-      {/* alert overlay */}
-      {alert && (
-        <>
-          <motion.div
-            className="absolute left-[28%] top-[18%] h-[58%] w-[44%] border-2 border-rose-500"
-            initial={{ scale: 0.94, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ delay: 1.4, duration: 0.5 }}
-            style={{ boxShadow: '0 0 16px rgba(244,63,94,0.4)' }}
-          >
-            <span className="absolute -top-4 left-0 rounded-sm bg-rose-500 px-1 py-0.5 font-mono text-[8px] font-bold uppercase tracking-wider text-white">
-              Intrusion · 94%
-            </span>
-          </motion.div>
+          <span className="rounded-full border border-current/20 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-current/75">
+            Evidence
+          </span>
+          <span className="ml-auto font-mono text-[10px] text-current/40">+2s</span>
+        </div>
+      </motion.div>
+
+      {/* Crime class chips */}
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.6, delay: 0.8 }}
+        className="mt-7 flex flex-wrap items-center justify-center gap-1.5"
+      >
+        {CRIME_CLASSES.map((c) => (
           <span
-            className="pointer-events-none absolute inset-0 rounded-md"
-            style={{ boxShadow: 'inset 0 0 24px rgba(244,63,94,0.18)' }}
-          />
-        </>
-      )}
-    </div>
-  );
-}
-
-function AlertRowMock({
-  priority,
-  crime,
-  cam,
-  conf,
-  ago,
-}: {
-  priority: 'HIGH' | 'MEDIUM' | 'LOW';
-  crime: string;
-  cam: string;
-  conf: number;
-  ago: string;
-}) {
-  const tone =
-    priority === 'HIGH'
-      ? 'border-rose-500/40 bg-rose-500/[0.06] text-rose-300'
-      : priority === 'MEDIUM'
-      ? 'border-amber-400/35 bg-amber-400/[0.05] text-amber-300'
-      : 'border-white/10 bg-white/[0.02] text-white/55';
-
-  return (
-    <div className="mb-2 rounded-lg border border-white/8 bg-white/[0.015] p-2.5">
-      <div className="mb-1.5 flex items-center justify-between">
-        <span
-          className={`inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider ${tone}`}
-        >
-          <Siren className="h-2.5 w-2.5" />
-          {priority}
-        </span>
-        <span className="font-mono text-[9px] text-white/35">{ago}</span>
-      </div>
-      <div className="text-[11px] font-semibold text-white/85">{crime}</div>
-      <div className="mt-0.5 flex items-center justify-between text-[10px] text-white/45">
-        <span className="font-mono">CAM-{cam}</span>
-        <span className="font-mono">conf {Math.round(conf * 100)}%</span>
-      </div>
-      <div className="mt-2 flex gap-1">
-        <span className="flex-1 rounded-sm bg-emerald-500/15 px-1.5 py-1 text-center font-mono text-[9px] font-bold text-emerald-300">
-          VERIFY
-        </span>
-        <span className="flex-1 rounded-sm bg-white/[0.04] px-1.5 py-1 text-center font-mono text-[9px] text-white/50">
-          DISMISS
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/* ── Status card row (left column under CTAs) ─────────────────────────── */
-function StatusCard({
-  icon: Icon,
-  kicker,
-  value,
-  sub,
-  children,
-}: {
-  icon: typeof Globe2;
-  kicker: string;
-  value: string;
-  sub: string;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="rounded-2xl border border-white/8 bg-[rgba(19,22,27,0.7)] p-3.5 backdrop-blur-xl">
-      <div className="flex items-center justify-between">
-        <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/50">{kicker}</span>
-        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-white/[0.05] text-[#5B82F8]">
-          <Icon className="h-3.5 w-3.5" />
-        </span>
-      </div>
-      <p className="mt-2 font-serif text-[26px] font-medium tabular-nums leading-none text-[#F4F4F5]">
-        {value}
-      </p>
-      <p className="mt-1 text-[11px] text-white/45">{sub}</p>
-      {children}
-    </div>
-  );
-}
-
-function Sparkline() {
-  const points = useMemo(
-    () => Array.from({ length: 24 }, (_, i) => 0.3 + det(i, 7) * 0.7),
-    [],
-  );
-  const path = points
-    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${(i / (points.length - 1)) * 180} ${28 - p * 24}`)
-    .join(' ');
-  return (
-    <svg viewBox="0 0 180 32" className="mt-2 h-7 w-full">
-      <motion.path
-        d={path}
-        fill="none"
-        stroke="#5B82F8"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        initial={{ pathLength: 0 }}
-        animate={{ pathLength: 1 }}
-        transition={{ duration: 2.2, ease: 'easeOut', delay: 1.4 }}
-      />
-    </svg>
-  );
-}
-
-/* ────────────────────────────────────────────────────────────────────────── */
-/* Crime marquee                                                             */
-/* ────────────────────────────────────────────────────────────────────────── */
-function CrimeMarquee({ active }: { active: CrimeClass }) {
-  // Build a long list so the loop is seamless.
-  const loop = useMemo(() => Array.from({ length: 6 }, () => CRIME_CLASSES).flat(), []);
-  return (
-    <div className="relative mt-16 border-y border-white/8 bg-[rgba(11,13,16,0.6)] py-5 backdrop-blur-sm">
-      <div className="absolute inset-y-0 left-0 z-10 w-32 bg-gradient-to-r from-[#0B0D10] to-transparent" />
-      <div className="absolute inset-y-0 right-0 z-10 w-32 bg-gradient-to-l from-[#0B0D10] to-transparent" />
-      <motion.div
-        className="flex gap-12 whitespace-nowrap"
-        animate={{ x: ['0%', '-50%'] }}
-        transition={{ duration: 38, ease: 'linear', repeat: Infinity }}
-      >
-        {loop.map((c, i) => {
-          const isActive = c === active;
-          return (
-            <span
-              key={i}
-              className={`flex shrink-0 items-center gap-3 font-serif text-[34px] font-medium tracking-tight transition-colors duration-500 sm:text-[44px] ${
-                isActive ? 'text-[#5B82F8]' : 'text-white/30'
-              }`}
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full transition-colors duration-500 ${
-                  isActive ? 'bg-[#5B82F8] shadow-[0_0_14px_rgba(91,130,248,0.6)]' : 'bg-white/20'
-                }`}
-              />
-              <span className="italic">{c}</span>
-            </span>
-          );
-        })}
+            key={c}
+            className="rounded-full border border-current/15 bg-current/[0.03] px-2.5 py-1 font-mono text-[9.5px] uppercase tracking-[0.16em] text-current/70"
+          >
+            {c}
+          </span>
+        ))}
       </motion.div>
     </div>
   );
 }
 
-/* ────────────────────────────────────────────────────────────────────────── */
-/* Streaming inference terminal                                              */
-/* ────────────────────────────────────────────────────────────────────────── */
-type LogLine = {
-  ts: string;
-  body: string;
-  tone: 'muted' | 'accept' | 'tier' | 'alert';
-  cls?: CrimeClass;
-};
-
-const SCRIPT: LogLine[] = [
-  { ts: '03:12:18', body: 'cam-12 · motion 4.2% · accept', tone: 'muted' },
-  { ts: '03:12:18', body: 'cam-04 · person yolo · bbox(0.42, 0.31, 0.18, 0.62)', tone: 'accept' },
-  { ts: '03:12:19', body: 'cam-04 · tier-1 efficientnet · class=intrusion · 0.87', tone: 'tier', cls: 'INTRUSION' },
-  { ts: '03:12:20', body: 'cam-04 · tier-2 videomae · class=intrusion · 0.94 ✓', tone: 'tier', cls: 'INTRUSION' },
-  { ts: '03:12:20', body: 'alert#A-2841 · priority=HIGH · push→operator', tone: 'alert', cls: 'INTRUSION' },
-  { ts: '03:12:31', body: 'cam-08 · person yolo · bbox(0.51, 0.22, 0.21, 0.69)', tone: 'accept' },
-  { ts: '03:12:32', body: 'cam-08 · tier-1 efficientnet · class=fighting · 0.79', tone: 'tier', cls: 'FIGHTING' },
-  { ts: '03:12:33', body: 'cam-08 · tier-2 videomae · class=fighting · 0.91 ✓', tone: 'tier', cls: 'FIGHTING' },
-  { ts: '03:12:33', body: 'alert#A-2842 · priority=HIGH · push→operator', tone: 'alert', cls: 'FIGHTING' },
-  { ts: '03:12:48', body: 'cam-02 · weapon-detector · firearm · 0.88', tone: 'tier', cls: 'SHOOTING' },
-  { ts: '03:12:49', body: 'alert#A-2843 · priority=CRITICAL · push→all', tone: 'alert', cls: 'SHOOTING' },
-  { ts: '03:13:02', body: 'cam-07 · tier-1 efficientnet · class=robbery · 0.82', tone: 'tier', cls: 'ROBBERY' },
-  { ts: '03:13:03', body: 'cam-07 · tier-2 videomae · class=robbery · 0.93 ✓', tone: 'tier', cls: 'ROBBERY' },
-  { ts: '03:13:18', body: 'cam-15 · tier-1 efficientnet · class=assault · 0.76', tone: 'tier', cls: 'ASSAULT' },
-  { ts: '03:13:19', body: 'cam-15 · tier-2 videomae · class=assault · 0.89 ✓', tone: 'tier', cls: 'ASSAULT' },
-];
-
-function InferenceTerminal({ onActiveClass }: { onActiveClass: (c: CrimeClass) => void }) {
-  const [cursor, setCursor] = useState(0);
-
-  useEffect(() => {
-    const id = setInterval(() => setCursor((c) => (c + 1) % SCRIPT.length), 1800);
-    return () => clearInterval(id);
-  }, []);
-
-  // Notify parent whenever a line with a class scrolls to the bottom (most-recent).
-  useEffect(() => {
-    const recent = SCRIPT[cursor];
-    if (recent.cls) onActiveClass(recent.cls);
-  }, [cursor, onActiveClass]);
-
-  // Render the last 5 lines ending at cursor.
-  const visible = useMemo(() => {
-    const arr: LogLine[] = [];
-    for (let k = 4; k >= 0; k--) {
-      arr.push(SCRIPT[(cursor - k + SCRIPT.length) % SCRIPT.length]);
-    }
-    return arr;
-  }, [cursor]);
-
+function ConceptCircle({ icon: Icon }: { icon: typeof Eye }) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-white/8 bg-[rgba(11,13,16,0.55)] shadow-[0_30px_80px_-30px_rgba(0,0,0,0.8)] backdrop-blur-xl">
-      <div className="flex items-center justify-between border-b border-white/8 px-4 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-rose-500/80" />
-          <span className="h-2.5 w-2.5 rounded-full bg-amber-400/80" />
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/80" />
-          <span className="ml-3 font-mono text-[11px] uppercase tracking-[0.18em] text-white/45">
-            inference.log · live tail
-          </span>
-        </div>
-        <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-white/45">
-          <span className="relative flex h-1.5 w-1.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
-          </span>
-          streaming
-        </div>
-      </div>
+    <span className="flex h-14 w-14 items-center justify-center rounded-full border border-current/20 bg-current/[0.05] backdrop-blur">
+      <Icon className="h-5 w-5 text-current/85" />
+    </span>
+  );
+}
 
-      <div className="relative h-[160px] px-4 py-3 font-mono text-[12.5px] leading-[1.85]">
-        <AnimatePresence initial={false}>
-          {visible.map((line, idx) => {
-            const opacity = 0.35 + idx * 0.16;
-            const isLast = idx === visible.length - 1;
-            return (
-              <motion.div
-                key={`${cursor}-${idx}`}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.4 }}
-                className="flex gap-3 truncate"
-              >
-                <span className="text-white/35">[{line.ts}]</span>
-                <span
-                  className={
-                    line.tone === 'muted'
-                      ? 'text-white/55'
-                      : line.tone === 'accept'
-                      ? 'text-white/75'
-                      : line.tone === 'tier'
-                      ? 'text-[#5B82F8]'
-                      : 'text-rose-400'
-                  }
-                >
-                  {line.body}
-                  {isLast && (
-                    <motion.span
-                      className="ml-1 inline-block h-3.5 w-[7px] translate-y-0.5 bg-[#5B82F8]"
-                      animate={{ opacity: [1, 0, 1] }}
-                      transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
-                    />
-                  )}
-                </span>
-              </motion.div>
-            );
-          })}
-        </AnimatePresence>
-      </div>
-    </div>
+function StagePill({ label, active }: { label: string; active?: boolean }) {
+  if (active) {
+    return (
+      <span className="inline-flex items-center gap-2 rounded-full bg-warning px-4 py-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-warning-foreground shadow-[0_4px_16px_-4px_hsl(var(--warning)/0.45)]">
+        <span className="h-1.5 w-1.5 rounded-full bg-warning-foreground" />
+        {label}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center rounded-full border border-current/15 bg-current/[0.04] px-4 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-current/65">
+      {label}
+    </span>
   );
 }
 
@@ -976,8 +423,8 @@ function StatStrip() {
     { kpi: '0', label: 'Cloud dependencies for core flow' },
   ];
   return (
-    <section className="relative border-y border-white/5 bg-[#13161B]">
-      <div className="mx-auto grid max-w-[1440px] grid-cols-2 divide-x divide-white/5 px-5 sm:px-8 md:grid-cols-4 lg:px-12">
+    <section className="relative border-y border-foreground/5 bg-card">
+      <div className="mx-auto grid max-w-[1440px] grid-cols-2 divide-x divide-foreground/5 px-5 sm:px-8 md:grid-cols-4 lg:px-12">
         {items.map((it, i) => (
           <motion.div
             key={it.kpi}
@@ -987,10 +434,10 @@ function StatStrip() {
             transition={{ delay: i * 0.08, duration: 0.6 }}
             className="px-6 py-7"
           >
-            <p className="font-serif text-3xl font-medium tracking-tight text-[#F4F4F5] sm:text-4xl">
+            <p className="font-serif text-3xl font-medium tracking-tight text-foreground sm:text-4xl">
               {it.kpi}
             </p>
-            <p className="mt-1 text-xs text-white/55">{it.label}</p>
+            <p className="mt-1 text-xs text-foreground/55">{it.label}</p>
           </motion.div>
         ))}
       </div>
@@ -1034,14 +481,14 @@ function Problems() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: '-100px' }}
               transition={{ delay: i * 0.1, duration: 0.7 }}
-              className="group relative overflow-hidden rounded-2xl border border-white/8 bg-gradient-to-b from-white/[0.03] to-transparent p-7 transition-colors hover:border-[#5B82F8]/25"
+              className="group relative overflow-hidden rounded-2xl border border-foreground/8 bg-gradient-to-b from-white/[0.03] to-transparent p-7 transition-colors hover:border-primary/25"
             >
-              <div className="mb-5 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-white/[0.04] text-[#5B82F8] transition-colors group-hover:bg-[#5B82F8]/10">
+              <div className="mb-5 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-foreground/[0.04] text-primary transition-colors group-hover:bg-primary/10">
                 <it.icon className="h-5 w-5" />
               </div>
-              <h3 className="font-serif text-2xl font-medium text-[#F4F4F5]">{it.title}</h3>
-              <p className="mt-3 text-sm leading-relaxed text-white/60">{it.body}</p>
-              <span className="absolute -right-10 -top-10 h-32 w-32 rounded-full bg-[#5B82F8]/10 opacity-0 blur-2xl transition-opacity group-hover:opacity-100" />
+              <h3 className="font-serif text-2xl font-medium text-foreground">{it.title}</h3>
+              <p className="mt-3 text-sm leading-relaxed text-foreground/60">{it.body}</p>
+              <span className="absolute -right-10 -top-10 h-32 w-32 rounded-full bg-primary/10 opacity-0 blur-2xl transition-opacity group-hover:opacity-100" />
             </motion.div>
           ))}
         </div>
@@ -1058,7 +505,7 @@ function SectionLabel({ kicker, title }: { kicker: string; title: string }) {
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true }}
         transition={{ duration: 0.5 }}
-        className="mb-3 font-mono text-[11px] uppercase tracking-[0.22em] text-[#5B82F8]/85"
+        className="mb-3 font-mono text-[11px] uppercase tracking-[0.22em] text-primary/85"
       >
         {kicker}
       </motion.p>
@@ -1067,7 +514,7 @@ function SectionLabel({ kicker, title }: { kicker: string; title: string }) {
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true }}
         transition={{ duration: 0.7 }}
-        className="text-balance font-serif text-4xl font-medium leading-[1.05] tracking-tight text-[#F4F4F5] sm:text-5xl"
+        className="text-balance font-serif text-4xl font-medium leading-[1.05] tracking-tight text-foreground sm:text-5xl"
       >
         {title}
       </motion.h2>
@@ -1093,25 +540,25 @@ function Pipeline() {
 
   return (
     <section id="pipeline" className="relative overflow-hidden py-28">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(91,130,248,0.08),transparent_70%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,hsl(var(--primary)/0.08),transparent_70%)]" />
       <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
         <div className="flex flex-col items-start justify-between gap-6 md:flex-row md:items-end">
           <SectionLabel
             kicker="Why it runs on a mini-PC"
             title="A multi-stage funnel that drops 99% of frames before the heavy model ever wakes up."
           />
-          <p className="max-w-sm text-sm text-white/55">
+          <p className="max-w-sm text-sm text-foreground/55">
             Each gate kills work that doesn&rsquo;t deserve a GPU. What survives is rare, urgent, and worth
             verifying.
           </p>
         </div>
 
-        <div className="mt-14 overflow-hidden rounded-3xl border border-white/8 bg-gradient-to-b from-white/[0.02] to-transparent p-6 sm:p-10">
-          <div className="grid grid-cols-9 gap-1 font-mono text-[10px] uppercase tracking-wider text-white/45">
+        <div className="mt-14 overflow-hidden rounded-3xl border border-foreground/8 bg-gradient-to-b from-white/[0.02] to-transparent p-6 sm:p-10">
+          <div className="grid grid-cols-9 gap-1 font-mono text-[10px] uppercase tracking-wider text-foreground/45">
             {stages.map((s) => (
               <div key={s.name} className="text-center">
-                <div className="text-[#5B82F8]/85">{s.name}</div>
-                <div className="mt-0.5 text-[9px] text-white/30">{s.detail}</div>
+                <div className="text-primary/85">{s.name}</div>
+                <div className="mt-0.5 text-[9px] text-foreground/30">{s.detail}</div>
               </div>
             ))}
           </div>
@@ -1122,7 +569,7 @@ function Pipeline() {
 
           <div className="mt-8 grid grid-cols-9 gap-1">
             {stages.map((s, i) => (
-              <div key={i} className="relative h-1 overflow-hidden rounded-full bg-white/8">
+              <div key={i} className="relative h-1 overflow-hidden rounded-full bg-foreground/10">
                 <motion.span
                   initial={{ scaleX: 0 }}
                   whileInView={{ scaleX: s.survive }}
@@ -1133,7 +580,7 @@ function Pipeline() {
               </div>
             ))}
           </div>
-          <div className="mt-3 grid grid-cols-9 gap-1 text-center font-mono text-[10px] text-white/55">
+          <div className="mt-3 grid grid-cols-9 gap-1 text-center font-mono text-[10px] text-foreground/55">
             {stages.map((s, i) => (
               <div key={i} className="tabular-nums">
                 {Math.round(s.survive * 100)}%
@@ -1146,12 +593,12 @@ function Pipeline() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.7 }}
-            className="mt-10 flex flex-col items-center gap-3 rounded-xl border border-[#5B82F8]/20 bg-[#5B82F8]/[0.04] py-5 text-center"
+            className="mt-10 flex flex-col items-center gap-3 rounded-xl border border-primary/20 bg-primary/[0.04] py-5 text-center"
           >
-            <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#5B82F8]/90">Result</span>
-            <p className="max-w-md text-balance font-serif text-2xl text-[#F4F4F5]">
+            <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-primary/90">Result</span>
+            <p className="max-w-md text-balance font-serif text-2xl text-foreground">
               From <span className="tabular-nums">100</span> frames per second per camera, fewer than{' '}
-              <span className="text-[#5B82F8] tabular-nums">1</span> ever wake the heavy model.
+              <span className="text-primary tabular-nums">1</span> ever wake the heavy model.
             </p>
           </motion.div>
         </div>
@@ -1177,12 +624,12 @@ function PipelineLane({ stages }: { stages: { survive: number }[] }) {
       {stages.map((_, i) => (
         <div
           key={i}
-          className="absolute inset-y-0 w-px bg-white/8"
+          className="absolute inset-y-0 w-px bg-foreground/10"
           style={{ left: `${(i / (stages.length - 1)) * 100}%` }}
         />
       ))}
       {[0.18, 0.34, 0.5, 0.66, 0.82].map((y, i) => (
-        <div key={i} className="absolute h-px w-full bg-white/[0.04]" style={{ top: `${y * 100}%` }} />
+        <div key={i} className="absolute h-px w-full bg-foreground/[0.04]" style={{ top: `${y * 100}%` }} />
       ))}
       {particles.map((p) => (
         <PipelineParticle key={p.id} delay={p.delay} seed={p.seed} track={p.track} stages={stages} />
@@ -1217,7 +664,9 @@ function PipelineParticle({
   return (
     <motion.span
       className={`absolute h-1.5 w-1.5 rounded-full ${
-        isSurvivor ? 'bg-[#5B82F8] shadow-[0_0_10px_rgba(91,130,248,0.7)]' : 'bg-white/55'
+        isSurvivor
+          ? 'bg-primary shadow-[0_0_10px_hsl(var(--primary)/0.7)]'
+          : 'bg-foreground/55'
       }`}
       style={{ top: `${yPct * 100}%`, left: `${startX}%` }}
       initial={{ opacity: 0, x: 0 }}
@@ -1265,17 +714,17 @@ function Roles() {
               viewport={{ once: true, margin: '-80px' }}
               transition={{ delay: i * 0.08, duration: 0.6 }}
               whileHover={{ y: -4 }}
-              className="group relative flex flex-col overflow-hidden rounded-2xl border border-white/8 bg-white/[0.02] p-5 transition-colors hover:border-[#5B82F8]/25 hover:bg-white/[0.04]"
+              className="group relative flex flex-col overflow-hidden rounded-2xl border border-foreground/8 bg-foreground/[0.02] p-5 transition-colors hover:border-primary/25 hover:bg-foreground/[0.04]"
             >
-              <div className="mb-5 inline-flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.04] text-[#5B82F8]">
+              <div className="mb-5 inline-flex h-9 w-9 items-center justify-center rounded-xl bg-foreground/[0.04] text-primary">
                 <r.icon className="h-4.5 w-4.5" />
               </div>
-              <h3 className="font-serif text-xl font-medium text-[#F4F4F5]">{r.name}</h3>
-              <p className="mt-2 flex-1 text-[13px] leading-relaxed text-white/55">{r.body}</p>
-              <span className="mt-5 font-mono text-[10px] uppercase tracking-[0.18em] text-white/35">
+              <h3 className="font-serif text-xl font-medium text-foreground">{r.name}</h3>
+              <p className="mt-2 flex-1 text-[13px] leading-relaxed text-foreground/55">{r.body}</p>
+              <span className="mt-5 font-mono text-[10px] uppercase tracking-[0.18em] text-foreground/35">
                 {r.tag}
               </span>
-              <span className="absolute right-4 top-4 text-white/20 transition-all group-hover:translate-x-1 group-hover:translate-y-[-2px] group-hover:text-[#5B82F8]">
+              <span className="absolute right-4 top-4 text-foreground/20 transition-all group-hover:translate-x-1 group-hover:translate-y-[-2px] group-hover:text-primary">
                 <ArrowUpRight className="h-4 w-4" />
               </span>
             </motion.div>
@@ -1301,19 +750,19 @@ function OfflineMoment() {
       <div className="mx-auto grid max-w-[1440px] items-center gap-14 px-5 sm:px-8 lg:grid-cols-2 lg:px-12">
         <div>
           <SectionLabel kicker="The unplug test" title="Pull the cable. Nigraan keeps detecting." />
-          <p className="mt-6 max-w-md text-[15px] leading-relaxed text-white/65">
+          <p className="mt-6 max-w-md text-[15px] leading-relaxed text-foreground/65">
             When the internet drops, every on-site function continues — detection, dashboards, mobile app on
             local Wi-Fi, evidence recording. Off-site notifications queue locally and flush the moment
             connectivity returns.
           </p>
-          <ul className="mt-8 space-y-3 text-sm text-white/70">
+          <ul className="mt-8 space-y-3 text-sm text-foreground/70">
             {[
               'Operator + command dashboards stay live on LAN',
               'Mobile app queues incidents and syncs in under 30 seconds',
               'WhatsApp / SMS / email alerts replay automatically when online',
             ].map((t) => (
               <li key={t} className="flex items-start gap-3">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#5B82F8]" />
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                 <span>{t}</span>
               </li>
             ))}
@@ -1321,15 +770,15 @@ function OfflineMoment() {
 
           <button
             onClick={() => setUnplugged((u) => !u)}
-            className="group mt-10 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.03] px-5 py-2.5 text-sm font-medium text-white/85 transition-colors hover:bg-white/[0.07]"
+            className="group mt-10 inline-flex items-center gap-2 rounded-full border border-foreground/15 bg-foreground/[0.03] px-5 py-2.5 text-sm font-medium text-foreground/85 transition-colors hover:bg-foreground/[0.07]"
           >
             <span>{unplugged ? 'Plug it back in' : 'Unplug the cable'}</span>
-            <Zap className="h-3.5 w-3.5 text-[#5B82F8] transition-transform group-hover:rotate-12" />
+            <Zap className="h-3.5 w-3.5 text-primary transition-transform group-hover:rotate-12" />
           </button>
         </div>
 
-        <div className="relative h-[460px] overflow-hidden rounded-3xl border border-white/8 bg-gradient-to-br from-white/[0.04] via-transparent to-transparent">
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(91,130,248,0.10),transparent_60%)]" />
+        <div className="relative h-[460px] overflow-hidden rounded-3xl border border-foreground/8 bg-gradient-to-br from-white/[0.04] via-transparent to-transparent">
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,hsl(var(--primary)/0.10),transparent_60%)]" />
 
           <div className="absolute left-1/2 top-7 -translate-x-1/2">
             <AnimatePresence mode="wait">
@@ -1441,10 +890,10 @@ function OfflineMoment() {
             ].map((s) => (
               <div
                 key={s.label}
-                className="flex items-center gap-2 rounded-xl border border-white/8 bg-white/[0.02] px-3 py-2.5"
+                className="flex items-center gap-2 rounded-xl border border-foreground/8 bg-foreground/[0.02] px-3 py-2.5"
               >
                 <s.icon className="h-3.5 w-3.5 text-emerald-400" />
-                <span className="text-[12px] text-white/75">{s.label}</span>
+                <span className="text-[12px] text-foreground/75">{s.label}</span>
                 <span className="ml-auto font-mono text-[10px] uppercase tracking-wider text-emerald-400">
                   on
                 </span>
@@ -1479,10 +928,10 @@ function CapabilityStrip() {
     },
   ];
   return (
-    <section className="relative border-y border-white/5 bg-gradient-to-b from-[#13161B] to-[#0B0D10] py-28">
+    <section className="relative border-y border-foreground/5 bg-gradient-to-b from-[#13161B] to-background py-28">
       <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
         <SectionLabel kicker="Designed for trust" title="Privacy is the default — not a checkbox." />
-        <div className="mt-14 grid gap-px overflow-hidden rounded-3xl border border-white/8 bg-white/[0.03] sm:grid-cols-3">
+        <div className="mt-14 grid gap-px overflow-hidden rounded-3xl border border-foreground/8 bg-foreground/[0.03] sm:grid-cols-3">
           {items.map((it, i) => (
             <motion.div
               key={it.title}
@@ -1490,13 +939,13 @@ function CapabilityStrip() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: '-80px' }}
               transition={{ delay: i * 0.08, duration: 0.6 }}
-              className="bg-[#0B0D10] p-8"
+              className="bg-background p-8"
             >
-              <div className="mb-5 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#5B82F8]/10 text-[#5B82F8]">
+              <div className="mb-5 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
                 <it.icon className="h-5 w-5" />
               </div>
-              <h3 className="font-serif text-xl text-[#F4F4F5]">{it.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-white/55">{it.body}</p>
+              <h3 className="font-serif text-xl text-foreground">{it.title}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-foreground/55">{it.body}</p>
             </motion.div>
           ))}
         </div>
@@ -1511,18 +960,18 @@ function CapabilityStrip() {
 function FinalCta() {
   return (
     <section id="cta" className="relative overflow-hidden py-32">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(91,130,248,0.20),transparent_60%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,hsl(var(--primary)/0.20),transparent_60%)]" />
       <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
         {[280, 420, 580, 760].map((r, i) => (
           <motion.div
             key={r}
-            className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#5B82F8]/10"
+            className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-primary/10"
             style={{ width: r, height: r }}
             animate={{ rotate: i % 2 === 0 ? 360 : -360 }}
             transition={{ duration: 30 + i * 8, ease: 'linear', repeat: Infinity }}
           >
             <span
-              className="absolute h-1.5 w-1.5 rounded-full bg-[#5B82F8]/80"
+              className="absolute h-1.5 w-1.5 rounded-full bg-primary/80"
               style={{ left: '50%', top: 0, transform: 'translate(-50%, -50%)' }}
             />
           </motion.div>
@@ -1535,18 +984,18 @@ function FinalCta() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ duration: 0.7 }}
-          className="text-balance font-serif text-5xl font-medium leading-[0.98] tracking-tight text-[#F4F4F5] sm:text-6xl"
+          className="text-balance font-serif text-5xl font-medium leading-[0.98] tracking-tight text-foreground sm:text-6xl"
         >
           Bring sight to the cameras
           <br />
-          <span className="italic text-white/85">already on your walls.</span>
+          <span className="italic text-foreground/85">already on your walls.</span>
         </motion.h2>
         <motion.p
           initial={{ opacity: 0, y: 14 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ duration: 0.6, delay: 0.1 }}
-          className="mx-auto mt-6 max-w-xl text-balance text-[15px] text-white/60"
+          className="mx-auto mt-6 max-w-xl text-balance text-[15px] text-foreground/60"
         >
           A 30-minute demo on your own camera feed. Bring an RTSP URL — leave with a working triage queue.
         </motion.p>
@@ -1559,7 +1008,7 @@ function FinalCta() {
         >
           <Link
             to="/login"
-            className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full bg-[#5B82F8] px-7 py-3.5 text-sm font-semibold text-white shadow-[0_4px_24px_-6px_rgba(91,130,248,0.55)] transition-transform hover:scale-[1.02]"
+            className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full bg-primary px-7 py-3.5 text-sm font-semibold text-primary-foreground shadow-[0_4px_24px_-6px_hsl(var(--primary)/0.55)] transition-transform hover:scale-[1.02]"
           >
             <span className="relative z-10">Schedule a demo</span>
             <ArrowRight className="relative z-10 h-4 w-4 transition-transform group-hover:translate-x-0.5" />
@@ -1567,7 +1016,7 @@ function FinalCta() {
           </Link>
           <a
             href="#how"
-            className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.03] px-6 py-3.5 text-sm text-white/85 backdrop-blur transition-colors hover:bg-white/[0.07]"
+            className="inline-flex items-center gap-2 rounded-full border border-foreground/15 bg-foreground/[0.03] px-6 py-3.5 text-sm text-foreground/85 backdrop-blur transition-colors hover:bg-foreground/[0.07]"
           >
             <Pause className="h-4 w-4" /> Read the deck
           </a>
@@ -1582,20 +1031,20 @@ function FinalCta() {
 /* ────────────────────────────────────────────────────────────────────────── */
 function Footer() {
   return (
-    <footer className="border-t border-white/5 bg-[#070809] py-12 text-sm text-white/55">
+    <footer className="border-t border-foreground/5 bg-card/60 py-12 text-sm text-foreground/55">
       <div className="mx-auto flex max-w-[1440px] flex-col items-start justify-between gap-8 px-5 sm:px-8 md:flex-row md:items-center lg:px-12">
-        <div className="flex items-center gap-2.5 text-[#F4F4F5]">
+        <div className="flex items-center gap-2.5 text-foreground">
           <BrandMark size={22} />
           <span className="text-[14px] font-semibold tracking-tight">Nigraan</span>
         </div>
         <nav className="flex flex-wrap gap-x-7 gap-y-2">
           {['Solutions', 'Pricing', 'Docs', 'Security', 'Contact'].map((l) => (
-            <a key={l} href="#" className="transition-colors hover:text-[#F4F4F5]">
+            <a key={l} href="#" className="transition-colors hover:text-foreground">
               {l}
             </a>
           ))}
         </nav>
-        <p className="text-xs text-white/35">© {new Date().getFullYear()} Nigraan. Built for bounded premises.</p>
+        <p className="text-xs text-foreground/35">© {new Date().getFullYear()} Nigraan. Built for bounded premises.</p>
       </div>
     </footer>
   );
@@ -1618,7 +1067,7 @@ export default function LandingPage() {
 
   return (
     <div
-      className="relative min-h-screen overflow-x-clip bg-[#0B0D10] font-sans text-[#F4F4F5] antialiased selection:bg-[#5B82F8]/30"
+      className="relative min-h-screen overflow-x-clip bg-background font-sans text-foreground antialiased selection:bg-primary/30"
       style={{ colorScheme: 'dark' }}
     >
       <ScrollProgress />

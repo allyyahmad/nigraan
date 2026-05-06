@@ -27,7 +27,7 @@ export const AlertQueue = ({ alerts, onVerify, onDismiss, onView }: Props) => {
         </span>
       </header>
 
-      <div className="flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         {pending.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-success/10 text-success">
