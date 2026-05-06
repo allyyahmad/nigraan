@@ -14,10 +14,10 @@ import {
 
 export type IncidentState =
   | "DETECTED"
-  | "PENDING"
+  | "PENDING_VERIFICATION"
   | "VERIFIED"
   | "DISPATCHED"
-  | "ACK"
+  | "ACKNOWLEDGED"
   | "ON_SCENE"
   | "RESOLVED"
   | "DISMISSED";
@@ -35,20 +35,20 @@ interface NodeMeta {
 
 const NODES: Record<Exclude<IncidentState, "DISMISSED">, NodeMeta> = {
   DETECTED: { label: "Detected", icon: Eye },
-  PENDING: { label: "Queued", icon: Inbox },
+  PENDING_VERIFICATION: { label: "Queued", icon: Inbox },
   VERIFIED: { label: "Verified", icon: ShieldCheck },
   DISPATCHED: { label: "Dispatched", icon: Send },
-  ACK: { label: "Acknowledged", icon: CheckCircle2 },
+  ACKNOWLEDGED: { label: "Acknowledged", icon: CheckCircle2 },
   ON_SCENE: { label: "On scene", icon: MapPin },
   RESOLVED: { label: "Resolved", icon: Flag },
 };
 
 const ORDER: Array<keyof typeof NODES> = [
   "DETECTED",
-  "PENDING",
+  "PENDING_VERIFICATION",
   "VERIFIED",
   "DISPATCHED",
-  "ACK",
+  "ACKNOWLEDGED",
   "ON_SCENE",
   "RESOLVED",
 ];
@@ -144,29 +144,29 @@ export const IncidentTimeline = ({ events, className }: Props) => {
 
 /** Derive a plausible event log for a mock alert based on its current status. */
 export function deriveEvents(args: {
-  status: "PENDING" | "VERIFIED" | "FALSE_POSITIVE";
+  status: "PENDING_VERIFICATION" | "VERIFIED" | "DISMISSED";
   createdAt: string;
 }): TimelineEvent[] {
   const t0 = new Date(args.createdAt).getTime();
   const at = (offsetSec: number) => new Date(t0 + offsetSec * 1000).toISOString();
 
-  if (args.status === "FALSE_POSITIVE") {
+  if (args.status === "DISMISSED") {
     return [
       { state: "DETECTED", at: at(0) },
-      { state: "PENDING", at: at(2) },
+      { state: "PENDING_VERIFICATION", at: at(2) },
       { state: "DISMISSED", at: at(18), by: "OP-204" },
     ];
   }
 
   const events: TimelineEvent[] = [
     { state: "DETECTED", at: at(0) },
-    { state: "PENDING", at: at(2) },
+    { state: "PENDING_VERIFICATION", at: at(2) },
   ];
   if (args.status === "VERIFIED") {
     events.push(
       { state: "VERIFIED", at: at(22), by: "OP-204" },
       { state: "DISPATCHED", at: at(24) },
-      { state: "ACK", at: at(41), by: "GUARD-09" },
+      { state: "ACKNOWLEDGED", at: at(41), by: "GUARD-09" },
     );
     // future states left empty
   }

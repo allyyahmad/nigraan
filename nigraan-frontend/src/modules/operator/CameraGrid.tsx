@@ -31,7 +31,7 @@ export const CameraGrid = ({ alerts, focused: focusedProp, onFocusChange }: Grid
   };
 
   const cams = initialCameras;
-  const alertByCamera = new Map(alerts.filter((a) => a.status === "PENDING").map((a) => [a.cameraId, a]));
+  const alertByCamera = new Map(alerts.filter((a) => a.status === "PENDING_VERIFICATION").map((a) => [a.cameraId, a]));
 
   return (
     <section className="flex min-h-0 flex-1 flex-col">

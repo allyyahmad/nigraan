@@ -12,12 +12,11 @@ interface Options {
 }
 
 const PRIORITY_FLOOR: Record<CrimeType, AlertPriority> = {
-  WEAPON: "HIGH",
-  ROBBERY: "HIGH",
-  FIGHTING: "HIGH",
-  CROWD_PANIC: "MEDIUM",
-  VANDALISM: "MEDIUM",
-  TRESPASSING: "LOW",
+  Shooting: "CRITICAL",
+  Robbery: "HIGH",
+  Fighting: "HIGH",
+  Assault: "MEDIUM",
+  Intrusion: "LOW",
 };
 
 /**
@@ -51,7 +50,7 @@ export function useLiveAlerts({ onIncident, onIncidentUpdate }: Options) {
         crimeType: evt.crimeType,
         confidence: evt.confidence ?? 0.78,
         priority: evt.priority ?? PRIORITY_FLOOR[evt.crimeType] ?? "MEDIUM",
-        status: "PENDING",
+        status: "PENDING_VERIFICATION",
         createdAt: evt.createdAt ?? new Date().toISOString(),
         thumbnail: evt.thumbnail ?? cam?.thumbnail ?? "",
       };
@@ -82,7 +81,7 @@ export function useLiveAlerts({ onIncident, onIncidentUpdate }: Options) {
   const simulate = useCallback(() => {
     const onlineCams = cameras.filter((c) => c.status !== "offline");
     const cam = onlineCams[Math.floor(Math.random() * onlineCams.length)];
-    const types: CrimeType[] = ["FIGHTING", "ROBBERY", "VANDALISM", "CROWD_PANIC", "TRESPASSING"];
+    const types: CrimeType[] = ["Fighting", "Assault", "Robbery", "Shooting", "Intrusion"];
     const crimeType = types[Math.floor(Math.random() * types.length)];
     const synthetic: Alert = {
       id: `INC-2026-${Math.floor(10000 + Math.random() * 89999)}`,
@@ -92,7 +91,7 @@ export function useLiveAlerts({ onIncident, onIncidentUpdate }: Options) {
       crimeType,
       confidence: 0.7 + Math.random() * 0.28,
       priority: PRIORITY_FLOOR[crimeType],
-      status: "PENDING",
+      status: "PENDING_VERIFICATION",
       createdAt: new Date().toISOString(),
       thumbnail: cam.thumbnail,
     };

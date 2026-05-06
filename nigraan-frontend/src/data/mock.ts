@@ -6,6 +6,7 @@ import cctv5 from "@/assets/cctv-5.jpg";
 import cctv6 from "@/assets/cctv-6.jpg";
 import cctv7 from "@/assets/cctv-7.jpg";
 import cctv8 from "@/assets/cctv-8.jpg";
+import type { CrimeClass, IncidentStatus, Priority } from "@/types";
 
 export type CameraStatus = "online" | "offline" | "degraded";
 
@@ -37,15 +38,9 @@ export const cameras: Camera[] = [
   { id: "CAM-08", name: "Apartment Gate", zone: "Zone F-7", status: "online", fps: 24, droppedPct: 0.5, lastFrameAt: new Date().toISOString(), thumbnail: cctv8, mapX: 480, mapY: 400 },
 ];
 
-export type AlertPriority = "HIGH" | "MEDIUM" | "LOW";
-export type AlertStatus = "PENDING" | "VERIFIED" | "FALSE_POSITIVE";
-export type CrimeType =
-  | "FIGHTING"
-  | "ROBBERY"
-  | "CROWD_PANIC"
-  | "VANDALISM"
-  | "WEAPON"
-  | "TRESPASSING";
+export type AlertPriority = Priority;
+export type AlertStatus = Extract<IncidentStatus, "PENDING_VERIFICATION" | "VERIFIED" | "DISMISSED">;
+export type CrimeType = CrimeClass;
 
 export interface Alert {
   id: string;
@@ -68,10 +63,10 @@ export const initialAlerts: Alert[] = [
     cameraId: "CAM-04",
     cameraName: "Warehouse North",
     zone: "Zone F-8",
-    crimeType: "FIGHTING",
+    crimeType: "Fighting",
     confidence: 0.92,
     priority: "HIGH",
-    status: "PENDING",
+    status: "PENDING_VERIFICATION",
     createdAt: new Date(now - 34 * 1000).toISOString(),
     thumbnail: cctv4,
   },
@@ -80,10 +75,10 @@ export const initialAlerts: Alert[] = [
     cameraId: "CAM-06",
     cameraName: "ATM Vestibule",
     zone: "Zone G-10",
-    crimeType: "ROBBERY",
+    crimeType: "Robbery",
     confidence: 0.91,
     priority: "HIGH",
-    status: "PENDING",
+    status: "PENDING_VERIFICATION",
     createdAt: new Date(now - 2 * 60 * 1000).toISOString(),
     thumbnail: cctv6,
   },
@@ -92,10 +87,10 @@ export const initialAlerts: Alert[] = [
     cameraId: "CAM-03",
     cameraName: "Street Intersection",
     zone: "Zone G-10",
-    crimeType: "CROWD_PANIC",
+    crimeType: "Assault",
     confidence: 0.78,
     priority: "MEDIUM",
-    status: "PENDING",
+    status: "PENDING_VERIFICATION",
     createdAt: new Date(now - 5 * 60 * 1000).toISOString(),
     thumbnail: cctv3,
   },
@@ -104,10 +99,10 @@ export const initialAlerts: Alert[] = [
     cameraId: "CAM-01",
     cameraName: "Parking Lot North",
     zone: "Zone G-9",
-    crimeType: "VANDALISM",
+    crimeType: "Intrusion",
     confidence: 0.66,
     priority: "MEDIUM",
-    status: "PENDING",
+    status: "PENDING_VERIFICATION",
     createdAt: new Date(now - 9 * 60 * 1000).toISOString(),
     thumbnail: cctv1,
   },

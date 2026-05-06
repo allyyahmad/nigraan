@@ -71,7 +71,7 @@ export default function OperatorPage() {
     onIncidentUpdate: handleIncidentUpdate,
   });
 
-  const pending = useMemo(() => alerts.filter((a) => a.status === "PENDING"), [alerts]);
+  const pending = useMemo(() => alerts.filter((a) => a.status === "PENDING_VERIFICATION"), [alerts]);
   const activeCameras = cameras.filter((c) => c.status === "online").length;
 
   // Auto-show popup on a fresh HIGH alert (FR-M07-03)
@@ -115,7 +115,7 @@ export default function OperatorPage() {
             pendingDispatch.current.delete(a.id);
           }
           setAlerts((prev) =>
-            prev.map((x) => (x.id === a.id ? { ...x, status: "PENDING" } : x)),
+            prev.map((x) => (x.id === a.id ? { ...x, status: "PENDING_VERIFICATION" } : x)),
           );
           toast.info("Verification undone");
         },
@@ -134,7 +134,7 @@ export default function OperatorPage() {
     if (!dismissAlert) return;
     const id = dismissAlert.id;
     setAlerts((prev) =>
-      prev.map((x) => (x.id === id ? { ...x, status: "FALSE_POSITIVE" } : x)),
+      prev.map((x) => (x.id === id ? { ...x, status: "DISMISSED" } : x)),
     );
     // In milestone-2 this maps to POST /incidents/{id}/dismiss with body
     // { reason, note }. The active-learning exporter consumes the reason.

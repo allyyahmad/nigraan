@@ -5,9 +5,9 @@ import { AlertTriangle, CheckCircle2, ShieldAlert, Activity } from "lucide-react
 import { cn } from "@/lib/utils";
 
 export const AlertsOverview = ({ alerts }: { alerts: Alert[] }) => {
-  const pending = alerts.filter((a) => a.status === "PENDING");
+  const pending = alerts.filter((a) => a.status === "PENDING_VERIFICATION");
   const verified = alerts.filter((a) => a.status === "VERIFIED");
-  const dismissed = alerts.filter((a) => a.status === "FALSE_POSITIVE");
+  const dismissed = alerts.filter((a) => a.status === "DISMISSED");
   const high = pending.filter((a) => a.priority === "HIGH").length;
   const medium = pending.filter((a) => a.priority === "MEDIUM").length;
   const low = pending.filter((a) => a.priority === "LOW").length;
@@ -148,13 +148,13 @@ const Bar = ({ label, value, total, color }: { label: string; value: number; tot
 
 const StatusPill = ({ status }: { status: string }) => {
   const map: Record<string, string> = {
-    PENDING: "border-destructive/40 bg-destructive/10 text-destructive",
+    PENDING_VERIFICATION: "border-destructive/40 bg-destructive/10 text-destructive",
     VERIFIED: "border-success/40 bg-success/10 text-success",
-    FALSE_POSITIVE: "border-muted-foreground/30 bg-muted text-muted-foreground",
+    DISMISSED: "border-muted-foreground/30 bg-muted text-muted-foreground",
   };
   return (
     <span className={cn("inline-flex items-center rounded-sm border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase", map[status])}>
-      {status === "FALSE_POSITIVE" ? "DISMISSED" : status}
+      {status}
     </span>
   );
 };

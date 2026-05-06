@@ -13,7 +13,7 @@ interface Props {
 }
 
 export const AlertQueue = ({ alerts, onVerify, onDismiss, onView }: Props) => {
-  const pending = sortAlerts(alerts.filter((a) => a.status === "PENDING"));
+  const pending = sortAlerts(alerts.filter((a) => a.status === "PENDING_VERIFICATION"));
 
   return (
     <aside className="flex h-full w-full flex-col border-l border-border bg-surface lg:w-[360px]">

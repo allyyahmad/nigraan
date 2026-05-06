@@ -62,7 +62,7 @@ export const CommandPalette = ({
   onSimulate,
 }: Props) => {
   const { toggle: toggleTheme, theme } = useTheme();
-  const pending = alerts.filter((a) => a.status === "PENDING");
+  const pending = alerts.filter((a) => a.status === "PENDING_VERIFICATION");
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

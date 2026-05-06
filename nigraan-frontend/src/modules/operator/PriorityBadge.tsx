@@ -2,6 +2,7 @@ import { cn } from "@/lib/utils";
 import type { AlertPriority } from "@/data/mock";
 
 const styles: Record<AlertPriority, string> = {
+  CRITICAL: "bg-destructive text-destructive-foreground ring-1 ring-destructive/50",
   HIGH: "bg-destructive text-destructive-foreground",
   MEDIUM: "bg-warning text-warning-foreground",
   LOW: "bg-muted text-muted-foreground",

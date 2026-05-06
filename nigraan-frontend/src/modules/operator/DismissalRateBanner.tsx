@@ -25,8 +25,8 @@ export const DismissalRateBanner = ({
   onReview,
 }: Props) => {
   const { rate, sample, dismissed } = useMemo(() => {
-    const decided = alerts.filter((a) => a.status === "VERIFIED" || a.status === "FALSE_POSITIVE");
-    const dismissed = decided.filter((a) => a.status === "FALSE_POSITIVE").length;
+    const decided = alerts.filter((a) => a.status === "VERIFIED" || a.status === "DISMISSED");
+    const dismissed = decided.filter((a) => a.status === "DISMISSED").length;
     return {
       sample: decided.length,
       dismissed,

@@ -9,6 +9,7 @@ nigraan-ai/
 ├── notebooks/           # Jupyter exploration notebooks
 │   └── bouncer1_mog2.ipynb   # Bouncer-1: MoG2 background subtraction baseline
 ├── training/            # Training scripts and configs (added in Phase 3)
+│   └── run_two_stage_gatekeeper.py
 ├── weights/             # Exported ONNX / PT model files (git-ignored)
 └── requirements.txt     # Python dependencies
 ```
@@ -20,6 +21,20 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 jupyter notebook notebooks/bouncer1_mog2.ipynb
 ```
+
+## Two-stage gatekeeper runner
+
+```bash
+python training/run_two_stage_gatekeeper.py \
+  --input path/to/video.mp4 \
+  --out outputs/gatekeeper.jsonl \
+  --yolo-model yolov8n.pt \
+  --export-onnx
+```
+
+For a dependency-light Bouncer-1 smoke run, add `--disable-b2`. Each JSONL row
+contains `frame_idx`, `b1_decision`, `motion_ratio`, `b2_person_present`,
+`b2_max_conf`, and `final_decision`.
 
 ## Models
 
