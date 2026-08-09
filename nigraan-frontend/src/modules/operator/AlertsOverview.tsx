@@ -1,4 +1,4 @@
-import { cameras, type Alert } from "@/data/mock";
+import { cameras, type Alert, type CrimeType } from "@/data/mock";
 import { crimeLabel, formatRelative } from "./utils";
 import { PriorityBadge } from "./PriorityBadge";
 import { AlertTriangle, CheckCircle2, ShieldAlert, Activity } from "lucide-react";
@@ -78,14 +78,14 @@ export const AlertsOverview = ({ alerts }: { alerts: Alert[] }) => {
             <p className="text-xs text-muted-foreground">No pending detections.</p>
           ) : (
             <ul className="space-y-1.5">
-              {Object.entries(byType)
+              {(Object.entries(byType) as [CrimeType, number][])
                 .sort((a, b) => b[1] - a[1])
                 .map(([k, v]) => (
                   <li
                     key={k}
                     className="flex items-center justify-between rounded-sm border border-border/60 bg-surface-muted px-2.5 py-1.5"
                   >
-                    <span className="text-xs font-medium">{crimeLabel(k as any)}</span>
+                    <span className="text-xs font-medium">{crimeLabel(k)}</span>
                     <span className="font-mono text-xs font-bold">{v}</span>
                   </li>
                 ))}

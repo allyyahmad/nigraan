@@ -9,7 +9,9 @@ export const useAlertSound = () => {
 
   const ensureCtx = () => {
     if (!ctxRef.current) {
-      const Ctor = window.AudioContext || (window as any).webkitAudioContext;
+      // Safari still exposes the prefixed constructor and no lib.dom type covers it.
+      const legacy = window as Window & { webkitAudioContext?: typeof AudioContext };
+      const Ctor = window.AudioContext || legacy.webkitAudioContext;
       if (!Ctor) return null;
       ctxRef.current = new Ctor();
     }
