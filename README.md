@@ -91,7 +91,14 @@ Linting staged files only is deliberate: new and changed code must be clean, whi
 
 ### Known lint debt
 
-Eight eslint errors predate this tooling, in `src/hooks/` and two operator components — `no-explicit-any` (2), `only-export-components` (2), `no-unused-vars` (1), `set-state-in-effect` (2), plus one warning. CI reports them without failing. Fix them opportunistically when you touch those files; flip the `lint` job's `continue-on-error` to `false` once the list is empty.
+**Five errors remain**, all predating this tooling. `pnpm run verify` does **not** run lint — it runs typecheck and tests, matching the `pre-push` hook. Use `pnpm run verify:full` to include lint. CI reports lint without failing.
+
+| Rule | Where | Why it's still open |
+|---|---|---|
+| `react-hooks/set-state-in-effect` ×3 | `use-mobile`, `useHls`, `DismissReasonSheet` | React 19 rules flagging real cascading-render patterns. Each needs a behavioural fix (`useSyncExternalStore`, derive-during-render, or a `key` reset) — not a mechanical one |
+| `react-refresh/only-export-components` ×2 | `PreferencesContext`, `IncidentTimeline` | Each exports a hook or constant beside a component. Fixing means splitting the file and updating imports |
+
+These are worth doing properly rather than quickly. Fix them when you next touch those files, then flip the CI `lint` job's `continue-on-error` to `false`.
 
 `src/components/ui/` is excluded from linting — those are shadcn primitives, regenerated rather than maintained.
 

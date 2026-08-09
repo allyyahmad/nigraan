@@ -12,7 +12,8 @@
     "lint": "pnpm -C nigraan-frontend lint",
     "typecheck": "pnpm -C nigraan-frontend exec tsc -b --noEmit && pnpm -C nigraan-mobile exec tsc --noEmit",
     "test": "pnpm -C nigraan-frontend test",
-    "verify": "pnpm run typecheck && pnpm run lint && pnpm run test",
+    "verify": "pnpm run typecheck && pnpm run test",
+    "verify:full": "pnpm run typecheck && pnpm run test && pnpm run lint",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\""
   },

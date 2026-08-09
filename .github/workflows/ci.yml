@@ -138,7 +138,7 @@ jobs:
           --verbose
 
   # ── Advisory, not blocking ───────────────────────────────────────────────────
-  # 8 pre-existing eslint errors live in hooks and operator components that
+  # 5 pre-existing eslint errors live in hooks and operator components that
   # predate this workflow (see "Known lint debt" in the root README).
   # lint-staged already
   # blocks any NEW or CHANGED file that is not clean, so the debt cannot grow.
