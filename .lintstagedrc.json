@@ -1,0 +1,8 @@
+{
+  "nigraan-frontend/**/*.{ts,tsx}": [
+    "prettier --write",
+    "pnpm -C nigraan-frontend exec eslint --max-warnings=0 --no-warn-ignored"
+  ],
+  "nigraan-mobile/**/*.{ts,tsx}": ["prettier --write"],
+  "**/*.{json,yml,yaml}": ["prettier --write"]
+}

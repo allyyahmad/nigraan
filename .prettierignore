@@ -1,0 +1,32 @@
+node_modules/
+dist/
+build/
+coverage/
+.expo/
+web-build/
+
+pnpm-lock.yaml
+package-lock.json
+
+# Generated shadcn primitives — regenerated, not maintained
+nigraan-frontend/src/components/ui/
+
+# Research notebooks: prettier mangles the JSON envelope
+*.ipynb
+
+# Model artefacts
+*.onnx
+*.pt
+*.pkl
+
+# ── Markdown ─────────────────────────────────────────────────────────────────
+# All prose documentation is excluded on purpose.
+#
+# These are hand-maintained long-form documents with deliberate formatting —
+# ASCII data-flow diagrams, mermaid blocks, wide comparison tables that are laid
+# out for reading rather than for a column rule. Prettier would realign every
+# table in ~9,000 lines of specification, producing an enormous diff with no
+# reader benefit and a real chance of disturbing a diagram.
+#
+# Code and config ARE formatted. Prose is the author's.
+*.md

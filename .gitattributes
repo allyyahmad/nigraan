@@ -1,11 +1,45 @@
 * text=auto eol=lf
 
+# Images
 *.png binary
 *.jpg binary
 *.jpeg binary
 *.webp binary
 *.ico binary
+*.gif binary
+
+# Fonts
 *.ttf binary
 *.otf binary
+*.woff binary
+*.woff2 binary
 
+# Documents — the SDS and its exports are binary; never try to merge them
+*.docx binary
+*.doc binary
+*.pdf binary
+*.xlsx binary
+*.pptx binary
+
+# Model artefacts — never diffed, never merged
+*.onnx binary
+*.pt binary
+*.pth binary
+*.pkl binary
+*.tflite binary
+
+# Media fixtures used by the RTSP simulator
+*.mp4 binary
+*.mkv binary
+*.avi binary
+
+# Notebooks: text, but diffs are noisy — review the rendered output, not the JSON
 *.ipynb text eol=lf
+
+# Lockfiles: generated, collapse them in diffs
+pnpm-lock.yaml linguist-generated=true -diff
+package-lock.json linguist-generated=true -diff
+
+# Keep shell scripts LF even on Windows checkouts, or the hooks break
+*.sh text eol=lf
+.husky/* text eol=lf

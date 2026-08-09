@@ -52,8 +52,12 @@ __pycache__/
 venv/
 
 # AI weights / datasets
+# Weights themselves are never committed, but the directory must exist on a
+# fresh clone and its README documents the research→production artefact
+# contract — so the README is explicitly un-ignored.
 nigraan-ai/weights/*
 !nigraan-ai/weights/.gitkeep
+!nigraan-ai/weights/README.md
 *.pt
 *.pth
 *.onnx

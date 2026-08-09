@@ -1,0 +1,167 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# A new push to the same branch cancels the previous run
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: "true"
+
+jobs:
+  frontend:
+    name: Frontend — typecheck · test · build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: nigraan-frontend/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+        working-directory: nigraan-frontend
+
+      - name: Typecheck
+        run: pnpm exec tsc -b --noEmit
+        working-directory: nigraan-frontend
+
+      - name: Test
+        run: pnpm test
+        working-directory: nigraan-frontend
+
+      - name: Build
+        run: pnpm build
+        working-directory: nigraan-frontend
+
+  mobile:
+    name: Mobile — typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: nigraan-mobile/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+        working-directory: nigraan-mobile
+
+      - name: Typecheck
+        run: pnpm exec tsc --noEmit
+        working-directory: nigraan-mobile
+
+  backend:
+    name: Backend — ruff · pytest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+        working-directory: nigraan-backend
+
+      - name: Lint
+        run: ruff check .
+        working-directory: nigraan-backend
+
+      - name: Format check
+        run: ruff format --check .
+        working-directory: nigraan-backend
+
+      - name: Test
+        run: pytest
+        working-directory: nigraan-backend
+
+  ai:
+    name: AI — pytest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest
+        working-directory: nigraan-ai
+
+      - name: Test
+        run: pytest tests/
+        working-directory: nigraan-ai
+
+  commits:
+    name: Commit messages
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Validate commit messages in this PR
+        run: >
+          pnpm exec commitlint
+          --from ${{ github.event.pull_request.base.sha }}
+          --to ${{ github.event.pull_request.head.sha }}
+          --verbose
+
+  # ── Advisory, not blocking ───────────────────────────────────────────────────
+  # 8 pre-existing eslint errors live in hooks and operator components that
+  # predate this workflow (see "Known lint debt" in the root README).
+  # lint-staged already
+  # blocks any NEW or CHANGED file that is not clean, so the debt cannot grow.
+  # This job reports it without failing the build — a red X that everyone learns
+  # to ignore is worse than an amber one they can act on.
+  # Flip continue-on-error to false once the list is empty.
+  lint:
+    name: Lint (advisory)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: nigraan-frontend/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+        working-directory: nigraan-frontend
+
+      - run: pnpm lint
+        working-directory: nigraan-frontend
