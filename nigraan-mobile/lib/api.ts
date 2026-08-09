@@ -8,10 +8,7 @@
  * lib/mocks.ts so the app is fully functional offline during development.
  */
 
-import {
-  createApi,
-  BaseQueryFn,
-} from '@reduxjs/toolkit/query/react';
+import { createApi, BaseQueryFn } from '@reduxjs/toolkit/query/react';
 import type {
   LoginRequest,
   LoginResponse,
@@ -41,6 +38,13 @@ const GUARD_TRANSITIONS: Partial<Record<IncidentStatus, IncidentStatus>> = {
   ON_SCENE: 'RESOLVED',
 };
 
+/**
+ * Client action ids already applied, so a replayed transition is a no-op
+ * (FR-M06-06). In-memory here because the mock server is in-memory; the real
+ * M06 persists these on `incident_events.client_action_id` with a unique index.
+ */
+const SEEN_ACTION_IDS = new Set<string>();
+
 function delay(ms: number) {
   return new Promise<void>((res) => setTimeout(res, ms));
 }
@@ -53,7 +57,11 @@ function delay(ms: number) {
 const mockBaseQuery: BaseQueryFn<any, unknown, unknown> = async (args) => {
   await delay(FAKE_LATENCY);
 
-  const { url, method = 'GET', body } = args as {
+  const {
+    url,
+    method = 'GET',
+    body,
+  } = args as {
     url: string;
     method?: string;
     body?: unknown;
@@ -96,22 +104,27 @@ const mockBaseQuery: BaseQueryFn<any, unknown, unknown> = async (args) => {
   const incidentEventsMatch = url.match(/^\/incidents\/([^/]+)\/events$/);
   if (incidentEventsMatch && method === 'GET') {
     const id = incidentEventsMatch[1];
-    const events = MOCK_INCIDENT_EVENTS.filter(
-      (e) => e.incident_id === id,
-    );
+    const events = MOCK_INCIDENT_EVENTS.filter((e) => e.incident_id === id);
     return { data: events };
   }
 
   if (url === '/incidents/transition' && method === 'POST') {
     const req = body as IncidentTransition;
-    const incident = MOCK_INCIDENTS.find(
-      (i) => i.incident_id === req.incident_id,
-    );
+    const incident = MOCK_INCIDENTS.find((i) => i.incident_id === req.incident_id);
     if (!incident) {
       return {
         error: { status: 404, data: { detail: 'Incident not found.' } },
       };
     }
+
+    // Idempotent replay (FR-M06-06). A transition that reached the server but
+    // whose response was lost gets resent by the offline queue carrying the
+    // same client_action_id. Return the current incident instead of a 409 —
+    // otherwise the guard sees a spurious conflict for an action that worked.
+    if (SEEN_ACTION_IDS.has(req.client_action_id)) {
+      return { data: { ...incident } as Incident };
+    }
+
     const expected = GUARD_TRANSITIONS[incident.status];
     if (expected !== req.new_status) {
       return {
@@ -126,6 +139,7 @@ const mockBaseQuery: BaseQueryFn<any, unknown, unknown> = async (args) => {
 
     const prevStatus = incident.status;
     incident.status = req.new_status;
+    SEEN_ACTION_IDS.add(req.client_action_id);
     MOCK_INCIDENT_EVENTS.push({
       event_id: `evt-${Date.now()}`,
       incident_id: incident.incident_id,
@@ -135,6 +149,7 @@ const mockBaseQuery: BaseQueryFn<any, unknown, unknown> = async (args) => {
       ts: new Date().toISOString(),
       prev_status: prevStatus,
       new_status: req.new_status,
+      client_action_id: req.client_action_id,
       notes: req.notes,
     });
 
@@ -223,10 +238,7 @@ export const nigraanApi = createApi({
     }),
 
     // ── Guard ─────────────────────────────────────────────────────────────
-    updateDutyStatus: builder.mutation<
-      DutyStatusUpdate & { accepted: boolean },
-      DutyStatusUpdate
-    >({
+    updateDutyStatus: builder.mutation<DutyStatusUpdate & { accepted: boolean }, DutyStatusUpdate>({
       query: (body) => ({
         url: '/guards/duty-status',
         method: 'POST',

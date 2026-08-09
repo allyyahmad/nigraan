@@ -15,14 +15,7 @@
  */
 
 import React, { useCallback } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  Alert,
-  Pressable,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Alert, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAppDispatch, useAppSelector } from '../../../lib/store';
@@ -39,6 +32,7 @@ import { StatusButton } from '../../../components/StatusButton';
 import { IncidentMap } from '../../../components/IncidentMap';
 import type { IncidentStatus } from '../../../types';
 import { enqueue } from '../../../lib/offlineQueue';
+import { newActionId } from '../../../lib/actionId';
 
 // Button config keyed on the current status the guard sees
 const ACTION_CONFIG: Record<
@@ -76,14 +70,11 @@ export default function IncidentDetailScreen() {
     skip: !id,
   });
 
-  const [transitionIncident, { isLoading: isTransitioning }] =
-    useTransitionIncidentMutation();
+  const [transitionIncident, { isLoading: isTransitioning }] = useTransitionIncidentMutation();
 
   // Effective status accounts for optimistic update pending server confirmation
   const effectiveStatus = useAppSelector((state) =>
-    incident
-      ? selectEffectiveStatus(state, incident.incident_id, incident.status)
-      : 'DETECTED',
+    incident ? selectEffectiveStatus(state, incident.incident_id, incident.status) : 'DETECTED',
   );
 
   const actionConfig = ACTION_CONFIG[effectiveStatus];
@@ -92,6 +83,9 @@ export default function IncidentDetailScreen() {
   const handleTransition = useCallback(async () => {
     if (!incident || !user || !nextStatus) return;
     const { incident_id } = incident;
+    // ONE id for this logical action — reused by the offline retry below so a
+    // send that succeeded but whose response was lost cannot apply twice.
+    const clientActionId = newActionId();
     // Optimistic update
     dispatch(applyOptimisticTransition({ id: incident_id, status: nextStatus }));
     try {
@@ -99,41 +93,29 @@ export default function IncidentDetailScreen() {
         incident_id,
         new_status: nextStatus,
         actor_id: user.user_id,
+        client_action_id: clientActionId,
       }).unwrap();
       dispatch(clearOptimisticTransition(incident_id));
     } catch {
       // Rollback optimistic update
-      dispatch(
-        applyOptimisticTransition({ id: incident_id, status: effectiveStatus }),
-      );
+      dispatch(applyOptimisticTransition({ id: incident_id, status: effectiveStatus }));
       dispatch(clearOptimisticTransition(incident_id));
       // Enqueue for offline retry
       await enqueue('INCIDENT_TRANSITION', {
         incident_id,
         new_status: nextStatus,
         actor_id: user.user_id,
+        client_action_id: clientActionId,
       });
-      Alert.alert(
-        'Offline',
-        'Update saved offline and will sync when connection is restored.',
-      );
+      Alert.alert('Offline', 'Update saved offline and will sync when connection is restored.');
     }
-  }, [
-    incident,
-    user,
-    nextStatus,
-    effectiveStatus,
-    transitionIncident,
-    dispatch,
-  ]);
+  }, [incident, user, nextStatus, effectiveStatus, transitionIncident, dispatch]);
 
   if (isLoading || !incident) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.loadingContainer}>
-          <Text style={styles.loadingText}>
-            {isLoading ? 'Loading incident…' : 'Incident not found.'}
-          </Text>
+          <Text style={styles.loadingText}>{isLoading ? 'Loading incident…' : 'Incident not found.'}</Text>
         </View>
       </SafeAreaView>
     );
@@ -168,20 +150,16 @@ export default function IncidentDetailScreen() {
       >
         {/* ── 1. Crime type header ── */}
         <View style={styles.crimeHeader}>
-          <Text style={styles.crimeType}>
-            {incident.crime_class.toUpperCase()}
-          </Text>
+          <Text style={styles.crimeType}>{incident.crime_class.toUpperCase()}</Text>
           <View style={styles.badgeRow}>
             <PriorityBadge priority={incident.priority} />
-            {incident.weapon_present && (
+            {incident.weapon_signal && (
               <View style={styles.weaponBadge}>
                 <Text style={styles.weaponText}>⚠️ WEAPON</Text>
               </View>
             )}
           </View>
-          <Text style={styles.confidenceText}>
-            AI confidence: {Math.round(incident.confidence * 100)}%
-          </Text>
+          <Text style={styles.confidenceText}>AI confidence: {Math.round(incident.confidence * 100)}%</Text>
         </View>
 
         {/* ── 2. Embedded map ── */}
@@ -198,18 +176,14 @@ export default function IncidentDetailScreen() {
         {incident.suspect_description && (
           <View style={styles.section}>
             <Text style={styles.sectionLabel}>SUSPECT DESCRIPTION</Text>
-            <Text style={styles.suspectText}>
-              {incident.suspect_description}
-            </Text>
+            <Text style={styles.suspectText}>{incident.suspect_description}</Text>
           </View>
         )}
 
         {/* ── 4. Location & time ── */}
         <View style={styles.section}>
           <Text style={styles.sectionLabel}>LOCATION</Text>
-          <Text style={styles.locationText}>
-            {incident.location_label ?? incident.camera_id}
-          </Text>
+          <Text style={styles.locationText}>{incident.location_label ?? incident.camera_id}</Text>
           <Text style={styles.cameraId}>Camera: {incident.camera_id}</Text>
           <Text style={styles.detectionTime}>Detected: {detectionLabel}</Text>
         </View>
@@ -217,9 +191,7 @@ export default function IncidentDetailScreen() {
         {/* ── Current status ── */}
         <View style={styles.section}>
           <Text style={styles.sectionLabel}>CURRENT STATUS</Text>
-          <Text style={styles.statusDescription}>
-            {STATUS_DESCRIPTION[effectiveStatus]}
-          </Text>
+          <Text style={styles.statusDescription}>{STATUS_DESCRIPTION[effectiveStatus]}</Text>
         </View>
 
         {/* ── 5. Status action buttons ── */}
@@ -237,8 +209,8 @@ export default function IncidentDetailScreen() {
                 {effectiveStatus === 'RESOLVED'
                   ? 'Incident resolved — no further action required.'
                   : effectiveStatus === 'DISMISSED'
-                  ? 'Incident was dismissed.'
-                  : 'Waiting for dispatch…'}
+                    ? 'Incident was dismissed.'
+                    : 'Waiting for dispatch…'}
               </Text>
             </View>
           )}

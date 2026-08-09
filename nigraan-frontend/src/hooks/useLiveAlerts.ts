@@ -16,7 +16,17 @@ const PRIORITY_FLOOR: Record<CrimeType, AlertPriority> = {
   Robbery: "HIGH",
   Fighting: "HIGH",
   Assault: "MEDIUM",
-  Intrusion: "LOW",
+  // Zone events default to HIGH, configurable per zone (FR-M06-02). Intrusion
+  // is rule-raised, so there is no low-confidence variant to discount for.
+  Intrusion: "HIGH",
+  // Tier-2 was unavailable, so we know something anomalous happened but not
+  // what. MEDIUM routes it to an operator to review the footage (FR-M03-17) —
+  // the one case where a human is unambiguously better than the system.
+  UNCLASSIFIED: "MEDIUM",
+  // A camera going dark is a fault or tampering. MEDIUM by default; the
+  // backend raises HIGH when the camera covers a currently-active zone
+  // (FR-M02-04a), which this client floor does not override.
+  CAMERA_OFFLINE: "MEDIUM",
 };
 
 /**

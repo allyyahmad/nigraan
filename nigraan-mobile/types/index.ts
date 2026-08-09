@@ -5,26 +5,38 @@
  * These types match the FastAPI Pydantic models so swapping mocks → real API
  * requires only changing the baseUrl in lib/api.ts.
  *
- * SOURCE OF TRUTH: docs/SRS_v2.md Chapter 7. Do NOT diverge.
+ * SOURCE OF TRUTH: docs/SRS_v2.md Chapter 7 (v2.1). Do NOT diverge.
  */
 
 // ─── Roles (5, locked per IDEA §5 + SCOPE §9.1) ──────────────────────────────
-export type Role =
-  | 'OPERATOR'
-  | 'SECURITY_COMMAND'
-  | 'FIELD_GUARD'
-  | 'ADMIN'
-  | 'SOCIETY_MANAGER';
+export type Role = 'OPERATOR' | 'SECURITY_COMMAND' | 'FIELD_GUARD' | 'ADMIN' | 'SOCIETY_MANAGER';
 
-// ─── Crime classes (5, locked per IDEA §7) ───────────────────────────────────
-export type CrimeClass =
-  | 'Fighting'
-  | 'Assault'
-  | 'Robbery'
-  | 'Shooting'
-  | 'Intrusion';
+// ─── Interface language (per BO-7; Urdu renders RTL via I18nManager) ─────────
+export type Language = 'EN' | 'UR';
 
-// ─── Priority (4, locked per FR-M06-01) ──────────────────────────────────────
+/**
+ * Crime classes (5 total) — but they do NOT all come from the same place.
+ *
+ * The Tier-2 temporal classifier assigns exactly FOUR classes. Intrusion is
+ * raised by the deterministic zone-and-schedule rule engine with no model
+ * involvement at all (BDR-003, FR-M03-08).
+ *
+ * Read `Incident.source` to tell them apart — never infer it from the class.
+ */
+export type ModelCrimeClass = 'Fighting' | 'Assault' | 'Robbery' | 'Shooting';
+
+/**
+ * `UNCLASSIFIED` is published when Tier-2 times out or is unavailable
+ * (FR-M03-17) — Tier-1 is binary and cannot name a crime, so the anomaly is
+ * reported honestly rather than guessed at. `CAMERA_OFFLINE` is raised by the
+ * system when a stream goes dark (FR-M02-04a).
+ */
+export type CrimeClass = ModelCrimeClass | 'Intrusion' | 'UNCLASSIFIED' | 'CAMERA_OFFLINE';
+
+/** What raised the incident (per Incident.source ERD column). */
+export type IncidentSource = 'MODEL' | 'ZONE_RULE' | 'PANIC' | 'SYSTEM';
+
+// ─── Priority (4, locked per FR-M06-02) ──────────────────────────────────────
 export type Priority = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
 
 /**
@@ -53,11 +65,13 @@ export type NotificationChannel = 'WHATSAPP' | 'SMS' | 'EMAIL' | 'FCM';
 
 // ─── Dismissal reasons (bounded per FR-M07-06; free text NOT permitted) ──────
 export type DismissalReason =
-  | 'FRIENDS_PLAYFUL'
-  | 'CAMERA_ARTEFACT'
-  | 'ANIMAL_VEHICLE'
-  | 'LOW_VIDEO_QUALITY'
-  | 'OTHER';
+  'FRIENDS_PLAYFUL' | 'CAMERA_ARTEFACT' | 'ANIMAL_VEHICLE' | 'LOW_VIDEO_QUALITY' | 'OTHER';
+
+/**
+ * What the guard actually found on scene (per Incident.guard_outcome).
+ * Feeds the active-learning export alongside operator dismissals.
+ */
+export type GuardOutcome = 'REAL_INCIDENT' | 'NOTHING_FOUND' | 'ALREADY_RESOLVED';
 
 // ─── Guard duty status (M11 specific) ────────────────────────────────────────
 export type DutyStatus = 'ON_DUTY' | 'OFF_DUTY' | 'ON_SCENE';
@@ -70,6 +84,8 @@ export interface User {
   role: Role;
   full_name: string;
   badge?: string;
+  /** Drives i18n and RTL layout. Defaults to 'EN'. */
+  language: Language;
   is_active: boolean;
   fcm_token?: string;
   last_login?: string;
@@ -81,32 +97,58 @@ export interface Camera {
   gps_lat: number;
   gps_lng: number;
   zone_id?: string;
+  /** Ingest the camera's low-res sub-stream profile where available (FR-M02-01). */
+  prefer_substream: boolean;
   frame_skip: number;
   status: CameraStatus;
   last_heartbeat?: string;
-  is_ptz_capable: boolean;
 }
 
 export interface Incident {
   incident_id: string;
   crime_class: CrimeClass;
+  /** MODEL | ZONE_RULE | PANIC — the only reliable way to know its origin. */
+  source: IncidentSource;
+  /** Model confidence. Not meaningful when source is ZONE_RULE or PANIC. */
   confidence: number;
-  weapon_present: boolean;
+  /**
+   * A weapon was detected and not suppressed. Raises priority by one level
+   * and annotates evidence — it never raises an incident alone (FR-M03-11).
+   */
+  weapon_signal: boolean;
   camera_id: string;
+  zone_id?: string;
   detection_time: string;
   priority: Priority;
   status: IncidentStatus;
-  /** GPS coords of the camera that detected the incident */
+  /** Every branch that fired for this one occurrence (FR-M03-18). */
+  contributing_sources?: IncidentSource[];
+  /**
+   * CRITICAL fast path (FR-M06-02a) — dispatched before human review. The
+   * guard screen should make clear this arrived without a verification step.
+   */
+  auto_verified?: boolean;
+  /** Replayed from a backlog — show detection_time, not arrival time. */
+  is_stale?: boolean;
+  guard_outcome?: GuardOutcome;
+  notification_failed?: boolean;
+  /** Propagated from detection through to notification delivery (NFR-OBS). */
+  correlation_id: string;
+  operator_id?: string;
+  /** Guard assigned to this incident (populated after DISPATCHED). */
+  guard_id?: string;
+
+  // ── Derived display fields ─────────────────────────────────────────────────
+  // NOT ERD columns. The API denormalises these onto the incident payload so
+  // the guard screens can render without a second round-trip — which matters
+  // because the guard may be on a degraded link. Do not add DB columns for them.
+  /** GPS coords of the camera that detected the incident. */
   location_lat?: number;
   location_lng?: number;
-  /** Zone or address label */
+  /** Human-readable zone or address label. */
   location_label?: string;
-  /** Textual suspect description produced by AI or operator */
+  /** Suspect description composed by the operator at dispatch time. */
   suspect_description?: string;
-  notification_failed?: boolean;
-  flagged_for_active_learning?: boolean;
-  /** Guard assigned to this incident (populated after DISPATCHED) */
-  assigned_guard_id?: string;
 }
 
 export interface IncidentEvent {
@@ -118,6 +160,12 @@ export interface IncidentEvent {
   ts: string;
   prev_status: IncidentStatus | null;
   new_status: IncidentStatus;
+  /**
+   * Client-generated idempotency key. A replayed transition carrying an
+   * already-seen id is a no-op server-side (FR-M06-06).
+   */
+  client_action_id?: string;
+  correlation_id?: string;
   notes?: string;
 }
 
@@ -127,6 +175,8 @@ export interface EvidenceRecord {
   clip_url: string;
   keyframe_urls: string[];
   is_blurred: boolean;
+  /** Buffer held less than the full pre/post window — clip is truncated. */
+  is_partial: boolean;
   uploaded_at: string;
 }
 
@@ -135,6 +185,9 @@ export interface Notification {
   incident_id: string;
   channel: NotificationChannel;
   recipient: string;
+  /** Makes partition-mode queue replay safe to repeat (FR-M06-06). */
+  idempotency_key: string;
+  queued_at: string;
   sent_at?: string;
   delivered_at?: string;
   status: 'PENDING' | 'SENT' | 'DELIVERED' | 'FAILED';
@@ -144,11 +197,11 @@ export interface Notification {
 // ─── Panic alert (M11) ────────────────────────────────────────────────────────
 export interface PanicAlert {
   panic_id: string;
-  guard_id: string;
+  /** ERD column is `user_id` — panics are attributable to any authenticated user. */
+  user_id: string;
   ts: string;
   gps_lat?: number;
   gps_lng?: number;
-  resolved: boolean;
 }
 
 // ─── Auth payloads (M01) ─────────────────────────────────────────────────────
@@ -168,6 +221,8 @@ export interface DutyStatusUpdate {
   guard_id: string;
   status: DutyStatus;
   ts: string;
+  /** Idempotency key — see IncidentTransition. */
+  client_action_id?: string;
 }
 
 // ─── Incident status transition payload ──────────────────────────────────────
@@ -175,6 +230,16 @@ export interface IncidentTransition {
   incident_id: string;
   new_status: IncidentStatus;
   actor_id: string;
+  /**
+   * REQUIRED. Generate ONE id per logical user action and reuse it for both
+   * the live attempt and any offline-queued retry of that same action.
+   *
+   * Without this, a request that reached the server but whose response was
+   * lost gets replayed by the offline queue and applies the transition twice.
+   * The server treats a repeated id as a no-op returning the current incident
+   * (FR-M06-06, workflow C4). Use `newActionId()` from lib/actionId.
+   */
+  client_action_id: string;
   notes?: string;
 }
 
@@ -182,6 +247,7 @@ export interface IncidentTransition {
 export type OfflineActionType = 'INCIDENT_TRANSITION' | 'DUTY_STATUS' | 'PANIC_ALERT';
 
 export interface OfflineQueueEntry {
+  /** Local queue-row id. NOT the server idempotency key — that lives on the payload. */
   id: string;
   type: OfflineActionType;
   payload: IncidentTransition | DutyStatusUpdate | PanicAlert;

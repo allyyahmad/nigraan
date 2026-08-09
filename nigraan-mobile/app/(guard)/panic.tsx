@@ -6,14 +6,7 @@
  */
 
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  Alert,
-  ActivityIndicator,
-} from 'react-native';
+import { View, Text, StyleSheet, Pressable, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppSelector } from '../../lib/store';
@@ -38,27 +31,23 @@ export default function PanicScreen() {
       return;
     }
 
+    // The same payload object is sent live and, on failure, enqueued for
+    // retry — so `panic_id` doubles as the idempotency key. Generate it once
+    // here, never inside the catch.
     const payload: PanicAlert = {
       panic_id: `panic-local-${Date.now()}`,
-      guard_id: user.user_id,
+      user_id: user.user_id,
       ts: new Date().toISOString(),
       ...FALLBACK_COORDS,
-      resolved: false,
     };
 
     try {
       const result = await sendPanicAlert(payload).unwrap();
       setLastSentAt(result.ts);
-      Alert.alert(
-        'Panic alert sent',
-        'Security Command has been notified with your current guard identity.',
-      );
+      Alert.alert('Panic alert sent', 'Security Command has been notified with your current guard identity.');
     } catch {
       await enqueue('PANIC_ALERT', payload);
-      Alert.alert(
-        'Saved offline',
-        'Panic alert is queued and will sync when connection is restored.',
-      );
+      Alert.alert('Saved offline', 'Panic alert is queued and will sync when connection is restored.');
     }
   }
 
@@ -104,9 +93,7 @@ export default function PanicScreen() {
         <View style={styles.statusBox}>
           <View style={styles.statusRow}>
             <Text style={styles.statusLabel}>Guard</Text>
-            <Text style={styles.statusValue}>
-              {user?.full_name ?? 'Unknown'}
-            </Text>
+            <Text style={styles.statusValue}>{user?.full_name ?? 'Unknown'}</Text>
           </View>
           <View style={styles.statusRow}>
             <Text style={styles.statusLabel}>Location</Text>

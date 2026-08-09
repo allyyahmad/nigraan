@@ -5,12 +5,7 @@
  * Swap: change lib/api.ts baseUrl to real backend — no shape changes needed.
  */
 
-import type {
-  User,
-  Incident,
-  PanicAlert,
-  IncidentEvent,
-} from '../types';
+import type { User, Incident, PanicAlert, IncidentEvent } from '../types';
 
 // ─── Mock guard user ──────────────────────────────────────────────────────────
 export const MOCK_GUARD: User = {
@@ -18,6 +13,9 @@ export const MOCK_GUARD: User = {
   email: 'guard@nigraan.io',
   role: 'FIELD_GUARD',
   full_name: 'Ali Raza',
+  // Urdu by default — guards are the cohort least comfortable in English,
+  // so the RTL path stays exercised in dev instead of rotting.
+  language: 'UR',
   badge: 'FG-042',
   is_active: true,
   fcm_token: 'fcm-mock-token-abc123',
@@ -29,50 +27,60 @@ export const MOCK_INCIDENTS: Incident[] = [
   {
     incident_id: 'inc-001',
     crime_class: 'Robbery',
+    source: 'MODEL',
     confidence: 0.91,
-    weapon_present: true,
+    weapon_signal: true,
     camera_id: 'cam-block-a-01',
     detection_time: '2026-05-06T09:15:00Z',
     priority: 'CRITICAL',
     status: 'DISPATCHED',
+    correlation_id: 'corr-inc-001',
     location_lat: 31.5204,
     location_lng: 74.3587,
     location_label: 'Block A — Main Gate',
     suspect_description:
       'Male, ~25-30 yrs, dark jacket, carrying a bag. Approached the ATM kiosk at 09:14. Weapon suspected under jacket.',
-    assigned_guard_id: 'guard-001',
+    guard_id: 'guard-001',
   },
   {
     incident_id: 'inc-002',
     crime_class: 'Intrusion',
-    confidence: 0.78,
-    weapon_present: false,
+    // Raised by the zone rule engine, not the classifier — hence confidence 1.
+    // A rule either fired or it did not; there is no probability to report.
+    source: 'ZONE_RULE',
+    confidence: 1,
+    weapon_signal: false,
     camera_id: 'cam-perimeter-03',
+    zone_id: 'zone-south-perimeter',
     detection_time: '2026-05-06T08:47:00Z',
     priority: 'HIGH',
     status: 'ACKNOWLEDGED',
+    correlation_id: 'corr-inc-002',
     location_lat: 31.5198,
     location_lng: 74.3601,
     location_label: 'Perimeter — South Wall Camera 3',
     suspect_description:
       'Two individuals, both wearing hoodies. Scaled the perimeter wall near the south boundary. No visible weapon.',
-    assigned_guard_id: 'guard-001',
+    guard_id: 'guard-001',
   },
   {
     incident_id: 'inc-003',
     crime_class: 'Fighting',
+    source: 'MODEL',
     confidence: 0.85,
-    weapon_present: false,
+    weapon_signal: false,
     camera_id: 'cam-park-02',
     detection_time: '2026-05-06T07:30:00Z',
     priority: 'MEDIUM',
     status: 'RESOLVED',
+    guard_outcome: 'ALREADY_RESOLVED',
+    correlation_id: 'corr-inc-003',
     location_lat: 31.5211,
     location_lng: 74.3573,
     location_label: 'Community Park — Camera 2',
     suspect_description:
       'Altercation between three individuals near the park benches. Situation de-escalated by the time guard arrived.',
-    assigned_guard_id: 'guard-001',
+    guard_id: 'guard-001',
   },
 ];
 
@@ -124,11 +132,10 @@ export const MOCK_INCIDENT_EVENTS: IncidentEvent[] = [
 // ─── Mock panic alert structure ───────────────────────────────────────────────
 export const MOCK_PANIC_ALERT: PanicAlert = {
   panic_id: 'panic-001',
-  guard_id: 'guard-001',
+  user_id: 'guard-001',
   ts: '2026-05-06T09:20:00Z',
   gps_lat: 31.5204,
   gps_lng: 74.3587,
-  resolved: false,
 };
 
 // ─── Mock credentials (for demo login) ────────────────────────────────────────
