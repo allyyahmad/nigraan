@@ -1,17 +1,24 @@
 # nigraan-ai
 
-AI/ML models and notebooks for FYP Nigraan.
+Research, training and model-export workspace for FYP Nigraan.
+
+> **This package does not run in production.** It produces `.onnx` weight files
+> that `nigraan-backend/app/pipeline/` loads by path convention. Notebooks are
+> never imported into the backend — production inference is rewritten cleanly on
+> the backend side. See `docs/IMPLEMENTATION_PLAN.md` §7.
 
 ## Directory layout
 
 ```
 nigraan-ai/
-├── notebooks/           # Jupyter exploration notebooks
-│   └── bouncer1_mog2.ipynb   # Bouncer-1: MoG2 background subtraction baseline
-├── training/            # Training scripts and configs (added in Phase 3)
+├── notebooks/           # Jupyter exploration
+│   └── bouncer1_mog2.ipynb      Bouncer-1: MOG2 background-subtraction baseline
+├── training/            # CPU-runnable scripts and training configs
 │   └── run_two_stage_gatekeeper.py
-├── weights/             # Exported ONNX / PT model files (git-ignored)
-└── requirements.txt     # Python dependencies
+├── tests/               # PyTest over decision logic
+│   └── test_gatekeeper_decisions.py
+├── weights/             # Exported ONNX / PT files (git-ignored)
+└── requirements.txt
 ```
 
 ## Setup
@@ -36,11 +43,73 @@ For a dependency-light Bouncer-1 smoke run, add `--disable-b2`. Each JSONL row
 contains `frame_idx`, `b1_decision`, `motion_ratio`, `b2_person_present`,
 `b2_max_conf`, and `final_decision`.
 
-## Models
+```bash
+pytest tests/
+```
 
-| Model | Phase | Purpose |
-|---|---|---|
-| Bouncer-1 (MoG2) | Phase 0 | Motion-triggered clip extraction baseline |
-| Bouncer-2 (YOLOv8n) | Phase 3 | Person detector — replaces MoG2 |
-| Tier-1 EfficientNet-B0 | Phase 3 | 80 ms/frame crime classifier (ONNX CPU) |
-| Tier-2 VideoMAE | Phase 3 | Temporal re-verification (~1% of frames) |
+## The cascade
+
+The bouncers are **sequential stages of one gatekeeper**, not alternatives — each
+narrows what the next one sees. A frame must survive all three before any
+classifier runs. This is what makes CPU-only deployment viable (BO-6).
+
+```
+frame → skip 1-in-N → B1 motion → B2 person → B3 chaos → motion stack → Tier-1 → aggregator → Tier-2
+                                      │
+                                      └─ parallel: zone rules · weapon detector · Re-ID
+```
+
+**Tier-1 is a binary screener.** It answers *"is this worth spending compute on?"*
+and returns a single probability. It does **not** assign a crime class — that is
+Tier-2's job, and only for the ~1 % of windows that escalate. This is the most
+important thing to get right in this package; see `docs/SRS_v2.md` Appendix B,
+BDR-002 for why.
+
+**Intrusion is not in the model at all.** It is raised by a deterministic
+zone-and-schedule rule in the backend (BDR-003). The learned classifier has
+**four** classes.
+
+## Components
+
+| Component | What it does | Training needed | Status |
+|---|---|---|---|
+| Bouncer-1 (MOG2) | Drops frames with motion < 2 % or > 60 % of frame | None — classical CV | ✅ Implemented |
+| Bouncer-2 (YOLOv8n) | Drops frames with no person present | **None — pretrained COCO weights**, person is class 0 | ✅ Implemented |
+| Bouncer-3 (Farneback) | Drops calm/routine motion by optical-flow chaos | None — classical CV | ⬜ Plan Phase 3 |
+| Motion-stack builder | 3-channel composite: frame, 5-frame diff, 10-frame diff | None — frame arithmetic | ⬜ Plan Phase 2 |
+| **Tier-1 binary screener** (EfficientNet-B0) | P(anomalous) over the motion stack — **no class** | ✅ **GPU** | ⬜ Plan Phase 5 |
+| **Tier-2 classifier** (VideoMAE) | One of 4 classes + confidence, on escalated windows only | ✅ **GPU** | ⬜ Plan Phase 5 |
+| Weapon sub-detector (YOLO) | Priority booster only — never raises an alert alone | Pretrained works; fine-tune improves precision | ⬜ Plan Phase 5 |
+| Person Re-ID (OSNet) | 128-D appearance embedding, non-biometric | **None — pretrained weights usable as-is** | ⬜ Plan Phase 5 |
+| Zone rule engine | Intrusion via point-in-polygon + schedule | **No model** — lives in the backend | ⬜ Plan Phase 3 |
+
+Only the two rows marked **GPU** require training capacity. Everything else is
+classical CV, pretrained weights, or plain arithmetic — which is why the pipeline
+can be built and demonstrated end-to-end before training begins
+(`docs/IMPLEMENTATION_PLAN.md` §3).
+
+## Evaluation rules
+
+Non-negotiable, because these are what the project is judged on:
+
+- **Event-level matching** — ±5 s tolerance, one-to-one, greedy by start time.
+  Frame-level accuracy is not reported as a headline number.
+- **Three test sets** — UCF-Crime, a campus proxy, and our own staged footage —
+  reported side by side, never averaged into one figure.
+- **Scene-bias ablation** — a background-only control with person regions masked,
+  published alongside every model result.
+- **No number from a stub implementation** (`HeuristicScreener`,
+  `ScriptedClassifier`) may appear in any results table. Metrics come only from
+  trained models on held-out sets. See `docs/IMPLEMENTATION_PLAN.md` §9.1.
+
+## Training environment
+
+Training runs off-site on GPU; inference runs on edge CPU. That split is
+deliberate and is not a departure from the CPU-only deployment commitment —
+see `docs/TECH_STACK_REVIEW.md` §15 for quotas, session limits and per-job costs.
+
+## Source of truth
+
+`docs/SRS_v2.md` Chapter 8 (datasets) and Chapter 9 (evaluation protocol);
+`docs/IDEA.md` §13 (corpus roles and why each dataset was chosen).
+**Update the docs first** if any of the above needs to change.
