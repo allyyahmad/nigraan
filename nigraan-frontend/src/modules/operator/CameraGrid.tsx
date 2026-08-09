@@ -31,13 +31,17 @@ export const CameraGrid = ({ alerts, focused: focusedProp, onFocusChange }: Grid
   };
 
   const cams = initialCameras;
-  const alertByCamera = new Map(alerts.filter((a) => a.status === "PENDING_VERIFICATION").map((a) => [a.cameraId, a]));
+  const alertByCamera = new Map(
+    alerts.filter((a) => a.status === "PENDING_VERIFICATION").map((a) => [a.cameraId, a]),
+  );
 
   return (
     <section className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center justify-between border-b border-border bg-surface px-4 py-2">
         <div>
-          <h2 className="font-mono text-xs uppercase tracking-[0.2em] text-muted-foreground">Live Camera Grid</h2>
+          <h2 className="font-mono text-xs uppercase tracking-[0.2em] text-muted-foreground">
+            Live Camera Grid
+          </h2>
           <p className="text-sm font-semibold">
             {cams.filter((c) => c.status === "online").length} active feeds · {cams.length} cameras
           </p>
@@ -49,7 +53,10 @@ export const CameraGrid = ({ alerts, focused: focusedProp, onFocusChange }: Grid
               size="sm"
               variant={layout === l ? "default" : "ghost"}
               onClick={() => setLayout(l)}
-              className={cn("h-7 gap-1.5 px-2 font-mono text-[11px]", layout === l && "bg-primary text-primary-foreground hover:bg-primary/90")}
+              className={cn(
+                "h-7 gap-1.5 px-2 font-mono text-[11px]",
+                layout === l && "bg-primary text-primary-foreground hover:bg-primary/90",
+              )}
             >
               {l === "2x2" && <Grid2x2 className="h-3.5 w-3.5" />}
               {l === "3x3" && <Grid3x3 className="h-3.5 w-3.5" />}
@@ -58,7 +65,12 @@ export const CameraGrid = ({ alerts, focused: focusedProp, onFocusChange }: Grid
             </Button>
           ))}
           <div className="mx-1 h-5 w-px bg-border" />
-          <Button size="sm" variant="ghost" className="h-7 gap-1.5 px-2 font-mono text-[11px]" onClick={() => setFocused(cams[0])}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 gap-1.5 px-2 font-mono text-[11px]"
+            onClick={() => setFocused(cams[0])}
+          >
             <Square className="h-3.5 w-3.5" />
             Single
           </Button>
@@ -68,17 +80,16 @@ export const CameraGrid = ({ alerts, focused: focusedProp, onFocusChange }: Grid
       <div className="min-h-0 flex-1 overflow-y-auto bg-background p-3">
         <div className={cn("grid gap-3", layoutClass[layout])}>
           {cams.map((cam) => (
-            <CameraTile
-              key={cam.id}
-              camera={cam}
-              alert={alertByCamera.get(cam.id)}
-              onFocus={setFocused}
-            />
+            <CameraTile key={cam.id} camera={cam} alert={alertByCamera.get(cam.id)} onFocus={setFocused} />
           ))}
         </div>
       </div>
 
-      <FocusedCameraDialog camera={focused} alert={focused ? alertByCamera.get(focused.id) : undefined} onClose={() => setFocused(null)} />
+      <FocusedCameraDialog
+        camera={focused}
+        alert={focused ? alertByCamera.get(focused.id) : undefined}
+        onClose={() => setFocused(null)}
+      />
     </section>
   );
 };

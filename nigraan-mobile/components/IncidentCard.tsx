@@ -6,12 +6,7 @@
  */
 
 import React from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-} from 'react-native';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import type { Incident } from '../types';
 import { PriorityBadge } from './PriorityBadge';
@@ -71,10 +66,10 @@ export function IncidentCard({ incident }: IncidentCardProps) {
               incident.priority === 'CRITICAL'
                 ? '#DC2626'
                 : incident.priority === 'HIGH'
-                ? '#EA580C'
-                : incident.priority === 'MEDIUM'
-                ? '#CA8A04'
-                : '#16A34A',
+                  ? '#EA580C'
+                  : incident.priority === 'MEDIUM'
+                    ? '#CA8A04'
+                    : '#16A34A',
           },
         ]}
       />

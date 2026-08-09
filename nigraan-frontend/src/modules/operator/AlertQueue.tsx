@@ -45,7 +45,7 @@ export const AlertQueue = ({ alerts, onVerify, onDismiss, onView }: Props) => {
                 key={a.id}
                 className={cn(
                   "p-3 transition-colors hover:bg-surface-muted",
-                  a.priority === "HIGH" && "border-l-2 border-destructive"
+                  a.priority === "HIGH" && "border-l-2 border-destructive",
                 )}
               >
                 <div className="mb-2 flex items-center justify-between">
@@ -53,11 +53,17 @@ export const AlertQueue = ({ alerts, onVerify, onDismiss, onView }: Props) => {
                     <PriorityBadge priority={a.priority} />
                     <span className="font-mono text-[10px] text-muted-foreground">{a.id}</span>
                   </div>
-                  <span className="font-mono text-[10px] text-muted-foreground">{formatRelative(a.createdAt)}</span>
+                  <span className="font-mono text-[10px] text-muted-foreground">
+                    {formatRelative(a.createdAt)}
+                  </span>
                 </div>
 
                 <div className="mb-2 flex gap-3">
-                  <img src={a.thumbnail} alt={a.cameraName} className="h-14 w-20 shrink-0 rounded-sm object-cover" />
+                  <img
+                    src={a.thumbnail}
+                    alt={a.cameraName}
+                    className="h-14 w-20 shrink-0 rounded-sm object-cover"
+                  />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold">{crimeLabel(a.crimeType)}</p>
                     <p className="text-xs text-muted-foreground">
@@ -65,7 +71,12 @@ export const AlertQueue = ({ alerts, onVerify, onDismiss, onView }: Props) => {
                     </p>
                     <p className="mt-0.5 font-mono text-[11px]">
                       Confidence{" "}
-                      <span className={cn("font-bold", a.priority === "HIGH" ? "text-destructive" : "text-warning")}>
+                      <span
+                        className={cn(
+                          "font-bold",
+                          a.priority === "HIGH" ? "text-destructive" : "text-warning",
+                        )}
+                      >
                         {Math.round(a.confidence * 100)}%
                       </span>
                     </p>
@@ -73,13 +84,27 @@ export const AlertQueue = ({ alerts, onVerify, onDismiss, onView }: Props) => {
                 </div>
 
                 <div className="flex gap-1.5">
-                  <Button size="sm" className="h-7 flex-1 gap-1 bg-success text-success-foreground hover:bg-success/90 text-[11px]" onClick={() => onVerify(a)}>
+                  <Button
+                    size="sm"
+                    className="h-7 flex-1 gap-1 bg-success text-success-foreground hover:bg-success/90 text-[11px]"
+                    onClick={() => onVerify(a)}
+                  >
                     <Shield className="h-3 w-3" /> Verify
                   </Button>
-                  <Button size="sm" variant="outline" className="h-7 gap-1 text-[11px]" onClick={() => onView(a)}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 gap-1 text-[11px]"
+                    onClick={() => onView(a)}
+                  >
                     <FileSearch className="h-3 w-3" /> Evidence
                   </Button>
-                  <Button size="sm" variant="ghost" className="h-7 gap-1 text-[11px] text-muted-foreground hover:text-destructive" onClick={() => onDismiss(a)}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 gap-1 text-[11px] text-muted-foreground hover:text-destructive"
+                    onClick={() => onDismiss(a)}
+                  >
                     <X className="h-3 w-3" /> Dismiss
                   </Button>
                 </div>

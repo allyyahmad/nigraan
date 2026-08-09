@@ -40,8 +40,8 @@ export function OfflineBanner({ online, queuedCount = 0, onToggle }: Props) {
                 {queuedCount > 0 && (
                   <>
                     {" "}
-                    <span className="font-mono text-foreground/85">{queuedCount}</span>{" "}
-                    notification{queuedCount === 1 ? "" : "s"} queued — will flush on reconnect.
+                    <span className="font-mono text-foreground/85">{queuedCount}</span> notification
+                    {queuedCount === 1 ? "" : "s"} queued — will flush on reconnect.
                   </>
                 )}
               </span>

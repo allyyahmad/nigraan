@@ -1,5 +1,5 @@
-import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
-import type { RootState } from './index';
+import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+import type { RootState } from "./index";
 
 /**
  * Single RTK Query base API for the entire app.
@@ -10,15 +10,15 @@ import type { RootState } from './index';
  * for Socket.IO event handlers.
  */
 export const baseApi = createApi({
-  reducerPath: 'api',
+  reducerPath: "api",
   baseQuery: fetchBaseQuery({
-    baseUrl: import.meta.env.VITE_API_URL ?? 'http://localhost:8000',
+    baseUrl: import.meta.env.VITE_API_URL ?? "http://localhost:8000",
     prepareHeaders: (headers, { getState }) => {
       const token = (getState() as RootState).auth.accessToken;
-      if (token) headers.set('Authorization', `Bearer ${token}`);
+      if (token) headers.set("Authorization", `Bearer ${token}`);
       return headers;
     },
   }),
-  tagTypes: ['Incident', 'Camera', 'User', 'Notification', 'Evidence', 'Trail'],
+  tagTypes: ["Incident", "Camera", "User", "Notification", "Evidence", "Trail"],
   endpoints: () => ({}),
 });

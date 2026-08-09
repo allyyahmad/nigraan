@@ -32,8 +32,24 @@ function BrandMark({ size = 24 }: { size?: number }) {
             <stop offset="1" stopColor="#A4BBFC" />
           </linearGradient>
         </defs>
-        <circle cx="16" cy="16" r="14" stroke="url(#dash-mark-grad)" strokeWidth="1.2" fill="none" opacity="0.55" />
-        <circle cx="16" cy="16" r="9" stroke="url(#dash-mark-grad)" strokeWidth="1.2" fill="none" opacity="0.85" />
+        <circle
+          cx="16"
+          cy="16"
+          r="14"
+          stroke="url(#dash-mark-grad)"
+          strokeWidth="1.2"
+          fill="none"
+          opacity="0.55"
+        />
+        <circle
+          cx="16"
+          cy="16"
+          r="9"
+          stroke="url(#dash-mark-grad)"
+          strokeWidth="1.2"
+          fill="none"
+          opacity="0.85"
+        />
         <circle cx="16" cy="16" r="3" fill="url(#dash-mark-grad)" />
       </svg>
       <motion.span
@@ -84,7 +100,7 @@ export const Header = ({
             title={sidebarOpen ? "Hide sidebar" : "Show sidebar"}
             className={cn(
               "hidden h-8 w-8 items-center justify-center rounded-md border border-border/60 bg-card transition-colors hover:bg-muted lg:inline-flex",
-              !sidebarOpen && "text-muted-foreground"
+              !sidebarOpen && "text-muted-foreground",
             )}
           >
             <PanelLeft className="h-4 w-4" />
@@ -99,10 +115,7 @@ export const Header = ({
         </div>
 
         <div className="ml-6 hidden items-center gap-2 rounded-full border border-border bg-muted/40 px-3 py-1 md:flex">
-          <span
-            className={`relative flex h-1.5 w-1.5 ${systemOnline ? "" : "opacity-80"}`}
-            aria-hidden
-          >
+          <span className={`relative flex h-1.5 w-1.5 ${systemOnline ? "" : "opacity-80"}`} aria-hidden>
             {systemOnline && (
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-75" />
             )}
@@ -141,7 +154,7 @@ export const Header = ({
               title={queueOpen ? "Hide alert queue" : "Show alert queue"}
               className={cn(
                 "hidden h-8 w-8 items-center justify-center rounded-md border border-border/60 bg-card transition-colors hover:bg-muted lg:inline-flex",
-                !queueOpen && "text-muted-foreground"
+                !queueOpen && "text-muted-foreground",
               )}
             >
               <PanelRight className="h-4 w-4" />

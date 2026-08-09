@@ -24,16 +24,8 @@ import {
 import { useRouter } from 'expo-router';
 import { useAppDispatch } from '../../lib/store';
 import { useLoginMutation } from '../../lib/api';
-import {
-  setAccessToken,
-  setUser,
-  setBiometricOptIn,
-  persistTokens,
-} from '../../lib/authSlice';
-import {
-  saveUser,
-  setBiometricOptIn as storeSetBiometricOptIn,
-} from '../../lib/secureStore';
+import { setAccessToken, setUser, setBiometricOptIn, persistTokens } from '../../lib/authSlice';
+import { saveUser, setBiometricOptIn as storeSetBiometricOptIn } from '../../lib/secureStore';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -74,21 +66,13 @@ export default function LoginScreen() {
       router.replace('/');
     } catch (err: unknown) {
       const apiError = err as { data?: { detail?: string } };
-      setErrorMsg(
-        apiError?.data?.detail ?? 'Login failed. Check your credentials.',
-      );
+      setErrorMsg(apiError?.data?.detail ?? 'Login failed. Check your credentials.');
     }
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      <ScrollView
-        contentContainerStyle={styles.container}
-        keyboardShouldPersistTaps="handled"
-      >
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         {/* Branding */}
         <View style={styles.brandRow}>
           <View style={styles.brandDot} />
@@ -147,9 +131,7 @@ export default function LoginScreen() {
 
           {/* Biometric opt-in hint */}
           <View style={styles.biometricRow}>
-            <Text style={styles.biometricLabel}>
-              Enable biometric on next sign-in
-            </Text>
+            <Text style={styles.biometricLabel}>Enable biometric on next sign-in</Text>
             <Switch
               value={biometricHint}
               onValueChange={setBiometricHint}
@@ -180,12 +162,8 @@ export default function LoginScreen() {
         </View>
 
         {/* Demo hint */}
-        <Text style={styles.demoHint}>
-          Demo: guard@nigraan.io / guard123
-        </Text>
-        <Text style={styles.demoHintMuted}>
-          Also accepts guard@nigraan.local / demo
-        </Text>
+        <Text style={styles.demoHint}>Demo: guard@nigraan.io / guard123</Text>
+        <Text style={styles.demoHintMuted}>Also accepts guard@nigraan.local / demo</Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );

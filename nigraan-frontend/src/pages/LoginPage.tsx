@@ -1,13 +1,13 @@
-import { useState, type FormEvent } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { ArrowRight, Eye, EyeOff, Loader2 } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { useState, type FormEvent } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
+import { ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
+import { motion } from "framer-motion";
 
-import { useLoginMutation } from '../store/api/authApi';
-import { setSession } from '../store/authSlice';
-import { useAppDispatch } from '../store';
-import { HOME_ROUTE_BY_ROLE } from '../lib/utils';
-import { ThemeToggle } from '../components/ThemeToggle';
+import { useLoginMutation } from "../store/api/authApi";
+import { setSession } from "../store/authSlice";
+import { useAppDispatch } from "../store";
+import { HOME_ROUTE_BY_ROLE } from "../lib/utils";
+import { ThemeToggle } from "../components/ThemeToggle";
 
 /* ── Brand mark — radar/aperture (SVG, no images) ─────────────────────── */
 function BrandMark({ size = 24 }: { size?: number }) {
@@ -20,20 +20,43 @@ function BrandMark({ size = 24 }: { size?: number }) {
             <stop offset="1" stopColor="hsl(var(--primary-glow))" />
           </linearGradient>
         </defs>
-        <circle cx="16" cy="16" r="14" stroke="url(#login-mark-grad)" strokeWidth="1.2" fill="none" opacity="0.55" />
-        <circle cx="16" cy="16" r="9" stroke="url(#login-mark-grad)" strokeWidth="1.2" fill="none" opacity="0.85" />
+        <circle
+          cx="16"
+          cy="16"
+          r="14"
+          stroke="url(#login-mark-grad)"
+          strokeWidth="1.2"
+          fill="none"
+          opacity="0.55"
+        />
+        <circle
+          cx="16"
+          cy="16"
+          r="9"
+          stroke="url(#login-mark-grad)"
+          strokeWidth="1.2"
+          fill="none"
+          opacity="0.85"
+        />
         <circle cx="16" cy="16" r="3" fill="url(#login-mark-grad)" />
       </svg>
       <motion.span
         aria-hidden
         className="absolute inset-0"
-        style={{ originX: '50%', originY: '50%' }}
+        style={{ originX: "50%", originY: "50%" }}
         animate={{ rotate: 360 }}
-        transition={{ duration: 6, ease: 'linear', repeat: Infinity }}
+        transition={{ duration: 6, ease: "linear", repeat: Infinity }}
       >
         <svg viewBox="0 0 32 32" className="h-full w-full">
           <defs>
-            <linearGradient id="login-mark-sweep" x1="16" y1="16" x2="32" y2="16" gradientUnits="userSpaceOnUse">
+            <linearGradient
+              id="login-mark-sweep"
+              x1="16"
+              y1="16"
+              x2="32"
+              y2="16"
+              gradientUnits="userSpaceOnUse"
+            >
               <stop offset="0" stopColor="hsl(var(--primary))" stopOpacity="0.0" />
               <stop offset="1" stopColor="hsl(var(--primary))" stopOpacity="0.95" />
             </linearGradient>
@@ -46,8 +69,8 @@ function BrandMark({ size = 24 }: { size?: number }) {
 }
 
 export default function LoginPage() {
-  const [email, setEmail] = useState('operator@nigraan.local');
-  const [password, setPassword] = useState('demo');
+  const [email, setEmail] = useState("operator@nigraan.local");
+  const [password, setPassword] = useState("demo");
   const [showPwd, setShowPwd] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -63,14 +86,18 @@ export default function LoginPage() {
       const result = await login({ email, password }).unwrap();
       dispatch(setSession(result));
       const intended = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
-      const target =
-        intended && intended !== '/login' ? intended : HOME_ROUTE_BY_ROLE[result.user.role];
+      const target = intended && intended !== "/login" ? intended : HOME_ROUTE_BY_ROLE[result.user.role];
       navigate(target, { replace: true });
     } catch (err) {
       const msg =
-        err && typeof err === 'object' && 'data' in err && err.data && typeof err.data === 'object' && 'message' in err.data
+        err &&
+        typeof err === "object" &&
+        "data" in err &&
+        err.data &&
+        typeof err.data === "object" &&
+        "message" in err.data
           ? String((err.data as { message: unknown }).message)
-          : 'Sign in failed. Check your credentials.';
+          : "Sign in failed. Check your credentials.";
       setError(msg);
     }
   };
@@ -145,7 +172,7 @@ export default function LoginPage() {
               <div className="relative">
                 <input
                   id="password"
-                  type={showPwd ? 'text' : 'password'}
+                  type={showPwd ? "text" : "password"}
                   autoComplete="current-password"
                   required
                   value={password}
@@ -155,7 +182,7 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPwd((s) => !s)}
-                  aria-label={showPwd ? 'Hide password' : 'Show password'}
+                  aria-label={showPwd ? "Hide password" : "Show password"}
                   className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
                 >
                   {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -203,7 +230,7 @@ export default function LoginPage() {
           )}
 
           <p className="mt-8 text-[12px] text-muted-foreground">
-            New to Nigraan?{' '}
+            New to Nigraan?{" "}
             <a href="#" className="font-medium text-primary hover:opacity-80">
               Talk to sales
             </a>
@@ -257,8 +284,7 @@ function ImmersivePane() {
 
       {/* corner brand watermark */}
       <div className="absolute bottom-6 left-6 max-w-[260px] font-serif text-[15px] font-medium leading-snug text-foreground/60">
-        “Eyes on every camera{' '}
-        <span className="text-foreground">you already own.”</span>
+        “Eyes on every camera <span className="text-foreground">you already own.”</span>
       </div>
     </div>
   );
@@ -325,7 +351,7 @@ function RippleRings() {
             duration: 5,
             delay: i * 1.6,
             repeat: Infinity,
-            ease: 'easeOut',
+            ease: "easeOut",
           }}
         />
       ))}
@@ -336,20 +362,20 @@ function RippleRings() {
 function FloatingPill({
   children,
   className,
-  tone = 'muted',
+  tone = "muted",
   delay = 0,
 }: {
   children: React.ReactNode;
   className?: string;
-  tone?: 'muted' | 'alarm' | 'success';
+  tone?: "muted" | "alarm" | "success";
   delay?: number;
 }) {
   const toneClass =
-    tone === 'alarm'
-      ? 'border-destructive/30 bg-destructive/[0.08] text-destructive'
-      : tone === 'success'
-      ? 'border-success/30 bg-success/[0.08] text-success'
-      : 'border-border bg-card/80 text-foreground/85';
+    tone === "alarm"
+      ? "border-destructive/30 bg-destructive/[0.08] text-destructive"
+      : tone === "success"
+        ? "border-success/30 bg-success/[0.08] text-success"
+        : "border-border bg-card/80 text-foreground/85";
 
   return (
     <motion.div
@@ -357,9 +383,9 @@ function FloatingPill({
       animate={{ opacity: 1, y: [0, -4, 0] }}
       transition={{
         opacity: { duration: 0.6, delay },
-        y: { duration: 4 + delay, repeat: Infinity, ease: 'easeInOut' },
+        y: { duration: 4 + delay, repeat: Infinity, ease: "easeInOut" },
       }}
-      className={`absolute inline-flex items-center gap-2 rounded-full border px-3 py-1.5 font-mono text-[10.5px] uppercase tracking-[0.16em] backdrop-blur ${toneClass} ${className ?? ''}`}
+      className={`absolute inline-flex items-center gap-2 rounded-full border px-3 py-1.5 font-mono text-[10.5px] uppercase tracking-[0.16em] backdrop-blur ${toneClass} ${className ?? ""}`}
     >
       {children}
     </motion.div>

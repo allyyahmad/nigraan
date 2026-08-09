@@ -7,11 +7,9 @@ export const formatRelative = (iso: string) => {
   return `${Math.floor(diff / 3600)}h ago`;
 };
 
-export const formatTime = (iso: string) =>
-  new Date(iso).toLocaleTimeString("en-GB", { hour12: false });
+export const formatTime = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour12: false });
 
-export const crimeLabel = (c: CrimeType) =>
-  c.replace(/_/g, " ");
+export const crimeLabel = (c: CrimeType) => c.replace(/_/g, " ");
 
 export const priorityForConfidence = (conf: number): AlertPriority => {
   if (conf >= 0.95) return "CRITICAL";

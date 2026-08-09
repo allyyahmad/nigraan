@@ -72,12 +72,7 @@ export const AlertPopup = ({ alert, onVerify, onDismiss, onClose }: Props) => {
             </div>
 
             <div className="mt-3 flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 flex-1 gap-1.5 text-xs"
-                onClick={onDismiss}
-              >
+              <Button variant="outline" size="sm" className="h-8 flex-1 gap-1.5 text-xs" onClick={onDismiss}>
                 <X className="h-3.5 w-3.5" /> Dismiss
               </Button>
               <Button

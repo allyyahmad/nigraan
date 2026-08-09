@@ -22,14 +22,10 @@ export const CameraTile = ({ camera, alert, onFocus }: Props) => {
     <div
       className={cn(
         "group relative overflow-hidden rounded-sm border border-border bg-black shadow-card",
-        alert && "pulse-ring"
+        alert && "pulse-ring",
       )}
     >
-      <button
-        onClick={() => onFocus?.(camera)}
-        className="block w-full"
-        aria-label={`Focus ${camera.id}`}
-      >
+      <button onClick={() => onFocus?.(camera)} className="block w-full" aria-label={`Focus ${camera.id}`}>
         <div className="relative aspect-video w-full">
           {offline ? (
             <div className="flex h-full w-full flex-col items-center justify-center bg-muted text-muted-foreground">
@@ -47,7 +43,7 @@ export const CameraTile = ({ camera, alert, onFocus }: Props) => {
                 className={cn(
                   "h-full w-full object-cover",
                   camera.status === "degraded" && "opacity-80",
-                  showPoster && "opacity-0"
+                  showPoster && "opacity-0",
                 )}
               />
               {showPoster && (
@@ -57,7 +53,7 @@ export const CameraTile = ({ camera, alert, onFocus }: Props) => {
                   loading="lazy"
                   className={cn(
                     "absolute inset-0 h-full w-full object-cover",
-                    camera.status === "degraded" && "opacity-80"
+                    camera.status === "degraded" && "opacity-80",
                   )}
                 />
               )}
@@ -86,10 +82,12 @@ export const CameraTile = ({ camera, alert, onFocus }: Props) => {
             <div className="flex items-center gap-2 font-mono">
               {!offline && <span className="text-white/70">{camera.fps}fps</span>}
               <span className="inline-flex items-center gap-1">
-                <span className={cn(
-                  "h-1.5 w-1.5 rounded-full",
-                  state === "playing" ? "animate-blink bg-destructive" : "bg-white/40"
-                )} />
+                <span
+                  className={cn(
+                    "h-1.5 w-1.5 rounded-full",
+                    state === "playing" ? "animate-blink bg-destructive" : "bg-white/40",
+                  )}
+                />
                 <span className={cn("font-bold", state === "playing" ? "text-destructive" : "text-white/60")}>
                   {state === "playing" ? "LIVE" : "REC"}
                 </span>

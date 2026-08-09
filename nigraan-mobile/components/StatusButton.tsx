@@ -11,13 +11,7 @@
  */
 
 import React from 'react';
-import {
-  Pressable,
-  Text,
-  ActivityIndicator,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { Pressable, Text, ActivityIndicator, StyleSheet, View } from 'react-native';
 
 interface StatusButtonProps {
   label: string;

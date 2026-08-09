@@ -61,11 +61,7 @@ export async function getRefreshToken(): Promise<string | null> {
 }
 
 export async function clearTokens(): Promise<void> {
-  await Promise.all([
-    deleteItem(TOKEN_KEY),
-    deleteItem(REFRESH_TOKEN_KEY),
-    deleteItem(USER_KEY),
-  ]);
+  await Promise.all([deleteItem(TOKEN_KEY), deleteItem(REFRESH_TOKEN_KEY), deleteItem(USER_KEY)]);
 }
 
 export async function saveUser(user: User): Promise<void> {

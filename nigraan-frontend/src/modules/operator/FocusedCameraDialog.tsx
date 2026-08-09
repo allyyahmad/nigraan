@@ -7,7 +7,15 @@ import { StatusDot } from "./StatusDot";
 import { crimeLabel } from "./utils";
 import { useHls } from "@/hooks/useHls";
 
-export const FocusedCameraDialog = ({ camera, alert, onClose }: { camera: Camera | null; alert?: Alert; onClose: () => void }) => {
+export const FocusedCameraDialog = ({
+  camera,
+  alert,
+  onClose,
+}: {
+  camera: Camera | null;
+  alert?: Alert;
+  onClose: () => void;
+}) => {
   const offline = camera?.status === "offline";
   const { videoRef, state } = useHls({ src: camera?.streamUrl, enabled: !!camera && !offline });
   const [paused, setPaused] = useState(false);
@@ -80,25 +88,47 @@ export const FocusedCameraDialog = ({ camera, alert, onClose }: { camera: Camera
           )}
           {alert && (
             <div className="absolute left-1/2 top-1/3 -translate-x-1/2 rounded-sm border-2 border-destructive bg-destructive/10 px-3 py-1.5 text-xs font-bold text-destructive-foreground shadow-popup">
-              <span className="rounded-sm bg-destructive px-1.5 py-0.5">{crimeLabel(alert.crimeType)} · {Math.round(alert.confidence * 100)}%</span>
+              <span className="rounded-sm bg-destructive px-1.5 py-0.5">
+                {crimeLabel(alert.crimeType)} · {Math.round(alert.confidence * 100)}%
+              </span>
             </div>
           )}
           <div className="absolute right-3 top-3 flex items-center gap-2 font-mono text-xs text-white">
             <span className="rounded-sm bg-black/60 px-2 py-0.5">1280×720 · 20fps</span>
             <span className="inline-flex items-center gap-1 rounded-sm bg-black/60 px-2 py-0.5">
-              <span className={state === "playing" ? "h-1.5 w-1.5 animate-blink rounded-full bg-destructive" : "h-1.5 w-1.5 rounded-full bg-white/40"} />
+              <span
+                className={
+                  state === "playing"
+                    ? "h-1.5 w-1.5 animate-blink rounded-full bg-destructive"
+                    : "h-1.5 w-1.5 rounded-full bg-white/40"
+                }
+              />
               {state === "playing" ? "LIVE" : "REC"}
             </span>
           </div>
         </div>
         <div className="flex items-center gap-2 border-t border-border bg-surface-muted px-4 py-2">
-          <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={togglePlay} aria-label={paused ? "Play" : "Pause"}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-8 w-8 p-0"
+            onClick={togglePlay}
+            aria-label={paused ? "Play" : "Pause"}
+          >
             {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
           </Button>
-          <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={() => setMuted((m) => !m)} aria-label={muted ? "Unmute" : "Mute"}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-8 w-8 p-0"
+            onClick={() => setMuted((m) => !m)}
+            aria-label={muted ? "Unmute" : "Mute"}
+          >
             {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </Button>
-          <div className="ml-2 font-mono text-xs text-muted-foreground">Live · {new Date().toLocaleTimeString("en-GB", { hour12: false })}</div>
+          <div className="ml-2 font-mono text-xs text-muted-foreground">
+            Live · {new Date().toLocaleTimeString("en-GB", { hour12: false })}
+          </div>
           <Button size="sm" variant="outline" className="ml-auto h-8 gap-1.5" onClick={enterFullscreen}>
             <Maximize className="h-3.5 w-3.5" /> Fullscreen
           </Button>

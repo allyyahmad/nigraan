@@ -27,10 +27,7 @@ async function writeQueue(entries: OfflineQueueEntry[]): Promise<void> {
   await AsyncStorage.setItem(QUEUE_KEY, JSON.stringify(entries));
 }
 
-export async function enqueue(
-  type: OfflineActionType,
-  payload: OfflineQueueEntry['payload'],
-): Promise<void> {
+export async function enqueue(type: OfflineActionType, payload: OfflineQueueEntry['payload']): Promise<void> {
   const queue = await readQueue();
   const entry: OfflineQueueEntry = {
     id: `oq-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -54,9 +51,7 @@ export async function removeEntry(id: string): Promise<void> {
 
 export async function incrementRetry(id: string): Promise<void> {
   const queue = await readQueue();
-  const updated = queue.map((e) =>
-    e.id === id ? { ...e, retry_count: e.retry_count + 1 } : e,
-  );
+  const updated = queue.map((e) => (e.id === id ? { ...e, retry_count: e.retry_count + 1 } : e));
   await writeQueue(updated);
 }
 
@@ -75,9 +70,7 @@ export async function clearQueue(): Promise<void> {
  */
 const MAX_RETRIES = 5;
 
-export async function flushQueue(
-  dispatch: (entry: OfflineQueueEntry) => Promise<void>,
-): Promise<void> {
+export async function flushQueue(dispatch: (entry: OfflineQueueEntry) => Promise<void>): Promise<void> {
   const queue = await readQueue();
   for (const entry of queue) {
     if (entry.retry_count >= MAX_RETRIES) {

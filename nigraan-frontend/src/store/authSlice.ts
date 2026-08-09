@@ -1,5 +1,5 @@
-import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
-import type { User } from '../types';
+import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import type { User } from "../types";
 
 interface AuthState {
   user: User | null;
@@ -7,19 +7,19 @@ interface AuthState {
   refreshToken: string | null;
 }
 
-const STORAGE_KEY = 'nigraan.auth';
+const STORAGE_KEY = "nigraan.auth";
 
 /**
  * Browser-only storage. In test/Node environments we no-op so the slice
  * is fully usable in unit tests without touching a real persistence layer.
  */
 const safeStorage = (() => {
-  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+  if (typeof window === "undefined" || typeof window.localStorage === "undefined") {
     return null;
   }
   try {
-    const probeKey = '__nigraan_probe__';
-    window.localStorage.setItem(probeKey, '1');
+    const probeKey = "__nigraan_probe__";
+    window.localStorage.setItem(probeKey, "1");
     window.localStorage.removeItem(probeKey);
     return window.localStorage;
   } catch {
@@ -49,13 +49,10 @@ const persist = (s: AuthState) => {
 };
 
 const authSlice = createSlice({
-  name: 'auth',
+  name: "auth",
   initialState: loadInitial(),
   reducers: {
-    setSession(
-      state,
-      action: PayloadAction<{ user: User; access_token: string; refresh_token: string }>,
-    ) {
+    setSession(state, action: PayloadAction<{ user: User; access_token: string; refresh_token: string }>) {
       state.user = action.payload.user;
       state.accessToken = action.payload.access_token;
       state.refreshToken = action.payload.refresh_token;

@@ -3,14 +3,7 @@
  */
 
 import React, { useCallback, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  Alert,
-  Switch,
-} from 'react-native';
+import { View, Text, StyleSheet, Pressable, Alert, Switch } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
@@ -95,16 +88,11 @@ export default function SettingsScreen() {
         <View style={styles.card}>
           <Text style={styles.cardLabel}>OFFLINE QUEUE</Text>
           <Text style={styles.queueCount}>{queuedCount}</Text>
-          <Text style={styles.muted}>
-            Pending guard updates stored on this device.
-          </Text>
+          <Text style={styles.muted}>Pending guard updates stored on this device.</Text>
         </View>
 
         <Pressable
-          style={({ pressed }) => [
-            styles.logoutButton,
-            pressed && styles.logoutButtonPressed,
-          ]}
+          style={({ pressed }) => [styles.logoutButton, pressed && styles.logoutButtonPressed]}
           onPress={() =>
             Alert.alert('Sign out?', 'This clears the local session.', [
               { text: 'Cancel', style: 'cancel' },

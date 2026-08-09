@@ -1,5 +1,12 @@
 import { useState } from "react";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -52,16 +59,25 @@ export const UnmaskRequestDialog = ({ incidentId, onClose }: Props) => {
             Request original (unblurred) evidence
           </DialogTitle>
           <DialogDescription className="text-xs">
-            Bystander faces and license plates are auto-blurred. Operators cannot unmask directly —
-            this request is forwarded to Security Command and recorded in the audit log.
+            Bystander faces and license plates are auto-blurred. Operators cannot unmask directly — this
+            request is forwarded to Security Command and recorded in the audit log.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3 text-sm">
           <div className="rounded-sm border border-border bg-surface-muted px-3 py-2 font-mono text-[11px] text-muted-foreground">
-            <div>Incident: <span className="text-foreground">{incidentId}</span></div>
-            <div>Requestor: <span className="text-foreground">{operator.badge} · {operator.name}</span></div>
-            <div>Action: <span className="text-foreground">UNMASK_REQUESTED</span></div>
+            <div>
+              Incident: <span className="text-foreground">{incidentId}</span>
+            </div>
+            <div>
+              Requestor:{" "}
+              <span className="text-foreground">
+                {operator.badge} · {operator.name}
+              </span>
+            </div>
+            <div>
+              Action: <span className="text-foreground">UNMASK_REQUESTED</span>
+            </div>
           </div>
 
           <div>
@@ -81,14 +97,16 @@ export const UnmaskRequestDialog = ({ incidentId, onClose }: Props) => {
           <label className="flex items-start gap-2 text-xs text-muted-foreground">
             <Checkbox checked={ack} onCheckedChange={(v) => setAck(v === true)} className="mt-0.5" />
             <span>
-              I understand this request, the justification, and my identity will be recorded in
-              the immutable audit log per the data-protection policy.
+              I understand this request, the justification, and my identity will be recorded in the immutable
+              audit log per the data-protection policy.
             </span>
           </label>
         </div>
 
         <DialogFooter className="gap-2">
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
           <Button onClick={submit} disabled={!valid} className="gap-1.5">
             <Lock className="h-3.5 w-3.5" /> Submit unmask request
           </Button>

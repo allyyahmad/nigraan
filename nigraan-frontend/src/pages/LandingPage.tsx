@@ -1,11 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import {
-  AnimatePresence,
-  motion,
-  useScroll,
-  useSpring,
-} from 'framer-motion';
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { AnimatePresence, motion, useScroll, useSpring } from "framer-motion";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -25,16 +20,16 @@ import {
   TrendingUp,
   WifiOff,
   Zap,
-} from 'lucide-react';
+} from "lucide-react";
 
-import { useAppSelector } from '../store';
-import { HOME_ROUTE_BY_ROLE } from '../lib/utils';
-import { ThemeToggle } from '../components/ThemeToggle';
+import { useAppSelector } from "../store";
+import { HOME_ROUTE_BY_ROLE } from "../lib/utils";
+import { ThemeToggle } from "../components/ThemeToggle";
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /* Crime classes — feeds the marquee + terminal in sync                      */
 /* ────────────────────────────────────────────────────────────────────────── */
-const CRIME_CLASSES = ['FIGHTING', 'ASSAULT', 'ROBBERY', 'SHOOTING', 'INTRUSION'] as const;
+const CRIME_CLASSES = ["FIGHTING", "ASSAULT", "ROBBERY", "SHOOTING", "INTRUSION"] as const;
 
 /* Deterministic 0..1 pseudo-random — keeps render pure under React 19. */
 function det(i: number, salt = 1): number {
@@ -55,16 +50,24 @@ function BrandMark({ size = 28 }: { size?: number }) {
             <stop offset="1" stopColor="#A4BBFC" />
           </linearGradient>
         </defs>
-        <circle cx="16" cy="16" r="14" stroke="url(#mark-grad)" strokeWidth="1.2" fill="none" opacity="0.55" />
+        <circle
+          cx="16"
+          cy="16"
+          r="14"
+          stroke="url(#mark-grad)"
+          strokeWidth="1.2"
+          fill="none"
+          opacity="0.55"
+        />
         <circle cx="16" cy="16" r="9" stroke="url(#mark-grad)" strokeWidth="1.2" fill="none" opacity="0.85" />
         <circle cx="16" cy="16" r="3" fill="url(#mark-grad)" />
       </svg>
       <motion.span
         aria-hidden
         className="absolute inset-0"
-        style={{ originX: '50%', originY: '50%' }}
+        style={{ originX: "50%", originY: "50%" }}
         animate={{ rotate: 360 }}
-        transition={{ duration: 6, ease: 'linear', repeat: Infinity }}
+        transition={{ duration: 6, ease: "linear", repeat: Infinity }}
       >
         <svg viewBox="0 0 32 32" className="h-full w-full">
           <defs>
@@ -114,16 +117,16 @@ function useHideOnScroll(idleMs = 2800) {
     };
 
     onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
     // Reveal on any pointer activity (so a quiet hover near the top brings it back)
     const onMove = (e: MouseEvent) => {
       if (e.clientY < 80) setHidden(false);
     };
-    window.addEventListener('mousemove', onMove);
+    window.addEventListener("mousemove", onMove);
 
     return () => {
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("mousemove", onMove);
       if (idle.current) window.clearTimeout(idle.current);
     };
   }, [idleMs]);
@@ -139,7 +142,7 @@ function Nav() {
   const navigate = useNavigate();
   const { hidden, scrolled } = useHideOnScroll();
 
-  const ctaTarget = user ? HOME_ROUTE_BY_ROLE[user.role] : '/login';
+  const ctaTarget = user ? HOME_ROUTE_BY_ROLE[user.role] : "/login";
 
   return (
     <motion.header
@@ -151,8 +154,8 @@ function Nav() {
       <div
         className={`mx-auto flex h-14 max-w-[1320px] items-center gap-6 rounded-full border px-2 pl-5 pr-2 transition-colors ${
           scrolled
-            ? 'border-foreground/10 bg-background/85 shadow-[0_10px_40px_-12px_hsl(var(--foreground)/0.18)] backdrop-blur-2xl'
-            : 'border-foreground/8 bg-background/55 backdrop-blur-xl'
+            ? "border-foreground/10 bg-background/85 shadow-[0_10px_40px_-12px_hsl(var(--foreground)/0.18)] backdrop-blur-2xl"
+            : "border-foreground/8 bg-background/55 backdrop-blur-xl"
         }`}
       >
         <Link to="/" className="flex items-center gap-2.5 text-foreground">
@@ -162,10 +165,10 @@ function Nav() {
 
         <nav className="ml-auto hidden items-center gap-7 text-sm text-foreground/70 lg:flex">
           {[
-            ['How it works', '#how'],
-            ['Pipeline', '#pipeline'],
-            ['Roles', '#roles'],
-            ['Offline', '#offline'],
+            ["How it works", "#how"],
+            ["Pipeline", "#pipeline"],
+            ["Roles", "#roles"],
+            ["Offline", "#offline"],
           ].map(([label, href]) => (
             <a key={href} href={href} className="transition-colors hover:text-foreground">
               {label}
@@ -187,7 +190,7 @@ function Nav() {
             onClick={() => navigate(ctaTarget)}
             className="group relative inline-flex items-center gap-1.5 overflow-hidden rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-[0_4px_18px_-4px_hsl(var(--primary)/0.55)] transition-transform hover:scale-[1.02]"
           >
-            <span className="relative z-10">{user ? 'Open dashboard' : 'Get a demo'}</span>
+            <span className="relative z-10">{user ? "Open dashboard" : "Get a demo"}</span>
             <ArrowRight className="relative z-10 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
             <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-foreground/30 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
           </button>
@@ -209,9 +212,9 @@ function Hero() {
         <div
           className="relative overflow-hidden rounded-[28px] border"
           style={{
-            background: 'hsl(var(--hero-card))',
-            color: 'hsl(var(--hero-card-foreground))',
-            borderColor: 'hsl(var(--hero-card-border))',
+            background: "hsl(var(--hero-card))",
+            color: "hsl(var(--hero-card-foreground))",
+            borderColor: "hsl(var(--hero-card-border))",
           }}
         >
           {/* subtle radial halo top-right */}
@@ -220,7 +223,7 @@ function Hero() {
             className="pointer-events-none absolute inset-0"
             style={{
               background:
-                'radial-gradient(ellipse 60% 50% at 80% 0%, hsl(var(--primary)/0.18), transparent 60%)',
+                "radial-gradient(ellipse 60% 50% at 80% 0%, hsl(var(--primary)/0.18), transparent 60%)",
             }}
           />
           {/* faint grid mask */}
@@ -229,10 +232,10 @@ function Hero() {
             className="pointer-events-none absolute inset-0 opacity-[0.06]"
             style={{
               backgroundImage:
-                'linear-gradient(currentColor 1px, transparent 1px), linear-gradient(90deg, currentColor 1px, transparent 1px)',
-              backgroundSize: '64px 64px',
-              maskImage: 'radial-gradient(ellipse at center, black 30%, transparent 75%)',
-              WebkitMaskImage: 'radial-gradient(ellipse at center, black 30%, transparent 75%)',
+                "linear-gradient(currentColor 1px, transparent 1px), linear-gradient(90deg, currentColor 1px, transparent 1px)",
+              backgroundSize: "64px 64px",
+              maskImage: "radial-gradient(ellipse at center, black 30%, transparent 75%)",
+              WebkitMaskImage: "radial-gradient(ellipse at center, black 30%, transparent 75%)",
             }}
           />
 
@@ -318,14 +321,8 @@ function HeroShowcase() {
         <ConceptCircle icon={Camera} />
         <ConceptCircle icon={ShieldCheck} />
 
-        <Sparkles
-          className="absolute -left-2 -top-3 h-3.5 w-3.5 text-current/40"
-          aria-hidden
-        />
-        <Sparkles
-          className="absolute -right-3 top-1 h-3 w-3 text-warning/80"
-          aria-hidden
-        />
+        <Sparkles className="absolute -left-2 -top-3 h-3.5 w-3.5 text-current/40" aria-hidden />
+        <Sparkles className="absolute -right-3 top-1 h-3 w-3 text-warning/80" aria-hidden />
       </motion.div>
 
       {/* DETECT / VERIFY / DISPATCH */}
@@ -354,9 +351,7 @@ function HeroShowcase() {
           </span>
           Alert · CAM-04 · Lobby
         </div>
-        <p className="mt-2 font-serif text-[20px] font-medium leading-tight">
-          Intrusion detected · 0.94
-        </p>
+        <p className="mt-2 font-serif text-[20px] font-medium leading-tight">Intrusion detected · 0.94</p>
         <div className="mt-4 flex items-center gap-2">
           <span className="rounded-full bg-success/90 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-success-foreground">
             Verify
@@ -417,10 +412,10 @@ function StagePill({ label, active }: { label: string; active?: boolean }) {
 /* ────────────────────────────────────────────────────────────────────────── */
 function StatStrip() {
   const items = [
-    { kpi: '< 3s', label: 'Detection latency, end-to-end' },
-    { kpi: '< 1%', label: 'Frames reach the heavy model' },
-    { kpi: '5', label: 'Crime classes recognised' },
-    { kpi: '0', label: 'Cloud dependencies for core flow' },
+    { kpi: "< 3s", label: "Detection latency, end-to-end" },
+    { kpi: "< 1%", label: "Frames reach the heavy model" },
+    { kpi: "5", label: "Crime classes recognised" },
+    { kpi: "0", label: "Cloud dependencies for core flow" },
   ];
   return (
     <section className="relative border-y border-foreground/5 bg-card">
@@ -430,7 +425,7 @@ function StatStrip() {
             key={it.kpi}
             initial={{ opacity: 0, y: 14 }}
             whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: '-80px' }}
+            viewport={{ once: true, margin: "-80px" }}
             transition={{ delay: i * 0.08, duration: 0.6 }}
             className="px-6 py-7"
           >
@@ -452,21 +447,18 @@ function Problems() {
   const items = [
     {
       icon: Eye,
-      title: 'Detection gap',
-      body:
-        'A two-person night shift cannot stay vigilant across 30 camera tiles. Operator attention measurably collapses inside 20 minutes.',
+      title: "Detection gap",
+      body: "A two-person night shift cannot stay vigilant across 30 camera tiles. Operator attention measurably collapses inside 20 minutes.",
     },
     {
       icon: Radar,
-      title: 'Night-time blindness',
-      body:
-        'Standard cameras and motion analytics fall apart in low light — exactly when most premise crimes occur.',
+      title: "Night-time blindness",
+      body: "Standard cameras and motion analytics fall apart in low light — exactly when most premise crimes occur.",
     },
     {
       icon: Radio,
-      title: 'Communication delay',
-      body:
-        'Even when something is spotted, alerting field guards is a phone call: no evidence attached, no record kept.',
+      title: "Communication delay",
+      body: "Even when something is spotted, alerting field guards is a phone call: no evidence attached, no record kept.",
     },
   ];
   return (
@@ -479,7 +471,7 @@ function Problems() {
               key={it.title}
               initial={{ opacity: 0, y: 24 }}
               whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: '-100px' }}
+              viewport={{ once: true, margin: "-100px" }}
               transition={{ delay: i * 0.1, duration: 0.7 }}
               className="group relative overflow-hidden rounded-2xl border border-foreground/8 bg-gradient-to-b from-white/[0.03] to-transparent p-7 transition-colors hover:border-primary/25"
             >
@@ -527,15 +519,15 @@ function SectionLabel({ kicker, title }: { kicker: string; title: string }) {
 /* ────────────────────────────────────────────────────────────────────────── */
 function Pipeline() {
   const stages = [
-    { name: 'Ingest', detail: '30 fps · RTSP', survive: 1.0 },
-    { name: 'Frame skip', detail: '1 of N kept', survive: 0.33 },
-    { name: 'Motion', detail: 'MOG2 gate', survive: 0.18 },
-    { name: 'Person', detail: 'YOLOv8n', survive: 0.09 },
-    { name: 'Chaos', detail: 'Optical flow', survive: 0.04 },
-    { name: 'Tier-1', detail: 'EfficientNet', survive: 0.018 },
-    { name: 'Aggregate', detail: '8-of-10 vote', survive: 0.012 },
-    { name: 'Tier-2', detail: 'VideoMAE', survive: 0.008 },
-    { name: 'Triage', detail: 'HIGH / MED / LOW', survive: 0.008 },
+    { name: "Ingest", detail: "30 fps · RTSP", survive: 1.0 },
+    { name: "Frame skip", detail: "1 of N kept", survive: 0.33 },
+    { name: "Motion", detail: "MOG2 gate", survive: 0.18 },
+    { name: "Person", detail: "YOLOv8n", survive: 0.09 },
+    { name: "Chaos", detail: "Optical flow", survive: 0.04 },
+    { name: "Tier-1", detail: "EfficientNet", survive: 0.018 },
+    { name: "Aggregate", detail: "8-of-10 vote", survive: 0.012 },
+    { name: "Tier-2", detail: "VideoMAE", survive: 0.008 },
+    { name: "Triage", detail: "HIGH / MED / LOW", survive: 0.008 },
   ];
 
   return (
@@ -574,7 +566,7 @@ function Pipeline() {
                   initial={{ scaleX: 0 }}
                   whileInView={{ scaleX: s.survive }}
                   viewport={{ once: true }}
-                  transition={{ duration: 1.2, delay: 0.2 + i * 0.08, ease: 'easeOut' }}
+                  transition={{ duration: 1.2, delay: 0.2 + i * 0.08, ease: "easeOut" }}
                   className="absolute inset-y-0 left-0 origin-left rounded-full bg-gradient-to-r from-[#A4BBFC] to-[#5B82F8]"
                 />
               </div>
@@ -597,7 +589,7 @@ function Pipeline() {
           >
             <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-primary/90">Result</span>
             <p className="max-w-md text-balance font-serif text-2xl text-foreground">
-              From <span className="tabular-nums">100</span> frames per second per camera, fewer than{' '}
+              From <span className="tabular-nums">100</span> frames per second per camera, fewer than{" "}
               <span className="text-primary tabular-nums">1</span> ever wake the heavy model.
             </p>
           </motion.div>
@@ -664,9 +656,7 @@ function PipelineParticle({
   return (
     <motion.span
       className={`absolute h-1.5 w-1.5 rounded-full ${
-        isSurvivor
-          ? 'bg-primary shadow-[0_0_10px_hsl(var(--primary)/0.7)]'
-          : 'bg-foreground/55'
+        isSurvivor ? "bg-primary shadow-[0_0_10px_hsl(var(--primary)/0.7)]" : "bg-foreground/55"
       }`}
       style={{ top: `${yPct * 100}%`, left: `${startX}%` }}
       initial={{ opacity: 0, x: 0 }}
@@ -679,7 +669,7 @@ function PipelineParticle({
         delay,
         repeat: Infinity,
         repeatDelay: 1.2,
-        ease: 'linear',
+        ease: "linear",
         times: [0, 0.1, 0.85, 1],
       }}
     />
@@ -691,11 +681,36 @@ function PipelineParticle({
 /* ────────────────────────────────────────────────────────────────────────── */
 function Roles() {
   const roles = [
-    { icon: Eye, name: 'Operator', body: 'Live camera grid, alert queue, and one-click verify.', tag: 'Web · M07' },
-    { icon: MapIcon, name: 'Security Command', body: 'Map-first dispatch with suspect-trail polylines.', tag: 'Web · M08' },
-    { icon: Smartphone, name: 'Field Guard', body: 'Mobile push, panic button, offline queue.', tag: 'Mobile · M11' },
-    { icon: Cpu, name: 'Administrator', body: 'User CRUD, camera registry, hot-applied tuning.', tag: 'Web · M13' },
-    { icon: TrendingUp, name: 'Society Manager', body: 'Heatmaps, trends, risk scores, plain-English chatbot.', tag: 'Web · M09 + M12' },
+    {
+      icon: Eye,
+      name: "Operator",
+      body: "Live camera grid, alert queue, and one-click verify.",
+      tag: "Web · M07",
+    },
+    {
+      icon: MapIcon,
+      name: "Security Command",
+      body: "Map-first dispatch with suspect-trail polylines.",
+      tag: "Web · M08",
+    },
+    {
+      icon: Smartphone,
+      name: "Field Guard",
+      body: "Mobile push, panic button, offline queue.",
+      tag: "Mobile · M11",
+    },
+    {
+      icon: Cpu,
+      name: "Administrator",
+      body: "User CRUD, camera registry, hot-applied tuning.",
+      tag: "Web · M13",
+    },
+    {
+      icon: TrendingUp,
+      name: "Society Manager",
+      body: "Heatmaps, trends, risk scores, plain-English chatbot.",
+      tag: "Web · M09 + M12",
+    },
   ];
 
   return (
@@ -711,7 +726,7 @@ function Roles() {
               key={r.name}
               initial={{ opacity: 0, y: 24 }}
               whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: '-80px' }}
+              viewport={{ once: true, margin: "-80px" }}
               transition={{ delay: i * 0.08, duration: 0.6 }}
               whileHover={{ y: -4 }}
               className="group relative flex flex-col overflow-hidden rounded-2xl border border-foreground/8 bg-foreground/[0.02] p-5 transition-colors hover:border-primary/25 hover:bg-foreground/[0.04]"
@@ -757,9 +772,9 @@ function OfflineMoment() {
           </p>
           <ul className="mt-8 space-y-3 text-sm text-foreground/70">
             {[
-              'Operator + command dashboards stay live on LAN',
-              'Mobile app queues incidents and syncs in under 30 seconds',
-              'WhatsApp / SMS / email alerts replay automatically when online',
+              "Operator + command dashboards stay live on LAN",
+              "Mobile app queues incidents and syncs in under 30 seconds",
+              "WhatsApp / SMS / email alerts replay automatically when online",
             ].map((t) => (
               <li key={t} className="flex items-start gap-3">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
@@ -772,7 +787,7 @@ function OfflineMoment() {
             onClick={() => setUnplugged((u) => !u)}
             className="group mt-10 inline-flex items-center gap-2 rounded-full border border-foreground/15 bg-foreground/[0.03] px-5 py-2.5 text-sm font-medium text-foreground/85 transition-colors hover:bg-foreground/[0.07]"
           >
-            <span>{unplugged ? 'Plug it back in' : 'Unplug the cable'}</span>
+            <span>{unplugged ? "Plug it back in" : "Unplug the cable"}</span>
             <Zap className="h-3.5 w-3.5 text-primary transition-transform group-hover:rotate-12" />
           </button>
         </div>
@@ -840,10 +855,10 @@ function OfflineMoment() {
                 fill="none"
                 animate={
                   unplugged
-                    ? { d: 'M210 130 C 240 150 260 160 294 100', opacity: 0.4 }
-                    : { d: 'M185 100 C 230 100 250 100 294 100', opacity: 1 }
+                    ? { d: "M210 130 C 240 150 260 160 294 100", opacity: 0.4 }
+                    : { d: "M185 100 C 230 100 250 100 294 100", opacity: 1 }
                 }
-                transition={{ duration: 0.7, ease: 'easeInOut' }}
+                transition={{ duration: 0.7, ease: "easeInOut" }}
               />
               <motion.rect
                 x="170"
@@ -853,8 +868,8 @@ function OfflineMoment() {
                 rx="2"
                 fill="#5B82F8"
                 animate={unplugged ? { x: 195, y: 122, rotate: 18 } : { x: 170, y: 92, rotate: 0 }}
-                style={{ originX: '50%', originY: '50%' }}
-                transition={{ duration: 0.7, ease: 'easeInOut' }}
+                style={{ originX: "50%", originY: "50%" }}
+                transition={{ duration: 0.7, ease: "easeInOut" }}
               />
 
               <AnimatePresence>
@@ -884,9 +899,9 @@ function OfflineMoment() {
 
           <div className="absolute inset-x-6 bottom-6 grid grid-cols-3 gap-3">
             {[
-              { icon: Eye, label: 'Detection' },
-              { icon: ShieldCheck, label: 'Dashboards' },
-              { icon: Smartphone, label: 'Mobile' },
+              { icon: Eye, label: "Detection" },
+              { icon: ShieldCheck, label: "Dashboards" },
+              { icon: Smartphone, label: "Mobile" },
             ].map((s) => (
               <div
                 key={s.label}
@@ -913,18 +928,18 @@ function CapabilityStrip() {
   const items = [
     {
       icon: Fingerprint,
-      title: 'No biometrics, ever',
-      body: 'Cross-camera tracking uses appearance only — clothing, body shape. No face matching.',
+      title: "No biometrics, ever",
+      body: "Cross-camera tracking uses appearance only — clothing, body shape. No face matching.",
     },
     {
       icon: Shield,
-      title: 'Auto-blurred evidence',
-      body: 'Bystander faces and number plates are blurred before any human reviews a clip. Unmask is audit-logged.',
+      title: "Auto-blurred evidence",
+      body: "Bystander faces and number plates are blurred before any human reviews a clip. Unmask is audit-logged.",
     },
     {
       icon: Sparkles,
-      title: 'Gets smarter every shift',
-      body: 'Every operator dismissal becomes labelled data for the next model release. No retraining drift.',
+      title: "Gets smarter every shift",
+      body: "Every operator dismissal becomes labelled data for the next model release. No retraining drift.",
     },
   ];
   return (
@@ -937,7 +952,7 @@ function CapabilityStrip() {
               key={it.title}
               initial={{ opacity: 0, y: 16 }}
               whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: '-80px' }}
+              viewport={{ once: true, margin: "-80px" }}
               transition={{ delay: i * 0.08, duration: 0.6 }}
               className="bg-background p-8"
             >
@@ -968,11 +983,11 @@ function FinalCta() {
             className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-primary/10"
             style={{ width: r, height: r }}
             animate={{ rotate: i % 2 === 0 ? 360 : -360 }}
-            transition={{ duration: 30 + i * 8, ease: 'linear', repeat: Infinity }}
+            transition={{ duration: 30 + i * 8, ease: "linear", repeat: Infinity }}
           >
             <span
               className="absolute h-1.5 w-1.5 rounded-full bg-primary/80"
-              style={{ left: '50%', top: 0, transform: 'translate(-50%, -50%)' }}
+              style={{ left: "50%", top: 0, transform: "translate(-50%, -50%)" }}
             />
           </motion.div>
         ))}
@@ -1038,13 +1053,15 @@ function Footer() {
           <span className="text-[14px] font-semibold tracking-tight">Nigraan</span>
         </div>
         <nav className="flex flex-wrap gap-x-7 gap-y-2">
-          {['Solutions', 'Pricing', 'Docs', 'Security', 'Contact'].map((l) => (
+          {["Solutions", "Pricing", "Docs", "Security", "Contact"].map((l) => (
             <a key={l} href="#" className="transition-colors hover:text-foreground">
               {l}
             </a>
           ))}
         </nav>
-        <p className="text-xs text-foreground/35">© {new Date().getFullYear()} Nigraan. Built for bounded premises.</p>
+        <p className="text-xs text-foreground/35">
+          © {new Date().getFullYear()} Nigraan. Built for bounded premises.
+        </p>
       </div>
     </footer>
   );
@@ -1057,18 +1074,18 @@ export default function LandingPage() {
   useEffect(() => {
     const el = document.documentElement;
     const prevBg = el.style.backgroundColor;
-    el.style.backgroundColor = '#0B0D10';
-    el.classList.add('landing-active');
+    el.style.backgroundColor = "#0B0D10";
+    el.classList.add("landing-active");
     return () => {
       el.style.backgroundColor = prevBg;
-      el.classList.remove('landing-active');
+      el.classList.remove("landing-active");
     };
   }, []);
 
   return (
     <div
       className="relative min-h-screen overflow-x-clip bg-background font-sans text-foreground antialiased selection:bg-primary/30"
-      style={{ colorScheme: 'dark' }}
+      style={{ colorScheme: "dark" }}
     >
       <ScrollProgress />
       <Nav />
@@ -1095,4 +1112,3 @@ function ScrollProgress() {
     />
   );
 }
-

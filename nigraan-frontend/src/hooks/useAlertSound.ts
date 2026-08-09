@@ -41,7 +41,12 @@ export const useAlertSound = () => {
     playBeep(1480, 0.44, 0.28, 0.22);
   }, [playBeep]);
 
-  useEffect(() => () => { ctxRef.current?.close().catch(() => {}); }, []);
+  useEffect(
+    () => () => {
+      ctxRef.current?.close().catch(() => {});
+    },
+    [],
+  );
 
   return play;
 };

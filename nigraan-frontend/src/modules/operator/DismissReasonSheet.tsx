@@ -23,11 +23,7 @@ import { crimeLabel } from "./utils";
  */
 
 export type DismissReason =
-  | "friends_playful"
-  | "camera_artefact"
-  | "animal_or_vehicle"
-  | "low_video_quality"
-  | "other";
+  "friends_playful" | "camera_artefact" | "animal_or_vehicle" | "low_video_quality" | "other";
 
 interface Props {
   alert: Alert | null;
@@ -87,15 +83,12 @@ export function DismissReasonSheet({ alert, onCancel, onSubmit }: Props) {
               <AlertTriangle className="h-4 w-4" />
             </div>
             <div className="flex-1 text-left">
-              <DialogTitle className="text-[15px] font-semibold">
-                Why is this not an incident?
-              </DialogTitle>
+              <DialogTitle className="text-[15px] font-semibold">Why is this not an incident?</DialogTitle>
               <DialogDescription className="mt-0.5 text-[12px] leading-relaxed text-muted-foreground">
                 {alert ? (
                   <>
-                    Logging the reason for{" "}
-                    <span className="font-mono text-foreground/85">{alert.id}</span>{" "}
-                    ({crimeLabel(alert.crimeType)}) helps the next model release.
+                    Logging the reason for <span className="font-mono text-foreground/85">{alert.id}</span> (
+                    {crimeLabel(alert.crimeType)}) helps the next model release.
                   </>
                 ) : (
                   "Help the model learn from false positives."
@@ -123,9 +116,7 @@ export function DismissReasonSheet({ alert, onCancel, onSubmit }: Props) {
                     <RadioGroupItem id={`reason-${r.value}`} value={r.value} className="mt-0.5" />
                     <div className="flex-1">
                       <div className="text-[13px] font-medium text-foreground">{r.label}</div>
-                      <div className="mt-0.5 text-[11.5px] leading-snug text-muted-foreground">
-                        {r.hint}
-                      </div>
+                      <div className="mt-0.5 text-[11.5px] leading-snug text-muted-foreground">{r.hint}</div>
                     </div>
                   </Label>
                 );
@@ -150,8 +141,8 @@ export function DismissReasonSheet({ alert, onCancel, onSubmit }: Props) {
           )}
 
           <p className="mt-4 text-[11px] leading-snug text-muted-foreground/85">
-            This reason is logged to the active-learning queue and reviewed before any model
-            retraining. No free-form text is stored beyond the box above.
+            This reason is logged to the active-learning queue and reviewed before any model retraining. No
+            free-form text is stored beyond the box above.
           </p>
         </div>
 

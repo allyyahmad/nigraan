@@ -1,8 +1,12 @@
 import { useNavigate } from "react-router-dom";
 import { LogOut, User as UserIcon, Settings as SettingsIcon, ShieldCheck, KeyRound } from "lucide-react";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
-  DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
@@ -12,7 +16,11 @@ export const UserMenu = ({ onNavigate }: { onNavigate?: (v: "settings" | "system
   const nav = useNavigate();
 
   const initials = (profile?.full_name || user?.email || "OP")
-    .split(/[ @.]/).filter(Boolean).slice(0, 2).map((s) => s[0]?.toUpperCase()).join("");
+    .split(/[ @.]/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((s) => s[0]?.toUpperCase())
+    .join("");
 
   const handleSignOut = async () => {
     await signOut();

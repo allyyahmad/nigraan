@@ -8,14 +8,8 @@ interface IncidentMapProps {
   description?: string;
 }
 
-export function IncidentMap({
-  latitude,
-  longitude,
-  title,
-  description,
-}: IncidentMapProps) {
-  const hasCoords =
-    typeof latitude === 'number' && typeof longitude === 'number';
+export function IncidentMap({ latitude, longitude, title, description }: IncidentMapProps) {
+  const hasCoords = typeof latitude === 'number' && typeof longitude === 'number';
 
   return (
     <View style={styles.container}>
@@ -24,13 +18,9 @@ export function IncidentMap({
       </View>
       <View style={styles.overlay}>
         <Text style={styles.title}>{title}</Text>
-        <Text style={styles.description}>
-          {description ?? 'Incident location'}
-        </Text>
+        <Text style={styles.description}>{description ?? 'Incident location'}</Text>
         <Text style={styles.coords}>
-          {hasCoords
-            ? `${latitude!.toFixed(5)}, ${longitude!.toFixed(5)}`
-            : 'No GPS data'}
+          {hasCoords ? `${latitude!.toFixed(5)}, ${longitude!.toFixed(5)}` : 'No GPS data'}
         </Text>
       </View>
     </View>

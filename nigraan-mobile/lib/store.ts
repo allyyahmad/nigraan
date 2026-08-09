@@ -19,8 +19,7 @@ export const store = configureStore({
     incident: incidentReducer,
     [nigraanApi.reducerPath]: nigraanApi.reducer,
   },
-  middleware: (getDefaultMiddleware) =>
-    getDefaultMiddleware().concat(nigraanApi.middleware),
+  middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(nigraanApi.middleware),
 });
 
 export type RootState = ReturnType<typeof store.getState>;

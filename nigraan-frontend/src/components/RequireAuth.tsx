@@ -1,7 +1,7 @@
-import { Navigate, Outlet, useLocation } from 'react-router-dom';
-import { useAppSelector } from '../store';
-import type { Role } from '../types';
-import { HOME_ROUTE_BY_ROLE } from '../lib/utils';
+import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { useAppSelector } from "../store";
+import type { Role } from "../types";
+import { HOME_ROUTE_BY_ROLE } from "../lib/utils";
 
 interface Props {
   allow?: Role[];

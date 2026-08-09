@@ -111,8 +111,12 @@ export const CommandPalette = ({
                 >
                   <Bell className="mr-2 text-destructive" />
                   <span className="font-mono">{a.id}</span>
-                  <span className="ml-2 truncate">{crimeLabel(a.crimeType)} · {a.cameraName}</span>
-                  <span className="ml-auto font-mono text-[10px] text-muted-foreground">{Math.round(a.confidence * 100)}%</span>
+                  <span className="ml-2 truncate">
+                    {crimeLabel(a.crimeType)} · {a.cameraName}
+                  </span>
+                  <span className="ml-auto font-mono text-[10px] text-muted-foreground">
+                    {Math.round(a.confidence * 100)}%
+                  </span>
                 </CommandItem>
               ))}
               <CommandItem

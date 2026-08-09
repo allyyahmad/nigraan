@@ -25,9 +25,7 @@ export const GUARD_TRANSITIONS: Record<IncidentStatus, IncidentStatus | null> = 
   DISMISSED: null,
 };
 
-export function nextGuardStatus(
-  current: IncidentStatus,
-): IncidentStatus | null {
+export function nextGuardStatus(current: IncidentStatus): IncidentStatus | null {
   return GUARD_TRANSITIONS[current] ?? null;
 }
 
@@ -52,10 +50,7 @@ const incidentSlice = createSlice({
   initialState,
   reducers: {
     /** Apply an optimistic status update before the API call confirms. */
-    applyOptimisticTransition(
-      state,
-      action: PayloadAction<{ id: string; status: IncidentStatus }>,
-    ) {
+    applyOptimisticTransition(state, action: PayloadAction<{ id: string; status: IncidentStatus }>) {
       state.optimisticStatuses[action.payload.id] = action.payload.status;
     },
 
@@ -75,12 +70,8 @@ const incidentSlice = createSlice({
   },
 });
 
-export const {
-  applyOptimisticTransition,
-  clearOptimisticTransition,
-  cacheIncidents,
-  setSelectedIncident,
-} = incidentSlice.actions;
+export const { applyOptimisticTransition, clearOptimisticTransition, cacheIncidents, setSelectedIncident } =
+  incidentSlice.actions;
 
 export default incidentSlice.reducer;
 
@@ -102,8 +93,6 @@ export function selectEffectiveStatus(
   return state.incident.optimisticStatuses[incidentId] ?? serverStatus;
 }
 
-export const selectCachedIncidents = (state: RootStateShape) =>
-  state.incident.cachedIncidents;
+export const selectCachedIncidents = (state: RootStateShape) => state.incident.cachedIncidents;
 
-export const selectSelectedIncidentId = (state: RootStateShape) =>
-  state.incident.selectedIncidentId;
+export const selectSelectedIncidentId = (state: RootStateShape) => state.incident.selectedIncidentId;

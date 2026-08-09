@@ -3,29 +3,16 @@
  */
 
 import React from 'react';
-import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  RefreshControl,
-} from 'react-native';
+import { ScrollView, StyleSheet, Text, View, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useGetMyIncidentsQuery } from '../../lib/api';
 import { IncidentCard } from '../../components/IncidentCard';
 
 export default function HistoryScreen() {
-  const {
-    data: incidents = [],
-    isLoading,
-    isFetching,
-    refetch,
-  } = useGetMyIncidentsQuery();
+  const { data: incidents = [], isLoading, isFetching, refetch } = useGetMyIncidentsQuery();
 
   const sorted = [...incidents].sort(
-    (a, b) =>
-      new Date(b.detection_time).getTime() -
-      new Date(a.detection_time).getTime(),
+    (a, b) => new Date(b.detection_time).getTime() - new Date(a.detection_time).getTime(),
   );
 
   return (
@@ -44,9 +31,7 @@ export default function HistoryScreen() {
       >
         <Text style={styles.kicker}>ASSIGNMENT LOG</Text>
         <Text style={styles.title}>History</Text>
-        <Text style={styles.subtitle}>
-          Last dispatched incidents assigned to this guard.
-        </Text>
+        <Text style={styles.subtitle}>Last dispatched incidents assigned to this guard.</Text>
 
         <View style={styles.list}>
           {isLoading ? (
@@ -54,12 +39,7 @@ export default function HistoryScreen() {
           ) : sorted.length === 0 ? (
             <Text style={styles.empty}>No guard assignments found.</Text>
           ) : (
-            sorted.map((incident) => (
-              <IncidentCard
-                key={incident.incident_id}
-                incident={incident}
-              />
-            ))
+            sorted.map((incident) => <IncidentCard key={incident.incident_id} incident={incident} />)
           )}
         </View>
       </ScrollView>

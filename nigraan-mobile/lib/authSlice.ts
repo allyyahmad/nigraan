@@ -7,13 +7,7 @@
 
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import type { User, DutyStatus } from '../types';
-import {
-  saveToken,
-  saveRefreshToken,
-  getToken,
-  getUser,
-  clearTokens,
-} from './secureStore';
+import { saveToken, saveRefreshToken, getToken, getUser, clearTokens } from './secureStore';
 
 // ---------------------------------------------------------------------------
 // State
@@ -44,26 +38,17 @@ const initialState: AuthState = {
  * Restore session from secure store on app launch.
  * Returns the token if present so the root layout can decide to skip login.
  */
-export const restoreSession = createAsyncThunk(
-  'auth/restoreSession',
-  async () => {
-    const [token, user] = await Promise.all([getToken(), getUser()]);
-    return { token, user };
-  },
-);
+export const restoreSession = createAsyncThunk('auth/restoreSession', async () => {
+  const [token, user] = await Promise.all([getToken(), getUser()]);
+  return { token, user };
+});
 
 /**
  * Persist tokens after a successful login.
  */
 export const persistTokens = createAsyncThunk(
   'auth/persistTokens',
-  async ({
-    accessToken,
-    refreshToken,
-  }: {
-    accessToken: string;
-    refreshToken: string;
-  }) => {
+  async ({ accessToken, refreshToken }: { accessToken: string; refreshToken: string }) => {
     await saveToken(accessToken);
     await saveRefreshToken(refreshToken);
     return accessToken;
@@ -73,12 +58,9 @@ export const persistTokens = createAsyncThunk(
 /**
  * Clear tokens on logout.
  */
-export const logoutAndClear = createAsyncThunk(
-  'auth/logoutAndClear',
-  async () => {
-    await clearTokens();
-  },
-);
+export const logoutAndClear = createAsyncThunk('auth/logoutAndClear', async () => {
+  await clearTokens();
+});
 
 // ---------------------------------------------------------------------------
 // Slice
@@ -136,13 +118,7 @@ const authSlice = createSlice({
   },
 });
 
-export const {
-  setUser,
-  setAccessToken,
-  setDutyStatus,
-  setBiometricOptIn,
-  clearAuth,
-} = authSlice.actions;
+export const { setUser, setAccessToken, setDutyStatus, setBiometricOptIn, clearAuth } = authSlice.actions;
 
 export default authSlice.reducer;
 
@@ -150,11 +126,7 @@ export default authSlice.reducer;
 // Selectors
 // ---------------------------------------------------------------------------
 export const selectUser = (state: { auth: AuthState }) => state.auth.user;
-export const selectToken = (state: { auth: AuthState }) =>
-  state.auth.accessToken;
-export const selectDutyStatus = (state: { auth: AuthState }) =>
-  state.auth.dutyStatus;
-export const selectBiometricOptIn = (state: { auth: AuthState }) =>
-  state.auth.biometricOptIn;
-export const selectAuthLoading = (state: { auth: AuthState }) =>
-  state.auth.isLoading;
+export const selectToken = (state: { auth: AuthState }) => state.auth.accessToken;
+export const selectDutyStatus = (state: { auth: AuthState }) => state.auth.dutyStatus;
+export const selectBiometricOptIn = (state: { auth: AuthState }) => state.auth.biometricOptIn;
+export const selectAuthLoading = (state: { auth: AuthState }) => state.auth.isLoading;

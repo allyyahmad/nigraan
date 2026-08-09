@@ -9,28 +9,13 @@
  */
 
 import React, { useCallback, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  RefreshControl,
-  Pressable,
-  Alert,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, Pressable, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useAppDispatch, useAppSelector } from '../../lib/store';
-import {
-  selectUser,
-  selectDutyStatus,
-  setDutyStatus,
-} from '../../lib/authSlice';
+import { selectUser, selectDutyStatus, setDutyStatus } from '../../lib/authSlice';
 import { cacheIncidents } from '../../lib/incidentSlice';
-import {
-  useGetMyIncidentsQuery,
-  useUpdateDutyStatusMutation,
-} from '../../lib/api';
+import { useGetMyIncidentsQuery, useUpdateDutyStatusMutation } from '../../lib/api';
 import { DutyToggle } from '../../components/DutyToggle';
 import { IncidentCard } from '../../components/IncidentCard';
 import { PriorityBadge } from '../../components/PriorityBadge';
@@ -44,15 +29,9 @@ export default function HomeScreen() {
   const user = useAppSelector(selectUser);
   const dutyStatus = useAppSelector(selectDutyStatus);
 
-  const {
-    data: incidents = [],
-    isLoading,
-    refetch,
-    isFetching,
-  } = useGetMyIncidentsQuery();
+  const { data: incidents = [], isLoading, refetch, isFetching } = useGetMyIncidentsQuery();
 
-  const [updateDutyStatus, { isLoading: isDutyUpdating }] =
-    useUpdateDutyStatusMutation();
+  const [updateDutyStatus, { isLoading: isDutyUpdating }] = useUpdateDutyStatusMutation();
 
   // Cache incidents for offline use
   useEffect(() => {
@@ -79,17 +58,11 @@ export default function HomeScreen() {
   );
 
   // Active assignment = first incident in an active status (priority ordered)
-  const activeIncident: Incident | undefined = incidents.find((i) =>
-    ACTIVE_STATUSES.has(i.status),
-  );
+  const activeIncident: Incident | undefined = incidents.find((i) => ACTIVE_STATUSES.has(i.status));
 
   // Last 5 incidents for the list
   const recentIncidents = [...incidents]
-    .sort(
-      (a, b) =>
-        new Date(b.detection_time).getTime() -
-        new Date(a.detection_time).getTime(),
-    )
+    .sort((a, b) => new Date(b.detection_time).getTime() - new Date(a.detection_time).getTime())
     .slice(0, 5);
 
   return (
@@ -109,18 +82,12 @@ export default function HomeScreen() {
         {/* Header */}
         <View style={styles.header}>
           <View>
-            <Text style={styles.greeting}>
-              {user?.full_name ?? 'Guard'}
-            </Text>
-            {user?.badge && (
-              <Text style={styles.badge}>Badge #{user.badge}</Text>
-            )}
+            <Text style={styles.greeting}>{user?.full_name ?? 'Guard'}</Text>
+            {user?.badge && <Text style={styles.badge}>Badge #{user.badge}</Text>}
           </View>
           <Pressable
             style={styles.bellBtn}
-            onPress={() =>
-              Alert.alert('Notifications', 'No new notifications.')
-            }
+            onPress={() => Alert.alert('Notifications', 'No new notifications.')}
             accessibilityLabel="Notifications"
             accessibilityRole="button"
           >
@@ -130,11 +97,7 @@ export default function HomeScreen() {
 
         {/* Duty toggle */}
         <Text style={styles.sectionLabel}>DUTY STATUS</Text>
-        <DutyToggle
-          current={dutyStatus}
-          onSelect={handleDutyChange}
-          disabled={isDutyUpdating}
-        />
+        <DutyToggle current={dutyStatus} onSelect={handleDutyChange} disabled={isDutyUpdating} />
 
         {/* Active assignment card */}
         {activeIncident && (
@@ -152,9 +115,7 @@ export default function HomeScreen() {
               accessibilityLabel={`Active incident: ${activeIncident.crime_class}`}
             >
               <View style={styles.activeCardHeader}>
-                <Text style={styles.activeCrime}>
-                  {activeIncident.crime_class.toUpperCase()}
-                </Text>
+                <Text style={styles.activeCrime}>{activeIncident.crime_class.toUpperCase()}</Text>
                 <PriorityBadge priority={activeIncident.priority} />
               </View>
               <Text style={styles.activeLocation} numberOfLines={2}>
@@ -175,9 +136,7 @@ export default function HomeScreen() {
                     },
                   ]}
                 >
-                  <Text style={styles.activeStatusText}>
-                    {activeIncident.status.replace(/_/g, ' ')}
-                  </Text>
+                  <Text style={styles.activeStatusText}>{activeIncident.status.replace(/_/g, ' ')}</Text>
                 </View>
                 <Text style={styles.activeTap}>Tap for details →</Text>
               </View>
@@ -192,9 +151,7 @@ export default function HomeScreen() {
         ) : recentIncidents.length === 0 ? (
           <Text style={styles.emptyText}>No incidents assigned.</Text>
         ) : (
-          recentIncidents.map((inc) => (
-            <IncidentCard key={inc.incident_id} incident={inc} />
-          ))
+          recentIncidents.map((inc) => <IncidentCard key={inc.incident_id} incident={inc} />)
         )}
       </ScrollView>
     </SafeAreaView>

@@ -53,8 +53,7 @@ const ORDER: Array<keyof typeof NODES> = [
   "RESOLVED",
 ];
 
-const fmt = (iso?: string) =>
-  iso ? new Date(iso).toLocaleTimeString("en-GB", { hour12: false }) : "—";
+const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString("en-GB", { hour12: false }) : "—");
 
 interface Props {
   events: TimelineEvent[];
@@ -70,13 +69,20 @@ export const IncidentTimeline = ({ events, className }: Props) => {
   const dismissed = events.find((e) => e.state === "DISMISSED");
   if (dismissed) {
     return (
-      <div className={cn("flex items-center gap-3 rounded-sm border border-border bg-surface px-3 py-2 text-xs", className)}>
+      <div
+        className={cn(
+          "flex items-center gap-3 rounded-sm border border-border bg-surface px-3 py-2 text-xs",
+          className,
+        )}
+      >
         <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-muted text-muted-foreground">
           <XCircle className="h-4 w-4" />
         </span>
         <div>
           <div className="font-semibold">Dismissed as false positive</div>
-          <div className="font-mono text-[10px] text-muted-foreground">{fmt(dismissed.at)} {dismissed.by ? `· ${dismissed.by}` : ""}</div>
+          <div className="font-mono text-[10px] text-muted-foreground">
+            {fmt(dismissed.at)} {dismissed.by ? `· ${dismissed.by}` : ""}
+          </div>
         </div>
       </div>
     );
@@ -106,7 +112,7 @@ export const IncidentTimeline = ({ events, className }: Props) => {
                   aria-hidden
                   className={cn(
                     "absolute right-1/2 top-3 h-px w-full -translate-y-1/2",
-                    i <= lastDoneIdx ? "bg-primary" : "bg-border"
+                    i <= lastDoneIdx ? "bg-primary" : "bg-border",
                   )}
                 />
               )}
@@ -118,7 +124,7 @@ export const IncidentTimeline = ({ events, className }: Props) => {
                   "relative z-10 inline-flex h-6 w-6 items-center justify-center rounded-full border text-[11px]",
                   reached && !current && "border-primary bg-primary text-primary-foreground",
                   current && "border-primary bg-primary text-primary-foreground ring-4 ring-primary/20",
-                  future && "border-border bg-surface text-muted-foreground"
+                  future && "border-border bg-surface text-muted-foreground",
                 )}
               >
                 <Icon className="h-3 w-3" />
@@ -126,14 +132,12 @@ export const IncidentTimeline = ({ events, className }: Props) => {
               <span
                 className={cn(
                   "text-center text-[10px] font-medium",
-                  reached ? "text-foreground" : "text-muted-foreground"
+                  reached ? "text-foreground" : "text-muted-foreground",
                 )}
               >
                 {meta.label}
               </span>
-              <span className="font-mono text-[9px] text-muted-foreground">
-                {fmt(evt?.at)}
-              </span>
+              <span className="font-mono text-[9px] text-muted-foreground">{fmt(evt?.at)}</span>
             </li>
           );
         })}

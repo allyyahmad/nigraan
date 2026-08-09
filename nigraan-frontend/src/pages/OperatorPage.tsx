@@ -12,10 +12,7 @@ import { SystemStatus } from "@/modules/operator/SystemStatus";
 import { Settings } from "@/modules/operator/Settings";
 import { OfflineBanner } from "@/modules/operator/OfflineBanner";
 import { DismissalRateBanner } from "@/modules/operator/DismissalRateBanner";
-import {
-  DismissReasonSheet,
-  type DismissReason,
-} from "@/modules/operator/DismissReasonSheet";
+import { DismissReasonSheet, type DismissReason } from "@/modules/operator/DismissReasonSheet";
 import { initialAlerts, cameras, type Alert, type Camera } from "@/data/mock";
 import { toast } from "sonner";
 import { usePreferences } from "@/contexts/PreferencesContext";
@@ -133,9 +130,7 @@ export default function OperatorPage() {
   const handleDismissSubmit = (reason: DismissReason, note?: string) => {
     if (!dismissAlert) return;
     const id = dismissAlert.id;
-    setAlerts((prev) =>
-      prev.map((x) => (x.id === id ? { ...x, status: "DISMISSED" } : x)),
-    );
+    setAlerts((prev) => prev.map((x) => (x.id === id ? { ...x, status: "DISMISSED" } : x)));
     // In milestone-2 this maps to POST /incidents/{id}/dismiss with body
     // { reason, note }. The active-learning exporter consumes the reason.
     console.info("[active-learning]", { id, reason, note });
@@ -163,15 +158,8 @@ export default function OperatorPage() {
         onToggleQueue={() => setQueueOpen((o) => !o)}
         queueAvailable={view === "grid" || view === "evidence" || view === "alerts"}
       />
-      <OfflineBanner
-        online={online}
-        queuedCount={3}
-        onToggle={() => setOnline((o) => !o)}
-      />
-      <DismissalRateBanner
-        alerts={alerts}
-        onReview={() => setView("alerts")}
-      />
+      <OfflineBanner online={online} queuedCount={3} onToggle={() => setOnline((o) => !o)} />
+      <DismissalRateBanner alerts={alerts} onReview={() => setView("alerts")} />
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {sidebarOpen && (
           <Sidebar
@@ -187,18 +175,11 @@ export default function OperatorPage() {
         <main className="flex min-w-0 flex-1 overflow-hidden">
           <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
             {view === "grid" && (
-              <CameraGrid
-                alerts={alerts}
-                focused={focusedCamera}
-                onFocusChange={setFocusedCamera}
-              />
+              <CameraGrid alerts={alerts} focused={focusedCamera} onFocusChange={setFocusedCamera} />
             )}
             {view === "alerts" && <AlertsOverview alerts={alerts} />}
             {view === "evidence" && (
-              <EvidencePanel
-                alert={evidenceAlert ?? pending[0] ?? null}
-                onBack={() => setView("grid")}
-              />
+              <EvidencePanel alert={evidenceAlert ?? pending[0] ?? null} onBack={() => setView("grid")} />
             )}
             {view === "trail" && <PersonTrailView />}
             {view === "system" && <SystemStatus />}

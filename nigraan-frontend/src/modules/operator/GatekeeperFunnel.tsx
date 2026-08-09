@@ -12,11 +12,35 @@ interface Stage {
 
 const STAGES: Stage[] = [
   { key: "ingest", label: "Raw frames", detail: "M02 ingestion buffer · all cameras", pct: 100, fps: 200 },
-  { key: "mog2", label: "MOG2 motion mask", detail: "Background subtraction · motion present", pct: 38.4, fps: 76.8 },
-  { key: "yolo", label: "YOLOv8n person detect", detail: "Person bbox in motion region", pct: 11.6, fps: 23.2 },
+  {
+    key: "mog2",
+    label: "MOG2 motion mask",
+    detail: "Background subtraction · motion present",
+    pct: 38.4,
+    fps: 76.8,
+  },
+  {
+    key: "yolo",
+    label: "YOLOv8n person detect",
+    detail: "Person bbox in motion region",
+    pct: 11.6,
+    fps: 23.2,
+  },
   { key: "flow", label: "Optical-flow gate", detail: "Sustained motion ≥ 0.4s", pct: 5.7, fps: 11.4 },
-  { key: "tier1", label: "Tier-1 classifier", detail: "EfficientNet-B0 · per-frame crime probs", pct: 0.82, fps: 1.64 },
-  { key: "tier2", label: "Tier-2 verifier", detail: "VideoMAE temporal · published as alert", pct: 0.11, fps: 0.22 },
+  {
+    key: "tier1",
+    label: "Tier-1 classifier",
+    detail: "EfficientNet-B0 · per-frame crime probs",
+    pct: 0.82,
+    fps: 1.64,
+  },
+  {
+    key: "tier2",
+    label: "Tier-2 verifier",
+    detail: "VideoMAE temporal · published as alert",
+    pct: 0.11,
+    fps: 0.22,
+  },
 ];
 
 // FR-M03-13: ≥ 99% filtered before Tier-2 (i.e., Tier-2 input ≤ 1%)
@@ -73,11 +97,12 @@ export const GatekeeperFunnel = ({ className }: { className?: string }) => {
                   )}
                 >
                   <div className="flex h-full items-center justify-between px-2">
-                    <span className="font-mono text-[11px] font-bold">{s.pct < 1 ? s.pct.toFixed(2) : s.pct.toFixed(1)}%</span>
+                    <span className="font-mono text-[11px] font-bold">
+                      {s.pct < 1 ? s.pct.toFixed(2) : s.pct.toFixed(1)}%
+                    </span>
                     {prev && (
                       <span className="inline-flex items-center gap-0.5 font-mono text-[10px] text-muted-foreground">
-                        <ChevronsRight className="h-2.5 w-2.5" />
-                        −{dropPct.toFixed(1)}%
+                        <ChevronsRight className="h-2.5 w-2.5" />−{dropPct.toFixed(1)}%
                       </span>
                     )}
                   </div>
@@ -93,15 +118,34 @@ export const GatekeeperFunnel = ({ className }: { className?: string }) => {
       </ol>
 
       <div className="mt-3 grid grid-cols-3 gap-3 border-t border-border pt-3 text-xs">
-        <Stat label="Frames discarded / s" value={(STAGES[0].fps - tier2.fps).toFixed(1)} hint="all stages combined" />
-        <Stat label="Tier-2 input rate" value={`${(STAGES[4].pct).toFixed(2)}%`} hint="≤ 1% target (FR-M03-13)" tone={STAGES[4].pct <= TIER2_TARGET_PCT ? "success" : "destructive"} />
+        <Stat
+          label="Frames discarded / s"
+          value={(STAGES[0].fps - tier2.fps).toFixed(1)}
+          hint="all stages combined"
+        />
+        <Stat
+          label="Tier-2 input rate"
+          value={`${STAGES[4].pct.toFixed(2)}%`}
+          hint="≤ 1% target (FR-M03-13)"
+          tone={STAGES[4].pct <= TIER2_TARGET_PCT ? "success" : "destructive"}
+        />
         <Stat label="Eval set" value="UCF-Crime + CRxK" hint="dual held-out" />
       </div>
     </div>
   );
 };
 
-const Stat = ({ label, value, hint, tone }: { label: string; value: string; hint: string; tone?: "success" | "destructive" }) => (
+const Stat = ({
+  label,
+  value,
+  hint,
+  tone,
+}: {
+  label: string;
+  value: string;
+  hint: string;
+  tone?: "success" | "destructive";
+}) => (
   <div className="rounded-sm border border-border bg-surface-muted px-3 py-2">
     <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">{label}</div>
     <div

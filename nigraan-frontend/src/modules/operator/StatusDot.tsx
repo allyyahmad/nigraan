@@ -7,7 +7,15 @@ const map: Record<CameraStatus, { color: string; label: string }> = {
   degraded: { color: "bg-warning", label: "Degraded" },
 };
 
-export const StatusDot = ({ status, withLabel = false, className }: { status: CameraStatus; withLabel?: boolean; className?: string }) => {
+export const StatusDot = ({
+  status,
+  withLabel = false,
+  className,
+}: {
+  status: CameraStatus;
+  withLabel?: boolean;
+  className?: string;
+}) => {
   const { color, label } = map[status];
   return (
     <span className={cn("inline-flex items-center gap-1.5", className)}>

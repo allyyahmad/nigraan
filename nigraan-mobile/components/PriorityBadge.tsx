@@ -14,10 +14,7 @@ interface PriorityBadgeProps {
   size?: 'sm' | 'md';
 }
 
-const PRIORITY_CONFIG: Record<
-  Priority,
-  { bg: string; text: string; label: string }
-> = {
+const PRIORITY_CONFIG: Record<Priority, { bg: string; text: string; label: string }> = {
   CRITICAL: { bg: '#DC2626', text: '#FFFFFF', label: 'CRITICAL' },
   HIGH: { bg: '#EA580C', text: '#FFFFFF', label: 'HIGH' },
   MEDIUM: { bg: '#CA8A04', text: '#FFFFFF', label: 'MEDIUM' },
@@ -29,22 +26,8 @@ export function PriorityBadge({ priority, size = 'md' }: PriorityBadgeProps) {
   const isSmall = size === 'sm';
 
   return (
-    <View
-      style={[
-        styles.badge,
-        { backgroundColor: config.bg },
-        isSmall && styles.badgeSm,
-      ]}
-    >
-      <Text
-        style={[
-          styles.label,
-          { color: config.text },
-          isSmall && styles.labelSm,
-        ]}
-      >
-        {config.label}
-      </Text>
+    <View style={[styles.badge, { backgroundColor: config.bg }, isSmall && styles.badgeSm]}>
+      <Text style={[styles.label, { color: config.text }, isSmall && styles.labelSm]}>{config.label}</Text>
     </View>
   );
 }

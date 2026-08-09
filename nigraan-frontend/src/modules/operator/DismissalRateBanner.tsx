@@ -53,17 +53,26 @@ export const DismissalRateBanner = ({
               False-positive rate {Math.round(rate * 100)}% &gt; {Math.round(threshold * 100)}% threshold
             </span>
             <span className="ml-2 text-muted-foreground">
-              {dismissed} of last {sample} alerts dismissed. Consider raising confidence cutoff or
-              flagging cameras for re-tuning.
+              {dismissed} of last {sample} alerts dismissed. Consider raising confidence cutoff or flagging
+              cameras for re-tuning.
             </span>
           </div>
           {onReview && (
-            <Button size="sm" variant="outline" className="h-7 border-warning/60 text-warning hover:bg-warning/20" onClick={onReview}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 border-warning/60 text-warning hover:bg-warning/20"
+              onClick={onReview}
+            >
               Review dismissals
             </Button>
           )}
           {onDismiss && (
-            <button onClick={onDismiss} aria-label="Dismiss banner" className="rounded-sm p-1 hover:bg-warning/20">
+            <button
+              onClick={onDismiss}
+              aria-label="Dismiss banner"
+              className="rounded-sm p-1 hover:bg-warning/20"
+            >
               <X className="h-3.5 w-3.5 text-warning" />
             </button>
           )}

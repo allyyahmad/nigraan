@@ -10,30 +10,14 @@ import { Tabs } from 'expo-router';
 import { View, StyleSheet, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-function TabBarIcon({
-  name,
-  focused,
-}: {
-  name: keyof typeof Ionicons.glyphMap;
-  focused: boolean;
-}) {
-  return (
-    <Ionicons
-      name={name}
-      size={24}
-      color={focused ? '#F9FAFB' : '#4B5563'}
-    />
-  );
+function TabBarIcon({ name, focused }: { name: keyof typeof Ionicons.glyphMap; focused: boolean }) {
+  return <Ionicons name={name} size={24} color={focused ? '#F9FAFB' : '#4B5563'} />;
 }
 
 function PanicTabIcon({ focused }: { focused: boolean }) {
   return (
     <View style={[styles.panicDot, focused && styles.panicDotFocused]}>
-      <Ionicons
-        name="alert"
-        size={19}
-        color={focused ? '#FFFFFF' : '#DC2626'}
-      />
+      <Ionicons name="alert" size={19} color={focused ? '#FFFFFF' : '#DC2626'} />
     </View>
   );
 }
@@ -53,9 +37,7 @@ export default function GuardLayout() {
         name="index"
         options={{
           title: 'Home',
-          tabBarIcon: ({ focused }) => (
-            <TabBarIcon name="home" focused={focused} />
-          ),
+          tabBarIcon: ({ focused }) => <TabBarIcon name="home" focused={focused} />,
         }}
       />
       <Tabs.Screen
@@ -72,18 +54,14 @@ export default function GuardLayout() {
         name="history"
         options={{
           title: 'History',
-          tabBarIcon: ({ focused }) => (
-            <TabBarIcon name="list" focused={focused} />
-          ),
+          tabBarIcon: ({ focused }) => <TabBarIcon name="list" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="settings"
         options={{
           title: 'Settings',
-          tabBarIcon: ({ focused }) => (
-            <TabBarIcon name="settings" focused={focused} />
-          ),
+          tabBarIcon: ({ focused }) => <TabBarIcon name="settings" focused={focused} />,
         }}
       />
       {/* Incident detail is a modal stack pushed from HomeScreen — hide from tabs */}

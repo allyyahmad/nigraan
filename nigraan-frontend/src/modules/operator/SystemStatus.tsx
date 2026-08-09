@@ -29,7 +29,9 @@ export const SystemStatus = () => {
   return (
     <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-background p-4">
       <div>
-        <h2 className="font-mono text-xs uppercase tracking-widest text-muted-foreground">System Status Monitor</h2>
+        <h2 className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
+          System Status Monitor
+        </h2>
         <p className="text-lg font-bold">Service Health & Stream Diagnostics</p>
       </div>
 
@@ -38,8 +40,12 @@ export const SystemStatus = () => {
           <div key={s.name} className="rounded-sm border border-border bg-surface p-3 shadow-card">
             <div className="flex items-center justify-between">
               <span className="text-sm font-semibold">{s.name}</span>
-              <span className={`inline-flex items-center gap-1.5 rounded-sm px-1.5 py-0.5 text-[10px] font-mono font-bold ${s.status === "Healthy" ? "bg-success/10 text-success" : "bg-warning/10 text-warning"}`}>
-                <span className={`h-1.5 w-1.5 rounded-full ${s.status === "Healthy" ? "bg-success" : "bg-warning"}`} />
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-sm px-1.5 py-0.5 text-[10px] font-mono font-bold ${s.status === "Healthy" ? "bg-success/10 text-success" : "bg-warning/10 text-warning"}`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${s.status === "Healthy" ? "bg-success" : "bg-warning"}`}
+                />
                 {s.status.toUpperCase()}
               </span>
             </div>
@@ -70,11 +76,20 @@ export const SystemStatus = () => {
             {cameras.map((c) => (
               <tr key={c.id} className={c.status === "offline" ? "bg-destructive/5" : ""}>
                 <td className="px-3 py-2 font-mono font-semibold">{c.id}</td>
-                <td className="px-3 py-2">{c.name}<div className="font-mono text-[10px] text-muted-foreground">{c.zone}</div></td>
-                <td className="px-3 py-2"><StatusDot status={c.status} withLabel /></td>
+                <td className="px-3 py-2">
+                  {c.name}
+                  <div className="font-mono text-[10px] text-muted-foreground">{c.zone}</div>
+                </td>
+                <td className="px-3 py-2">
+                  <StatusDot status={c.status} withLabel />
+                </td>
                 <td className="px-3 py-2 font-mono">{c.fps}</td>
                 <td className="px-3 py-2 font-mono">{c.droppedPct.toFixed(1)}%</td>
-                <td className="px-3 py-2 font-mono text-muted-foreground">{c.status === "offline" ? `Offline · ${formatRelative(c.lastFrameAt)}` : formatRelative(c.lastFrameAt)}</td>
+                <td className="px-3 py-2 font-mono text-muted-foreground">
+                  {c.status === "offline"
+                    ? `Offline · ${formatRelative(c.lastFrameAt)}`
+                    : formatRelative(c.lastFrameAt)}
+                </td>
                 <td className="px-3 py-2 text-right">
                   <Button
                     size="sm"

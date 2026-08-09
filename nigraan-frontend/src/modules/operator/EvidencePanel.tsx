@@ -1,7 +1,19 @@
 import { useState } from "react";
 import type { Alert } from "@/data/mock";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Download, EyeOff, FileText, Flag, Play, Send, ShieldCheck, Pause, Maximize, SkipForward } from "lucide-react";
+import {
+  ArrowLeft,
+  Download,
+  EyeOff,
+  FileText,
+  Flag,
+  Play,
+  Send,
+  ShieldCheck,
+  Pause,
+  Maximize,
+  SkipForward,
+} from "lucide-react";
 import { crimeLabel } from "./utils";
 import { cn } from "@/lib/utils";
 import { IncidentTimeline, deriveEvents } from "./IncidentTimeline";
@@ -77,20 +89,31 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
               <div className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-sm border border-warning/60 bg-black/70 px-2 py-1 font-mono text-[10px] text-warning">
                 <EyeOff className="h-3 w-3" />
                 PRIVACY · {blurredFaces} {blurredFaces === 1 ? "face" : "faces"}
-                {blurredPlates > 0 && ` · ${blurredPlates} ${blurredPlates === 1 ? "plate" : "plates"}`} blurred
+                {blurredPlates > 0 && ` · ${blurredPlates} ${blurredPlates === 1 ? "plate" : "plates"}`}{" "}
+                blurred
               </div>
             </div>
             <div className="flex items-center gap-2 border-t border-border bg-surface-muted px-3 py-2">
-              <Button size="sm" variant="ghost" className="h-7 w-7 p-0"><Play className="h-3.5 w-3.5" /></Button>
-              <Button size="sm" variant="ghost" className="h-7 w-7 p-0"><Pause className="h-3.5 w-3.5" /></Button>
-              <Button size="sm" variant="ghost" className="h-7 w-7 p-0"><SkipForward className="h-3.5 w-3.5" /></Button>
+              <Button size="sm" variant="ghost" className="h-7 w-7 p-0">
+                <Play className="h-3.5 w-3.5" />
+              </Button>
+              <Button size="sm" variant="ghost" className="h-7 w-7 p-0">
+                <Pause className="h-3.5 w-3.5" />
+              </Button>
+              <Button size="sm" variant="ghost" className="h-7 w-7 p-0">
+                <SkipForward className="h-3.5 w-3.5" />
+              </Button>
               <div className="relative mx-2 h-1 flex-1 rounded-full bg-border">
                 <div className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-primary" />
                 <div className="absolute -top-1 left-1/3 h-3 w-3 -translate-x-1/2 rounded-full bg-primary" />
               </div>
               <span className="font-mono text-[11px] text-muted-foreground">00:12 / 00:30</span>
-              <Button size="sm" variant="ghost" className="h-7 w-7 p-0"><Maximize className="h-3.5 w-3.5" /></Button>
-              <Button size="sm" variant="ghost" className="h-7 w-7 p-0"><Download className="h-3.5 w-3.5" /></Button>
+              <Button size="sm" variant="ghost" className="h-7 w-7 p-0">
+                <Maximize className="h-3.5 w-3.5" />
+              </Button>
+              <Button size="sm" variant="ghost" className="h-7 w-7 p-0">
+                <Download className="h-3.5 w-3.5" />
+              </Button>
             </div>
           </div>
 
@@ -99,27 +122,59 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
 
           {/* Keyframe strip */}
           <div>
-            <h3 className="mb-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Detection key frames</h3>
+            <h3 className="mb-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+              Detection key frames
+            </h3>
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
               {Array.from({ length: 6 }).map((_, i) => {
                 const isPeak = i === 2 || i === 3;
                 return (
-                  <div key={i} className={cn("group relative cursor-pointer overflow-hidden rounded-sm border", isPeak ? "border-destructive" : "border-border")}>
-                    <img src={alert.thumbnail} alt={`frame ${i}`} className="aspect-video w-full object-cover" />
+                  <div
+                    key={i}
+                    className={cn(
+                      "group relative cursor-pointer overflow-hidden rounded-sm border",
+                      isPeak ? "border-destructive" : "border-border",
+                    )}
+                  >
+                    <img
+                      src={alert.thumbnail}
+                      alt={`frame ${i}`}
+                      className="aspect-video w-full object-cover"
+                    />
                     {/* Mock auto-blur regions (M05) */}
                     <div
                       className="pointer-events-none absolute"
-                      style={{ left: "18%", top: "30%", width: "22%", height: "26%", backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)", background: "rgba(0,0,0,0.05)" }}
+                      style={{
+                        left: "18%",
+                        top: "30%",
+                        width: "22%",
+                        height: "26%",
+                        backdropFilter: "blur(6px)",
+                        WebkitBackdropFilter: "blur(6px)",
+                        background: "rgba(0,0,0,0.05)",
+                      }}
                     />
                     {i % 2 === 0 && (
                       <div
                         className="pointer-events-none absolute"
-                        style={{ left: "55%", top: "55%", width: "18%", height: "16%", backdropFilter: "blur(5px)", WebkitBackdropFilter: "blur(5px)", background: "rgba(0,0,0,0.05)" }}
+                        style={{
+                          left: "55%",
+                          top: "55%",
+                          width: "18%",
+                          height: "16%",
+                          backdropFilter: "blur(5px)",
+                          WebkitBackdropFilter: "blur(5px)",
+                          background: "rgba(0,0,0,0.05)",
+                        }}
                       />
                     )}
                     <div className="absolute inset-x-1 bottom-1 flex items-center justify-between font-mono text-[9px] text-white">
-                      <span className="rounded-sm bg-black/60 px-1">+{(i * 5).toString().padStart(2, "0")}s</span>
-                      <span className={cn("rounded-sm px-1 font-bold", isPeak ? "bg-destructive" : "bg-black/60")}>
+                      <span className="rounded-sm bg-black/60 px-1">
+                        +{(i * 5).toString().padStart(2, "0")}s
+                      </span>
+                      <span
+                        className={cn("rounded-sm px-1 font-bold", isPeak ? "bg-destructive" : "bg-black/60")}
+                      >
                         {Math.max(40, Math.min(95, Math.round(alert.confidence * 100) - 10 + i * 4))}%
                       </span>
                     </div>
@@ -133,10 +188,15 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
         {/* Right meta + actions */}
         <div className="flex flex-col gap-4">
           <div className="rounded-sm border border-border bg-surface p-3 shadow-card">
-            <h3 className="mb-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Incident metadata</h3>
+            <h3 className="mb-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+              Incident metadata
+            </h3>
             <dl className="space-y-1.5 text-xs">
               {meta.map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-3 border-b border-border/60 pb-1 last:border-0">
+                <div
+                  key={k}
+                  className="flex justify-between gap-3 border-b border-border/60 pb-1 last:border-0"
+                >
                   <dt className="text-muted-foreground">{k}</dt>
                   <dd className="text-right font-medium">{v}</dd>
                 </div>
@@ -145,16 +205,37 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
           </div>
 
           <div className="rounded-sm border border-border bg-surface p-3 shadow-card">
-            <h3 className="mb-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Evidence actions</h3>
+            <h3 className="mb-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+              Evidence actions
+            </h3>
             <div className="flex flex-col gap-2">
-              <Button variant="outline" size="sm" className="justify-start gap-2"><FileText className="h-3.5 w-3.5" /> Download evidence report (PDF)</Button>
-              <Button variant="outline" size="sm" className="justify-start gap-2"><Download className="h-3.5 w-3.5" /> Export video clip</Button>
-              <Button variant="outline" size="sm" className="justify-start gap-2"><Send className="h-3.5 w-3.5" /> Share with officials</Button>
-              <Button variant="outline" size="sm" className="justify-start gap-2"><ShieldCheck className="h-3.5 w-3.5" /> Mark as reviewed</Button>
-              <Button variant="outline" size="sm" className="justify-start gap-2 text-warning hover:text-warning" onClick={() => setUnmaskFor(alert.id)}>
+              <Button variant="outline" size="sm" className="justify-start gap-2">
+                <FileText className="h-3.5 w-3.5" /> Download evidence report (PDF)
+              </Button>
+              <Button variant="outline" size="sm" className="justify-start gap-2">
+                <Download className="h-3.5 w-3.5" /> Export video clip
+              </Button>
+              <Button variant="outline" size="sm" className="justify-start gap-2">
+                <Send className="h-3.5 w-3.5" /> Share with officials
+              </Button>
+              <Button variant="outline" size="sm" className="justify-start gap-2">
+                <ShieldCheck className="h-3.5 w-3.5" /> Mark as reviewed
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="justify-start gap-2 text-warning hover:text-warning"
+                onClick={() => setUnmaskFor(alert.id)}
+              >
                 <EyeOff className="h-3.5 w-3.5" /> Request unmask (audit-logged)
               </Button>
-              <Button variant="outline" size="sm" className="justify-start gap-2 text-destructive hover:text-destructive"><Flag className="h-3.5 w-3.5" /> Flag for priority review</Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="justify-start gap-2 text-destructive hover:text-destructive"
+              >
+                <Flag className="h-3.5 w-3.5" /> Flag for priority review
+              </Button>
             </div>
           </div>
         </div>

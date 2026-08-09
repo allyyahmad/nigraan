@@ -9,14 +9,8 @@ interface IncidentMapProps {
   description?: string;
 }
 
-export function IncidentMap({
-  latitude,
-  longitude,
-  title,
-  description,
-}: IncidentMapProps) {
-  const hasCoords =
-    typeof latitude === 'number' && typeof longitude === 'number';
+export function IncidentMap({ latitude, longitude, title, description }: IncidentMapProps) {
+  const hasCoords = typeof latitude === 'number' && typeof longitude === 'number';
 
   if (!hasCoords) {
     return (

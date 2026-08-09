@@ -1,16 +1,16 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
-import LandingPage from './pages/LandingPage';
-import LoginPage from './pages/LoginPage';
-import OperatorPage from './pages/OperatorPage';
-import PlaceholderPage from './pages/PlaceholderPage';
-import { RequireAuth } from './components/RequireAuth';
-import { useAppSelector } from './store';
-import { HOME_ROUTE_BY_ROLE } from './lib/utils';
+import LandingPage from "./pages/LandingPage";
+import LoginPage from "./pages/LoginPage";
+import OperatorPage from "./pages/OperatorPage";
+import PlaceholderPage from "./pages/PlaceholderPage";
+import { RequireAuth } from "./components/RequireAuth";
+import { useAppSelector } from "./store";
+import { HOME_ROUTE_BY_ROLE } from "./lib/utils";
 
 function RootRedirect() {
   const user = useAppSelector((s) => s.auth.user);
-  return <Navigate to={user ? HOME_ROUTE_BY_ROLE[user.role] : '/login'} replace />;
+  return <Navigate to={user ? HOME_ROUTE_BY_ROLE[user.role] : "/login"} replace />;
 }
 
 export default function App() {
@@ -20,11 +20,11 @@ export default function App() {
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
 
-        <Route element={<RequireAuth allow={['OPERATOR', 'ADMIN']} />}>
+        <Route element={<RequireAuth allow={["OPERATOR", "ADMIN"]} />}>
           <Route path="/operator" element={<OperatorPage />} />
         </Route>
 
-        <Route element={<RequireAuth allow={['SECURITY_COMMAND', 'ADMIN']} />}>
+        <Route element={<RequireAuth allow={["SECURITY_COMMAND", "ADMIN"]} />}>
           <Route
             path="/command"
             element={
@@ -37,7 +37,7 @@ export default function App() {
           />
         </Route>
 
-        <Route element={<RequireAuth allow={['ADMIN']} />}>
+        <Route element={<RequireAuth allow={["ADMIN"]} />}>
           <Route
             path="/admin"
             element={
@@ -50,7 +50,7 @@ export default function App() {
           />
         </Route>
 
-        <Route element={<RequireAuth allow={['SOCIETY_MANAGER', 'ADMIN', 'SECURITY_COMMAND']} />}>
+        <Route element={<RequireAuth allow={["SOCIETY_MANAGER", "ADMIN", "SECURITY_COMMAND"]} />}>
           <Route
             path="/analytics"
             element={

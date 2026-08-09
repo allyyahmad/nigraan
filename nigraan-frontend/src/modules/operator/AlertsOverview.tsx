@@ -23,7 +23,9 @@ export const AlertsOverview = ({ alerts }: { alerts: Alert[] }) => {
     <div className="min-h-0 flex-1 overflow-y-auto bg-background p-4">
       <div className="mb-3 flex items-end justify-between">
         <div>
-          <h2 className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Incident Operations</h2>
+          <h2 className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
+            Incident Operations
+          </h2>
           <p className="text-lg font-bold">Alert Centre — Live AI Detections</p>
         </div>
         <span className="font-mono text-[11px] text-muted-foreground">
@@ -33,10 +35,34 @@ export const AlertsOverview = ({ alerts }: { alerts: Alert[] }) => {
 
       {/* KPI cards */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi icon={ShieldAlert} label="Pending" value={pending.length} tone="destructive" sub={`${high} HIGH · ${medium} MED · ${low} LOW`} />
-        <Kpi icon={CheckCircle2} label="Verified today" value={verified.length} tone="success" sub="Forwarded to police" />
-        <Kpi icon={AlertTriangle} label="False positives" value={dismissed.length} tone="warning" sub="Logged for retraining" />
-        <Kpi icon={Activity} label="Total detections" value={alerts.length} tone="primary" sub="Past 24 hours" />
+        <Kpi
+          icon={ShieldAlert}
+          label="Pending"
+          value={pending.length}
+          tone="destructive"
+          sub={`${high} HIGH · ${medium} MED · ${low} LOW`}
+        />
+        <Kpi
+          icon={CheckCircle2}
+          label="Verified today"
+          value={verified.length}
+          tone="success"
+          sub="Forwarded to police"
+        />
+        <Kpi
+          icon={AlertTriangle}
+          label="False positives"
+          value={dismissed.length}
+          tone="warning"
+          sub="Logged for retraining"
+        />
+        <Kpi
+          icon={Activity}
+          label="Total detections"
+          value={alerts.length}
+          tone="primary"
+          sub="Past 24 hours"
+        />
       </div>
 
       <div className="mt-4 grid flex-1 grid-cols-1 gap-4 lg:grid-cols-3">
@@ -55,7 +81,10 @@ export const AlertsOverview = ({ alerts }: { alerts: Alert[] }) => {
               {Object.entries(byType)
                 .sort((a, b) => b[1] - a[1])
                 .map(([k, v]) => (
-                  <li key={k} className="flex items-center justify-between rounded-sm border border-border/60 bg-surface-muted px-2.5 py-1.5">
+                  <li
+                    key={k}
+                    className="flex items-center justify-between rounded-sm border border-border/60 bg-surface-muted px-2.5 py-1.5"
+                  >
                     <span className="text-xs font-medium">{crimeLabel(k as any)}</span>
                     <span className="font-mono text-xs font-bold">{v}</span>
                   </li>
@@ -68,7 +97,9 @@ export const AlertsOverview = ({ alerts }: { alerts: Alert[] }) => {
         <section className="rounded-sm border border-border bg-surface p-4 shadow-card lg:col-span-2">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-sm font-bold">Recent activity log</h3>
-            <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Last 8 events</span>
+            <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+              Last 8 events
+            </span>
           </div>
           <div className="overflow-hidden rounded-sm border border-border">
             <table className="w-full text-xs">
@@ -85,7 +116,9 @@ export const AlertsOverview = ({ alerts }: { alerts: Alert[] }) => {
               <tbody className="divide-y divide-border">
                 {recent.map((a) => (
                   <tr key={a.id} className="hover:bg-surface-muted/60">
-                    <td className="px-3 py-2"><PriorityBadge priority={a.priority} /></td>
+                    <td className="px-3 py-2">
+                      <PriorityBadge priority={a.priority} />
+                    </td>
                     <td className="px-3 py-2">
                       <div className="font-semibold">{crimeLabel(a.crimeType)}</div>
                       <div className="font-mono text-[10px] text-muted-foreground">{a.id}</div>
@@ -95,8 +128,12 @@ export const AlertsOverview = ({ alerts }: { alerts: Alert[] }) => {
                       <div className="text-muted-foreground">{a.cameraName}</div>
                     </td>
                     <td className="px-3 py-2 font-mono">{Math.round(a.confidence * 100)}%</td>
-                    <td className="px-3 py-2 font-mono text-muted-foreground">{formatRelative(a.createdAt)}</td>
-                    <td className="px-3 py-2"><StatusPill status={a.status} /></td>
+                    <td className="px-3 py-2 font-mono text-muted-foreground">
+                      {formatRelative(a.createdAt)}
+                    </td>
+                    <td className="px-3 py-2">
+                      <StatusPill status={a.status} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -109,9 +146,16 @@ export const AlertsOverview = ({ alerts }: { alerts: Alert[] }) => {
 };
 
 const Kpi = ({
-  icon: Icon, label, value, sub, tone,
+  icon: Icon,
+  label,
+  value,
+  sub,
+  tone,
 }: {
-  icon: React.ElementType; label: string; value: number; sub: string;
+  icon: React.ElementType;
+  label: string;
+  value: number;
+  sub: string;
   tone: "destructive" | "success" | "warning" | "primary";
 }) => {
   const toneMap = {
@@ -134,14 +178,27 @@ const Kpi = ({
   );
 };
 
-const Bar = ({ label, value, total, color }: { label: string; value: number; total: number; color: string }) => (
+const Bar = ({
+  label,
+  value,
+  total,
+  color,
+}: {
+  label: string;
+  value: number;
+  total: number;
+  color: string;
+}) => (
   <div className="mb-2">
     <div className="mb-1 flex items-center justify-between text-[11px]">
       <span className="font-mono text-muted-foreground">{label}</span>
       <span className="font-mono font-bold">{value}</span>
     </div>
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-      <div className={cn("h-full rounded-full transition-all", color)} style={{ width: `${(value / total) * 100}%` }} />
+      <div
+        className={cn("h-full rounded-full transition-all", color)}
+        style={{ width: `${(value / total) * 100}%` }}
+      />
     </div>
   </div>
 );
@@ -153,7 +210,12 @@ const StatusPill = ({ status }: { status: string }) => {
     DISMISSED: "border-muted-foreground/30 bg-muted text-muted-foreground",
   };
   return (
-    <span className={cn("inline-flex items-center rounded-sm border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase", map[status])}>
+    <span
+      className={cn(
+        "inline-flex items-center rounded-sm border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase",
+        map[status],
+      )}
+    >
       {status}
     </span>
   );

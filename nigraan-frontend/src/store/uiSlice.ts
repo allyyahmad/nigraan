@@ -1,6 +1,6 @@
-import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
-export type CameraGridLayout = '2x2' | '3x3' | '4x4' | 'fullscreen';
+export type CameraGridLayout = "2x2" | "3x3" | "4x4" | "fullscreen";
 
 interface UIState {
   cameraGridLayout: CameraGridLayout;
@@ -11,7 +11,7 @@ interface UIState {
 }
 
 const initialState: UIState = {
-  cameraGridLayout: '3x3',
+  cameraGridLayout: "3x3",
   alertSoundEnabled: true,
   highAlertPopupOpen: false,
   notificationsPanelOpen: false,
@@ -19,7 +19,7 @@ const initialState: UIState = {
 };
 
 const uiSlice = createSlice({
-  name: 'ui',
+  name: "ui",
   initialState,
   reducers: {
     setCameraGridLayout(state, action: PayloadAction<CameraGridLayout>) {

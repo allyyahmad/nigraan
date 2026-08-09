@@ -15,7 +15,15 @@ const items: { id: View; label: string; icon: React.ElementType }[] = [
   { id: "settings", label: "Settings", icon: Settings },
 ];
 
-export const Sidebar = ({ active, onChange, pendingCount }: { active: View; onChange: (v: View) => void; pendingCount: number }) => {
+export const Sidebar = ({
+  active,
+  onChange,
+  pendingCount,
+}: {
+  active: View;
+  onChange: (v: View) => void;
+  pendingCount: number;
+}) => {
   const { signOut } = useAuth();
   const nav = useNavigate();
   const handleSignOut = async () => {
@@ -40,12 +48,15 @@ export const Sidebar = ({ active, onChange, pendingCount }: { active: View; onCh
                   onClick={() => onChange(item.id)}
                   className={cn(
                     "group flex w-full items-center gap-3 rounded-sm px-2.5 py-2 text-sm transition-colors",
-                    isActive
-                      ? "bg-primary text-primary-foreground"
-                      : "text-foreground hover:bg-muted"
+                    isActive ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-muted",
                   )}
                 >
-                  <Icon className={cn("h-4 w-4", isActive ? "text-accent" : "text-muted-foreground group-hover:text-foreground")} />
+                  <Icon
+                    className={cn(
+                      "h-4 w-4",
+                      isActive ? "text-accent" : "text-muted-foreground group-hover:text-foreground",
+                    )}
+                  />
                   <span className="flex-1 text-left font-medium">{item.label}</span>
                   {showCount && (
                     <span className="rounded-full bg-destructive px-1.5 text-[10px] font-bold text-destructive-foreground">
@@ -59,13 +70,14 @@ export const Sidebar = ({ active, onChange, pendingCount }: { active: View; onCh
         </ul>
       </nav>
       <div className="border-t border-border p-3">
-        <button onClick={handleSignOut} className="flex w-full items-center gap-3 rounded-sm px-2.5 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">
+        <button
+          onClick={handleSignOut}
+          className="flex w-full items-center gap-3 rounded-sm px-2.5 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
           <LogOut className="h-4 w-4" />
           Sign out
         </button>
-        <p className="mt-3 px-2 font-mono text-[10px] text-muted-foreground/70">
-          v1.0 · Build 2026.04
-        </p>
+        <p className="mt-3 px-2 font-mono text-[10px] text-muted-foreground/70">v1.0 · Build 2026.04</p>
       </div>
     </aside>
   );
