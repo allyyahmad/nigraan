@@ -1,0 +1,67 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# JavaScript / Expo / React Native
+node_modules/
+.expo/
+.expo-shared/
+dist/
+web-build/
+coverage/
+.cache/
+.turbo/
+.pnpm-store/
+expo-env.d.ts
+
+# Native build output
+android/.gradle/
+android/app/build/
+ios/build/
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# AI weights / datasets
+# Weights themselves are never committed, but the directory must exist on a
+# fresh clone and its README documents the research→production artefact
+# contract — so the README is explicitly un-ignored.
+nigraan-ai/weights/*
+!nigraan-ai/weights/.gitkeep
+!nigraan-ai/weights/README.md
+*.pt
+*.pth
+*.onnx
+*.engine
+*.mp4
+*.avi
+*.mov

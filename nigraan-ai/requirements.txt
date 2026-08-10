@@ -7,3 +7,4 @@ tqdm>=4.66,<5.0
 Pillow>=10.3,<11.0
 scikit-learn>=1.4,<2.0
 onnxruntime>=1.17,<2.0
+pytest>=8.2,<9.0

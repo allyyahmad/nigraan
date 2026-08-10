@@ -1,6 +1,6 @@
-import { useMemo } from 'react';
-import { useAppDispatch, useAppSelector } from '@/store';
-import { logout } from '@/store/authSlice';
+import { useMemo } from "react";
+import { useAppDispatch, useAppSelector } from "@/store";
+import { logout } from "@/store/authSlice";
 
 /**
  * Compatibility shim for components migrated from the operator-dashboard
@@ -35,16 +35,16 @@ export const useAuth = () => {
           full_name: user.full_name,
           badge: user.badge ?? null,
           role_title:
-            user.role === 'OPERATOR'
-              ? 'Surveillance Operator'
-              : user.role === 'SECURITY_COMMAND'
-                ? 'Security Command'
-                : user.role === 'ADMIN'
-                  ? 'Administrator'
-                  : user.role === 'SOCIETY_MANAGER'
-                    ? 'Society Manager'
-                    : 'On-Site Guard',
-          shift: 'Day Shift (08:00 – 20:00)',
+            user.role === "OPERATOR"
+              ? "Surveillance Operator"
+              : user.role === "SECURITY_COMMAND"
+                ? "Security Command"
+                : user.role === "ADMIN"
+                  ? "Administrator"
+                  : user.role === "SOCIETY_MANAGER"
+                    ? "Society Manager"
+                    : "On-Site Guard",
+          shift: "Day Shift (08:00 – 20:00)",
           avatar_url: null,
         }
       : null;

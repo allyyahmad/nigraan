@@ -1,0 +1,125 @@
+"""
+Incident service — DB operations for creating incidents and applying transitions.
+"""
+
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.incidents.state_machine import assert_transition
+from app.models.incident import Incident, IncidentEvent, IncidentStatus
+from app.models.user import User
+
+
+async def create_incident(db: AsyncSession, data: dict) -> Incident:
+    incident = Incident(**data)
+    db.add(incident)
+    await db.flush()
+    # auto-transition DETECTED → PENDING_VERIFICATION
+    await _record_event(
+        db,
+        incident=incident,
+        event_type="AUTO_PENDING",
+        actor_id=data.get("operator_id") or uuid.UUID(int=0),
+        actor_role="SYSTEM",
+        prev_status=IncidentStatus.DETECTED,
+        new_status=IncidentStatus.PENDING_VERIFICATION,
+    )
+    incident.status = IncidentStatus.PENDING_VERIFICATION
+    await db.flush()
+    return incident
+
+
+async def apply_transition(
+    db: AsyncSession,
+    incident: Incident,
+    target: IncidentStatus,
+    actor: User,
+    event_type: str,
+    notes: str | None = None,
+) -> Incident:
+    assert_transition(incident.status, target, actor.role)
+
+    prev = incident.status
+    incident.status = target
+    incident.updated_at = datetime.now(timezone.utc)
+
+    await _record_event(
+        db,
+        incident=incident,
+        event_type=event_type,
+        actor_id=actor.user_id,
+        actor_role=actor.role.value,
+        prev_status=prev,
+        new_status=target,
+        notes=notes,
+    )
+    await db.flush()
+    return incident
+
+
+async def _record_event(
+    db: AsyncSession,
+    incident: Incident,
+    event_type: str,
+    actor_id: uuid.UUID,
+    actor_role: str,
+    prev_status: IncidentStatus | None,
+    new_status: IncidentStatus,
+    notes: str | None = None,
+) -> IncidentEvent:
+    event = IncidentEvent(
+        event_id=uuid.uuid4(),
+        incident_id=incident.incident_id,
+        event_type=event_type,
+        actor_id=actor_id,
+        actor_role=actor_role,
+        ts=datetime.now(timezone.utc),
+        prev_status=prev_status.value if prev_status else None,
+        new_status=new_status.value,
+        notes=notes,
+    )
+    db.add(event)
+    return event
+
+
+async def get_incident_with_events(db: AsyncSession, incident_id: uuid.UUID) -> Incident | None:
+    result = await db.execute(
+        select(Incident)
+        .options(selectinload(Incident.events))
+        .where(Incident.incident_id == incident_id)
+    )
+    return result.scalar_one_or_none()
+
+
+async def get_incidents_paginated(
+    db: AsyncSession,
+    page: int,
+    page_size: int,
+    status_filter: IncidentStatus | None = None,
+    priority_filter: str | None = None,
+    camera_id_filter: str | None = None,
+) -> tuple[int, list[Incident]]:
+    query = select(Incident)
+
+    if status_filter:
+        query = query.where(Incident.status == status_filter)
+    if priority_filter:
+        query = query.where(Incident.priority == priority_filter)
+    if camera_id_filter:
+        query = query.where(Incident.camera_id == camera_id_filter)
+
+    # Count
+    count_result = await db.execute(select(func.count()).select_from(query.subquery()))
+    total = count_result.scalar_one()
+
+    # Page
+    offset = (page - 1) * page_size
+    paged = await db.execute(
+        query.order_by(Incident.detection_time.desc()).offset(offset).limit(page_size)
+    )
+    items = list(paged.scalars().all())
+    return total, items

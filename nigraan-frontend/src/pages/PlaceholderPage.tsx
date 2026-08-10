@@ -1,6 +1,6 @@
-import { LogOut, Construction } from 'lucide-react';
-import { useAppDispatch, useAppSelector } from '../store';
-import { logout } from '../store/authSlice';
+import { LogOut, Construction } from "lucide-react";
+import { useAppDispatch, useAppSelector } from "../store";
+import { logout } from "../store/authSlice";
 
 interface Props {
   title: string;

@@ -1,0 +1,63 @@
+{
+  "expo": {
+    "name": "Nigraan Guard",
+    "slug": "nigraan-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0A0A0F",
+    "splash": {
+      "backgroundColor": "#0A0A0F",
+      "resizeMode": "contain"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.nigraan.guardapp",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Nigraan uses your location to show your position on the incident map.",
+        "NSFaceIDUsageDescription": "Nigraan uses Face ID / Touch ID for quick re-authentication.",
+        "NSCameraUsageDescription": "Nigraan may access the camera for evidence capture at scene."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0A0A0F"
+      },
+      "package": "com.nigraan.guardapp",
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "CAMERA",
+        "USE_BIOMETRIC",
+        "USE_FINGERPRINT",
+        "VIBRATE"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Nigraan uses Face ID for secure re-authentication."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#DC2626"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "scheme": "nigraan"
+  }
+}

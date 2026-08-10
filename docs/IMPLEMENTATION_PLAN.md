@@ -1,0 +1,474 @@
+# Nigraan — Implementation Plan
+
+> **Version:** 2.2
+> **Date:** 2026-08-06
+> **Source-of-truth chain:** `IDEA.md` v1.2 → `SCOPE_v2.md` v2.2 → `SRS_v2.md` v2.4 → `MODULES_v2.md` v2.3 → `WORKFLOW_v2.md` v2.4 → `TECH_STACK_REVIEW.md` v1.1
+> **Supersedes:** v1.0 (2026-05-05), which planned the 30% milestone against the v2.0 document chain
+> **Status:** Draft for team confirmation
+
+---
+
+## 0. What this plan is, and what changed
+
+Plan v1.0 described the 30% milestone. **That milestone is done** — the frontend is consolidated, Supabase is gone, the mobile app exists, and the backend is well past "scaffolded". v1.0 also referenced the v2.0 document chain, which has since been corrected in six places (BDR-002 … BDR-007). Both facts make it unusable as a forward plan.
+
+This version replaces it entirely. It is built around three constraints the team actually has:
+
+1. **We must be able to demo at any time.** Not "after the next phase lands" — *at any moment someone asks*. This is the organising principle of the phase structure, not a nice-to-have. Every phase below ends in a system that runs end-to-end and has a rehearsed script.
+2. **GPU-backed training capacity arrives later in the schedule.** Tier-1 and Tier-2 are the only components that need it. Everything else — the gatekeeper, the zone rule engine, Re-ID, the weapon detector, the whole backend and both frontends — is CPU-only or needs no training at all. The plan is sequenced so that *nothing blocks on GPU availability*, and the two models that do need it slot in behind a stable interface (§3).
+3. **The documents are the contract.** Where code and docs disagree, the docs win, because the docs are what the panel reads. §1.2 lists every current disagreement.
+
+---
+
+## 1. Current state — verified on disk, 2026-08-05
+
+### 1.1 What exists
+
+| Package | State | Detail |
+|---|---|---|
+| `docs/` | ✅ **Aligned** | Seven documents, all realigned to v2.1. This file was the last one outstanding |
+| `nigraan-backend/` | 🟡 **Substantial, drifted** | FastAPI app with `/api/v1` prefix; `auth` (router/service/deps), `incidents` (router/service/state_machine), `cameras` router; SQLAlchemy models for User/AuditLog/Camera/Incident/IncidentEvent; alembic `001_initial`; Redis client; audit helper. **No Zone model. No docker-compose. Drifted per §1.2** |
+| `nigraan-ai/` | 🟡 **Two of five stages** | `run_two_stage_gatekeeper.py` (Bouncer 1 MOG2 + Bouncer 2 YOLOv8n), one notebook, PyTest on decision logic. No Bouncer 3, motion stack, Tier-1, Tier-2, zone engine, weapon detector or Re-ID |
+| `nigraan-frontend/` | ✅ **Rich** | 25-component operator module, RTK Query store, auth flow, mock data layer, socket stub, command palette, theme toggle. `tsc` clean, 8/8 tests pass |
+| `nigraan-mobile/` | ✅ **Functional** | 6 screens (login, guard home, incident detail, panic, history, settings), offline queue, auth + incident slices, mock API. `tsc` clean |
+| **Domain types** | ✅ **Aligned 2026-08-05** | `nigraan-frontend/src/types/index.ts` and `nigraan-mobile/types/index.ts` both match SRS_v2 §7.1 (v2.1) |
+
+### 1.2 Drift register — code that disagrees with the v2.1 documents
+
+Every row is a defect against the locked chain. **These are Phase 1; nothing else starts until they are closed**, because every later phase writes against these shapes.
+
+| # | Where | Current | Required | Authority |
+|---|---|---|---|---|
+| **D1** | `models/incident.py` | `weapon_present` | `weapon_signal` | ERD §7.1 |
+| **D2** | `models/incident.py` | *(absent)* | `source: MODEL \| ZONE_RULE \| PANIC` | BDR-003 — without it nothing can tell a rule-raised Intrusion from a model detection |
+| **D3** | `models/incident.py` | *(absent)* | `zone_id` FK, `guard_outcome`, `correlation_id` | ERD §7.1, NFR-OBS |
+| **D4** | `models/incident.py` | `dismiss_reason: Text` (free text) | `dismissal_reason` bounded enum | FR-M07-06 — free text cannot drive the active-learning export |
+| **D5** | `models/incident.py` | `camera_id: String` | FK → `cameras.camera_id` | ERD §7.1 |
+| **D6** | `models/incident.py` | `IncidentEvent` has no idempotency key | `client_action_id` + unique index, `correlation_id` | FR-M06-06 — the mobile offline queue is already live and will double-apply without it |
+| **D7** | `models/camera.py` | `is_ptz_capable` | *remove*; add `prefer_substream` | BDR-006 |
+| **D8** | `models/camera.py` | `zone_id: String(128)` | FK → `zones.zone_id` | ERD §7.1 |
+| **D9** | `models/user.py` | *(absent)* | `language: EN \| UR` | BO-7 |
+| **D10** | *(nothing)* | — | `Zone`, `ZoneSchedule` models | BO-2 — the entire zone feature has no persistence layer |
+| **D11** | *(nothing)* | — | `MissedDetection`, `GatekeeperMetric` models | FR-M07-08, FR-M10-03 |
+| **D12** | `main.py` | Routers mounted, no Socket.IO | Socket.IO with handshake auth + role-gated rooms | FR-M01-08 |
+| **D13** | *(nothing)* | — | `docker-compose.yml` | The system cannot currently be started by anyone who has not hand-configured Postgres and Redis. **This is the single biggest demo risk in the repo** |
+| **D14** | `core/config.py` | `JWT_ALGORITHM = "HS256"` | `RS256`, private key in a Docker secret | NFR-SEC-1, SRS §3.4, MODULES M01-R1 — the docs specify asymmetric signing in six places; a symmetric shared secret is a different security model |
+| **D15** | `models/incident.py` | *(absent)* | `auto_verified`, `is_stale`, `unassignable`, `contributing_sources`, `reopened_at`, `event_onset_time` | BDR-008, FR-M03-05a/18, FR-M06-13/14 |
+| **D16** | *(nothing)* | — | `COVERAGE_GAP` model | FR-M02-04a/04b — the system cannot currently answer "were we blind here?" |
+| **D17** | *(nothing)* | — | `evidence_records.original_clip_url`, `original_expires_at`, `event_onset_time` | FR-M05-04a — without these the audited unmask has nothing to return |
+| **D18** | `CrimeClass` enum | 5 values | 7 — adds `UNCLASSIFIED`, `CAMERA_OFFLINE` | FR-M03-17, FR-M02-04a. **Both `types/index.ts` files are already updated; the SQLAlchemy enum is not** |
+| **D19** | `IncidentSource` | *(absent)* | 4 values incl. `SYSTEM` | System-raised incidents have no source value to carry |
+| **D20** | `auth/service.py` | Deactivation flips `is_active` only | Blacklist tokens **and force-close sockets** within 5 s; `SESSION_REVOKED` audit | FR-M01-13/14/15 — today "revoked" means ~15 min of API access and an open live feed |
+| **D21** | *(nothing)* | — | Assistant defaults to the **local** model; cloud off-by-default and redacted | FR-M12-09/10 — incident specifics must not leave the premises by default |
+| **D22** | *(nothing)* | — | Export reads **blurred** copies; 180-day retention on the export directory | FR-M10-09a/09b — otherwise the nightly job builds an unexpiring unblurred archive |
+| **D23** | *(nothing)* | — | Backup covers **MinIO evidence**, or documents its exclusion | FR-M13-08a — a database-only restore yields records whose every clip is a broken link |
+
+> **On D6 specifically.** `nigraan-mobile` already enqueues a failed transition for retry and now sends a `client_action_id` with it. The server currently ignores that field. Until D6 lands, a transition that reached the server but whose response was lost gets applied twice on flush. The client half of this contract is done; the server half is not.
+
+---
+
+## 2. Operating principles
+
+### 2.1 Demo-always
+
+**Rule: `main` is demonstrable at every commit.** Concretely:
+
+- A single command (`make demo`) brings up the whole stack with seed data and a simulated camera feed. No manual Postgres setup, no "first run this notebook".
+- `docs/DEMO_SCRIPT.md` holds a rehearsed walkthrough that grows one section per phase. It is never aspirational — a step only enters it once it works.
+- Any feature that cannot be finished within a phase ships **behind a stub that satisfies the same interface** (§3), never as a half-wired branch.
+- Before a phase is called done, one team member who did *not* build it runs the demo script from a clean clone. If it fails, the phase is not done.
+
+Rationale: the panel asks without warning, and "it works on my machine after some setup" reads to an evaluator as "it does not work".
+
+### 2.2 Contract-first
+
+The seams between modules are defined before the implementations. In practice: the Python `Protocol`, the Pydantic schema, and the TypeScript type land *first*; consumers code against them while producers are still being built. This is what lets the three workstreams run in parallel without waiting on each other, and it is what makes the GPU deferral in §3 possible at all.
+
+### 2.3 Vertical before horizontal
+
+Finish one path end-to-end (camera → detection → incident → operator → guard → resolution) before broadening. A thin complete system demos; a wide incomplete one does not.
+
+---
+
+## 3. The GPU boundary
+
+Only two components require GPU-backed training. Everything else in the system is CPU-only inference, classical CV, or plain application code.
+
+| Component | Needs GPU? | Why / why not |
+|---|---|---|
+| Bouncer 1 — MOG2 motion | ❌ | Classical CV, no model |
+| Bouncer 2 — YOLOv8n person | ❌ | **Pretrained COCO weights**, person is class 0. No fine-tune needed |
+| Bouncer 3 — optical-flow chaos | ❌ | Farneback, classical CV |
+| Motion-stack builder | ❌ | Frame arithmetic (numpy) |
+| **Zone-and-schedule rule engine** | ❌ | **No model at all.** Point-in-polygon (Shapely) + schedule predicate |
+| Person Re-ID (OSNet) | ❌ | **Pretrained weights are usable as-is.** A fine-tune is optional polish, not a prerequisite |
+| Weapon sub-detector | 🟡 | Pretrained YOLO gives a working demo; a fine-tune on Sohas improves precision. **Deferrable** |
+| **Tier-1 binary screener** | ✅ | Requires training on motion-stacked data |
+| **Tier-2 temporal classifier** | ✅ | VideoMAE fine-tune |
+| Everything else (backend, frontends, mobile, ops) | ❌ | Application code |
+
+### 3.1 The stub strategy — how the pipeline stays complete without the models
+
+Tier-1 and Tier-2 sit behind two Python `Protocol`s defined in Phase 2. Each has **two implementations**:
+
+```python
+# app/pipeline/tier1/base.py
+class BinaryScreener(Protocol):
+    def score(self, motion_stack: np.ndarray) -> float:
+        """P(anomalous) in [0, 1]. Never returns a class."""
+
+class Tier2Classifier(Protocol):
+    def classify(self, clip: np.ndarray) -> tuple[ModelCrimeClass, float]:
+        """One of FOUR classes plus confidence. Intrusion is NOT among them."""
+```
+
+| Implementation | Backed by | Used when |
+|---|---|---|
+| `HeuristicScreener` | Optical-flow magnitude + person-count + motion-ratio, thresholded | Now, and as the permanent fallback if a weights file is absent |
+| `OnnxScreener` | The trained EfficientNet-B0 | Once weights land in Phase 5 |
+| `ScriptedClassifier` | Deterministic mapping from a fixture manifest — used for demos and tests | Now |
+| `VideoMAEClassifier` | The fine-tuned ONNX export | Phase 5 |
+
+Selection is by config (`TIER1_IMPL=heuristic|onnx`), resolved at worker start, logged at INFO on boot. **Swapping in the real model is a config change plus a file drop — no call-site edits anywhere.**
+
+> **What we tell the panel, and what we do not.** The stub is a legitimate engineering seam and we describe it as one: *"the cascade is complete and instrumented; Tier-1 currently runs a heuristic screener while the trained model is in preparation, behind the interface the trained model will use."* We do **not** present heuristic output as model accuracy, and no number produced by a stub ever appears in an evaluation table. §9 makes that a hard rule.
+
+### 3.2 What this buys
+
+Because the zone rule engine needs no model, **the system can raise genuine, correct, explainable alerts from Phase 3 onward** — end-to-end, on a live feed, with no trained weights anywhere. Intrusion detection is not a degraded demo; per BDR-003 it is the *intended* design for that class. The GPU-dependent work adds the four learned classes on top of a system that is already alerting.
+
+---
+
+## 4. Workstreams and owners
+
+Per IDEA §12. `H` Hashir · `S` Sarwat · `A` Ali.
+
+| Stream | Owner | Modules |
+|---|---|---|
+| **A — Platform & Data** | S | M01 auth, M02 ingestion, M13 admin/ops, schema, Docker, CI |
+| **B — Detection** | H | M03 pipeline + zone rules, M04 Re-ID, M10 evaluation |
+| **C — Web surfaces** | A | M07 operator + zone editor, M08 command, M09 analytics, M05 evidence |
+| **D — Mobile & Assistant** | A | M11 mobile, M12 assistant |
+| **E — Incident core** | S | M06 lifecycle, triage consumer, notifications |
+
+M06 (stream E) is the hub every other stream integrates against, so it is deliberately early and owned by the same person as the platform.
+
+---
+
+## 5. Phased plan
+
+Effort is in person-hours. Phases are ordered by dependency; where two phases are independent they are marked parallel.
+
+---
+
+### Phase 1 — Schema realignment and one-command startup
+
+**Owner:** S · **~18–24 h** · **Blocks everything**
+
+| # | Task | Output |
+|---|---|---|
+| 1.1 | Alembic `002_realign_v21` closing D1–D11 | Migration applies cleanly on a fresh DB and on top of `001` |
+| 1.2 | `Zone` + `ZoneSchedule` models, `MissedDetection`, `GatekeeperMetric` | D10, D11 closed |
+| 1.3 | `client_action_id` on `incident_events` with a **unique index**, and transition endpoint returns the current incident on replay instead of 409 | D6 closed; mobile offline queue becomes correct |
+| 1.4 | Pydantic schemas regenerated to match; verify field-for-field against `nigraan-frontend/src/types/index.ts` | API and clients agree |
+| 1.5 | **`docker-compose.yml`** — Postgres 15, Redis 7 **with AOF**, MinIO, API, worker. Restart policies + health checks | D13 closed |
+| 1.6 | **`Makefile`** — `make up`, `make seed`, `make demo`, `make test`, `make migrate` | One-command startup |
+| 1.7 | **Seed script** — 5 users (one per role, guard set to `language=UR`), 8 cameras, 3 zones, 12 incidents spanning every status | Demo has content on first boot |
+| 1.8 | GitHub Actions CI — pytest + tsc + vitest on push | Regressions caught |
+| 1.9 | JWT signing moved to **RS256** with a generated keypair; private key mounted as a Docker secret, public key used for verification (D14) | NFR-SEC-1 |
+| 1.10 | Migration covers **D15–D19**: incident routing/state columns, `COVERAGE_GAP`, evidence original fields, expanded `CrimeClass` and `IncidentSource` enums | BDR-008/009 |
+
+**Exit:** `git clone && make demo` brings up the stack with data, on a machine that has only Docker. Migration `002` round-trips (`upgrade` then `downgrade`).
+
+**Demo after this phase:** *"Here is the system running from a clean clone in one command, with the full data model the design documents specify."* Modest, but it is the foundation every later demo stands on.
+
+---
+
+### Phase 2 — Real-time spine and the pipeline seams
+
+**Owner:** S (2.1–2.3, 2.8–2.9) · H (2.4–2.5) · A (2.7) · **~42–52 h** · Parallel after 1.4
+
+| # | Task | Output |
+|---|---|---|
+| 2.1 | Socket.IO server with **handshake JWT auth**; rooms derived from role; guards see only their own dispatches (D12) | FR-M01-08 |
+| 2.2 | Redis **Streams** `detection` + consumer group; **dedicated Triage consumer process** (not in a web worker) | FR-M06-01, BDR-004 |
+| 2.3 | Triage consumer: event → priority → `Incident` row → Socket.IO emit. Idempotent on stream-message id | Detection becomes an incident, live |
+| 2.4 | `BinaryScreener` / `Tier2Classifier` Protocols + `HeuristicScreener` + `ScriptedClassifier` (§3.1) | The GPU seam exists |
+| 2.5 | `MotionStackBuilder` — 3-channel composite `[frame_t, abs(frame_t − frame_t−5), abs(frame_t − frame_t−10)]` | Feeds Tier-1 whichever impl is active |
+| 2.6 | **RTSP simulator** — MediaMTX + FFmpeg looping fixture clips as real RTSP endpoints | Development and demos need no cameras |
+| 2.7 ⚠ | **LAN service discovery for mobile** — mDNS or configured host, plus a foreground Socket.IO connection held by the guard app | BDR-009. **New work, not in the original estimate** — see the note below |
+| 2.8 | **Priority-tiered routing** in the Triage consumer: CRITICAL auto-verify + auto-dispatch, HIGH to both queues, recall path | FR-M06-02a/02b |
+| 2.9 | **Two escalation timers** (60 s `PENDING_VERIFICATION`, 90 s `VERIFIED`) as Celery Beat sweeps, plus `UNASSIGNABLE` handling | FR-M06-04/04a/04b |
+
+> **⚠ Task 2.7 is new work with real unknowns.** BDR-009 makes the guard app hold a LAN Socket.IO connection to the edge server, which needs service discovery (mDNS, or a configured host as the fallback) and a foreground connection that survives Android Doze and iOS background suspension. This is the least predictable item in the plan: it depends on OS power-management behaviour that varies by device and vendor, and Expo's managed workflow constrains what can be done about it. **Budget 8–12 h and treat the estimate as soft.** If it proves intractable within Expo managed, the fallback is a short foreground-service ejection — decide that early rather than at the end.
+
+**Exit:** publishing a synthetic `DetectionEvent` to the stream creates an incident and lights up the operator dashboard in under a second. Killing and restarting the Triage consumer loses nothing (the group re-delivers unacked messages). **A guard device on the LAN receives a dispatch with the WAN interface disabled.**
+
+**Demo:** *"Watch — I publish a detection, and the alert appears on the operator screen, the guard's phone buzzes, and the audit trail records who saw it when. Now I kill the consumer mid-flight and restart it; nothing is lost."* The restart is worth rehearsing — durability is hard to assert and easy to show.
+
+---
+
+### Phase 3 — Zone rules end-to-end ⭐
+
+**Owner:** H (engine) + A (editor) · **~22–28 h** · The first genuine detection
+
+This is the phase that makes the system real without any trained model.
+
+| # | Task | Output |
+|---|---|---|
+| 3.1 | `ZoneRuleEngine` — Shapely point-in-polygon against `zones.polygon`, ground-point of each Bouncer-2 person box | FR-M03-08 |
+| 3.2 | `ScheduleMatcher` — day + time-window predicate, correctly handling windows that wrap midnight | FR-M03-08 |
+| 3.3 | `ZoneEvent` → same Redis Stream, `source=ZONE_RULE`, `crime_class=Intrusion`, priority from the zone's default | BDR-003 |
+| 3.4 | Bouncer 3 (Farneback optical-flow chaos) completing the gatekeeper | FR-M03-02 |
+| 3.5 | `PipelineRunner` — asyncio orchestrator per camera, consuming M02 frames | M03 becomes a running service |
+| 3.6 | **Operator zone editor** — draw/edit polygons on a still frame, set schedule, priority, guard-zone flag | FR-M07-09 |
+| 3.7 | Zone CRUD + config publish to `config:pipeline`; M03 hot-reloads within 5 s **without restart** | FR-M13-04 |
+| 3.8 | `gatekeeper_metrics` per-stage counters → funnel chart | FR-M10-03 |
+
+**Exit:** an operator draws a zone on a live camera, sets it active, walks into frame, and an Intrusion alert fires within 2 seconds — with no model in the path and no service restart.
+
+**Demo — this becomes the centrepiece:**
+
+> *"I'll draw a restricted zone on this camera and set it active for the current hour. Now watch the feed — someone steps inside, and the alert fires in about a second. Note what did **not** happen: no model ran. Intrusion is a fact about a person, a place and a time, so we detect it with a rule. It's faster, it's explainable, and it's deterministic — which is exactly what you want in a live demo."*
+
+That answers "show me your AI system" with something that works every single time, which no trained classifier can promise.
+
+---
+
+### Phase 4 — Incident lifecycle, evidence and dispatch
+
+**Owner:** S (lifecycle) + A (surfaces) · **~30–36 h** · Parallel with Phase 3 after 2.3
+
+| # | Task | Output |
+|---|---|---|
+| 4.1 | Full 8-state machine server-side with guarded transitions + `incident_events` audit | FR-M06-03 |
+| 4.2 | Single `/incidents/{id}/transitions` endpoint, idempotent on `client_action_id` | FR-M06-05/06 |
+| 4.3 | Escalation timer — unacknowledged dispatch re-notifies and escalates | FR-M06-04 |
+| 4.4 | Evidence capture — bounded ring buffer (**≤ 150 MB/camera**) → clip + keyframes → MinIO | FR-M02-02, FR-M05-01 |
+| 4.5 | **Face auto-blur** (MediaPipe) on the public copy; original behind audit-logged unmask | FR-M05-03, FR-M05-05 |
+| 4.6 | Operator verify / dismiss at **equal interaction cost**, bounded dismissal reasons | FR-M07-06 |
+| 4.7 | **Missed-detection reporting** — operator flags something the pipeline missed, clip pulled from buffer | FR-M07-08 |
+| 4.8 | Command dashboard (M08) — Leaflet map, zone polygons, incident pins, dispatch to nearest guard | FR-M08-01 |
+| 4.9 | Mobile: swap mocks → real API; offline write log reconciles against the live server | Workflow C4 |
+| 4.10 | Notification fan-out (Celery group) + durable partition queue with idempotent replay | FR-M06-07, workflow E2 |
+
+**Exit:** an alert travels camera → zone rule → incident → operator verify → command dispatch → guard phone → acknowledge → on-scene → resolve, with evidence attached and every step audited.
+
+**Demo:** the full loop, plus the partition test — **physically unplug the network cable**. Detection, dashboards and the guard app on local WiFi keep working; outbound messages queue; plug it back in and they send exactly once. This is the demo that separates the project from a cloud wrapper, and it needs no GPU.
+
+---
+
+### Phase 5 — Learned detection
+
+**Owner:** H · **~40–50 h** · Scheduled here because it is the only GPU-dependent work
+
+Runs when GPU-backed training capacity is in the schedule. Nothing in Phases 1–4 or 6 waits on it.
+
+| # | Task | Output |
+|---|---|---|
+| 5.1 | Dataset assembly per IDEA §13 — UBI-Fights, RLVS, ShanghaiTech, NWPU, DarkFace; licences recorded | Data ready before compute |
+| 5.2 | **Tier-1 binary screener** trained on motion-stacked input, exported ONNX | BO-1 |
+| 5.3 | **Tier-2 VideoMAE** fine-tune, 4 classes, exported ONNX | BO-1 |
+| 5.4 | `OnnxScreener` + `VideoMAEClassifier` swapped in by config | §3.1 |
+| 5.5 | Sliding-window K-of-N aggregator (Redis-backed) wired between them | FR-M03-05 |
+| 5.6 | **Scene-bias ablation** — background-only control with person regions masked | SC-10 |
+| 5.7 | **Event-level matching** (±5 s, one-to-one, greedy by start) + three-test-set report | SRS Ch. 9 |
+| 5.8 | **Shadow mode** — decisions logged, alerting suppressed → alerts per camera-hour | SC-9, workflow E5 |
+| 5.9 | Weapon sub-detector fine-tune + zone/shift suppression | FR-M03-09/10 |
+| 5.10 | Re-ID trail (OSNet pretrained, rate-bounded 1 embedding/track/2 s) — **can start before GPU is available** | FR-M04-02 |
+
+> **Sequencing note.** 5.1 and 5.10 are not GPU work and should be pulled forward into Phase 3 or 4 if there is slack. Assembling and licence-checking the datasets in particular is pure legwork that would otherwise sit on the critical path once compute is available — do it early so training starts the day capacity opens.
+
+**Exit:** the four learned classes report per-class precision/recall/F1 on three held-out sets under event-level matching, with the ablation control published alongside.
+
+**Demo:** the funnel chart with all five stages carrying real numbers, the three-set table, and the ablation — *"here is what the model scores when we mask out the people, which is how we show it learned the action and not the room."*
+
+---
+
+### Phase 6 — Assistant, analytics and operational hardening
+
+**Owner:** A (6.1–6.4) + S (6.5–6.8) · **~30–38 h** · Parallel with Phase 5
+
+| # | Task | Output |
+|---|---|---|
+| 6.1 | Assistant intent router + **parameterised SQL templates**; the model never composes SQL | FR-M12-02, BDR-005 |
+| 6.2 | Incident narration + scheduled shift briefing | FR-M12-03/04 |
+| 6.3 | On-device model fallback so briefings generate while partitioned | FR-M12-05 |
+| 6.4 | Analytics — heatmap, temporal trends, **patrol-planning view from counts and recency** (no composite risk score) | FR-M09-03 |
+| 6.5 | **Urdu / RTL** across web and mobile | BO-7 |
+| 6.6 | Admin panel — users, cameras, zones, AI config, audit browser, plain-language status page | M13 |
+| 6.7 | Nightly `pg_dump` + **restore drill actually executed once** | FR-M13-08 |
+| 6.8 | Structured JSON logging with correlation IDs end-to-end | NFR-OBS |
+
+**Exit:** an operator asks *"how many incidents at the north gate last week?"* in Urdu and gets a table plus a sentence, with the executed template id recorded in `assistant_queries` and **no generated SQL anywhere in the system**.
+
+---
+
+### Phase 7 — Integration, buffer and rehearsal
+
+**Owner:** all · **~20–26 h**
+
+Deliberate slack. Historically this is where multi-camera load testing, the CPU-budget measurement against §3.2.1's estimates, accumulated bug-fixing, and demo rehearsal actually happen. A plan without a buffer phase does not lack risk — it just fails to say where the overrun will land.
+
+| # | Task |
+|---|---|
+| 7.1 | 8-camera concurrent load test; **measure** actual CPU per model and reconcile against SRS §3.2.1's estimates |
+| 7.2 | Full demo rehearsal, from clean clone, run by someone who did not build the feature |
+| 7.3 | Failure-path rehearsal — partition, consumer restart, camera drop, replayed transition |
+| 7.4 | Bug burn-down |
+
+---
+
+## 6. The standing demo script
+
+`docs/DEMO_SCRIPT.md` is created in Phase 1 and gains a section per phase. **Only working steps go in.** Structure:
+
+| Section | Available from | Length | The point it makes |
+|---|---|---|---|
+| 0 · One-command startup | Phase 1 | 1 min | It runs anywhere, from scratch |
+| 1 · Login and role routing | Phase 1 | 1 min | Five roles, five surfaces |
+| 2 · Live alert arriving | Phase 2 | 2 min | The real-time spine works |
+| 3 · Consumer restart mid-flight | Phase 2 | 1 min | Durability, shown not claimed |
+| 4 · **Draw a zone, walk into it** | Phase 3 | 3 min | **Detection that works every time, no model** |
+| 5 · Gatekeeper funnel | Phase 3 | 1 min | The CPU-viability argument |
+| 6 · Verify → dispatch → guard → resolve | Phase 4 | 4 min | The complete operational loop |
+| 7 · **Unplug the network cable** | Phase 4 | 3 min | Partition tolerance, physically |
+| 8 · Evidence + blur + audited unmask | Phase 4 | 2 min | The privacy position |
+| 9 · Three-set results + ablation | Phase 5 | 3 min | Methodological seriousness |
+| 10 · Assistant in Urdu | Phase 6 | 2 min | Accessibility + the no-SQL security model |
+
+**Rehearsal rule:** before any milestone review, one person runs the whole script start to finish from a clean clone. Any step that fails is either fixed or removed from the script — never left in as "it usually works".
+
+---
+
+## 7. Interfaces — the seams that let work run in parallel
+
+Defined in Phase 1–2, frozen thereafter. Changing one requires updating the doc chain first.
+
+| Seam | Contract | Producer → Consumer |
+|---|---|---|
+| Detection events | Redis Stream `detection`, discriminated by `source` | M03 → Triage consumer |
+| Tier-1 | `BinaryScreener.score() -> float` | pipeline → screener impl |
+| Tier-2 | `Tier2Classifier.classify() -> (ModelCrimeClass, float)` | pipeline → classifier impl |
+| Zone rules | `ZoneRuleEngine.evaluate(point, ts) -> Zone \| None` | M03 → M03 |
+| API ↔ web/mobile | OpenAPI → `openapi-typescript` generated types, checked against `types/index.ts` in CI | backend → clients |
+| Real-time | Socket.IO events `incident:detected`, `incident:updated`, `connectivity:status` | M06 → clients |
+| Model artefacts | `nigraan-ai/` emits `.onnx`; `nigraan-backend/app/pipeline/` consumes by path convention. **Notebooks are never imported into production** | AI research → production |
+| Idempotency | `client_action_id` on every client-originated transition | mobile/web → M06 |
+
+---
+
+## 8. Repository layout
+
+Current layout is correct and needs only additions:
+
+```
+nigraan/
+├── docs/                     # locked v2.1 chain + DEMO_SCRIPT.md [new]
+├── nigraan-ai/               # research + training only; emits .onnx
+│   ├── notebooks/  training/  weights/  tests/
+├── nigraan-backend/
+│   ├── app/
+│   │   ├── auth/  cameras/  incidents/  models/  schemas/
+│   │   ├── zones/            # [new] Phase 1
+│   │   ├── pipeline/         # [new] Phase 2-3 — production inference
+│   │   │   ├── gatekeeper/  tier1/  tier2/  zones/  weapon/
+│   │   ├── triage/           # [new] Phase 2 — dedicated consumer process
+│   │   ├── evidence/  notifications/  analytics/  assistant/  admin/
+│   ├── alembic/versions/     # 001_initial, 002_realign_v21 [new]
+│   ├── docker-compose.yml    # [new] Phase 1
+│   └── Makefile              # [new] Phase 1
+├── nigraan-frontend/         # + modules/command, modules/admin, zone editor
+└── nigraan-mobile/           # + Urdu/RTL
+```
+
+---
+
+## 9. Testing and evidence standards
+
+| Surface | Tooling | Bar |
+|---|---|---|
+| Backend | PyTest | 80 % on `incidents/`, `auth/`, `zones/`, `triage/` |
+| Pipeline | PyTest | 80 % on decision logic (gatekeeper, zone rules, aggregator) |
+| Frontend | Vitest + RTL | 70 % on operator module; 100 % on domain-type contracts |
+| Mobile | Jest | State machine + offline queue reconciliation |
+| Integration | PyTest + testcontainers | The five listed below |
+
+**Ten tests that exist because of specific decisions in this chain** — write these deliberately:
+
+1. Deactivate a user with an open Socket.IO connection; assert the socket **closes within 5 s** and the token is rejected — not that it expires 15 minutes later.
+2. Change a user's role mid-session; assert their room membership changes without a reconnect.
+3. Kill the Triage consumer mid-stream; restart; **no event lost, none duplicated**.
+4. Replay a transition with a seen `client_action_id`; expect **200 and no second state change**.
+5. Connect a guard socket; assert it **cannot** receive another guard's dispatch.
+6. Ask the assistant something outside the template set; assert **`UNSUPPORTED`**, and assert no SQL string is ever constructed from model output.
+7. Generate a shift briefing with the cloud engine unreachable; expect the local engine to produce one.
+8. Dispatch a guard with the WAN interface down; assert the phone receives it over the LAN.
+9. Run the active-learning export; assert **every exported clip is a blurred copy**, never an original.
+10. Restore from a nightly backup; assert a restored incident can still **play its clip** (FR-M13-08a).
+
+### 9.1 Hard rule on stub output
+
+**No number produced by `HeuristicScreener` or `ScriptedClassifier` may appear in any evaluation table, report, figure or slide.** Evaluation numbers come only from trained models on held-out sets under the event-level matching rule. The stubs exist to keep the system runnable and testable, not to generate results. Any table containing a metric must name the model version and the test set that produced it.
+
+---
+
+## 10. Risks
+
+| # | Risk | L | I | Mitigation |
+|---|---|---|---|---|
+| R1 | **Schema realignment (Phase 1) is deferred "until later"** and later phases write against drifted shapes | M | **H** | It is Phase 1 and blocks everything. The cost of D1–D11 grows with every file that reads those fields |
+| R2 | GPU capacity arrives later than scheduled | M | M | §3.1 — the entire system runs and demos without it. Only the four learned classes wait |
+| R3 | Stub output leaks into a results table | M | **H** | §9.1 is a hard rule. Stub implementations log `IMPL=heuristic` at WARN on every boot |
+| R4 | Demo fails live because it was only ever run on the builder's machine | M | **H** | §2.1 — clean-clone rehearsal by a non-builder is part of every phase's exit criterion |
+| R5 | Measured CPU exceeds SRS §3.2.1's *estimates* (they are arithmetic, not measurements) | M | M | Phase 7.1 measures. Capacity claim is stated as 8–12 cameras and revised to whatever we measure — not defended |
+| R6 | Tier-1 recall is inadequate even after training | M | H | Fallback is a small 3D CNN / TSM as Tier-1 (TECH_STACK §8.5). The Protocol makes this a swap, not a rewrite |
+| R7 | Three people, uneven module load | M | M | M12 assistant is the designated release valve — it is the most self-contained deliverable |
+| R8 | Zone editor UX proves fiddly (polygon drawing on video is harder than it looks) | M | M | Phase 3 budget assumes two iterations. Fallback: rectangle-only zones, which satisfy FR-M03-08 |
+| R9 | Dataset licences block a planned corpus | L | M | Phase 5.1 pulled forward; licences recorded before training, not after |
+
+---
+
+## 11. Definition of Done — per phase
+
+A phase is done when **all** of these hold:
+
+- [ ] Every task in the phase table is merged to `main`
+- [ ] `make demo` works from a clean clone
+- [ ] The new `DEMO_SCRIPT.md` section has been run by someone who did not build it
+- [ ] Test bar met for the touched surfaces (§9)
+- [ ] CI green
+- [ ] No new drift against the v2.1 chain — or the doc chain is updated *first* and the change recorded as a BDR
+- [ ] Effort actuals recorded against the estimate, so later phases get calibrated
+
+---
+
+## 12. Effort summary
+
+| Phase | Owner(s) | Hours | GPU? |
+|---|---|---|---|
+| 1 · Schema + one-command startup | S | 22–28 | ❌ |
+| 2 · Real-time spine + pipeline seams | S, H, A | 42–52 | ❌ |
+| 3 · **Zone rules end-to-end** | H, A | 22–28 | ❌ |
+| 4 · Lifecycle, evidence, dispatch | S, A | 30–36 | ❌ |
+| 5 · Learned detection | H | 40–50 | ✅ |
+| 6 · Assistant, analytics, hardening | A, S | 30–38 | ❌ |
+| 7 · Integration + buffer | all | 20–26 | ❌ |
+| **Total** | | **206–262** | |
+
+Roughly 69–87 h per person. **Only Phase 5 requires GPU**, and it is ~19 % of the total — the remaining 79 % can proceed in any order the schedule allows.
+
+---
+
+## 13. Revision History
+
+| Version | Date | Change | Reason |
+|---|---|---|---|
+| 1.0 | 2026-05-05 | 30% milestone plan against the v2.0 chain | Initial |
+| **2.0** | **2026-08-05** | **Complete replacement.** 30% milestone recorded as done; current state re-verified on disk; §1.2 drift register (D1–D13) added; plan restructured around demo-always (§2.1) and a GPU boundary with a stub strategy (§3); zone rules promoted to the earliest genuine-detection phase; standing demo script (§6); interface contracts (§7); hard rule against stub output in results (§9.1) | v1.0 planned a finished milestone against a superseded document chain; the team needs a forward plan that stays demonstrable and does not block on training capacity |
+| **2.2** | **2026-08-06** | **Drift register extended to D23** (session revocation, assistant locality, export privacy, evidence backup); verification list grown from 5 tests to 10 | Third review pass over auth, assistant, active learning, analytics and ops |
+| **2.1** | **2026-08-06** | **Drift register extended to D19** (routing/state columns, `COVERAGE_GAP`, evidence originals, expanded enums); **Phase 1 gains task 1.10**; **Phase 2 gains tasks 2.7–2.9** including LAN service discovery for the guard app; **effort revised 186–234 h → 206–262 h** | BDR-008 and BDR-009, plus the second pipeline review pass (evidence anchoring, retained originals, Re-ID subject selection, panic fan-out). LAN discovery is genuinely new work with soft estimates, flagged as such rather than absorbed silently |
+
+---
+
+*End of IMPLEMENTATION_PLAN.md v2.0 — 2026-08-05.*

@@ -1,0 +1,27 @@
+{
+  "name": "nigraan",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Nigraan — edge-AI CCTV surveillance for gated housing societies. Repository tooling root.",
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@10.33.3",
+  "scripts": {
+    "prepare": "husky",
+    "lint": "pnpm -C nigraan-frontend lint",
+    "typecheck": "pnpm -C nigraan-frontend exec tsc -b --noEmit && pnpm -C nigraan-mobile exec tsc --noEmit",
+    "test": "pnpm -C nigraan-frontend test",
+    "verify": "pnpm run typecheck && pnpm run test",
+    "verify:full": "pnpm run typecheck && pnpm run test && pnpm run lint",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\""
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^19.6.0",
+    "@commitlint/config-conventional": "^19.6.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^15.2.11",
+    "prettier": "^3.4.2"
+  }
+}

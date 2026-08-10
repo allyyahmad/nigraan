@@ -22,11 +22,17 @@ export const PreferencesProvider = ({ children }: { children: ReactNode }) => {
     try {
       const raw = localStorage.getItem(KEY);
       return raw ? { ...DEFAULTS, ...JSON.parse(raw) } : DEFAULTS;
-    } catch { return DEFAULTS; }
+    } catch {
+      return DEFAULTS;
+    }
   });
 
   useEffect(() => {
-    try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch { /* ignore */ }
+    try {
+      localStorage.setItem(KEY, JSON.stringify(prefs));
+    } catch {
+      /* ignore */
+    }
   }, [prefs]);
 
   const set: Ctx["set"] = (k, v) => setPrefs((p) => ({ ...p, [k]: v }));

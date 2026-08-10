@@ -1,0 +1,7 @@
+# Typecheck and tests before anything leaves the machine.
+#
+# Deliberately NOT running lint here — see CONTRIBUTING.md "Lint debt".
+# lint-staged already enforces a clean bill on every file you touch; a
+# pre-push lint would block on 8 pre-existing errors in files you did not
+# open, which is how teams learn to type `--no-verify` reflexively.
+pnpm run typecheck && pnpm run test

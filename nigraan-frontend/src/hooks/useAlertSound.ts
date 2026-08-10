@@ -9,7 +9,9 @@ export const useAlertSound = () => {
 
   const ensureCtx = () => {
     if (!ctxRef.current) {
-      const Ctor = window.AudioContext || (window as any).webkitAudioContext;
+      // Safari still exposes the prefixed constructor and no lib.dom type covers it.
+      const legacy = window as Window & { webkitAudioContext?: typeof AudioContext };
+      const Ctor = window.AudioContext || legacy.webkitAudioContext;
       if (!Ctor) return null;
       ctxRef.current = new Ctor();
     }
@@ -41,7 +43,12 @@ export const useAlertSound = () => {
     playBeep(1480, 0.44, 0.28, 0.22);
   }, [playBeep]);
 
-  useEffect(() => () => { ctxRef.current?.close().catch(() => {}); }, []);
+  useEffect(
+    () => () => {
+      ctxRef.current?.close().catch(() => {});
+    },
+    [],
+  );
 
   return play;
 };
