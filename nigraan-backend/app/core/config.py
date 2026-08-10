@@ -1,7 +1,9 @@
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env")
+
     DEBUG: bool = True
     # A shipped default secret is a real weakness: any deployment that forgets
     # to override it runs on a key that is public in this repository. Phase 1
@@ -32,9 +34,6 @@ class Settings(BaseSettings):
     # in Phase 1; never valid in a real deployment.
     MINIO_SECRET_KEY: str = "minioadmin"  # noqa: S105
     MINIO_BUCKET: str = "nigraan"
-
-    class Config:
-        env_file = ".env"
 
 
 settings = Settings()

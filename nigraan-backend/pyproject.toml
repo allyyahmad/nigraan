@@ -35,6 +35,14 @@ dev = [
 requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
+# Without this, setuptools auto-discovery sees two top-level directories
+# (`app` and `alembic`) in a flat layout, refuses to guess which is the
+# package, and `pip install -e .` fails outright. `alembic/` holds migration
+# scripts run by the alembic CLI — it is not an importable package and must
+# not be installed.
+[tool.setuptools.packages.find]
+include = ["app*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
