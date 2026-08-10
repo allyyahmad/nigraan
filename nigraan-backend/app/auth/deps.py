@@ -1,6 +1,7 @@
 """
 FastAPI dependencies for JWT authentication and role-based access control.
 """
+
 import uuid
 from typing import Annotated
 
@@ -28,12 +29,12 @@ async def get_current_user(
     token = credentials.credentials
     try:
         payload = verify_access_token(token)
-    except JWTError:
+    except JWTError as err:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired access token",
             headers={"WWW-Authenticate": "Bearer"},
-        )
+        ) from err
 
     user_id_raw: str | None = payload.get("sub")
     if user_id_raw is None:
@@ -44,12 +45,12 @@ async def get_current_user(
         )
     try:
         user_id = uuid.UUID(user_id_raw)
-    except ValueError:
+    except ValueError as err:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token subject claim is invalid",
             headers={"WWW-Authenticate": "Bearer"},
-        )
+        ) from err
 
     result = await db.execute(select(User).where(User.user_id == user_id))
     user = result.scalar_one_or_none()

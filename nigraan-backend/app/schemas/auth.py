@@ -14,12 +14,14 @@ class LoginRequest(BaseModel):
 class TokenPair(BaseModel):
     access_token: str
     refresh_token: str
-    token_type: str = "bearer"
+    # noqa justified: "bearer" is the OAuth2 token *type* literal, not a secret.
+    token_type: str = "bearer"  # noqa: S105
 
 
 class AccessTokenResponse(BaseModel):
     access_token: str
-    token_type: str = "bearer"
+    # noqa justified: "bearer" is the OAuth2 token *type* literal, not a secret.
+    token_type: str = "bearer"  # noqa: S105
 
 
 class RefreshRequest(BaseModel):
