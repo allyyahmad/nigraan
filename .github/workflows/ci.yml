@@ -21,8 +21,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10.33.3
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -50,8 +48,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10.33.3
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -103,10 +99,24 @@ jobs:
           python-version: "3.11"
           cache: pip
 
+      # Deliberately NOT installing requirements.txt. The tests here cover the
+      # gatekeeper's pure-Python decision logic — motion ratios, thresholds,
+      # record construction — and `run_two_stage_gatekeeper` imports only the
+      # standard library at module level; cv2 and ultralytics are imported
+      # lazily inside the functions that need them.
+      #
+      # Installing requirements.txt would pull ultralytics → torch (multi-GB)
+      # and `opencv-python`, whose non-headless build needs libGL and fails on
+      # a bare ubuntu runner with "libGL.so.1: cannot open shared object file".
+      # Several gigabytes and a likely failure, to run five tests that finish
+      # in under a tenth of a second.
+      #
+      # When a test genuinely needs cv2, add `opencv-python-headless` here —
+      # headless, not the default build.
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pytest
+          pip install pytest
         working-directory: nigraan-ai
 
       - name: Test
@@ -122,8 +132,6 @@ jobs:
         with:
           fetch-depth: 0
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10.33.3
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -152,8 +160,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10.33.3
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
