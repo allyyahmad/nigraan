@@ -4,6 +4,7 @@ Incident state machine.
 Defines the legal transitions and which roles may trigger each one.
 Raises HTTP 409 on illegal transitions (per spec).
 """
+
 from fastapi import HTTPException, status
 
 from app.models.incident import IncidentStatus
@@ -56,8 +57,7 @@ def assert_transition(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
-                f"Transition {current.value} → {target.value} is not a "
-                "valid state machine step"
+                f"Transition {current.value} → {target.value} is not a valid state machine step"
             ),
         )
 

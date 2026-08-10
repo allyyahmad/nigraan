@@ -1,6 +1,7 @@
 """
 Auth endpoints — /auth/*
 """
+
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
@@ -12,7 +13,6 @@ from app.auth.deps import get_current_user
 from app.auth.service import (
     create_access_token,
     generate_refresh_token,
-    hash_password,
     revoke_refresh_token,
     store_refresh_token,
     validate_refresh_token,
@@ -44,6 +44,7 @@ def _client_ip(request: Request) -> str | None:
 # --------------------------------------------------------------------------- #
 # POST /auth/login                                                             #
 # --------------------------------------------------------------------------- #
+
 
 @router.post("/login", response_model=TokenPair)
 async def login(
@@ -147,6 +148,7 @@ async def login(
 # POST /auth/refresh                                                           #
 # --------------------------------------------------------------------------- #
 
+
 @router.post("/refresh", response_model=AccessTokenResponse)
 async def refresh(
     body: RefreshRequest,
@@ -181,6 +183,7 @@ async def refresh(
 # POST /auth/logout                                                            #
 # --------------------------------------------------------------------------- #
 
+
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(
     body: RefreshRequest,
@@ -203,6 +206,7 @@ async def logout(
 # --------------------------------------------------------------------------- #
 # GET /auth/me                                                                 #
 # --------------------------------------------------------------------------- #
+
 
 @router.get("/me", response_model=UserOut)
 async def me(

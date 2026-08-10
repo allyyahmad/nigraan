@@ -1,6 +1,12 @@
-from app.models.user import AuditLog, User, UserRole
 from app.models.camera import Camera, CameraStatus
-from app.models.incident import CrimeClass, Incident, IncidentEvent, IncidentPriority, IncidentStatus
+from app.models.incident import (
+    CrimeClass,
+    Incident,
+    IncidentEvent,
+    IncidentPriority,
+    IncidentStatus,
+)
+from app.models.user import AuditLog, User, UserRole
 
 __all__ = [
     "User",

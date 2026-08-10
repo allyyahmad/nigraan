@@ -5,8 +5,8 @@ from pydantic import BaseModel, Field
 
 from app.models.incident import CrimeClass, IncidentPriority, IncidentStatus
 
-
 # ── Create ─────────────────────────────────────────────────────────────────────
+
 
 class IncidentCreate(BaseModel):
     crime_class: CrimeClass
@@ -19,6 +19,7 @@ class IncidentCreate(BaseModel):
 
 # ── Transition bodies ──────────────────────────────────────────────────────────
 
+
 class DismissBody(BaseModel):
     reason: str = Field(..., min_length=1)
 
@@ -28,6 +29,7 @@ class DispatchBody(BaseModel):
 
 
 # ── Responses ─────────────────────────────────────────────────────────────────
+
 
 class IncidentEventOut(BaseModel):
     event_id: uuid.UUID
@@ -67,6 +69,7 @@ class IncidentDetail(IncidentOut):
 
 
 # ── Paginated list ─────────────────────────────────────────────────────────────
+
 
 class PaginatedIncidents(BaseModel):
     total: int

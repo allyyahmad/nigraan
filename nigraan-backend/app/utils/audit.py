@@ -6,6 +6,7 @@ Usage:
                     ip_address=request.client.host,
                     details={"email": user.email})
 """
+
 import uuid
 from datetime import datetime, timezone
 from typing import Any

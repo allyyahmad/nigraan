@@ -72,9 +72,7 @@ class Incident(Base):
         ForeignKey("users.user_id", ondelete="SET NULL"),
         nullable=True,
     )
-    notification_failed: Mapped[bool] = mapped_column(
-        Boolean, default=False, nullable=False
-    )
+    notification_failed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),

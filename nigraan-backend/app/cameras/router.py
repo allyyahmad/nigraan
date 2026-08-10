@@ -1,6 +1,7 @@
 """
 Camera endpoints — /cameras/*
 """
+
 import uuid
 from typing import Annotated
 

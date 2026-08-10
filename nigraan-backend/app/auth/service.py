@@ -1,12 +1,12 @@
 """
 Auth service: password hashing, JWT creation/verification, Redis refresh tokens.
 """
-import os
+
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from jose import JWTError, jwt
+from jose import jwt
 from passlib.context import CryptContext
 
 from app.core.config import settings
@@ -35,6 +35,7 @@ def verify_password(plain: str, hashed: str) -> bool:
 # --------------------------------------------------------------------------- #
 # JWT access token                                                              #
 # --------------------------------------------------------------------------- #
+
 
 def create_access_token(user_id: uuid.UUID, role: str) -> str:
     """Create a short-lived HS256 JWT containing sub and role."""
@@ -65,6 +66,7 @@ def verify_access_token(token: str) -> dict:
 # --------------------------------------------------------------------------- #
 # Opaque refresh token (stored in Redis)                                       #
 # --------------------------------------------------------------------------- #
+
 
 def generate_refresh_token() -> str:
     """Return a cryptographically random 64-char hex string."""

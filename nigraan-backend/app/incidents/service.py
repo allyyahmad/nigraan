@@ -1,6 +1,7 @@
 """
 Incident service — DB operations for creating incidents and applying transitions.
 """
+
 import uuid
 from datetime import datetime, timezone
 
@@ -85,9 +86,7 @@ async def _record_event(
     return event
 
 
-async def get_incident_with_events(
-    db: AsyncSession, incident_id: uuid.UUID
-) -> Incident | None:
+async def get_incident_with_events(db: AsyncSession, incident_id: uuid.UUID) -> Incident | None:
     result = await db.execute(
         select(Incident)
         .options(selectinload(Incident.events))
@@ -114,17 +113,13 @@ async def get_incidents_paginated(
         query = query.where(Incident.camera_id == camera_id_filter)
 
     # Count
-    count_result = await db.execute(
-        select(func.count()).select_from(query.subquery())
-    )
+    count_result = await db.execute(select(func.count()).select_from(query.subquery()))
     total = count_result.scalar_one()
 
     # Page
     offset = (page - 1) * page_size
     paged = await db.execute(
-        query.order_by(Incident.detection_time.desc())
-        .offset(offset)
-        .limit(page_size)
+        query.order_by(Incident.detection_time.desc()).offset(offset).limit(page_size)
     )
     items = list(paged.scalars().all())
     return total, items

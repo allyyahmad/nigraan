@@ -1,6 +1,7 @@
 """
 Incident endpoints — /incidents/*
 """
+
 import uuid
 from typing import Annotated
 
@@ -32,6 +33,7 @@ router = APIRouter(prefix="/incidents", tags=["incidents"])
 
 # ── helpers ────────────────────────────────────────────────────────────────────
 
+
 async def _get_incident_or_404(incident_id: uuid.UUID, db: AsyncSession):
     incident = await get_incident_with_events(db, incident_id)
     if incident is None:
@@ -40,6 +42,7 @@ async def _get_incident_or_404(incident_id: uuid.UUID, db: AsyncSession):
 
 
 # ── GET /incidents ──────────────────────────────────────────────────────────────
+
 
 @router.get("", response_model=PaginatedIncidents)
 async def list_incidents(
@@ -72,6 +75,7 @@ async def list_incidents(
 
 # ── GET /incidents/{id} ─────────────────────────────────────────────────────────
 
+
 @router.get("/{incident_id}", response_model=IncidentDetail)
 async def get_incident(
     incident_id: uuid.UUID,
@@ -102,6 +106,7 @@ async def get_incident(
 
 # ── POST /incidents ──────────────────────────────────────────────────────────────
 
+
 @router.post("", response_model=IncidentOut, status_code=status.HTTP_201_CREATED)
 async def create_incident_endpoint(
     body: IncidentCreate,
@@ -129,6 +134,7 @@ async def create_incident_endpoint(
 
 # ── POST /incidents/{id}/verify ──────────────────────────────────────────────────
 
+
 @router.post("/{incident_id}/verify", response_model=IncidentOut)
 async def verify_incident(
     incident_id: uuid.UUID,
@@ -145,6 +151,7 @@ async def verify_incident(
 
 
 # ── POST /incidents/{id}/dismiss ─────────────────────────────────────────────────
+
 
 @router.post("/{incident_id}/dismiss", response_model=IncidentOut)
 async def dismiss_incident(
@@ -170,6 +177,7 @@ async def dismiss_incident(
 
 # ── POST /incidents/{id}/dispatch ────────────────────────────────────────────────
 
+
 @router.post("/{incident_id}/dispatch", response_model=IncidentOut)
 async def dispatch_incident(
     incident_id: uuid.UUID,
@@ -188,6 +196,7 @@ async def dispatch_incident(
 
 
 # ── POST /incidents/{id}/ack ─────────────────────────────────────────────────────
+
 
 @router.post("/{incident_id}/ack", response_model=IncidentOut)
 async def ack_incident(
@@ -213,6 +222,7 @@ async def ack_incident(
 # enroute is an alias for ack (guard acknowledges and is en-route)
 # The state machine has DISPATCHED → ACKNOWLEDGED only, so enroute triggers ack.
 
+
 @router.post("/{incident_id}/enroute", response_model=IncidentOut)
 async def enroute_incident(
     incident_id: uuid.UUID,
@@ -236,6 +246,7 @@ async def enroute_incident(
 
 # ── POST /incidents/{id}/onscene ──────────────────────────────────────────────────
 
+
 @router.post("/{incident_id}/onscene", response_model=IncidentOut)
 async def onscene_incident(
     incident_id: uuid.UUID,
@@ -258,6 +269,7 @@ async def onscene_incident(
 
 # ── POST /incidents/{id}/resolve ──────────────────────────────────────────────────
 
+
 @router.post("/{incident_id}/resolve", response_model=IncidentOut)
 async def resolve_incident(
     incident_id: uuid.UUID,
@@ -279,6 +291,7 @@ async def resolve_incident(
 
 
 # ── GET /incidents/{id}/events ────────────────────────────────────────────────────
+
 
 @router.get("/{incident_id}/events", response_model=list[IncidentEventOut])
 async def get_incident_events(

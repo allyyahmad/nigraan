@@ -32,9 +32,9 @@ app.add_middleware(
 )
 
 # ── Routers ────────────────────────────────────────────────────────────────────
-from app.auth.router import router as auth_router          # noqa: E402
+from app.auth.router import router as auth_router  # noqa: E402
+from app.cameras.router import router as cameras_router  # noqa: E402
 from app.incidents.router import router as incidents_router  # noqa: E402
-from app.cameras.router import router as cameras_router    # noqa: E402
 
 API_PREFIX = "/api/v1"
 
@@ -44,6 +44,7 @@ app.include_router(cameras_router, prefix=API_PREFIX)
 
 
 # ── Health ─────────────────────────────────────────────────────────────────────
+
 
 @app.get("/health", tags=["meta"])
 async def health():

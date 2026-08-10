@@ -1,6 +1,7 @@
 """
 Alembic async env.py — works with SQLAlchemy 2.x asyncpg engine.
 """
+
 import asyncio
 from logging.config import fileConfig
 
@@ -8,13 +9,12 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+import app.models  # noqa: F401 — side-effect: registers all ORM classes
 from alembic import context
+from app.core.config import settings
 
 # Make all models visible to Alembic auto-generate
 from app.db.base import Base  # noqa: F401 — required to populate metadata
-import app.models  # noqa: F401 — side-effect: registers all ORM classes
-
-from app.core.config import settings
 
 # ---------------------------------------------------------------------------
 # Alembic Config object (access to values in alembic.ini)
