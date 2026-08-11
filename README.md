@@ -91,14 +91,16 @@ Linting staged files only is deliberate: new and changed code must be clean, whi
 
 ### Known lint debt
 
-**Five errors remain**, all predating this tooling. `pnpm run verify` does **not** run lint — it runs typecheck and tests, matching the `pre-push` hook. Use `pnpm run verify:full` to include lint. CI reports lint without failing.
+**Five errors remain**, all predating this tooling. `pnpm run verify` does **not** run lint — it runs typecheck and tests, matching the `pre-push` hook. Use `pnpm run verify:full` to include lint.
+
+**CI does not run lint at all.** A check that can never pass trains everyone to ignore red, so rather than ship a permanently-failing job the debt is tracked here instead. Once the list below is empty, add `pnpm lint` as a step in the frontend CI job.
 
 | Rule | Where | Why it's still open |
 |---|---|---|
 | `react-hooks/set-state-in-effect` ×3 | `use-mobile`, `useHls`, `DismissReasonSheet` | React 19 rules flagging real cascading-render patterns. Each needs a behavioural fix (`useSyncExternalStore`, derive-during-render, or a `key` reset) — not a mechanical one |
 | `react-refresh/only-export-components` ×2 | `PreferencesContext`, `IncidentTimeline` | Each exports a hook or constant beside a component. Fixing means splitting the file and updating imports |
 
-These are worth doing properly rather than quickly. Fix them when you next touch those files, then flip the CI `lint` job's `continue-on-error` to `false`.
+These are worth doing properly rather than quickly. Fix them when you next touch those files, then add lint to CI as a blocking step.
 
 `src/components/ui/` is excluded from linting — those are shadcn primitives, regenerated rather than maintained.
 
