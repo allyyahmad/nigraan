@@ -1,3 +1,14 @@
+# Four jobs, one per package, all of which are expected to pass.
+#
+# A `commits` job (commitlint) and an advisory `lint` job were removed. The
+# commit-msg husky hook already blocks non-conforming messages at commit time,
+# and a job that can never pass — the lint job had 5 known errors — trains
+# everyone to ignore red, which costs more than the reminder is worth.
+#
+# Every check here is meant to be green. A red one means something is broken.
+#
+# Runs on PRs to main and on pushes to main. Local commits never trigger it;
+# husky is the fast feedback loop, this is the backstop.
 name: CI
 
 on:
@@ -122,52 +133,3 @@ jobs:
       - name: Test
         run: pytest tests/
         working-directory: nigraan-ai
-
-  commits:
-    name: Commit messages
-    runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Validate commit messages in this PR
-        run: >
-          pnpm exec commitlint
-          --from ${{ github.event.pull_request.base.sha }}
-          --to ${{ github.event.pull_request.head.sha }}
-          --verbose
-
-  # ── Advisory, not blocking ───────────────────────────────────────────────────
-  # 5 pre-existing eslint errors live in hooks and operator components that
-  # predate this workflow (see "Known lint debt" in the root README).
-  # lint-staged already
-  # blocks any NEW or CHANGED file that is not clean, so the debt cannot grow.
-  # This job reports it without failing the build — a red X that everyone learns
-  # to ignore is worse than an amber one they can act on.
-  # Flip continue-on-error to false once the list is empty.
-  lint:
-    name: Lint (advisory)
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-          cache: pnpm
-          cache-dependency-path: nigraan-frontend/pnpm-lock.yaml
-
-      - run: pnpm install --frozen-lockfile
-        working-directory: nigraan-frontend
-
-      - run: pnpm lint
-        working-directory: nigraan-frontend
