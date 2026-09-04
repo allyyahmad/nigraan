@@ -1,0 +1,216 @@
+# The Nigraan edge stack. `make demo` brings all of it up.
+#
+# ── Placement ─────────────────────────────────────────────────────────────────
+# This file lives at the repository root, not in nigraan-backend/ as
+# IMPLEMENTATION_PLAN §8 sketched. Phase 1's own exit criterion is
+# "git clone && make demo" — a root-level command — and Phase 2 adds MediaMTX
+# (the RTSP simulator), which is not a backend concern. §8 has been corrected
+# to match; the two statements in the plan disagreed with each other.
+#
+# ── Memory budget ─────────────────────────────────────────────────────────────
+# The dev host this was built on gives its Docker VM ~3.7 GiB. The mem_limit
+# values below are therefore deliberate rather than inherited, and sum to
+# ~2.4 GiB, leaving headroom for the VM itself and for Vite running outside
+# Docker. Each sits well above measured Phase 1 usage, so nothing gets
+# OOM-killed mid-demo. `api` and `worker` will need raising in Phase 2, when
+# ONNX Runtime starts loading a model into each process.
+#
+# To give Docker more, create %USERPROFILE%\.wslconfig containing
+# "[wsl2]" and "memory=5GB", then run `wsl --shutdown`.
+#
+# ── Defaults ──────────────────────────────────────────────────────────────────
+# Every ${VAR:-default} below resolves without a .env file, so a clean clone
+# comes up with no configuration step. Copy .env.example to .env only to
+# resolve a port collision or change a credential.
+
+name: nigraan
+
+services:
+  # ── PostgreSQL 15 — the single OLTP database ────────────────────────────────
+  postgres:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nigraan}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nigraan}
+      POSTGRES_DB: ${POSTGRES_DB:-nigraan}
+    # Published so a GUI client can attach, and so the host venv can run
+    # alembic and pytest against the same database the containers use.
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # pg_isready, not a TCP probe: Postgres accepts connections briefly
+      # during initdb while still refusing queries, and `api` would start
+      # against it and fail its first migration.
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nigraan} -d ${POSTGRES_DB:-nigraan}"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    mem_limit: 512m
+
+  # ── Redis 7 — broker · streams · cache · durable outbound queue ─────────────
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # BDR-004: AOF is mandatory, not tuning. Detection events and the durable
+    # outbound notification queue both live in Redis. With the default
+    # RDB-only persistence, everything written since the last snapshot is lost
+    # on restart — precisely the failure mode BDR-004 rejected pub/sub for.
+    # appendfsync everysec bounds loss to ~1s without an fsync per write.
+    #
+    # noeviction, not allkeys-lru: silently evicting an unacked stream entry
+    # would drop a detection. Better to fail a write loudly than lose an alert.
+    command: >
+      redis-server
+      --appendonly yes
+      --appendfsync everysec
+      --dir /data
+      --maxmemory 192mb
+      --maxmemory-policy noeviction
+    volumes:
+      - redisdata:/data
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    mem_limit: 256m
+
+  # ── MinIO — S3-compatible evidence store ────────────────────────────────────
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
+    ports:
+      - "${MINIO_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    mem_limit: 512m
+
+  # ── One-shot: create the evidence bucket ────────────────────────────────────
+  # Without this the first evidence write fails on a missing bucket, which is a
+  # confusing way to discover setup is incomplete. Runs to completion and
+  # exits; `api` waits on it via service_completed_successfully.
+  minio-init:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MC_HOST_local: http://${MINIO_ACCESS_KEY:-minioadmin}:${MINIO_SECRET_KEY:-minioadmin}@minio:9000
+      BUCKET: ${MINIO_BUCKET:-nigraan}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        mc mb --ignore-existing "local/$$BUCKET" &&
+        mc anonymous set none "local/$$BUCKET" &&
+        echo "evidence bucket ready: $$BUCKET"
+    restart: "no"
+
+  # ── FastAPI ─────────────────────────────────────────────────────────────────
+  api:
+    build:
+      context: ./nigraan-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      # Service names, not localhost: config.py's defaults are written for a
+      # developer running uvicorn on the host, and are wrong inside the network.
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
+      REDIS_URL: redis://redis:6379/0
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+      MINIO_BUCKET: ${MINIO_BUCKET:-nigraan}
+      SECRET_KEY: ${SECRET_KEY:-change-me-in-production-32-chars!!}
+      DEBUG: ${DEBUG:-true}
+      # The repository lives on the Windows filesystem, reached by the WSL2 VM
+      # over a 9p mount that does not forward inotify events. Without polling,
+      # --reload silently never fires and you debug stale code.
+      WATCHFILES_FORCE_POLLING: "true"
+    volumes:
+      # Source bind-mounted over the editable install, so an edit on the host
+      # is live in the container without a rebuild.
+      - ./nigraan-backend/app:/srv/app
+      - ./nigraan-backend/alembic:/srv/alembic
+      - ./nigraan-backend/tests:/srv/tests
+    ports:
+      - "${API_PORT:-8000}:8000"
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      # Covers first-boot import time (SQLAlchemy, ONNX Runtime) on a cold,
+      # memory-constrained VM. Without it the first two probes always fail.
+      start_period: 30s
+    mem_limit: 640m
+
+  # ── Celery worker ───────────────────────────────────────────────────────────
+  worker:
+    build:
+      context: ./nigraan-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
+      REDIS_URL: redis://redis:6379/0
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+      MINIO_BUCKET: ${MINIO_BUCKET:-nigraan}
+      SECRET_KEY: ${SECRET_KEY:-change-me-in-production-32-chars!!}
+      DEBUG: ${DEBUG:-false}
+    volumes:
+      - ./nigraan-backend/app:/srv/app
+    # --concurrency=2, not the default of one process per CPU (8 here). Eight
+    # children each holding OpenCV and ONNX Runtime would exceed the whole VM's
+    # memory on their own.
+    command: celery -A app.tasks.celery_app worker --loglevel=info --concurrency=2
+    healthcheck:
+      # A worker process that is running but has lost its broker connection is
+      # a real and quiet failure mode, so this probes the round trip rather
+      # than the process. `inspect ping` goes out over Redis and back, and
+      # -d targets this container's own node so a second worker cannot answer
+      # on its behalf. $$(hostname) rather than $$HOSTNAME: the probe runs
+      # under /bin/sh, which is dash here, and dash does not set HOSTNAME.
+      test: ["CMD-SHELL", "celery -A app.tasks.celery_app inspect ping -d celery@$$(hostname)"]
+      # Broadcast-and-collect is not free; 30s is often enough for a probe
+      # whose failure mode is a dropped broker connection.
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    mem_limit: 512m
+
+volumes:
+  pgdata:
+  redisdata:
+  miniodata:
