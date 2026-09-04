@@ -1,7 +1,7 @@
 # Nigraan — Implementation Plan
 
-> **Version:** 2.2
-> **Date:** 2026-08-06
+> **Version:** 2.3
+> **Date:** 2026-08-16
 > **Source-of-truth chain:** `IDEA.md` v1.2 → `SCOPE_v2.md` v2.2 → `SRS_v2.md` v2.4 → `MODULES_v2.md` v2.3 → `WORKFLOW_v2.md` v2.4 → `TECH_STACK_REVIEW.md` v1.1
 > **Supersedes:** v1.0 (2026-05-05), which planned the 30% milestone against the v2.0 document chain
 > **Status:** Draft for team confirmation
@@ -177,6 +177,48 @@ Effort is in person-hours. Phases are ordered by dependency; where two phases ar
 | 1.8 | GitHub Actions CI — pytest + tsc + vitest on push | Regressions caught |
 | 1.9 | JWT signing moved to **RS256** with a generated keypair; private key mounted as a Docker secret, public key used for verification (D14) | NFR-SEC-1 |
 | 1.10 | Migration covers **D15–D19**: incident routing/state columns, `COVERAGE_GAP`, evidence original fields, expanded `CrimeClass` and `IncidentSource` enums | BDR-008/009 |
+
+#### Progress — 2026-08-16
+
+**Done: 1.5, 1.6, 1.8.** Infrastructure was taken first, ahead of 1.1, because a
+migration cannot be tested without a database to run it against, and hand-rolled
+local Postgres is exactly the fragility D13 exists to remove.
+
+- `docker-compose.yml` — Postgres 15, Redis 7 with AOF, MinIO, a one-shot bucket
+  initialiser, api, worker. Health-gated `depends_on` throughout; `up --wait`
+  returns only when all six are healthy. **D13 closed.**
+- `Makefile` — `demo up down ps logs restart migrate downgrade revision psql test
+  lint ping shell redis clean nuke`.
+- `nigraan-backend/Dockerfile` + `.dockerignore` — one image, two roles.
+- `app/tasks/celery_app.py` — there was no Celery app at all, so a `worker`
+  service would have crash-looped on first boot. Broker and result backend are
+  both Redis, whose durability BDR-004 already mandates.
+- 1.8 was completed earlier: four CI jobs, one per package, all green.
+
+**Defect found and fixed: `001_initial` had never successfully run.** It
+pre-created each enum type and then re-declared the same values inline inside
+`op.create_table`, where SQLAlchemy's default `create_type=True` emitted a second
+`CREATE TYPE` and aborted with `type "userrole" already exists`. Because Postgres
+DDL is transactional the whole migration rolled back, leaving an empty database
+and no clue as to why. Every column now references the pre-created object with
+`create_type=False`.
+
+This is the first thing the one-command startup bought us. The bug was
+unreachable while standing up a database was a manual chore — which is the
+argument for D13 being ranked the biggest demo risk in the repo, made concrete.
+
+**Verified, not assumed:** `up --wait` exits 0 with all six services healthy ·
+`001` round-trips (upgrade → downgrade → upgrade, ending at 6 tables / 5 enum
+types / version `001`, with the downgrade dropping every table and type) ·
+`/health` returns `{"status":"ok"}` · a task round-trips through the broker
+(`celery inspect ping` → `pong`) · Redis reports `appendonly yes`,
+`appendfsync everysec`, `maxmemory-policy noeviction` with AOF files on disk ·
+the `nigraan` bucket exists and is private · `make test` and `make lint` pass
+inside the container.
+
+**Still open in this phase:** 1.1–1.4, 1.7 (seed), 1.9 (RS256), 1.10. `make
+demo` therefore brings up a stack whose database is migrated but empty; seed
+data joins the `demo` chain in 1.7.
 
 **Exit:** `git clone && make demo` brings up the stack with data, on a machine that has only Docker. Migration `002` round-trips (`upgrade` then `downgrade`).
 
@@ -375,12 +417,25 @@ nigraan/
 │   │   │   ├── gatekeeper/  tier1/  tier2/  zones/  weapon/
 │   │   ├── triage/           # [new] Phase 2 — dedicated consumer process
 │   │   ├── evidence/  notifications/  analytics/  assistant/  admin/
+│   │   └── tasks/celery_app.py   # [new] Phase 1 — the worker's entrypoint
 │   ├── alembic/versions/     # 001_initial, 002_realign_v21 [new]
-│   ├── docker-compose.yml    # [new] Phase 1
-│   └── Makefile              # [new] Phase 1
+│   ├── Dockerfile            # [new] Phase 1 — serves both api and worker
+│   └── .dockerignore         # [new] Phase 1
 ├── nigraan-frontend/         # + modules/command, modules/admin, zone editor
-└── nigraan-mobile/           # + Urdu/RTL
+├── nigraan-mobile/           # + Urdu/RTL
+│
+├── docker-compose.yml        # [new] Phase 1 — the whole stack
+├── Makefile                  # [new] Phase 1 — the single entry point
+└── .env.example              # [new] Phase 1 — every value already defaulted
 ```
+
+**On the placement of `docker-compose.yml` and `Makefile`.** Earlier drafts of this
+section put both inside `nigraan-backend/`. They are at the **repository root**
+instead, for two reasons this plan already contains: Phase 1's own exit
+criterion is `git clone && make demo`, which is a root-level command, and
+Phase 2 task 2.6 adds MediaMTX — an RTSP simulator that is not a backend
+concern and would have to be described from inside a backend-scoped compose
+file. The two statements disagreed; the exit criterion won.
 
 ---
 
@@ -466,9 +521,10 @@ Roughly 69–87 h per person. **Only Phase 5 requires GPU**, and it is ~19 % of 
 |---|---|---|---|
 | 1.0 | 2026-05-05 | 30% milestone plan against the v2.0 chain | Initial |
 | **2.0** | **2026-08-05** | **Complete replacement.** 30% milestone recorded as done; current state re-verified on disk; §1.2 drift register (D1–D13) added; plan restructured around demo-always (§2.1) and a GPU boundary with a stub strategy (§3); zone rules promoted to the earliest genuine-detection phase; standing demo script (§6); interface contracts (§7); hard rule against stub output in results (§9.1) | v1.0 planned a finished milestone against a superseded document chain; the team needs a forward plan that stays demonstrable and does not block on training capacity |
-| **2.2** | **2026-08-06** | **Drift register extended to D23** (session revocation, assistant locality, export privacy, evidence backup); verification list grown from 5 tests to 10 | Third review pass over auth, assistant, active learning, analytics and ops |
 | **2.1** | **2026-08-06** | **Drift register extended to D19** (routing/state columns, `COVERAGE_GAP`, evidence originals, expanded enums); **Phase 1 gains task 1.10**; **Phase 2 gains tasks 2.7–2.9** including LAN service discovery for the guard app; **effort revised 186–234 h → 206–262 h** | BDR-008 and BDR-009, plus the second pipeline review pass (evidence anchoring, retained originals, Re-ID subject selection, panic fan-out). LAN discovery is genuinely new work with soft estimates, flagged as such rather than absorbed silently |
+| **2.2** | **2026-08-06** | **Drift register extended to D23** (session revocation, assistant locality, export privacy, evidence backup); verification list grown from 5 tests to 10 | Third review pass over auth, assistant, active learning, analytics and ops |
+| **2.3** | **2026-08-16** | **Phase 1 tasks 1.5, 1.6 and 1.8 recorded as done** with a verification list; **§8 corrected** to place `docker-compose.yml` and `Makefile` at the repository root rather than inside `nigraan-backend/`; `Dockerfile`, `.dockerignore`, `celery_app.py` and `.env.example` added to §8; a defect in `001_initial` recorded as found and fixed | First execution of the plan. §8 and the Phase 1 exit criterion contradicted each other on where the compose file lives, and the exit criterion (`git clone && make demo`) is the one Phase 2 task 2.6 also depends on. The `001_initial` defect is recorded because it demonstrates the argument for D13 rather than merely asserting it |
 
 ---
 
-*End of IMPLEMENTATION_PLAN.md v2.0 — 2026-08-05.*
+*End of IMPLEMENTATION_PLAN.md v2.3 — 2026-08-16.*

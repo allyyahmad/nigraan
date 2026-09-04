@@ -17,17 +17,40 @@ FastAPI backend for Nigraan — the "FastAPI Combo" stack chosen in `docs/SRS_v2
 
 ## Running (today)
 
-There is **no `docker-compose.yml` yet** — it lands in plan Phase 1. Until then you need Postgres and Redis reachable at the defaults in `app/core/config.py`.
+**From the repository root**, `make demo` brings up Postgres, Redis, MinIO, this
+API and the Celery worker, waits for all of them to report healthy, and runs the
+migrations. `make help` lists the rest. That is the normal way to work.
+
+Run it directly on the host only when you want a debugger attached. `make up`
+publishes the Postgres and Redis ports, so the two can be combined.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -e ".[dev]"
 
 alembic upgrade head
 uvicorn app.main:app --reload            # http://localhost:8000
 
 pytest                                    # tests/
 ```
+
+> **`pip install -e ".[dev]"`, not `pip install -r requirements.txt`.**
+> `pyproject.toml` is the single source of dependency truth — it is what CI
+> installs, what the `Dockerfile` installs, and the only one of the two that
+> separates dev tooling from runtime dependencies. `requirements.txt` still
+> exists and duplicates the same list by hand, which means it can drift into
+> disagreeing with the versions everything else resolves. It should either be
+> reduced to a one-line `-e .[dev]` pointer or deleted; it is left alone for now
+> because it may be wired into someone's workflow.
+
+### The container image
+
+One `Dockerfile` serves both roles: `uvicorn` for the API, `celery worker` for
+the worker. It deliberately declares **no `HEALTHCHECK`** — an image-level probe
+is inherited by both services, so any check written there is wrong for one of
+them, and an HTTP probe against `:8000` leaves the worker permanently
+`unhealthy`. `docker-compose.yml` defines a probe per service instead, next to
+the command that decides what healthy means.
 
 `GET /health` → `{"status": "ok", "version": "..."}`.
 Interactive docs at `/docs` while `DEBUG=true`.
@@ -46,10 +69,13 @@ app/
 ├── auth/                     M01 — router · service · deps (require_role)
 ├── incidents/                M06 — router · service · state_machine
 ├── cameras/                  M02 — router
+├── tasks/celery_app.py       Celery app — the worker container's entrypoint
 ├── utils/                    audit.py · redis_client.py
 └── api/v1/endpoints/         (reserved)
 alembic/versions/001_initial.py
 tests/test_health.py
+Dockerfile                    One image, two roles (api · worker)
+.dockerignore
 ```
 
 ## Status
@@ -66,7 +92,11 @@ tests/test_health.py
 
 ## ⚠ Known drift from the locked documents
 
-The models predate the v2.1 document corrections and disagree with them in 14 places, catalogued as **D1–D14 in `docs/IMPLEMENTATION_PLAN.md` §1.2**. Migration `002_realign_v21` closes them in plan Phase 1, and **no new feature work should be written against the current shapes**. The ones most likely to bite:
+The models predate the v2.1 document corrections and disagree with them in 23 places, catalogued as **D1–D23 in `docs/IMPLEMENTATION_PLAN.md` §1.2**. Migration `002_realign_v21` closes the schema ones in plan Phase 1, and **no new feature work should be written against the current shapes**.
+
+**D13 is closed** — `docker-compose.yml` and the `Makefile` now exist at the repository root. Closing it immediately exposed a defect in `001_initial`, which had never actually run against a Postgres: it pre-created each enum type and then re-declared the same values inline inside `op.create_table`, emitting a second `CREATE TYPE` and aborting the migration. Fixed by referencing the pre-created objects with `create_type=False`.
+
+The remaining ones most likely to bite:
 
 | | Current | Required |
 |---|---|---|

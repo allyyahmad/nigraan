@@ -1,0 +1,19 @@
+# Build context hygiene. Without this, .venv alone adds ~700 MB to every
+# `docker build` upload and can shadow the site-packages installed in the image.
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Secrets never belong in an image layer.
+.env
+.env.*
+!.env.example
+
+Dockerfile
+.dockerignore
+README.md

@@ -24,6 +24,19 @@ def upgrade() -> None:
     op.execute("CREATE EXTENSION IF NOT EXISTS pgcrypto")
 
     # ── Enums ──────────────────────────────────────────────────────────────
+    #
+    # Each type is created once, here, and every column below references the
+    # object created here rather than re-declaring the values inline.
+    #
+    # `create_type=False` is what makes that work and is not optional. A
+    # column type left at the default emits its own `CREATE TYPE` when its
+    # table is built, so the second reference to an enum aborted the migration
+    # with `type "userrole" already exists` — and because Postgres DDL is
+    # transactional, the whole thing rolled back, leaving a database with no
+    # tables and no obvious explanation.
+    #
+    # `checkfirst=True` on the explicit .create() calls keeps the migration
+    # re-runnable against a database that already holds some of the types.
     userrole = postgresql.ENUM(
         "OPERATOR",
         "SECURITY_COMMAND",
@@ -31,21 +44,28 @@ def upgrade() -> None:
         "ADMIN",
         "SOCIETY_MANAGER",
         name="userrole",
+        create_type=False,
     )
     userrole.create(op.get_bind(), checkfirst=True)
 
     camerastatus = postgresql.ENUM(
-        "HEALTHY", "DEGRADED", "OFFLINE", name="camerastatus"
+        "HEALTHY", "DEGRADED", "OFFLINE", name="camerastatus", create_type=False
     )
     camerastatus.create(op.get_bind(), checkfirst=True)
 
     crimeclass = postgresql.ENUM(
-        "Fighting", "Assault", "Robbery", "Shooting", "Intrusion", name="crimeclass"
+        "Fighting",
+        "Assault",
+        "Robbery",
+        "Shooting",
+        "Intrusion",
+        name="crimeclass",
+        create_type=False,
     )
     crimeclass.create(op.get_bind(), checkfirst=True)
 
     incidentpriority = postgresql.ENUM(
-        "CRITICAL", "HIGH", "MEDIUM", "LOW", name="incidentpriority"
+        "CRITICAL", "HIGH", "MEDIUM", "LOW", name="incidentpriority", create_type=False
     )
     incidentpriority.create(op.get_bind(), checkfirst=True)
 
@@ -59,6 +79,7 @@ def upgrade() -> None:
         "RESOLVED",
         "DISMISSED",
         name="incidentstatus",
+        create_type=False,
     )
     incidentstatus.create(op.get_bind(), checkfirst=True)
 
@@ -73,7 +94,7 @@ def upgrade() -> None:
         ),
         sa.Column("email", sa.String(255), nullable=False),
         sa.Column("password_hash", sa.String(255), nullable=False),
-        sa.Column("role", sa.Enum("OPERATOR", "SECURITY_COMMAND", "FIELD_GUARD", "ADMIN", "SOCIETY_MANAGER", name="userrole"), nullable=False),
+        sa.Column("role", userrole, nullable=False),
         sa.Column("full_name", sa.String(255), nullable=False),
         sa.Column("badge_number", sa.String(64), nullable=True),
         sa.Column("fcm_token", sa.String(512), nullable=True),
@@ -133,7 +154,7 @@ def upgrade() -> None:
         sa.Column("frame_skip", sa.Integer(), nullable=False, server_default=sa.text("3")),
         sa.Column(
             "status",
-            sa.Enum("HEALTHY", "DEGRADED", "OFFLINE", name="camerastatus"),
+            camerastatus,
             nullable=False,
             server_default="HEALTHY",
         ),
@@ -160,7 +181,7 @@ def upgrade() -> None:
         ),
         sa.Column(
             "crime_class",
-            sa.Enum("Fighting", "Assault", "Robbery", "Shooting", "Intrusion", name="crimeclass"),
+            crimeclass,
             nullable=False,
         ),
         sa.Column("confidence", sa.Float(), nullable=False),
@@ -169,22 +190,12 @@ def upgrade() -> None:
         sa.Column("detection_time", sa.DateTime(timezone=True), nullable=False),
         sa.Column(
             "priority",
-            sa.Enum("CRITICAL", "HIGH", "MEDIUM", "LOW", name="incidentpriority"),
+            incidentpriority,
             nullable=False,
         ),
         sa.Column(
             "status",
-            sa.Enum(
-                "DETECTED",
-                "PENDING_VERIFICATION",
-                "VERIFIED",
-                "DISPATCHED",
-                "ACKNOWLEDGED",
-                "ON_SCENE",
-                "RESOLVED",
-                "DISMISSED",
-                name="incidentstatus",
-            ),
+            incidentstatus,
             nullable=False,
             server_default="DETECTED",
         ),

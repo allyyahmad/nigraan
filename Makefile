@@ -1,0 +1,145 @@
+# Nigraan — one entry point for the whole stack.
+#
+# Start here:  make demo
+#
+# Requirements: Docker Desktop running, and GNU Make. On Windows:
+#   winget install ezwinports.make
+# then open a new terminal.
+#
+# ── A note on how this file is written ────────────────────────────────────────
+# Every recipe is a single command, and multi-step targets are expressed as
+# make dependencies rather than shell logic. That is deliberate: it means make
+# behaves identically whether it picks up sh (Git Bash, WSL, Linux) or cmd.exe
+# (PowerShell, cmd) as its shell, so there is no SHELL override here and no
+# hidden requirement that /bin/sh exist. Resist adding a recipe with pipes,
+# conditionals or && to this file — put it in a Python script and call that.
+#
+# Two consequences for `echo`, both learned the hard way:
+#
+#   - A bare `echo` with no argument prints a blank line under sh but the
+#     literal "ECHO is off." under cmd. So there are no blank-line echoes here;
+#     spacing uses a line of dashes instead.
+#   - A quoted string keeps its spacing under sh but prints the quote marks
+#     themselves under cmd. So nothing is quoted, which in turn means sh word-
+#     splitting collapses runs of spaces — column alignment survives under cmd
+#     and degrades to single spaces under sh. Readable in both, which is the
+#     bar; do not try to align these with quotes.
+
+COMPOSE := docker compose
+
+.DEFAULT_GOAL := help
+
+.PHONY: help demo up down stop restart ps logs migrate downgrade revision \
+        test lint shell psql redis ping urls clean nuke
+
+# ── Everyday ──────────────────────────────────────────────────────────────────
+
+help:
+	@echo Nigraan - make targets
+	@echo ------------------------------------------------------------------
+	@echo EVERYDAY
+	@echo demo      start the stack, run migrations, print URLs
+	@echo up        build and start everything, wait until healthy
+	@echo down      stop and remove containers, keep the data
+	@echo ps        show service status and health
+	@echo logs      follow logs from all services
+	@echo restart   restart just api and worker, after a config change
+	@echo ------------------------------------------------------------------
+	@echo DATABASE
+	@echo migrate   alembic upgrade head
+	@echo downgrade alembic downgrade by one revision
+	@echo revision  autogenerate a migration - make revision M=describe_it
+	@echo psql      open a psql prompt
+	@echo ------------------------------------------------------------------
+	@echo CHECKS
+	@echo test      pytest inside the api container
+	@echo lint      ruff check inside the api container
+	@echo ping      round-trip a task through the Celery worker
+	@echo ------------------------------------------------------------------
+	@echo SHELLS AND CLEANUP
+	@echo shell     bash prompt inside the api container
+	@echo redis     redis-cli prompt
+	@echo clean     down, plus remove orphaned containers
+	@echo nuke      DESTROYS the database, evidence and Redis AOF
+	@echo ------------------------------------------------------------------
+	@echo JavaScript packages are not containerised. Use pnpm run verify.
+
+demo: up migrate urls
+
+up:
+	$(COMPOSE) up -d --build --wait
+
+down:
+	$(COMPOSE) down
+
+stop:
+	$(COMPOSE) stop
+
+restart:
+	$(COMPOSE) restart api worker
+
+ps:
+	$(COMPOSE) ps
+
+logs:
+	$(COMPOSE) logs -f --tail=100
+
+# ── Database ──────────────────────────────────────────────────────────────────
+#
+# `run --rm` rather than `exec`, so these work whether or not the stack is
+# already up: compose starts the healthy-postgres dependency if it needs to.
+
+migrate:
+	$(COMPOSE) run --rm api alembic upgrade head
+
+downgrade:
+	$(COMPOSE) run --rm api alembic downgrade -1
+
+revision:
+	$(COMPOSE) run --rm api alembic revision --autogenerate -m "$(M)"
+
+psql:
+	$(COMPOSE) exec postgres psql -U nigraan -d nigraan
+
+# ── Checks ────────────────────────────────────────────────────────────────────
+
+test:
+	$(COMPOSE) run --rm api pytest
+
+lint:
+	$(COMPOSE) run --rm api ruff check .
+
+ping:
+	$(COMPOSE) exec worker celery -A app.tasks.celery_app inspect ping
+
+# ── Shells ────────────────────────────────────────────────────────────────────
+
+shell:
+	$(COMPOSE) exec api bash
+
+redis:
+	$(COMPOSE) exec redis redis-cli
+
+# ── Information ───────────────────────────────────────────────────────────────
+
+urls:
+	@echo ------------------------------------------------------------------
+	@echo Nigraan is up.
+	@echo API docs        http://localhost:8000/docs
+	@echo API health      http://localhost:8000/health
+	@echo MinIO console   http://localhost:9001   minioadmin / minioadmin
+	@echo Postgres        localhost:5432          nigraan / nigraan
+	@echo Redis           localhost:6379
+	@echo ------------------------------------------------------------------
+	@echo The database is migrated but empty. Seed data arrives in task 1.7.
+
+# ── Cleanup ───────────────────────────────────────────────────────────────────
+
+clean:
+	$(COMPOSE) down --remove-orphans
+
+# Separate from `clean`, and named to be hard to type by accident: -v deletes
+# the pgdata, redisdata and miniodata volumes. Every incident, every piece of
+# evidence and the Redis append-only file go with them.
+nuke:
+	$(COMPOSE) down -v --remove-orphans
