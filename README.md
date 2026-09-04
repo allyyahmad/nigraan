@@ -47,26 +47,56 @@ Each package has its own README covering setup, layout and status. Read that one
 
 ## Getting started
 
-Prerequisites: **Node 20+** (CI builds on 24), **pnpm 10**, **Python 3.11**, and Docker for the backend services.
+Prerequisites: **Docker** (running), **GNU Make**, **Node 20+** (CI builds on 24), **pnpm 10**, and **Python 3.11** if you want to run the backend outside a container.
+
+On Windows: `winget install ezwinports.make`, then open a new terminal. Docker Desktop needs WSL2 — `wsl --install --no-distribution` from an elevated prompt, then reboot.
+
+### The backend stack — one command
 
 ```bash
 git clone <repo> && cd nigraan
+make demo
+```
+
+That builds the image, starts Postgres 15, Redis 7 (AOF on), MinIO, the API and
+the Celery worker, waits until all six report healthy, runs the migrations and
+prints the URLs. No `.env` needed — every value is already defaulted. Copy
+`.env.example` to `.env` only to resolve a port collision.
+
+```bash
+make help        # every target, grouped
+make ps          # service status and health
+make logs        # follow all services
+make migrate     # alembic upgrade head
+make test        # pytest inside the container
+make down        # stop, keep the data
+make nuke        # stop and DESTROY the volumes
+```
+
+The database comes up migrated but **empty** — seed data is plan task 1.7.
+
+### The JavaScript packages
+
+Not containerised; they run on the host against the API on `:8000`.
+
+```bash
 pnpm install                      # root tooling — installs the git hooks
-
-# Frontend
 pnpm -C nigraan-frontend install && pnpm -C nigraan-frontend dev
-
-# Mobile
 pnpm -C nigraan-mobile install && pnpm -C nigraan-mobile start
+```
 
-# Backend
+### The backend without Docker
+
+Occasionally useful for a debugger. Needs Postgres and Redis reachable at the
+defaults in `app/core/config.py` — `make up` provides both, since their ports
+are published.
+
+```bash
 cd nigraan-backend
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 alembic upgrade head && uvicorn app.main:app --reload
 ```
-
-> One-command startup (`make demo` — Docker Compose with seed data and a simulated camera feed) lands in plan Phase 1. Until then the backend needs Postgres and Redis reachable at the defaults in `app/core/config.py`.
 
 ## Working in this repo
 
@@ -119,7 +149,9 @@ These are the ones most often violated by accident. Each has a decision record i
 
 Documentation is complete and internally consistent. Implementation is mid-flight: the web and mobile surfaces are substantial, the backend has auth/incidents/cameras, and the AI package has the first two gatekeeper stages.
 
-**`IMPLEMENTATION_PLAN.md` §1.2 holds a 14-item drift register** — places where code disagrees with the documents. Those are Phase 1, and no new feature work should be written against the current shapes.
+**`IMPLEMENTATION_PLAN.md` §1.2 holds a 23-item drift register (D1–D23)** — places where code disagrees with the documents. Those are Phase 1, and no new feature work should be written against the current shapes.
+
+**Phase 1 in progress.** The one-command startup is done (D13 closed) and CI is green on all four packages. The schema realignment — the migration closing D1–D11 and D15–D19 — is next, and is the reason no feature work should start yet. See the *Progress* block under Phase 1 in the plan for what has been verified rather than merely written.
 
 ## Licence
 
