@@ -30,7 +30,7 @@ COMPOSE := docker compose
 .DEFAULT_GOAL := help
 
 .PHONY: help demo up down stop restart ps logs migrate downgrade revision \
-        test lint shell psql redis ping urls clean nuke
+        keys seed reseed test lint shell psql redis ping urls clean nuke
 
 # ── Everyday ──────────────────────────────────────────────────────────────────
 
@@ -47,6 +47,9 @@ help:
 	@echo ------------------------------------------------------------------
 	@echo DATABASE
 	@echo migrate   alembic upgrade head
+	@echo keys      generate the JWT signing keypair if absent
+	@echo seed      load demo data - no-op if the database already has any
+	@echo reseed    wipe the seeded data and load it again
 	@echo downgrade alembic downgrade by one revision
 	@echo revision  autogenerate a migration - make revision M=describe_it
 	@echo psql      open a psql prompt
@@ -64,7 +67,7 @@ help:
 	@echo ------------------------------------------------------------------
 	@echo JavaScript packages are not containerised. Use pnpm run verify.
 
-demo: up migrate urls
+demo: up migrate seed urls
 
 up:
 	$(COMPOSE) up -d --build --wait
@@ -97,6 +100,20 @@ downgrade:
 
 revision:
 	$(COMPOSE) run --rm api alembic revision --autogenerate -m "$(M)"
+
+# D14: RS256 needs an RSA private key before the API can issue a token.
+# Idempotent — regenerating would invalidate every access token in flight.
+# `up` runs this automatically via the keys-init service; this target is for
+# generating a pair by hand.
+keys:
+	$(COMPOSE) run --rm api python -m app.auth.keys ensure
+
+# Idempotent, so `demo` stays safe to run twice: a second seed is a no-op.
+seed:
+	$(COMPOSE) run --rm api python -m app.seed
+
+reseed:
+	$(COMPOSE) run --rm api python -m app.seed --reset
 
 psql:
 	$(COMPOSE) exec postgres psql -U nigraan -d nigraan
@@ -131,7 +148,8 @@ urls:
 	@echo Postgres        localhost:5432          nigraan / nigraan
 	@echo Redis           localhost:6379
 	@echo ------------------------------------------------------------------
-	@echo The database is migrated but empty. Seed data arrives in task 1.7.
+	@echo Sign in as operator@nigraan.example  password nigraan-dev-1234
+	@echo Five accounts exist, one per role - make seed prints them all.
 
 # ── Cleanup ───────────────────────────────────────────────────────────────────
 

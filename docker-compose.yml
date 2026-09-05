@@ -123,6 +123,23 @@ services:
         echo "evidence bucket ready: $$BUCKET"
     restart: "no"
 
+  # ── One-shot: generate the JWT signing keypair ──────────────────────────────
+  # D14 / M01-R1: tokens are signed with RS256, so a private key has to exist
+  # before the API can issue one. This writes a development pair into a named
+  # volume on first boot and does nothing thereafter — regenerating would
+  # invalidate every access token in flight.
+  #
+  # **Production replaces this.** `/run/secrets` is Docker's own secret mount
+  # point, so a real deployment mounts the private key there as a Docker secret
+  # and this service finds it already present. No code or config changes.
+  keys-init:
+    build:
+      context: ./nigraan-backend
+    volumes:
+      - jwtkeys:/run/secrets
+    command: python -m app.auth.keys ensure
+    restart: "no"
+
   # ── FastAPI ─────────────────────────────────────────────────────────────────
   api:
     build:
@@ -135,6 +152,8 @@ services:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully
+      keys-init:
+        condition: service_completed_successfully
     environment:
       # Service names, not localhost: config.py's defaults are written for a
       # developer running uvicorn on the host, and are wrong inside the network.
@@ -144,7 +163,6 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
       MINIO_BUCKET: ${MINIO_BUCKET:-nigraan}
-      SECRET_KEY: ${SECRET_KEY:-change-me-in-production-32-chars!!}
       DEBUG: ${DEBUG:-true}
       # The repository lives on the Windows filesystem, reached by the WSL2 VM
       # over a 9p mount that does not forward inotify events. Without polling,
@@ -156,6 +174,8 @@ services:
       - ./nigraan-backend/app:/srv/app
       - ./nigraan-backend/alembic:/srv/alembic
       - ./nigraan-backend/tests:/srv/tests
+      # Read-only: the API signs with this key but must never rewrite it.
+      - jwtkeys:/run/secrets:ro
     ports:
       - "${API_PORT:-8000}:8000"
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
@@ -179,6 +199,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      keys-init:
+        condition: service_completed_successfully
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
       REDIS_URL: redis://redis:6379/0
@@ -186,10 +208,10 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
       MINIO_BUCKET: ${MINIO_BUCKET:-nigraan}
-      SECRET_KEY: ${SECRET_KEY:-change-me-in-production-32-chars!!}
       DEBUG: ${DEBUG:-false}
     volumes:
       - ./nigraan-backend/app:/srv/app
+      - jwtkeys:/run/secrets:ro
     # --concurrency=2, not the default of one process per CPU (8 here). Eight
     # children each holding OpenCV and ONNX Runtime would exceed the whole VM's
     # memory on their own.
@@ -214,3 +236,6 @@ volumes:
   pgdata:
   redisdata:
   miniodata:
+  # Development JWT keypair. Production mounts real Docker secrets at
+  # /run/secrets instead and this volume goes unused.
+  jwtkeys:
