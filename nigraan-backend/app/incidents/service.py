@@ -33,6 +33,28 @@ async def create_incident(db: AsyncSession, data: dict) -> Incident:
     return incident
 
 
+async def find_replayed_transition(
+    db: AsyncSession,
+    incident_id: uuid.UUID,
+    client_action_id: str,
+) -> IncidentEvent | None:
+    """Return the event a previous identical request already wrote, if any.
+
+    FR-M06-06. The mobile offline queue resends a transition whose response was
+    lost, carrying the same `client_action_id`. That resend must return the
+    original result rather than a 409 — from the guard's point of view the
+    action succeeded, and a spurious conflict for work that was actually done
+    is worse than useless.
+    """
+    result = await db.execute(
+        select(IncidentEvent).where(
+            IncidentEvent.incident_id == incident_id,
+            IncidentEvent.client_action_id == client_action_id,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
 async def apply_transition(
     db: AsyncSession,
     incident: Incident,
@@ -40,6 +62,8 @@ async def apply_transition(
     actor: User,
     event_type: str,
     notes: str | None = None,
+    client_action_id: str | None = None,
+    correlation_id: str | None = None,
 ) -> Incident:
     assert_transition(incident.status, target, actor.role)
 
@@ -56,6 +80,8 @@ async def apply_transition(
         prev_status=prev,
         new_status=target,
         notes=notes,
+        client_action_id=client_action_id,
+        correlation_id=correlation_id or incident.correlation_id,
     )
     await db.flush()
     return incident
@@ -70,6 +96,8 @@ async def _record_event(
     prev_status: IncidentStatus | None,
     new_status: IncidentStatus,
     notes: str | None = None,
+    client_action_id: str | None = None,
+    correlation_id: str | None = None,
 ) -> IncidentEvent:
     event = IncidentEvent(
         event_id=uuid.uuid4(),
@@ -81,6 +109,8 @@ async def _record_event(
         prev_status=prev_status.value if prev_status else None,
         new_status=new_status.value,
         notes=notes,
+        client_action_id=client_action_id,
+        correlation_id=correlation_id,
     )
     db.add(event)
     return event

@@ -39,24 +39,45 @@ class IncidentCreate(BaseModel):
     correlation_id: str | None = None
 
 
-# ── Transition bodies ──────────────────────────────────────────────────────────
+# ── Transition ─────────────────────────────────────────────────────────────────
 
 
-class DismissBody(BaseModel):
-    # A bounded value, not free text (FR-M07-06). Dismissals feed the
-    # active-learning export, and free text cannot be grouped or counted —
-    # which is the whole reason the set is bounded.
-    reason: DismissalReason
+class TransitionRequest(BaseModel):
+    """Body of `POST /incidents/{id}/transitions` (FR-M06-05).
 
+    One request shape for every state change, because the state machine is
+    enforced at exactly one point. The fields that only matter for some targets
+    are optional here and required by the endpoint per target — a `DISMISSED`
+    without a reason and a `DISPATCHED` without a guard are both rejected.
 
-class DispatchBody(BaseModel):
-    guard_id: uuid.UUID
+    **`actor_id` is deliberately absent.** The actor comes from the bearer
+    token. Accepting it from the client would let a guard attribute a
+    transition to another user on an append-only audit record, and the mobile
+    mock contract does exactly that — it is corrected at task 4.9, and ignored
+    here regardless of what a client sends.
+    """
 
+    to: IncidentStatus
 
-class ResolveBody(BaseModel):
-    """What the guard found. The only field-sourced ground truth there is."""
+    # Required when `to` is DISMISSED. Bounded, not free text (FR-M07-06):
+    # dismissals feed the active-learning export, and free text cannot be
+    # grouped, counted or turned into a label.
+    reason: DismissalReason | None = None
 
-    guard_outcome: GuardOutcome
+    # Required when `to` is DISPATCHED.
+    guard_id: uuid.UUID | None = None
+
+    # Optional on RESOLVED. The only ground truth the system ever receives from
+    # the field, and what M10 measures real precision against.
+    guard_outcome: GuardOutcome | None = None
+
+    # One id per logical client action, reused across offline retries
+    # (FR-M06-06). Supplying it makes the request idempotent: a replay returns
+    # the original result instead of a 409. Optional, because a transition
+    # originating in the control room has no offline queue behind it.
+    client_action_id: str | None = Field(default=None, max_length=64)
+
+    notes: str | None = None
 
 
 # ── Responses ─────────────────────────────────────────────────────────────────

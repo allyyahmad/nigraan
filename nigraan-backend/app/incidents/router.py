@@ -6,6 +6,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import get_current_user, require_role
@@ -13,19 +14,19 @@ from app.db.session import get_db
 from app.incidents.service import (
     apply_transition,
     create_incident,
+    find_replayed_transition,
     get_incident_with_events,
     get_incidents_paginated,
 )
 from app.models.incident import IncidentStatus
 from app.models.user import User, UserRole
 from app.schemas.incident import (
-    DismissBody,
-    DispatchBody,
     IncidentCreate,
     IncidentDetail,
     IncidentEventOut,
     IncidentOut,
     PaginatedIncidents,
+    TransitionRequest,
 )
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
@@ -136,160 +137,115 @@ async def create_incident_endpoint(
     return incident
 
 
-# ── POST /incidents/{id}/verify ──────────────────────────────────────────────────
+# ── POST /incidents/{id}/transitions ─────────────────────────────────────────
+#
+# FR-M06-05: **one** endpoint for every state change. This replaced seven verb
+# endpoints (`/verify`, `/dismiss`, `/dispatch`, `/ack`, `/enroute`, `/onscene`,
+# `/resolve`), and the requirement gives the reason plainly — "so the state
+# machine is enforced at exactly one point in the code". With seven handlers it
+# was enforced in seven, and two of them (`/ack` and `/enroute`) drove the same
+# transition, so calling both returned a 409 for an action the guard had every
+# reason to think was legitimate.
 
 
-@router.post("/{incident_id}/verify", response_model=IncidentOut)
-async def verify_incident(
+# What each target additionally requires, and who may be the actor beyond what
+# the state machine already enforces.
+_GUARD_MUST_OWN = {
+    IncidentStatus.ACKNOWLEDGED,
+    IncidentStatus.ON_SCENE,
+    IncidentStatus.RESOLVED,
+}
+
+
+@router.post("/{incident_id}/transitions", response_model=IncidentOut)
+async def transition_incident(
     incident_id: uuid.UUID,
-    current_user: Annotated[User, Depends(require_role(UserRole.OPERATOR))],
+    body: TransitionRequest,
+    current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
+    """Move an incident to `body.to`.
+
+    Role permission is decided by the state machine per (from, to) pair rather
+    than by a decorator, because the same endpoint serves every target and the
+    permitted roles differ for each.
+
+    The actor is always `current_user`. Any `actor_id` in the request body is
+    ignored — see `TransitionRequest`.
+    """
     incident = await _get_incident_or_404(incident_id, db)
-    await apply_transition(
-        db, incident, IncidentStatus.VERIFIED, current_user, event_type="VERIFIED"
-    )
-    await db.commit()
-    await db.refresh(incident)
-    return incident
 
+    # ── Idempotent replay (FR-M06-06) ─────────────────────────────────────────
+    # Checked before validation, not after: a replay of an action that already
+    # succeeded must not be rejected for being illegal *now*. The guard sent it
+    # when it was legal; the response was lost, not the action.
+    if body.client_action_id:
+        replayed = await find_replayed_transition(db, incident_id, body.client_action_id)
+        if replayed is not None:
+            return incident
 
-# ── POST /incidents/{id}/dismiss ─────────────────────────────────────────────────
+    # ── Per-target requirements ───────────────────────────────────────────────
+    if body.to is IncidentStatus.DISMISSED and body.reason is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="A bounded dismissal reason is required (FR-M07-06)",
+        )
+    if body.to is IncidentStatus.DISPATCHED and body.guard_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="guard_id is required when dispatching",
+        )
 
+    # A guard may only advance an incident that is actually theirs. The state
+    # machine knows FIELD_GUARD is allowed to make the move; only this knows
+    # *which* guard.
+    if current_user.role is UserRole.FIELD_GUARD and body.to in _GUARD_MUST_OWN:
+        if incident.guard_id != current_user.user_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="A guard may only act on incidents assigned to them",
+            )
 
-@router.post("/{incident_id}/dismiss", response_model=IncidentOut)
-async def dismiss_incident(
-    incident_id: uuid.UUID,
-    body: DismissBody,
-    current_user: Annotated[User, Depends(require_role(UserRole.OPERATOR))],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    incident = await _get_incident_or_404(incident_id, db)
-    incident.dismissal_reason = body.reason
+    # ── Apply ─────────────────────────────────────────────────────────────────
+    if body.to is IncidentStatus.DISPATCHED:
+        guard = await db.get(User, body.guard_id)
+        if guard is None or guard.role is not UserRole.FIELD_GUARD:
+            # 422 rather than letting the foreign key raise: an unknown guard is
+            # bad input, and a database error surfacing as a 500 tells the
+            # caller nothing about what they got wrong.
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="guard_id does not identify an active field guard",
+            )
+        incident.guard_id = body.guard_id
+
+    if body.to is IncidentStatus.DISMISSED:
+        incident.dismissal_reason = body.reason
+    if body.to is IncidentStatus.RESOLVED and body.guard_outcome is not None:
+        incident.guard_outcome = body.guard_outcome
+
     await apply_transition(
         db,
         incident,
-        IncidentStatus.DISMISSED,
+        body.to,
         current_user,
-        event_type="DISMISSED",
-        notes=body.reason,
+        event_type=body.to.value,
+        notes=body.notes,
+        client_action_id=body.client_action_id,
     )
-    await db.commit()
-    await db.refresh(incident)
-    return incident
 
+    try:
+        await db.commit()
+    except IntegrityError:
+        # Two identical requests raced past the replay check above and both
+        # reached the unique index on (incident_id, client_action_id). One won;
+        # this one returns what the winner produced, which is the same answer
+        # the caller would have got had it arrived a moment later.
+        await db.rollback()
+        if body.client_action_id:
+            return await _get_incident_or_404(incident_id, db)
+        raise
 
-# ── POST /incidents/{id}/dispatch ────────────────────────────────────────────────
-
-
-@router.post("/{incident_id}/dispatch", response_model=IncidentOut)
-async def dispatch_incident(
-    incident_id: uuid.UUID,
-    body: DispatchBody,
-    current_user: Annotated[User, Depends(require_role(UserRole.SECURITY_COMMAND))],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    incident = await _get_incident_or_404(incident_id, db)
-    incident.guard_id = body.guard_id
-    await apply_transition(
-        db, incident, IncidentStatus.DISPATCHED, current_user, event_type="DISPATCHED"
-    )
-    await db.commit()
-    await db.refresh(incident)
-    return incident
-
-
-# ── POST /incidents/{id}/ack ─────────────────────────────────────────────────────
-
-
-@router.post("/{incident_id}/ack", response_model=IncidentOut)
-async def ack_incident(
-    incident_id: uuid.UUID,
-    current_user: Annotated[User, Depends(require_role(UserRole.FIELD_GUARD))],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    incident = await _get_incident_or_404(incident_id, db)
-    if incident.guard_id != current_user.user_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the assigned guard may acknowledge this incident",
-        )
-    await apply_transition(
-        db, incident, IncidentStatus.ACKNOWLEDGED, current_user, event_type="ACKNOWLEDGED"
-    )
-    await db.commit()
-    await db.refresh(incident)
-    return incident
-
-
-# ── POST /incidents/{id}/enroute ──────────────────────────────────────────────────
-# enroute is an alias for ack (guard acknowledges and is en-route)
-# The state machine has DISPATCHED → ACKNOWLEDGED only, so enroute triggers ack.
-
-
-@router.post("/{incident_id}/enroute", response_model=IncidentOut)
-async def enroute_incident(
-    incident_id: uuid.UUID,
-    current_user: Annotated[User, Depends(require_role(UserRole.FIELD_GUARD))],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    """Alias for /ack — guard is en-route (same state transition: DISPATCHED → ACKNOWLEDGED)."""
-    incident = await _get_incident_or_404(incident_id, db)
-    if incident.guard_id != current_user.user_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the assigned guard may update this incident",
-        )
-    await apply_transition(
-        db, incident, IncidentStatus.ACKNOWLEDGED, current_user, event_type="ENROUTE"
-    )
-    await db.commit()
-    await db.refresh(incident)
-    return incident
-
-
-# ── POST /incidents/{id}/onscene ──────────────────────────────────────────────────
-
-
-@router.post("/{incident_id}/onscene", response_model=IncidentOut)
-async def onscene_incident(
-    incident_id: uuid.UUID,
-    current_user: Annotated[User, Depends(require_role(UserRole.FIELD_GUARD))],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    incident = await _get_incident_or_404(incident_id, db)
-    if incident.guard_id != current_user.user_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the assigned guard may update this incident",
-        )
-    await apply_transition(
-        db, incident, IncidentStatus.ON_SCENE, current_user, event_type="ON_SCENE"
-    )
-    await db.commit()
-    await db.refresh(incident)
-    return incident
-
-
-# ── POST /incidents/{id}/resolve ──────────────────────────────────────────────────
-
-
-@router.post("/{incident_id}/resolve", response_model=IncidentOut)
-async def resolve_incident(
-    incident_id: uuid.UUID,
-    current_user: Annotated[User, Depends(require_role(UserRole.FIELD_GUARD))],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    incident = await _get_incident_or_404(incident_id, db)
-    if incident.guard_id != current_user.user_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the assigned guard may resolve this incident",
-        )
-    await apply_transition(
-        db, incident, IncidentStatus.RESOLVED, current_user, event_type="RESOLVED"
-    )
-    await db.commit()
     await db.refresh(incident)
     return incident
 
