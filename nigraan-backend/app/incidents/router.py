@@ -119,10 +119,14 @@ async def create_incident_endpoint(
             "incident_id": uuid.uuid4(),
             "crime_class": body.crime_class,
             "confidence": body.confidence,
-            "weapon_present": body.weapon_present,
+            "source": body.source,
+            "weapon_signal": body.weapon_signal,
             "camera_id": body.camera_id,
+            "zone_id": body.zone_id,
             "detection_time": body.detection_time,
+            "event_onset_time": body.event_onset_time,
             "priority": body.priority,
+            "correlation_id": body.correlation_id,
             "status": IncidentStatus.DETECTED,
             "operator_id": current_user.user_id,
         },
@@ -161,7 +165,7 @@ async def dismiss_incident(
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     incident = await _get_incident_or_404(incident_id, db)
-    incident.dismiss_reason = body.reason
+    incident.dismissal_reason = body.reason
     await apply_transition(
         db,
         incident,

@@ -52,12 +52,17 @@ def test_crimeclass_is_the_case_that_broke():
     CrimeClass to uppercase members, this fails loudly and points at the ERD
     and the two frontend type files that would also need changing.
     """
+    # Seven since D18. The four learned classes plus Intrusion keep their
+    # dataset-facing casing; the two system sentinels are upper-case. That
+    # mixture is exactly why values and names must not be conflated.
     assert [m.value for m in CrimeClass] == [
         "Fighting",
         "Assault",
         "Robbery",
         "Shooting",
         "Intrusion",
+        "UNCLASSIFIED",
+        "CAMERA_OFFLINE",
     ]
     assert [m.name for m in CrimeClass] != [m.value for m in CrimeClass]
 
