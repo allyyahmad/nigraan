@@ -558,6 +558,39 @@ The original ten tasks are done. `git clone && make demo` brings up a migrated, 
 healthy five-service stack in ~40 s on a warm cache, and every drift item in
 scope for the phase — **D1–D11, D13–D19** and D24's Phase-1 part — is closed.
 
+#### Tasks 1.11 and 1.12 — done
+
+**D25, D26 and D30 closed; D32 partly.**
+
+`POST /incidents/{id}/transitions` replaces all seven verb endpoints — they now
+return 404, and the state machine is enforced at one point as FR-M06-05 asks.
+
+- **Idempotent replay works** (FR-M06-06): a repeated `client_action_id` returns
+  the current incident with 200, writes no second event, and persists the key.
+  The replay check runs **before** validation, deliberately — a resend of an
+  action that already succeeded must not be refused for being illegal *now*. The
+  guard sent it when it was legal; the response was lost, not the action.
+- **The concurrent race is handled.** Two simultaneous identical requests both
+  return 200 and exactly one event is written: the unique index catches the
+  loser, which then returns what the winner produced.
+- **The actor comes from the token.** `TransitionRequest` has no `actor_id` field
+  at all, so no client can attribute a transition to someone else on an
+  append-only record. Verified by sending one and confirming it is ignored.
+- **Dispatch to an unknown guard is 422, not 500** (part of D32), and a real user
+  who is not a FIELD_GUARD is refused too.
+- **`guard_outcome` is captured on resolve** (D30).
+
+**The verification was kept, not thrown away.** `tests/test_transitions.py` holds
+unit tests that always run plus live tests that skip when no stack is reachable.
+`make test` runs them from inside the container — **79 passed** — while the host
+and CI skip them: **67 passed, 12 skipped**. `NIGRAAN_E2E_URL` points them
+elsewhere.
+
+**Still open in Phase 1:** 1.13, 1.14, 1.15, 1.16, and the remainder of 1.17 —
+the malformed-`camera_id` 500, the `actor_id` FK, `language` on `UserOut`, and
+the dead `UserCreate` schema.
+
+
 **Tasks 1.11-1.17 remain**, added after a line-by-line review of `incidents/`
 and a live end-to-end exercise of the API found eight behavioural defects
 (**D25-D32**) that a schema-only register could not see. Two of them —
@@ -699,7 +732,14 @@ That answers "show me your AI system" with something that works every single tim
 | 4.6 | Operator verify / dismiss at **equal interaction cost**, bounded dismissal reasons | FR-M07-06 |
 | 4.7 | **Missed-detection reporting** — operator flags something the pipeline missed, clip pulled from buffer | FR-M07-08 |
 | 4.8 | Command dashboard (M08) — Leaflet map, zone polygons, incident pins, dispatch to nearest guard. Builds on the restructured client from Phase 2.5 | FR-M08-01 |
-| 4.9 | **Rewire the guard app**: replace the mock `baseQuery`, align the three routes that never existed (`/incidents/my`, `/incidents/transition`, `/guards/panic`), and delete the client-side `GUARD_TRANSITIONS` copy of the state machine. The offline queue and `client_action_id` handling are already correct and reconcile against 1.12 | Workflow C4, FR-M11-08 |
+| 4.9 | **Rewire the guard app**: replace the mock `baseQuery`; align the three routes that never existed (`/incidents/my`, `/incidents/transition`, `/guards/panic`); rename `new_status → to` and `notes → reason`; move the id from body to path; **stop sending `actor_id`**; delete the client-side `GUARD_TRANSITIONS` copy of the state machine. The offline queue and `client_action_id` handling are already correct and reconcile against 1.12 | Workflow C4, FR-M11-08 |
+
+> **On `actor_id`.** The mock contract puts the actor in the request body. The real
+> endpoint (1.11) takes it from the JWT and ignores any client-supplied value —
+> otherwise a guard could attribute a transition to another user on a permanent,
+> append-only audit record. Implementing the mobile shape as found would have built
+> that hole in, which is the argument for auditing a client before coding to it
+> rather than after.
 | 4.10 | Notification fan-out (Celery group) + durable partition queue with idempotent replay | FR-M06-07, workflow E2 |
 
 **Exit:** an alert travels camera → zone rule → incident → operator verify → command dispatch → guard phone → acknowledge → on-scene → resolve, with evidence attached and every step audited.
