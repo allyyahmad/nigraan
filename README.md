@@ -145,13 +145,19 @@ These are the ones most often violated by accident. Each has a decision record i
 5. **A weapon signal never raises an alert alone** — it raises an existing alert's priority by one level. (BDR-007)
 6. **Client-originated state changes carry a `client_action_id`.** One id per logical action, reused across offline retries, so a lost response cannot apply a transition twice. (FR-M06-06)
 
+And one rule with no decision record, because it is a bug that already happened rather than a choice anyone made:
+
+> **Every `sa.Enum` column passes `values_callable=enum_values`.** SQLAlchemy persists enum *member names* by default, so `CrimeClass.FIGHTING = "Fighting"` is written as `'FIGHTING'` — into a Postgres type whose labels are the values. This made **every incident insert fail** until it was fixed. `CrimeClass` is the only enum where name and value differ today, so the rest pass by coincidence; the flag goes on all of them so the next display-cased enum cannot reintroduce it. Guarded by `nigraan-backend/tests/test_enum_persistence.py`.
+
 ## Status
 
 Documentation is complete and internally consistent. Implementation is mid-flight: the web and mobile surfaces are substantial, the backend has auth/incidents/cameras, and the AI package has the first two gatekeeper stages.
 
 **`IMPLEMENTATION_PLAN.md` §1.2 holds a 23-item drift register (D1–D23)** — places where code disagrees with the documents. Those are Phase 1, and no new feature work should be written against the current shapes.
 
-**Phase 1 in progress.** The one-command startup is done (D13 closed) and CI is green on all four packages. The schema realignment — the migration closing D1–D11 and D15–D19 — is next, and is the reason no feature work should start yet. See the *Progress* block under Phase 1 in the plan for what has been verified rather than merely written.
+**Phase 1 in progress.** The one-command startup is done (**D13** closed), CI is green on all four packages, and the new-table models are in place (**D10, D11, D16** closed — though those tables reach the database only with migration `002`). Next is migration `002` itself, closing the alterations D1–D9 and D15–D19; that is why no feature work should start yet.
+
+Closing D13 immediately exposed two bugs that a manual Postgres setup had been hiding, one of which meant no incident could ever have been saved. See the *Progress* block under Phase 1 in the plan — it records what has been verified rather than merely written.
 
 ## Licence
 

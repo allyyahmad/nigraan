@@ -63,9 +63,11 @@ Configuration is `pydantic-settings`, read from `.env` — see `app/core/config.
 app/
 ├── main.py                   App factory, CORS, router mounting, lifespan
 ├── core/config.py            pydantic-settings
-├── db/                       base.py (declarative Base) · session.py (async engine)
-├── models/                   SQLAlchemy — user (+AuditLog), camera, incident (+IncidentEvent)
-├── schemas/                  Pydantic request/response
+├── db/                       base.py (Base + enum_values) · session.py (async engine)
+├── models/                   user (+AuditLog) · camera · incident (+IncidentEvent)
+│                             zone · coverage (CoverageGap)
+│                             metrics (GatekeeperMetric + MissedDetection)
+├── schemas/                  Pydantic request/response — incl. zone (ZoneSchedule)
 ├── auth/                     M01 — router · service · deps (require_role)
 ├── incidents/                M06 — router · service · state_machine
 ├── cameras/                  M02 — router
@@ -73,10 +75,15 @@ app/
 ├── utils/                    audit.py · redis_client.py
 └── api/v1/endpoints/         (reserved)
 alembic/versions/001_initial.py
-tests/test_health.py
+tests/                        test_health · test_zone_schemas · test_enum_persistence
 Dockerfile                    One image, two roles (api · worker)
 .dockerignore
 ```
+
+Every model must be imported in `app/models/__init__.py`. That import is what
+populates `Base.metadata`, which is what alembic autogenerate reads — a model
+missing from it is invisible to migrations, and autogenerate will propose
+dropping its table if one already exists.
 
 ## Status
 
@@ -88,13 +95,25 @@ Dockerfile                    One image, two roles (api · worker)
 | M03 Pipeline · M04 Re-ID · M05 Evidence | ⬜ Not started — plan Phases 2–5 |
 | M09 · M12 · M13 | ⬜ Not started — plan Phase 6 |
 | Socket.IO real-time | ⬜ Plan Phase 2 |
-| Docker Compose | ⬜ Plan Phase 1 |
+| Docker Compose | ✅ `make demo` — Postgres · Redis (AOF) · MinIO · api · worker |
+| Zones · coverage gaps · metrics | 🟡 Models exist (D10/D11/D16). Tables land with migration `002` |
 
 ## ⚠ Known drift from the locked documents
 
 The models predate the v2.1 document corrections and disagree with them in 23 places, catalogued as **D1–D23 in `docs/IMPLEMENTATION_PLAN.md` §1.2**. Migration `002_realign_v21` closes the schema ones in plan Phase 1, and **no new feature work should be written against the current shapes**.
 
-**D13 is closed** — `docker-compose.yml` and the `Makefile` now exist at the repository root. Closing it immediately exposed a defect in `001_initial`, which had never actually run against a Postgres: it pre-created each enum type and then re-declared the same values inline inside `op.create_table`, emitting a second `CREATE TYPE` and aborting the migration. Fixed by referencing the pre-created objects with `create_type=False`.
+**Closed so far: D13, D10, D11, D16.** `docker-compose.yml` and the `Makefile` are at the repository root, and `Zone`, `CoverageGap`, `GatekeeperMetric` and `MissedDetection` exist as models. Those four tables are **not in the database yet** — migration `002` creates them.
+
+`ZoneSchedule` is a **payload shape, not a table** — a validated Pydantic model in `app/schemas/zone.py` over `zones.active_schedule` (JSONB). D10's wording reads as two tables, but the ERD, §7.4's index plan and both frontend type files all describe one. Polygon coordinates are normalised to 0.0–1.0, not pixels, so a zone survives a switch to sub-stream ingestion at a different resolution.
+
+### Two bugs that closing D13 exposed
+
+Both were unreachable while standing up a Postgres was a manual chore.
+
+1. **`001_initial` had never successfully run.** It pre-created each enum type, then re-declared the same values inline inside `op.create_table`, emitting a second `CREATE TYPE` and aborting the migration. Postgres DDL is transactional, so the whole thing rolled back — an empty database and no explanation. Fixed by referencing the pre-created objects with `create_type=False`.
+2. **Every `incidents` insert failed.** SQLAlchemy persists enum *member names* by default, so `CrimeClass.FIGHTING = "Fighting"` was written as `'FIGHTING'` into a type whose labels are `'Fighting'`, `'Assault'`, … — the values the ERD and both frontend type files specify. Fixed with `values_callable=enum_values` (`app/db/base.py`) on **all nine** enum columns, not just the broken one: `CrimeClass` is the only enum where name and value differ today, and the other eight passed by coincidence. `tests/test_enum_persistence.py` walks `Base.metadata` and fails on any column that regresses.
+
+> **Before writing migration `002`:** `alembic revision --autogenerate` emits `sa.Enum(..., name="crimeclass")` with **no** `create_type=False` for types that already exist. A `002` built from raw autogenerate output fails exactly the way `001` did.
 
 The remaining ones most likely to bite:
 
@@ -104,7 +123,7 @@ The remaining ones most likely to bite:
 | `Incident.source` | absent | `MODEL \| ZONE_RULE \| PANIC` — the only way to distinguish a rule-raised Intrusion from a model detection (BDR-003) |
 | `IncidentEvent.client_action_id` | absent | Required, with a unique index (FR-M06-06) |
 | `Incident.dismiss_reason` | free `Text` | Bounded enum (FR-M07-06) |
-| `Zone` / `ZoneSchedule` | absent | The whole zone feature has no persistence layer |
+| `Camera.zone_id` | `String(128)` | FK → `zones.zone_id` (the `Zone` model now exists) |
 | `Camera.is_ptz_capable` | present | Removed (BDR-006) |
 | `User.language` | absent | `EN \| UR` (BO-7) |
 | `JWT_ALGORITHM` | `HS256` | `RS256`, private key in a Docker secret (NFR-SEC-1) |

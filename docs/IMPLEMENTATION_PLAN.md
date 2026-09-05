@@ -1,6 +1,6 @@
 # Nigraan — Implementation Plan
 
-> **Version:** 2.3
+> **Version:** 2.4
 > **Date:** 2026-08-16
 > **Source-of-truth chain:** `IDEA.md` v1.2 → `SCOPE_v2.md` v2.2 → `SRS_v2.md` v2.4 → `MODULES_v2.md` v2.3 → `WORKFLOW_v2.md` v2.4 → `TECH_STACK_REVIEW.md` v1.1
 > **Supersedes:** v1.0 (2026-05-05), which planned the 30% milestone against the v2.0 document chain
@@ -180,9 +180,9 @@ Effort is in person-hours. Phases are ordered by dependency; where two phases ar
 
 #### Progress — 2026-08-16
 
-**Done: 1.5, 1.6, 1.8.** Infrastructure was taken first, ahead of 1.1, because a
-migration cannot be tested without a database to run it against, and hand-rolled
-local Postgres is exactly the fragility D13 exists to remove.
+**Done: 1.2, 1.5, 1.6, 1.8.** Infrastructure was taken first, ahead of 1.1,
+because a migration cannot be tested without a database to run it against, and
+hand-rolled local Postgres is exactly the fragility D13 exists to remove.
 
 - `docker-compose.yml` — Postgres 15, Redis 7 with AOF, MinIO, a one-shot bucket
   initialiser, api, worker. Health-gated `depends_on` throughout; `up --wait`
@@ -195,17 +195,58 @@ local Postgres is exactly the fragility D13 exists to remove.
   both Redis, whose durability BDR-004 already mandates.
 - 1.8 was completed earlier: four CI jobs, one per package, all green.
 
-**Defect found and fixed: `001_initial` had never successfully run.** It
-pre-created each enum type and then re-declared the same values inline inside
-`op.create_table`, where SQLAlchemy's default `create_type=True` emitted a second
-`CREATE TYPE` and aborted with `type "userrole" already exists`. Because Postgres
-DDL is transactional the whole migration rolled back, leaving an empty database
-and no clue as to why. Every column now references the pre-created object with
-`create_type=False`.
+**Task 1.2 — new tables. D10, D11 and D16 closed.** `Zone`, `CoverageGap`,
+`GatekeeperMetric` and `MissedDetection`, with the two indexes §7.4 mandates and
+one it does not (see below). Additive only: no existing table is touched, so
+`make demo` keeps working at every commit and the alterations stay in one place.
 
-This is the first thing the one-command startup bought us. The bug was
-unreachable while standing up a database was a manual chore — which is the
-argument for D13 being ranked the biggest demo risk in the repo, made concrete.
+- **`ZoneSchedule` is a payload shape, not a table.** D10's wording ("`Zone`,
+  `ZoneSchedule` models") reads as two tables, but all three authorities agree
+  it is one: the ERD gives `ZONE.active_schedule` as `json "days + time
+  windows"`, §7.4's index plan lists no `zone_schedules`, and the frontend type
+  already models it as `ZoneSchedule[]` with no id and no foreign key. It is
+  therefore a validated Pydantic shape in `app/schemas/zone.py` over a JSONB
+  column. A child table would add a join and a second write path to a structure
+  only ever read whole, alongside its zone, by an engine that caches it.
+- Polygon coordinates are **normalised** to 0.0–1.0, not pixels, because
+  FR-M02-03 allows sub-stream ingestion at a different resolution — a
+  pixel polygon would silently describe a different region the moment
+  ingestion switched streams.
+- `coverage_gaps` gets an index not in §7.4, which predates D16. The one
+  question the table exists to answer is a per-camera range scan.
+
+**Two defects found and fixed. Both were invisible before D13 closed.**
+
+*`001_initial` had never successfully run.* It pre-created each enum type and
+then re-declared the same values inline inside `op.create_table`, where
+SQLAlchemy's default `create_type=True` emitted a second `CREATE TYPE` and
+aborted with `type "userrole" already exists`. Postgres DDL being transactional,
+the whole migration rolled back — an empty database and no clue as to why. Every
+column now references the pre-created object with `create_type=False`.
+
+*Every incident insert failed.* SQLAlchemy persists enum **member names** by
+default, so `CrimeClass.FIGHTING = "Fighting"` was written as `'FIGHTING'` into
+a type whose labels are `'Fighting'`, `'Assault'`, … — the values SRS_v2 §7.1
+and both frontend type files specify. The result was
+`invalid input value for enum crimeclass: "FIGHTING"` on **every** write to
+`incidents`, i.e. the feature did not work at all against a real database.
+`CrimeClass` is the only enum where name and value differ; the other eight
+satisfied the rule by coincidence. Fixed with a shared `values_callable`
+(`app/db/base.py::enum_values`) applied to **all nine** enum columns rather than
+only the broken one, so the next display-cased enum cannot reintroduce it, and
+guarded by a test that walks `Base.metadata` and fails on any column persisting
+names.
+
+Both bugs were unreachable while standing up a database was a manual chore. That
+is the argument for D13 being ranked the biggest demo risk in the repo, made
+concrete rather than asserted — and the second bug means no incident could ever
+have been recorded, which no amount of code review had caught.
+
+> **Warning for task 1.1.** `alembic revision --autogenerate` emits
+> `sa.Enum(..., name="crimeclass")` with **no** `create_type=False` for types
+> that already exist. Migration `002` written from raw autogenerate output will
+> fail exactly the way `001` did. Add the flag by hand, or pre-create and
+> reference as `001` now does.
 
 **Verified, not assumed:** `up --wait` exits 0 with all six services healthy ·
 `001` round-trips (upgrade → downgrade → upgrade, ending at 6 tables / 5 enum
@@ -216,9 +257,17 @@ types / version `001`, with the downgrade dropping every table and type) ·
 the `nigraan` bucket exists and is private · `make test` and `make lint` pass
 inside the container.
 
-**Still open in this phase:** 1.1–1.4, 1.7 (seed), 1.9 (RS256), 1.10. `make
-demo` therefore brings up a stack whose database is migrated but empty; seed
-data joins the `demo` chain in 1.7.
+**Verified for 1.2:** all four tables register in `Base.metadata` ·
+autogenerate proposes exactly those four tables and three indexes with no
+spurious diff and no proposed drop · an `Incident` round-trips through Postgres
+storing `'Fighting'` and reading back as `CrimeClass.FIGHTING` · 27 tests pass
+locally and in the container, up from 1.
+
+**Still open in this phase:** 1.1, 1.3, 1.4, 1.7 (seed), 1.9 (RS256), 1.10. The
+four new tables exist as models but are **not yet in the database** — migration
+`002` creates them alongside the alterations. `make demo` therefore still brings
+up a stack whose database is migrated to `001` and empty; seed data joins the
+`demo` chain in 1.7.
 
 **Exit:** `git clone && make demo` brings up the stack with data, on a machine that has only Docker. Migration `002` round-trips (`upgrade` then `downgrade`).
 
@@ -524,7 +573,8 @@ Roughly 69–87 h per person. **Only Phase 5 requires GPU**, and it is ~19 % of 
 | **2.1** | **2026-08-06** | **Drift register extended to D19** (routing/state columns, `COVERAGE_GAP`, evidence originals, expanded enums); **Phase 1 gains task 1.10**; **Phase 2 gains tasks 2.7–2.9** including LAN service discovery for the guard app; **effort revised 186–234 h → 206–262 h** | BDR-008 and BDR-009, plus the second pipeline review pass (evidence anchoring, retained originals, Re-ID subject selection, panic fan-out). LAN discovery is genuinely new work with soft estimates, flagged as such rather than absorbed silently |
 | **2.2** | **2026-08-06** | **Drift register extended to D23** (session revocation, assistant locality, export privacy, evidence backup); verification list grown from 5 tests to 10 | Third review pass over auth, assistant, active learning, analytics and ops |
 | **2.3** | **2026-08-16** | **Phase 1 tasks 1.5, 1.6 and 1.8 recorded as done** with a verification list; **§8 corrected** to place `docker-compose.yml` and `Makefile` at the repository root rather than inside `nigraan-backend/`; `Dockerfile`, `.dockerignore`, `celery_app.py` and `.env.example` added to §8; a defect in `001_initial` recorded as found and fixed | First execution of the plan. §8 and the Phase 1 exit criterion contradicted each other on where the compose file lives, and the exit criterion (`git clone && make demo`) is the one Phase 2 task 2.6 also depends on. The `001_initial` defect is recorded because it demonstrates the argument for D13 rather than merely asserting it |
+| **2.4** | **2026-08-16** | **Task 1.2 recorded as done** — D10, D11, D16 closed; D10 clarified as one table plus a payload shape, not two tables, on the authority of the ERD, §7.4 and the frontend types; a **second defect recorded**, in which every `incidents` insert failed because SQLAlchemy persisted enum member names rather than the values the ERD specifies; a warning added for task 1.1 about autogenerate and `create_type` | Executing 1.2 required resolving D10's ambiguous wording against the ERD, and surfaced a bug that made the incidents feature non-functional. Both are recorded because neither is inferable from the code that fixes them |
 
 ---
 
-*End of IMPLEMENTATION_PLAN.md v2.3 — 2026-08-16.*
+*End of IMPLEMENTATION_PLAN.md v2.4 — 2026-08-16.*
