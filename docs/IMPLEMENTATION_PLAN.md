@@ -1,6 +1,6 @@
 # Nigraan — Implementation Plan
 
-> **Version:** 2.8
+> **Version:** 3.1
 > **Date:** 2026-08-16
 > **Source-of-truth chain:** `IDEA.md` v1.2 → `SCOPE_v2.md` v2.2 → `SRS_v2.md` v2.4 → `MODULES_v2.md` v2.3 → `WORKFLOW_v2.md` v2.4 → `TECH_STACK_REVIEW.md` v1.1
 > **Supersedes:** v1.0 (2026-05-05), which planned the 30% milestone against the v2.0 document chain
@@ -29,9 +29,65 @@ This version replaces it entirely. It is built around three constraints the team
 | `docs/` | ✅ **Aligned** | Seven documents, all realigned to v2.1. This file was the last one outstanding |
 | `nigraan-backend/` | 🟡 **Substantial, drifted** | FastAPI app with `/api/v1` prefix; `auth` (router/service/deps), `incidents` (router/service/state_machine), `cameras` router; SQLAlchemy models for User/AuditLog/Camera/Incident/IncidentEvent; alembic `001_initial`; Redis client; audit helper. **No Zone model. No docker-compose. Drifted per §1.2** |
 | `nigraan-ai/` | 🟡 **Two of five stages** | `run_two_stage_gatekeeper.py` (Bouncer 1 MOG2 + Bouncer 2 YOLOv8n), one notebook, PyTest on decision logic. No Bouncer 3, motion stack, Tier-1, Tier-2, zone engine, weapon detector or Re-ID |
-| `nigraan-frontend/` | ✅ **Rich** | 25-component operator module, RTK Query store, auth flow, mock data layer, socket stub, command palette, theme toggle. `tsc` clean, 8/8 tests pass |
-| `nigraan-mobile/` | ✅ **Functional** | 6 screens (login, guard home, incident detail, panic, history, settings), offline queue, auth + incident slices, mock API. `tsc` clean |
-| **Domain types** | ✅ **Aligned 2026-08-05** | `nigraan-frontend/src/types/index.ts` and `nigraan-mobile/types/index.ts` both match SRS_v2 §7.1 (v2.1) |
+| `nigraan-frontend/` | 🟠 **Substantial but mock-backed** | ~10,000 lines: 25-component operator module, RTK Query store, auth flow, command palette, theme toggle. **Talks to a mock layer, not the API** — `VITE_USE_MOCKS` defaults on, and the 8 passing tests exercise the mocks. `tsc` clean. Needs restructuring before it can consume the real contract (see Phase 2.5) |
+| `nigraan-mobile/` | 🟠 **Demo scaffolding** | ~3,300 lines, 6 screens, offline queue, mock API. `tsc` clean, but it **calls three endpoints that do not exist** (`/incidents/my`, `/incidents/transition`, `/guards/panic`). Built in a single pass for a milestone demo and slated for rebuild, not repair (Phase 4.9) |
+| **Domain types** | ✅ **Aligned 2026-08-05** | Both `types/index.ts` files match SRS_v2 §7.1. **They are not a source of truth** — see the note below |
+
+> **The frontend is not a contract.** Task 1.4 originally said to verify the
+> Pydantic schemas "field-for-field against `nigraan-frontend/src/types/index.ts`".
+> That is backwards: the frontend is stale demo code awaiting rebuild, and using
+> it as the reference would let its staleness propagate into the API. **The ERD
+> (SRS_v2 §7.1) is the contract**; the type files are downstream of it and are
+> corrected to match, never consulted to decide.
+>
+> Where an earlier decision cited those files as corroboration — the D10
+> `ZoneSchedule` question — the conclusion still holds, because the ERD and §7.4's
+> index plan said the same thing independently. The method was wrong even where
+> the answer was right.
+
+### 1.1a Client audit — 2026-08-16
+
+Both clients were read in full. The summary matters because the plan had their
+difficulty **backwards**.
+
+**`nigraan-frontend` — 6,970 authored lines** (plus 3,016 of regenerated shadcn
+primitives, which are not maintained code).
+
+| Finding | Detail |
+|---|---|
+| **One of four role surfaces exists** | `/operator` is built. `/command`, `/admin` and `/analytics` are all `PlaceholderPage` |
+| **No data layer beyond auth** | `store/api/` contains exactly one file, `authApi.ts`. `baseApi` declares tag types for Incident, Camera, User, Notification, Evidence and Trail — **and defines endpoints for none of them** |
+| **The operator module does not use the API at all** | All 3,205 lines import fixtures from `data/mock.ts` directly. One RTK Query hook exists in the whole application, in `LoginPage`. There is no `fetch` or `axios` call anywhere |
+| **A parallel type vocabulary** | The UI is typed against `Alert` and `Camera` from `data/mock.ts`, not the ERD-aligned `types/index.ts`. `Alert` carries **10 fields against the ERD's 24** |
+| **The missing fields are the ones with MUST requirements** | `source` (BDR-003 — the only way to distinguish a rule-raised Intrusion), `auto_verified` (FR-M06-02b requires a Recall action whenever true), `is_stale` (FR-M06-14 forbids showing it as live), `weapon_signal`, `guard_outcome`, `contributing_sources` |
+| **`AlertStatus` covers 3 of 8 statuses** | The operator UI cannot represent `DETECTED`, `DISPATCHED`, `ACKNOWLEDGED`, `ON_SCENE` or `RESOLVED` |
+| **`CameraStatus` conflicts outright** | `"online" \| "offline" \| "degraded"` against the backend's `HEALTHY \| DEGRADED \| OFFLINE` |
+| Denormalised fixtures | `Alert` embeds `cameraName`, `zone` and `thumbnail`; the API returns ids |
+| `LandingPage.tsx` is 1,114 lines | The largest file in the repository is marketing copy |
+
+**`nigraan-mobile` — 3,331 lines. Materially healthier**, and the plan
+mischaracterised it.
+
+| Finding | Detail |
+|---|---|
+| **Types against the ERD** | `incident_id`, `crime_class`, `source`, snake_case throughout. All eight statuses. `CameraStatus` casing correct |
+| **Sound architecture** | RTK Query with a swappable `baseQuery`, AsyncStorage-backed offline queue with retry counts, `expo-secure-store`, `client_action_id` generation |
+| **Closer to spec than the backend is** | It calls `POST /incidents/transition` — which is what FR-M06-05 mandates and the backend does not implement |
+| Blocked by three things | A mock `baseQuery` intercepting every call; three endpoints that never existed (`/incidents/my`, `/incidents/transition`, `/guards/panic`); a client-side copy of the state machine in `GUARD_TRANSITIONS` |
+
+> **The consequence for the plan.** Task 4.9 called the guard app a rebuild and
+> Phase 2.5 called the web client a de-mocking. It is the other way round: the
+> **mobile app needs rewiring** — swap the baseQuery, align three routes, delete
+> the duplicated state machine — while the **operator module needs its data model
+> rebuilt**, because its types, its status vocabulary and its camera states all
+> disagree with the contract, and the fields it never modelled are the ones
+> carrying MUST requirements. Both estimates are corrected below.
+>
+> What survives in the web client is real and worth keeping: the component tree,
+> the layout, the command palette, the theming, the shadcn primitives. What has to
+> go is the fixture layer and the type vocabulary built on it.
+
+---
 
 ### 1.2 Drift register — code that disagrees with the v2.1 documents
 
@@ -63,9 +119,35 @@ Every row is a defect against the locked chain. **These are Phase 1; nothing els
 | **D22** | *(nothing)* | — | Export reads **blurred** copies; 180-day retention on the export directory | FR-M10-09a/09b — otherwise the nightly job builds an unexpiring unblurred archive |
 | **D23** | *(nothing)* | — | Backup covers **MinIO evidence**, or documents its exclusion | FR-M13-08a — a database-only restore yields records whose every clip is a broken link |
 | **D24** | *(nothing)* | 9 of the ERD's 16 entities exist | `evidence_records`, `notifications`, `panic_alerts`, `persons`, `person_sightings`, `model_evaluations`, `assistant_queries`; and `incidents.person_id` | ERD §7.1 — **added 2026-08-16**. See the note below |
+| **D25** | `incidents/router.py` | **Seven verb endpoints** (`/verify`, `/dismiss`, `/dispatch`, `/ack`, `/enroute`, `/onscene`, `/resolve`) | **One** `POST /incidents/{id}/transitions` | FR-M06-05, which gives the reason: "so the state machine is enforced at exactly one point in the code". It is currently enforced in seven. `/ack` and `/enroute` map to the *same* transition, so calling both returns 409 |
+| **D26** | `incidents/service.py` | `client_action_id` is never written — **0 of 39 event rows carry one** | Endpoint accepts it, stores it, and a replay returns the **original result** | FR-M06-06. The column and unique index exist; nothing populates them, so the guard never fires and the mobile double-apply is still live |
+| **D27** | `state_machine.py` | `DISMISSED` only from `PENDING_VERIFICATION`; every incident enters at `PENDING_VERIFICATION`; `VERIFIED → DISPATCHED` is SECURITY_COMMAND only | `DISMISSED` from `PENDING_VERIFICATION`, `VERIFIED` and `DISPATCHED`; **CRITICAL enters at `VERIFIED`**; dispatch permitted to **OPERATOR and SECURITY_COMMAND** | FR-M06-03 and **FR-M06-03a**. The last is the operator-latency correction made to the documents and never to the code |
+| **D28** | `incidents/router.py` | No recall, no reopen | Recall a CRITICAL auto-dispatch; reopen a dismissal within 24 h | FR-M06-02b, FR-M06-13. `/reopen` returns 404 today |
+| **D29** | `incidents/*` | **No transition writes an audit row** — `audit_logs` holds only `LOGIN`/`LOGIN_FAILED` | Every state-changing route audits | NFR-SEC-11, and the backend README's own "not negotiable" rule 6. The system silently violates a rule it states |
+| **D30** | `incidents/router.py` | `guard_outcome` is never captured; resolve returns `None` | `/resolve` records it | ERD §7.1. It is the only field ground truth the system ever receives, and M10's precision measurement depends on it |
+| **D31** | `auth/router.py` | Hard lockout after 5 failures, **no per-IP limiter** | Per-IP rate limit evaluated **before** lockout; progressive delay for OPERATOR | FR-M01-04/05, **M01-R3** — which names this exact hazard: lockout as a denial-of-service against the control room |
+| **D32** | `models/incident.py`, `cameras/router.py`, `schemas/auth.py` | `IncidentEvent.actor_id` is a bare UUID and takes a magic `UUID(int=0)` for system actions; two unhandled `500`s (malformed `camera_id` filter, dispatch to a non-existent guard); `UserOut` omits `language`; `UserCreate` exists with no endpoint | FK on `actor_id`; `4xx` for bad input; `language` exposed; user management or the dead schema removed | ERD §7.1; a 500 on user input is a defect in any case |
 
-> **On D24.** The register was written by diffing the *existing* models against
-> the documents, so it never caught the entities that have no model to diff.
+> **On D24 and D25-D32 — the register had a blind spot, twice.** It was built by
+> diffing the *existing models* against the documents. That method cannot see two
+> whole categories: entities with no model to diff (D24), and **behaviour**, which
+> has no model at all (D25-D32).
+>
+> The consequence was concrete. Phase 1 closed twenty-four schema items and left
+> the incident lifecycle — the one module in the system with real business logic —
+> violating its specification in eight ways, while the plan said "no new feature
+> work should be written against the current shapes", implying a clean base.
+> D25-D32 were found by reading `incidents/` line by line and driving the live API,
+> not by diffing anything.
+>
+> **Most were scheduled**, in Phase 4 tasks 4.1-4.3 — so this is a sequencing and
+> registration failure rather than an omission. They are now Phase 1, because
+> Phase 2's triage consumer creates incidents and drives this state machine:
+> building it against the current one means rewriting both.
+>
+> **On D24 specifically.** The register was written by diffing the *existing*
+> models against the documents, so it never caught the entities that have no model
+> to diff.
 > Seven of the ERD's sixteen are absent, and `incidents.person_id` — the
 > operator-selected trail subject — is absent from both the model and this
 > register.
@@ -188,14 +270,21 @@ Effort is in person-hours. Phases are ordered by dependency; where two phases ar
 |---|---|---|
 | 1.1 | Alembic **`002_new_tables`** (additive) and **`003_realign_existing`** (alterations), together closing D1–D11 | Both apply cleanly on a fresh DB and on top of `001`, and both round-trip |
 | 1.2 | `Zone` + `ZoneSchedule` models, `MissedDetection`, `GatekeeperMetric` | D10, D11 closed |
-| 1.3 | `client_action_id` on `incident_events` with a **unique index**, and transition endpoint returns the current incident on replay instead of 409 | D6 closed; mobile offline queue becomes correct |
-| 1.4 | Pydantic schemas regenerated to match; verify field-for-field against `nigraan-frontend/src/types/index.ts` | API and clients agree |
+| 1.3 | `client_action_id` on `incident_events` with a **unique index** | Column and index only. The endpoint half moved to **1.12**, which is where it always belonged — this task's original wording also promised the endpoint, duplicating Phase 4.2, and that ambiguity caused 1.3 to be recorded as complete when only the schema half was done |
+| 1.4 | Pydantic schemas regenerated to match; verify field-for-field against **the ERD (SRS_v2 §7.1)**, then correct the two `types/index.ts` files to match the result | API and clients agree, with the ERD as the single reference |
 | 1.5 | **`docker-compose.yml`** — Postgres 15, Redis 7 **with AOF**, MinIO, API, worker. Restart policies + health checks | D13 closed |
 | 1.6 | **`Makefile`** — `make up`, `make seed`, `make demo`, `make test`, `make migrate` | One-command startup |
 | 1.7 | **Seed script** — 5 users (one per role, guard set to `language=UR`), 8 cameras, 3 zones, 12 incidents spanning every status | Demo has content on first boot |
 | 1.8 | GitHub Actions CI — pytest + tsc + vitest on push | Regressions caught |
 | 1.9 | JWT signing moved to **RS256** with a generated keypair; private key mounted as a Docker secret, public key used for verification (D14) | NFR-SEC-1 |
 | 1.10 | Migrations cover **D15–D19 and D24's Phase-1 part**: incident routing/state columns, `COVERAGE_GAP`, `evidence_records` with its original-clip fields, expanded `CrimeClass` and new `IncidentSource` | BDR-008/009 |
+| **1.11** | **Single `POST /incidents/{id}/transitions`** with `{to, reason?, client_action_id?}`, role-guarded per target, replacing all seven verb endpoints | **D25** · FR-M06-05 |
+| **1.12** | **Idempotent replay** — a repeated `(incident_id, to, client_action_id)` returns the **original result**, not 409. Completes the endpoint half of 1.3 | **D26** · FR-M06-06 |
+| **1.13** | State machine corrected: `DISMISSED` from `PENDING_VERIFICATION`/`VERIFIED`/`DISPATCHED`; **CRITICAL enters at `VERIFIED`**; `VERIFIED → DISPATCHED` permitted to **OPERATOR and SECURITY_COMMAND** | **D27** · FR-M06-03/03a |
+| **1.14** | Recall a CRITICAL auto-dispatch; reopen a dismissal within 24 h | **D28** · FR-M06-02b, FR-M06-13 |
+| **1.15** | **Audit row on every state change**, and `guard_outcome` captured on resolve | **D29, D30** · NFR-SEC-11 |
+| **1.16** | Per-IP rate limit **before** account lockout; progressive delay for OPERATOR | **D31** · FR-M01-04/05, M01-R3 |
+| **1.17** | `actor_id` FK; the two unhandled `500`s return `4xx`; `language` on `UserOut`; the dead `UserCreate` schema either gets an endpoint or goes | **D32** |
 
 > **Why 1.1 is two migrations, not one.** The plan originally specified a single
 > `002_realign_v21`. Splitting it is the better shape, because the two halves
@@ -213,6 +302,20 @@ Effort is in person-hours. Phases are ordered by dependency; where two phases ar
 > Combined, a mistake in the risky half rolls back the safe half with it, and a
 > reviewer has to hold both in mind at once. Split, `003` can be reverted on its
 > own, and the new tables — which nothing yet writes to — stay put.
+
+> **Why 1.11-1.17 are here and not in Phase 4.** Most of this was already
+> scheduled — 4.1, 4.2 and 4.3 covered the state machine, the single endpoint and
+> the timers. It moves forward for one reason: **Phase 2 builds the triage
+> consumer, and that consumer creates incidents and drives this state machine.**
+> Writing it against a machine that enters at the wrong state, refuses operator
+> dispatch and silently discards idempotency keys means rewriting both later.
+>
+> The rest — audit rows, `guard_outcome`, the two 500s, rate limiting — was in no
+> phase at all, because a register built by diffing models cannot see behaviour.
+>
+> **Escalation timers stay in Phase 4** (4.3). They need Celery Beat sweeps and a
+> notification path that does not exist until then, so pulling them forward would
+> buy nothing.
 
 #### Progress — 2026-08-16
 
@@ -449,15 +552,26 @@ before any of it reaches a database.
 
 ---
 
-### Phase 1 is complete
+### Phase 1 — schema and infrastructure complete, lifecycle outstanding
 
-All ten tasks are done. `git clone && make demo` brings up a migrated, seeded,
+The original ten tasks are done. `git clone && make demo` brings up a migrated, seeded,
 healthy five-service stack in ~40 s on a warm cache, and every drift item in
 scope for the phase — **D1–D11, D13–D19** and D24's Phase-1 part — is closed.
 
-Still open, and scheduled rather than forgotten: **D12** (Socket.IO, Phase 2),
-**D20** (session revocation), **D21–D23** (assistant locality, export privacy,
-evidence backup) and the remaining six tables of **D24**.
+**Tasks 1.11-1.17 remain**, added after a line-by-line review of `incidents/`
+and a live end-to-end exercise of the API found eight behavioural defects
+(**D25-D32**) that a schema-only register could not see. Two of them —
+D27's operator-dispatch rule and D26's dropped idempotency key — are
+corrections already made to the documents and never to the code.
+
+**Task 1.3 was recorded as complete in error.** Its wording covered both the
+column and the endpoint; only the column shipped. The endpoint is now 1.12, and
+1.3 is narrowed to what it actually delivered. Recorded here rather than quietly
+amended, because the plan is only useful if its "done" means done.
+
+Still open elsewhere, and scheduled rather than forgotten: **D12** (Socket.IO,
+Phase 2), **D20** (session revocation), **D21–D23** (assistant locality, export
+privacy, evidence backup) and the remaining six tables of **D24**.
 
 **Four bugs surfaced during this phase, all of one species: code that had never
 been executed against a real dependency, a real database or a real request.**
@@ -498,6 +612,49 @@ biggest risk in the repo, and it is now evidence rather than assertion.
 
 ---
 
+### Phase 2.5 — Operator client rebuild
+
+**Owner:** A · **~26–34 h** · After 2.1-2.3 · **Blocks 3.6, 4.8**
+
+Named a rebuild, not a de-mocking, because §1.1a found the problem is deeper than
+wiring. There is **no data layer at all** beyond `authApi` — the 3,205-line operator
+module imports fixtures from `data/mock.ts` directly, and the whole application
+contains one RTK Query hook. Its `Alert` type carries 10 fields against the ERD's
+24, its status union covers 3 of 8, and its camera states disagree with the backend
+in both spelling and meaning.
+
+**The component tree, layout, command palette, theming and shadcn primitives all
+survive.** The fixture layer and the type vocabulary built on it do not.
+
+Placed here deliberately: earlier and there is no real API or socket stream to
+consume; later and 3.6 and 4.8 get written twice against a model that is about to
+change.
+
+| # | Task | Output |
+|---|---|---|
+| 2.5.1 | **Delete `data/mock.ts` and `src/mocks/`**, drop `VITE_USE_MOCKS`, point RTK Query at `/api/v1`. Not a flag flip — a toggle left in place is a toggle that rots | One code path, exercised every run |
+| 2.5.2 | **Retire the `Alert`/`Camera` vocabulary.** The operator module re-types against `Incident` and `Camera` from the ERD-aligned `types/index.ts`, generated from the contract rather than hand-written beside it | One vocabulary, and it is the contract's |
+| 2.5.3 | Real auth flow — RS256 access token, refresh rotation, `401 → refresh → retry` interceptor, logout revoking server-side | The auth work from Phase 1 becomes reachable |
+| 2.5.4 | Socket.IO client with handshake auth; incident list updates live from the stream rather than by polling | Phase 2's exit criterion becomes literally true |
+| 2.5.5 | Render the fields the UI has never modelled: **`source`** (BDR-003, the only way to see that an Intrusion came from a rule), **`auto_verified`** (FR-M06-02b requires a Recall action while true), **`is_stale`** (FR-M06-14 forbids showing it as live), `weapon_signal`, `guard_outcome`, `contributing_sources` | Three MUST requirements currently have no surface at all |
+| 2.5.6 | Support all **eight** statuses, not three, and the real `HEALTHY/DEGRADED/OFFLINE` camera states | The queue can represent the lifecycle it drives |
+| 2.5.7 | Tests that hit a **running API**, not mocks. The current 8 prove only that the mocks are self-consistent | A green suite means something |
+
+**Exit:** the operator dashboard runs against `make demo`, shows the twelve seeded
+incidents with their real fields, and updates live when a detection is published to
+the stream. No mock layer remains in the repository.
+
+**Demo:** *"This is the actual system — the dashboard is reading the same database
+you just watched migrate, and this alert appeared without a refresh."*
+
+> **The guard app is not in this phase**, and it is not a rebuild. §1.1a found it
+> already types against the ERD, already has an offline queue and idempotency, and
+> already calls the single-transitions route FR-M06-05 mandates. It needs rewiring,
+> not rewriting, and it needs dispatch and notifications to exist first — so it
+> stays at 4.9.
+
+---
+
 ### Phase 3 — Zone rules end-to-end ⭐
 
 **Owner:** H (engine) + A (editor) · **~22–28 h** · The first genuine detection
@@ -527,19 +684,22 @@ That answers "show me your AI system" with something that works every single tim
 
 ### Phase 4 — Incident lifecycle, evidence and dispatch
 
-**Owner:** S (lifecycle) + A (surfaces) · **~30–36 h** · Parallel with Phase 3 after 2.3
+**Owner:** S (lifecycle) + A (surfaces) · **~30–38 h** · Parallel with Phase 3 after 2.3
+
+> Tasks 4.1 and 4.2 moved to Phase 1. 4.9 grew from a mock swap into a rebuild.
+> Net effect is roughly neutral on hours.
 
 | # | Task | Output |
 |---|---|---|
-| 4.1 | Full 8-state machine server-side with guarded transitions + `incident_events` audit | FR-M06-03 |
-| 4.2 | Single `/incidents/{id}/transitions` endpoint, idempotent on `client_action_id` | FR-M06-05/06 |
+| ~~4.1~~ | **Moved to Phase 1 (1.13, 1.15).** The triage consumer built in Phase 2 drives this state machine; it could not be left until here | — |
+| ~~4.2~~ | **Moved to Phase 1 (1.11, 1.12).** Same reason, and task 1.3 had already promised it | — |
 | 4.3 | Escalation timer — unacknowledged dispatch re-notifies and escalates | FR-M06-04 |
 | 4.4 | Evidence capture — bounded ring buffer (**≤ 150 MB/camera**) → clip + keyframes → MinIO | FR-M02-02, FR-M05-01 |
 | 4.5 | **Face auto-blur** (MediaPipe) on the public copy; original behind audit-logged unmask | FR-M05-03, FR-M05-05 |
 | 4.6 | Operator verify / dismiss at **equal interaction cost**, bounded dismissal reasons | FR-M07-06 |
 | 4.7 | **Missed-detection reporting** — operator flags something the pipeline missed, clip pulled from buffer | FR-M07-08 |
-| 4.8 | Command dashboard (M08) — Leaflet map, zone polygons, incident pins, dispatch to nearest guard | FR-M08-01 |
-| 4.9 | Mobile: swap mocks → real API; offline write log reconciles against the live server | Workflow C4 |
+| 4.8 | Command dashboard (M08) — Leaflet map, zone polygons, incident pins, dispatch to nearest guard. Builds on the restructured client from Phase 2.5 | FR-M08-01 |
+| 4.9 | **Rewire the guard app**: replace the mock `baseQuery`, align the three routes that never existed (`/incidents/my`, `/incidents/transition`, `/guards/panic`), and delete the client-side `GUARD_TRANSITIONS` copy of the state machine. The offline queue and `client_action_id` handling are already correct and reconcile against 1.12 | Workflow C4, FR-M11-08 |
 | 4.10 | Notification fan-out (Celery group) + durable partition queue with idempotent replay | FR-M06-07, workflow E2 |
 
 **Exit:** an alert travels camera → zone rule → incident → operator verify → command dispatch → guard phone → acknowledge → on-scene → resolve, with evidence attached and every step audited.
@@ -750,16 +910,28 @@ A phase is done when **all** of these hold:
 
 | Phase | Owner(s) | Hours | GPU? |
 |---|---|---|---|
-| 1 · Schema + one-command startup | S | 22–28 | ❌ |
+| 1 · Schema, startup **+ incident lifecycle** | S | 22–28 **+ 16–22** | ❌ |
 | 2 · Real-time spine + pipeline seams | S, H, A | 42–52 | ❌ |
+| **2.5 · Operator client rebuild** | **A** | **26–34** | ❌ |
 | 3 · **Zone rules end-to-end** | H, A | 22–28 | ❌ |
-| 4 · Lifecycle, evidence, dispatch | S, A | 30–36 | ❌ |
+| 4 · Evidence, dispatch, guard-app rewire | S, A | 30–36 | ❌ |
 | 5 · Learned detection | H | 40–50 | ✅ |
 | 6 · Assistant, analytics, hardening | A, S | 30–38 | ❌ |
 | 7 · Integration + buffer | all | 20–26 | ❌ |
-| **Total** | | **206–262** | |
+| **Total** | | **248–316** | |
 
-Roughly 69–87 h per person. **Only Phase 5 requires GPU**, and it is ~19 % of the total — the remaining 79 % can proceed in any order the schedule allows.
+Roughly 83–105 h per person. **Only Phase 5 requires GPU**, and it is ~16 % of the total — the remaining 84 % can proceed in any order the schedule allows.
+
+Up from 206–262. The increase is **+16–22 h** of incident-lifecycle work pulled
+into Phase 1 and **+26–34 h** for the operator client rebuild that no phase had
+budgeted, less **2 h** as the guard app turns out to need rewiring rather than
+rebuilding.
+
+None of it is new scope. It is work the system always needed, which the plan had
+either scheduled too late, costed against the wrong client, or — in the case of
+the web client's absent data layer — never seen at all. The estimate rose because
+the review replaced an assumption with a measurement, which is the only honest
+direction for it to move.
 
 ---
 
@@ -782,6 +954,10 @@ Roughly 69–87 h per person. **Only Phase 5 requires GPU**, and it is ~19 % of 
 
 | **2.8** | **2026-08-16** | **Task 1.9 recorded as done and Phase 1 marked complete** — RS256 with the key as a Docker secret, `SECRET_KEY` removed rather than left unused, algorithm pinning tested against hand-forged confusion and `alg:none` tokens, rotation procedure documented; a **fourth defect recorded**, in which all five seeded accounts were unable to log in because `.local` is an RFC 6762 special-use name | D14 was the last open item in the phase. The seed-email defect is recorded because it is the fourth of the same species and was found the same way — by exercising the system rather than reading it |
 
+| **3.0** | **2026-08-16** | **Codebase review.** Drift register extended with **D25-D32**, the first behavioural items it has ever carried; **tasks 1.11-1.17 added to Phase 1**, pulling the incident lifecycle forward from 4.1/4.2; **new Phase 2.5** budgets the client foundation no phase had costed; §1.1's "✅ Rich" / "✅ Functional" claims for frontend and mobile corrected; **task 1.3 recorded as having been marked complete in error**; task 1.4's reference changed from the frontend type files to the ERD; 4.9 rescoped from a mock swap to a rebuild; total **206-262 h → 242-308 h** | A line-by-line read of `incidents/` and a live end-to-end API exercise found eight behavioural defects. The register could not have caught them: it was built by diffing models, and behaviour has no model. Most were scheduled for Phase 4, but Phase 2's triage consumer drives this state machine, so building it first would mean writing it twice. The frontend gap was real — ~10,000 lines that have never spoken to the API, with three later tasks depending on their shape |
+
+| **3.1** | **2026-08-16** | **Full client audit (§1.1a).** Both clients read end to end. The web client has **no data layer beyond auth** — one RTK Query hook in the whole application, and 3,205 lines of operator UI importing fixtures directly against a parallel `Alert` vocabulary of 10 fields where the ERD has 24, covering 3 of 8 statuses. Phase 2.5 rescoped from de-mocking to rebuild, **18–24 h → 26–34 h**. The guard app was found **healthier than assumed** — ERD-typed, offline queue and idempotency already correct, already calling the single-transitions route the backend lacks — so 4.9 dropped from rebuild to rewire. Total **242–308 → 248–316 h** | The plan had the two clients' difficulty backwards, and would have under-resourced the one that needed the work while over-resourcing the one that did not. The web client's missing fields are not cosmetic: `source`, `auto_verified` and `is_stale` each carry a MUST requirement about what the operator must be shown |
+
 ---
 
-*End of IMPLEMENTATION_PLAN.md v2.8 — 2026-08-16.*
+*End of IMPLEMENTATION_PLAN.md v3.1 — 2026-08-16.*

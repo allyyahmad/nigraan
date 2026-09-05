@@ -159,24 +159,39 @@ Documentation is complete and internally consistent. Implementation is mid-fligh
 
 **`IMPLEMENTATION_PLAN.md` §1.2 holds a 23-item drift register (D1–D23)** — places where code disagrees with the documents. Those are Phase 1, and no new feature work should be written against the current shapes.
 
-**Phase 1 is complete.** One-command startup, CI green on all four packages, the
-schema matching the v2.1 ERD, seed data, and RS256 token signing with the key as
-a Docker secret. `git clone && make demo` gives a migrated, seeded, healthy
-five-service stack in about forty seconds. Drift items **D1–D11 and D13–D19** are
-closed.
+**Phase 1: schema and infrastructure done, incident lifecycle outstanding.**
+One-command startup, CI green on four packages, the schema matching the v2.1 ERD,
+seed data, and RS256 signing. `git clone && make demo` gives a migrated, seeded,
+healthy five-service stack in about forty seconds. Drift items **D1–D11 and
+D13–D19** are closed.
 
-Still open and scheduled: **D12** (Socket.IO, Phase 2), **D20** (session
-revocation), **D21–D23** (assistant locality, export privacy, evidence backup),
-and six ERD tables tracked as **D24**, each assigned to the phase that fills it.
+A line-by-line review of the incident module and a live end-to-end exercise of the
+API then found **eight behavioural defects (D25–D32)** — a single-endpoint contract
+implemented as seven, idempotency keys accepted and discarded, a state machine that
+refuses the operator dispatch its own spec grants, and no audit row on any state
+change despite that being listed as non-negotiable. Most were scheduled for Phase 4;
+they are now Phase 1 tasks **1.11–1.17**, because Phase 2's triage consumer drives
+that state machine and would otherwise be written twice.
 
-**Four bugs surfaced during Phase 1, all of one species — code that had never
-been executed against a real dependency, database or request.** `001_initial`
-had never successfully run; every incident insert failed because SQLAlchemy
-persisted enum member names rather than the values the ERD specifies; every
-password hash raised, because `passlib` 1.7.4 is incompatible with `bcrypt` 5.x;
-and every seeded account was unable to log in, because `.local` is a reserved
-name the email validator refuses. None were catchable by review. All four are
-fixed and each is guarded by tests.
+**The web client has no data layer beyond auth.** A full audit (plan §1.1a) found
+one RTK Query hook in the entire application, and 3,205 lines of operator UI
+importing fixtures directly — typed against an `Alert` shape carrying 10 fields
+where the ERD has 24, covering 3 of 8 statuses, with camera states that disagree
+with the backend in spelling and meaning. The fields it never modelled are the ones
+with MUST requirements: `source`, `auto_verified`, `is_stale`. **Phase 2.5** now
+budgets the rebuild; the component tree, layout and theming survive it.
+
+**The guard app is healthier than assumed** — it types against the ERD, its offline
+queue and idempotency handling are already correct, and it already calls the
+single-transitions route the backend has yet to implement. It needs rewiring, not
+rewriting.
+
+**Five bugs surfaced during Phase 1, all of one species — code that had never been
+executed against a real dependency, database or request.** `001_initial` had never
+run; every incident insert failed on enum casing; every password hash raised;
+every seeded account was unable to log in; and every incident transition went
+unaudited. None were catchable by review. All are fixed or scheduled, and each
+fixed one is guarded by tests.
 
 ## Licence
 
