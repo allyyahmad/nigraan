@@ -1,6 +1,6 @@
 # Nigraan — Implementation Plan
 
-> **Version:** 2.6
+> **Version:** 2.8
 > **Date:** 2026-08-16
 > **Source-of-truth chain:** `IDEA.md` v1.2 → `SCOPE_v2.md` v2.2 → `SRS_v2.md` v2.4 → `MODULES_v2.md` v2.3 → `WORKFLOW_v2.md` v2.4 → `TECH_STACK_REVIEW.md` v1.1
 > **Supersedes:** v1.0 (2026-05-05), which planned the 30% milestone against the v2.0 document chain
@@ -216,7 +216,7 @@ Effort is in person-hours. Phases are ordered by dependency; where two phases ar
 
 #### Progress — 2026-08-16
 
-**Done: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.8, 1.10.** Infrastructure was taken first, ahead of 1.1,
+**Done: all ten tasks, 1.1-1.10.** Infrastructure was taken first, ahead of 1.1,
 because a migration cannot be tested without a database to run it against, and
 hand-rolled local Postgres is exactly the fragility D13 exists to remove.
 
@@ -345,8 +345,127 @@ split as argued above.
 > silently rewriting those rows to another class would corrupt the very
 > training data the active-learning export reads.
 
-**Still open in this phase:** 1.7 (seed) and 1.9 (RS256). `make demo` brings up
-a stack migrated to `003` and empty; seed data joins the `demo` chain in 1.7.
+**Task 1.7 — seed data.** `app/seed.py`, wired into `make demo` as
+`up -> migrate -> seed -> urls`. Five users (one per role), 8 cameras, 3 zones,
+12 incidents, 32 lifecycle events, 2 coverage gaps.
+
+- **Idempotent.** `make demo` runs it every time, and a demo that breaks the
+  second time it is run is worse than no demo. A second run is a no-op that
+  exits 0; `make reseed` wipes and reloads.
+- **Deterministic ids.** Every primary key is a UUIDv5 over a fixed namespace,
+  so incident `05` is the same UUID after every reseed. A demo script can name
+  a specific incident, and the frontend's fixtures can line up with real rows.
+- **All eight statuses and all four sources are represented**, because a queue,
+  its filters and its empty states cannot be demonstrated — or reviewed —
+  against one shape of row. The awkward rows are deliberate: a CRITICAL
+  auto-verified fast path, a stale backlog replay, a dedup carrying two
+  contributing sources, an unassignable camera-loss event, and a panic press
+  recorded as `UNCLASSIFIED` because a panic button says "help", not what is
+  happening.
+- **Urdu deferred.** Task 1.7 originally specified the seeded guard at
+  `language=UR`. Every seeded account is `EN` until the guard app is actually
+  localised — otherwise the standing demo renders half in a language nothing
+  else in the system speaks yet. The column stays (BO-7); only the seed value
+  changed.
+
+**Third defect found and fixed: `hash_password` raised for every password.**
+`passlib` 1.7.4 — its final release, from 2020 — probes its bcrypt backend at
+import with a deliberately over-long password to detect a historical wrap bug,
+and reads `bcrypt.__about__`. `bcrypt` 5.x raises instead of truncating, and
+removed `__about__` in 4.1. **Login, user creation and the seed were all
+non-functional**, and nothing caught it because nothing tested password hashing.
+`passlib` is dropped for the pyca `bcrypt` library directly, which is a dozen
+lines and removes an unmaintained dependency rather than pinning `bcrypt<4.1`
+and carrying an EOL pin. Cost factor is still 12 (NFR-SEC-1), asserted from the
+hash itself. Nine tests now cover it, including the 72-byte boundary measured
+in bytes rather than characters.
+
+That is three bugs, all of the same species: **code that had never been run
+against a real dependency or a real database.** Each was invisible to review and
+each was found within minutes of it becoming easy to run the thing.
+
+**Build time, measured and fixed.** A container rebuild was taking 20+ minutes
+and had already failed once on a PyPI read timeout. Measurement rather than
+guesswork: the link here runs at **~50 KB/s** (1 MB from Cloudflare in 20.1 s),
+so the build was almost entirely download wait. Two changes:
+
+- **A BuildKit pip cache mount**, replacing `PIP_NO_CACHE_DIR=1`. The cache
+  lives in the builder and never in the image, so the layer stays the same size
+  while wheels persist across builds. Measured: a rebuild after editing
+  `pyproject.toml` went from **1,304 s to 67 s**, a 19× improvement.
+- **The inference stack moved to a `pipeline` extra.** opencv (107 MB),
+  onnxruntime (45 MB) and the numpy they pull in (37 MB) are 189 MB of the
+  361 MB installed set, and **nothing imports any of them** — `app/pipeline/`
+  is seven empty `__init__.py` files totalling 2.3 KB. Phase 2 task 2.0 turns
+  them back on.
+
+For a three-person team on links like this, one person should build and push
+the image to a registry rather than each paying the download; a pull also
+resumes on failure, which a pip install does not.
+
+**Task 1.9 — RS256. D14 closed, and Phase 1 with it.**
+
+HS256 used one shared secret to both sign and verify, so every component able
+to *check* a token could also *mint* one — which is exactly the risk M01-R1
+names. Tokens are now signed with an RSA-2048 private key and verified with the
+public half.
+
+- **Keys live at `/run/secrets/`**, Docker's own secret mount point, so one set
+  of paths serves both worlds: a `keys-init` one-shot generates a development
+  pair into a volume, and production mounts a real Docker secret at the same
+  path with no code or config change. `api` and `worker` mount it **read-only**.
+- **`SECRET_KEY` is gone**, not merely unused. It existed only for HS256, and
+  `config.py` had promised the shipped default would "disappear rather than
+  being ignored". A default signing secret in a public repository is a real
+  weakness that whoever forgot to override it would never notice.
+- **`algorithms` is pinned to RS256 on verification.** Two tests forge tokens by
+  hand — one using the public key as an HMAC secret with `alg: HS256`, one with
+  `alg: none` — and assert both are refused. They are assembled without library
+  help on purpose: `jose.jwt.encode` refuses to build such a token, which is a
+  good guard but is the library's, not ours, and going through it would leave
+  our verifier untested.
+- **Rotation is cheap, and the procedure is documented** (M01-R1) in
+  `nigraan-backend/README.md`. Refresh tokens here are opaque strings in Redis
+  rather than JWTs, so replacing the keypair invalidates only access tokens — at
+  most 15 minutes of them. Every session survives and nobody is logged out.
+
+**Verified against the running stack, not asserted:** a real login returns a
+token whose header reads `{"alg":"RS256"}` with a **256-byte signature**
+(2048-bit RSA; an HMAC would be 32) and `exp - iat = 900s` · that token
+authorises `GET /incidents` and returns the 12 seeded rows · a tampered token
+gets HTTP 401 · the private key is `0600`, the mount is read-only, and a write
+attempt from `api` fails · re-running `keys-init` reports "already present —
+leaving it alone".
+
+**A fourth defect, found by testing the thing rather than trusting it.** The
+first login attempt failed with HTTP 422, not from the auth work but from the
+seed: every account was at `@nigraan.local`, and `email-validator` rejects
+`.local` as an RFC 6762 special-use name. **All five seeded accounts were
+unusable**, and `make demo` had reported success. Addresses moved to
+`.example` (RFC 2606, reserved for exactly this and unable to collide with a
+real domain), and `tests/test_seed_data.py` now validates every seeded address,
+plus the zone geometry, the camera and zone references and the status coverage,
+before any of it reaches a database.
+
+---
+
+### Phase 1 is complete
+
+All ten tasks are done. `git clone && make demo` brings up a migrated, seeded,
+healthy five-service stack in ~40 s on a warm cache, and every drift item in
+scope for the phase — **D1–D11, D13–D19** and D24's Phase-1 part — is closed.
+
+Still open, and scheduled rather than forgotten: **D12** (Socket.IO, Phase 2),
+**D20** (session revocation), **D21–D23** (assistant locality, export privacy,
+evidence backup) and the remaining six tables of **D24**.
+
+**Four bugs surfaced during this phase, all of one species: code that had never
+been executed against a real dependency, a real database or a real request.**
+`001_initial` had never run; every incident insert failed on enum casing; every
+password hash raised; and every seeded account was unable to log in. None were
+catchable by review, and each was found within minutes of the relevant thing
+becoming easy to run. That is the argument for D13 having been ranked the
+biggest risk in the repo, and it is now evidence rather than assertion.
 
 **Exit:** `git clone && make demo` brings up the stack with data, on a machine that has only Docker. Migrations `002` and `003` each round-trip (`upgrade` then `downgrade`), and `alembic revision --autogenerate` on the finished schema proposes **no changes** — the strongest available proof that the models and the database agree.
 
@@ -364,6 +483,7 @@ a stack migrated to `003` and empty; seed data joins the `demo` chain in 1.7.
 | 2.2 | Redis **Streams** `detection` + consumer group; **dedicated Triage consumer process** (not in a web worker) | FR-M06-01, BDR-004 |
 | 2.3 | Triage consumer: event → priority → `Incident` row → Socket.IO emit. Idempotent on stream-message id | Detection becomes an incident, live |
 | 2.4 | `BinaryScreener` / `Tier2Classifier` Protocols + `HeuristicScreener` + `ScriptedClassifier` (§3.1) | The GPU seam exists |
+| 2.0 ⚠ | **Add the `pipeline` extra to the Dockerfile's install** — `pip install -e ".[dev,pipeline]"` | onnxruntime and opencv were moved out of the default install in Phase 1 because nothing imported them; the first task here that touches inference must turn them back on, or it will fail on `ModuleNotFoundError` |
 | 2.5 | `MotionStackBuilder` — 3-channel composite `[frame_t, abs(frame_t − frame_t−5), abs(frame_t − frame_t−10)]` | Feeds Tier-1 whichever impl is active |
 | 2.6 | **RTSP simulator** — MediaMTX + FFmpeg looping fixture clips as real RTSP endpoints | Development and demos need no cameras |
 | 2.7 ⚠ | **LAN service discovery for mobile** — mDNS or configured host, plus a foreground Socket.IO connection held by the guard app | BDR-009. **New work, not in the original estimate** — see the note below |
@@ -658,6 +778,10 @@ Roughly 69–87 h per person. **Only Phase 5 requires GPU**, and it is ~19 % of 
 
 | **2.6** | **2026-08-16** | **Tasks 1.1, 1.3, 1.4 and 1.10 recorded as done** — migrations `002_new_tables` and `003_realign_existing` close D1-D11, D15-D19 and D24's Phase-1 part; model-schema parity verified by a clean autogenerate; D6's idempotency guard demonstrated by a rejected replay; `DismissBody.reason` changed from free text to the bounded enum FR-M07-06 requires | Executing the split confirmed it was the right shape: `003` alone carries every operation capable of losing data. Recording the D18 downgrade limitation matters because Postgres cannot drop an enum value, so that reversal is conditional on the data |
 
+| **2.7** | **2026-08-16** | **Task 1.7 recorded as done** — idempotent seed with deterministic ids, wired into `make demo`; the seeded guard is `EN` rather than `UR` and Urdu is deferred until the guard app is localised; a **third defect recorded**, in which `passlib` 1.7.4 made every `hash_password` call raise against `bcrypt` 5.x, leaving login and user creation non-functional | The seed is what makes the standing demo show anything, so it has to survive being run twice. The passlib failure is the third bug of the same species — code never run against a real dependency — which is the pattern worth recording, not just the fix |
+
+| **2.8** | **2026-08-16** | **Task 1.9 recorded as done and Phase 1 marked complete** — RS256 with the key as a Docker secret, `SECRET_KEY` removed rather than left unused, algorithm pinning tested against hand-forged confusion and `alg:none` tokens, rotation procedure documented; a **fourth defect recorded**, in which all five seeded accounts were unable to log in because `.local` is an RFC 6762 special-use name | D14 was the last open item in the phase. The seed-email defect is recorded because it is the fourth of the same species and was found the same way — by exercising the system rather than reading it |
+
 ---
 
-*End of IMPLEMENTATION_PLAN.md v2.6 — 2026-08-16.*
+*End of IMPLEMENTATION_PLAN.md v2.8 — 2026-08-16.*

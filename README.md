@@ -68,12 +68,16 @@ make help        # every target, grouped
 make ps          # service status and health
 make logs        # follow all services
 make migrate     # alembic upgrade head
+make reseed      # wipe demo data and reload it
 make test        # pytest inside the container
 make down        # stop, keep the data
 make nuke        # stop and DESTROY the volumes
 ```
 
-The database comes up migrated but **empty** — seed data is plan task 1.7.
+It also loads demo data — 5 accounts (one per role), 8 cameras, 3 zones and 12 incidents
+covering every status. Sign in as `operator@nigraan.example` with password
+`nigraan-dev-1234`. Seeding is idempotent, so `make demo` is safe to re-run;
+`make reseed` wipes and reloads.
 
 ### The JavaScript packages
 
@@ -155,13 +159,24 @@ Documentation is complete and internally consistent. Implementation is mid-fligh
 
 **`IMPLEMENTATION_PLAN.md` §1.2 holds a 23-item drift register (D1–D23)** — places where code disagrees with the documents. Those are Phase 1, and no new feature work should be written against the current shapes.
 
-**Phase 1 nearly done.** One-command startup (**D13**), CI green on all four packages, and the schema now matches the v2.1 ERD — migrations `002_new_tables` and `003_realign_existing` close **D1–D11 and D15–D19**. `alembic revision --autogenerate` on the result proposes nothing, which is how we know the models and the database actually agree rather than merely look similar.
+**Phase 1 is complete.** One-command startup, CI green on all four packages, the
+schema matching the v2.1 ERD, seed data, and RS256 token signing with the key as
+a Docker secret. `git clone && make demo` gives a migrated, seeded, healthy
+five-service stack in about forty seconds. Drift items **D1–D11 and D13–D19** are
+closed.
 
-Remaining in Phase 1: **seed data** (task 1.7) and **RS256 signing** (task 1.9, D14).
+Still open and scheduled: **D12** (Socket.IO, Phase 2), **D20** (session
+revocation), **D21–D23** (assistant locality, export privacy, evidence backup),
+and six ERD tables tracked as **D24**, each assigned to the phase that fills it.
 
-Two bugs surfaced the moment a real Postgres became easy to start, both invisible to code review: `001_initial` had never successfully run, and every incident insert failed because SQLAlchemy persisted enum member names rather than the values the ERD specifies. Both are fixed and both are guarded by tests. See the *Progress* block under Phase 1 in the plan — it records what was verified, not what was intended.
-
-A new drift item **D24** records that six ERD entities still have no table; each is scheduled to the phase that fills it, so their absence is a decision rather than an oversight.
+**Four bugs surfaced during Phase 1, all of one species — code that had never
+been executed against a real dependency, database or request.** `001_initial`
+had never successfully run; every incident insert failed because SQLAlchemy
+persisted enum member names rather than the values the ERD specifies; every
+password hash raised, because `passlib` 1.7.4 is incompatible with `bcrypt` 5.x;
+and every seeded account was unable to log in, because `.local` is a reserved
+name the email validator refuses. None were catchable by review. All four are
+fixed and each is guarded by tests.
 
 ## Licence
 
