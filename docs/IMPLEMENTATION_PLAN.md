@@ -1,6 +1,6 @@
 # Nigraan — Implementation Plan
 
-> **Version:** 2.4
+> **Version:** 2.6
 > **Date:** 2026-08-16
 > **Source-of-truth chain:** `IDEA.md` v1.2 → `SCOPE_v2.md` v2.2 → `SRS_v2.md` v2.4 → `MODULES_v2.md` v2.3 → `WORKFLOW_v2.md` v2.4 → `TECH_STACK_REVIEW.md` v1.1
 > **Supersedes:** v1.0 (2026-05-05), which planned the 30% milestone against the v2.0 document chain
@@ -62,6 +62,25 @@ Every row is a defect against the locked chain. **These are Phase 1; nothing els
 | **D21** | *(nothing)* | — | Assistant defaults to the **local** model; cloud off-by-default and redacted | FR-M12-09/10 — incident specifics must not leave the premises by default |
 | **D22** | *(nothing)* | — | Export reads **blurred** copies; 180-day retention on the export directory | FR-M10-09a/09b — otherwise the nightly job builds an unexpiring unblurred archive |
 | **D23** | *(nothing)* | — | Backup covers **MinIO evidence**, or documents its exclusion | FR-M13-08a — a database-only restore yields records whose every clip is a broken link |
+| **D24** | *(nothing)* | 9 of the ERD's 16 entities exist | `evidence_records`, `notifications`, `panic_alerts`, `persons`, `person_sightings`, `model_evaluations`, `assistant_queries`; and `incidents.person_id` | ERD §7.1 — **added 2026-08-16**. See the note below |
+
+> **On D24.** The register was written by diffing the *existing* models against
+> the documents, so it never caught the entities that have no model to diff.
+> Seven of the ERD's sixteen are absent, and `incidents.person_id` — the
+> operator-selected trail subject — is absent from both the model and this
+> register.
+>
+> This matters immediately for one of them: **D17 says to add three columns to
+> `evidence_records`, a table that has never existed.** That item cannot be
+> closed as written, so `evidence_records` is created in migration `002` with
+> the D17 columns present from the start.
+>
+> The remaining six are **not** Phase 1 work. A table with no writer is
+> speculative, and each belongs with the feature that fills it: `notifications`
+> with dispatch (Phase 2), `panic_alerts` with M11 (Phase 4), `persons` +
+> `person_sightings` + `incidents.person_id` with Re-ID (Phase 5), and
+> `model_evaluations` + `assistant_queries` with M10/M12 (Phase 6). They are
+> recorded here so their absence is a scheduled fact rather than a discovery.
 
 > **On D6 specifically.** `nigraan-mobile` already enqueues a failed transition for retry and now sends a `client_action_id` with it. The server currently ignores that field. Until D6 lands, a transition that reached the server but whose response was lost gets applied twice on flush. The client half of this contract is done; the server half is not.
 
@@ -167,7 +186,7 @@ Effort is in person-hours. Phases are ordered by dependency; where two phases ar
 
 | # | Task | Output |
 |---|---|---|
-| 1.1 | Alembic `002_realign_v21` closing D1–D11 | Migration applies cleanly on a fresh DB and on top of `001` |
+| 1.1 | Alembic **`002_new_tables`** (additive) and **`003_realign_existing`** (alterations), together closing D1–D11 | Both apply cleanly on a fresh DB and on top of `001`, and both round-trip |
 | 1.2 | `Zone` + `ZoneSchedule` models, `MissedDetection`, `GatekeeperMetric` | D10, D11 closed |
 | 1.3 | `client_action_id` on `incident_events` with a **unique index**, and transition endpoint returns the current incident on replay instead of 409 | D6 closed; mobile offline queue becomes correct |
 | 1.4 | Pydantic schemas regenerated to match; verify field-for-field against `nigraan-frontend/src/types/index.ts` | API and clients agree |
@@ -176,11 +195,28 @@ Effort is in person-hours. Phases are ordered by dependency; where two phases ar
 | 1.7 | **Seed script** — 5 users (one per role, guard set to `language=UR`), 8 cameras, 3 zones, 12 incidents spanning every status | Demo has content on first boot |
 | 1.8 | GitHub Actions CI — pytest + tsc + vitest on push | Regressions caught |
 | 1.9 | JWT signing moved to **RS256** with a generated keypair; private key mounted as a Docker secret, public key used for verification (D14) | NFR-SEC-1 |
-| 1.10 | Migration covers **D15–D19**: incident routing/state columns, `COVERAGE_GAP`, evidence original fields, expanded `CrimeClass` and `IncidentSource` enums | BDR-008/009 |
+| 1.10 | Migrations cover **D15–D19 and D24's Phase-1 part**: incident routing/state columns, `COVERAGE_GAP`, `evidence_records` with its original-clip fields, expanded `CrimeClass` and new `IncidentSource` | BDR-008/009 |
+
+> **Why 1.1 is two migrations, not one.** The plan originally specified a single
+> `002_realign_v21`. Splitting it is the better shape, because the two halves
+> have different risk profiles and different failure modes:
+>
+> - **`002_new_tables` is additive only** — `CREATE TYPE` and `CREATE TABLE`.
+>   It cannot lose data, its downgrade is a clean drop, and it can be reviewed
+>   by reading the ERD.
+> - **`003_realign_existing` alters live tables** — renaming
+>   `weapon_present`, converting `incidents.camera_id` from `String` to a real
+>   FK, replacing free-text `dismiss_reason` with a bounded enum. Each of those
+>   can destroy data if it is wrong, and `ALTER TYPE … ADD VALUE` has
+>   transaction rules the additive half never touches.
+>
+> Combined, a mistake in the risky half rolls back the safe half with it, and a
+> reviewer has to hold both in mind at once. Split, `003` can be reverted on its
+> own, and the new tables — which nothing yet writes to — stay put.
 
 #### Progress — 2026-08-16
 
-**Done: 1.2, 1.5, 1.6, 1.8.** Infrastructure was taken first, ahead of 1.1,
+**Done: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.8, 1.10.** Infrastructure was taken first, ahead of 1.1,
 because a migration cannot be tested without a database to run it against, and
 hand-rolled local Postgres is exactly the fragility D13 exists to remove.
 
@@ -263,13 +299,56 @@ spurious diff and no proposed drop · an `Incident` round-trips through Postgres
 storing `'Fighting'` and reading back as `CrimeClass.FIGHTING` · 27 tests pass
 locally and in the container, up from 1.
 
-**Still open in this phase:** 1.1, 1.3, 1.4, 1.7 (seed), 1.9 (RS256), 1.10. The
-four new tables exist as models but are **not yet in the database** — migration
-`002` creates them alongside the alterations. `make demo` therefore still brings
-up a stack whose database is migrated to `001` and empty; seed data joins the
-`demo` chain in 1.7.
+**Tasks 1.1, 1.3, 1.4 and 1.10 — the schema is now aligned.** Two migrations,
+split as argued above.
 
-**Exit:** `git clone && make demo` brings up the stack with data, on a machine that has only Docker. Migration `002` round-trips (`upgrade` then `downgrade`).
+- **`002_new_tables`** — `zones`, `coverage_gaps`, `gatekeeper_metrics`,
+  `missed_detections`, `evidence_records`, plus the `gapcause` and
+  `gatekeeperstage` types. **D10, D11, D16, D17** and D24's Phase-1 part.
+- **`003_realign_existing`** — `users.language`; `cameras` loses
+  `is_ptz_capable`, gains `prefer_substream`, and `zone_id` becomes a real FK;
+  `incidents` gets `weapon_signal`, `source`, `zone_id`, `guard_outcome`,
+  `correlation_id`, a bounded `dismissal_reason`, the six BDR-008 routing
+  columns and a `camera_id` FK; `incident_events` gets `client_action_id` and
+  `correlation_id`; `crimeclass` gains `UNCLASSIFIED` and `CAMERA_OFFLINE`.
+  **D1-D9, D15, D18, D19.**
+- **1.3 is closed inside `003`.** `client_action_id` carries a *partial* unique
+  index on `(incident_id, client_action_id) WHERE client_action_id IS NOT NULL`.
+  Partial matters: server-originated transitions carry no client id, and a
+  plain unique index would allow only one such row per incident.
+- **1.4** — Pydantic schemas realigned. `IncidentOut` matches
+  `nigraan-frontend/src/types/index.ts` field for field, minus `person_id`
+  (Phase 5, D24). `DismissBody.reason` changed from free `str` to the
+  `DismissalReason` enum: FR-M07-06 forbids free text, and the API was the last
+  place still accepting it.
+- Three §7.4 composite indexes replaced single-column indexes from `001` that
+  were prefixes of them, and therefore redundant.
+
+**Verified against a real Postgres, not asserted:**
+
+- `make nuke && make demo` reaches `003` from destroyed volumes in 92 s.
+- Each migration round-trips, and `downgrade base` leaves exactly one table
+  (`alembic_version`) and **zero** orphaned enum types.
+- `alembic revision --autogenerate` on the finished schema emits `pass` — the
+  phase exit criterion met. Models and database agree exactly.
+- A live insert exercises the result: a `ZONE_RULE` Intrusion carrying a zone
+  FK; a `SYSTEM` incident using the new `UNCLASSIFIED` value with JSONB
+  `contributing_sources`; a guard with `language=UR`; a camera with
+  `prefer_substream`. **Replaying a `client_action_id` is rejected by the
+  index**, while two events with a NULL one both insert — D6 demonstrated
+  rather than claimed.
+- 27 tests and ruff pass locally and in the container.
+
+> **Reversing D18 is not free.** Postgres has no `ALTER TYPE ... DROP VALUE`, so
+> `003`'s downgrade rebuilds `crimeclass` and swaps both columns over. It fails
+> by design if any row actually uses `UNCLASSIFIED` or `CAMERA_OFFLINE` —
+> silently rewriting those rows to another class would corrupt the very
+> training data the active-learning export reads.
+
+**Still open in this phase:** 1.7 (seed) and 1.9 (RS256). `make demo` brings up
+a stack migrated to `003` and empty; seed data joins the `demo` chain in 1.7.
+
+**Exit:** `git clone && make demo` brings up the stack with data, on a machine that has only Docker. Migrations `002` and `003` each round-trip (`upgrade` then `downgrade`), and `alembic revision --autogenerate` on the finished schema proposes **no changes** — the strongest available proof that the models and the database agree.
 
 **Demo after this phase:** *"Here is the system running from a clean clone in one command, with the full data model the design documents specify."* Modest, but it is the foundation every later demo stands on.
 
@@ -575,6 +654,10 @@ Roughly 69–87 h per person. **Only Phase 5 requires GPU**, and it is ~19 % of 
 | **2.3** | **2026-08-16** | **Phase 1 tasks 1.5, 1.6 and 1.8 recorded as done** with a verification list; **§8 corrected** to place `docker-compose.yml` and `Makefile` at the repository root rather than inside `nigraan-backend/`; `Dockerfile`, `.dockerignore`, `celery_app.py` and `.env.example` added to §8; a defect in `001_initial` recorded as found and fixed | First execution of the plan. §8 and the Phase 1 exit criterion contradicted each other on where the compose file lives, and the exit criterion (`git clone && make demo`) is the one Phase 2 task 2.6 also depends on. The `001_initial` defect is recorded because it demonstrates the argument for D13 rather than merely asserting it |
 | **2.4** | **2026-08-16** | **Task 1.2 recorded as done** — D10, D11, D16 closed; D10 clarified as one table plus a payload shape, not two tables, on the authority of the ERD, §7.4 and the frontend types; a **second defect recorded**, in which every `incidents` insert failed because SQLAlchemy persisted enum member names rather than the values the ERD specifies; a warning added for task 1.1 about autogenerate and `create_type` | Executing 1.2 required resolving D10's ambiguous wording against the ERD, and surfaced a bug that made the incidents feature non-functional. Both are recorded because neither is inferable from the code that fixes them |
 
+| **2.5** | **2026-08-16** | **Task 1.1 split into `002_new_tables` and `003_realign_existing`**; **D24 added** — seven ERD entities and `incidents.person_id` have no model, which the register never caught because it was built by diffing models that exist; `evidence_records` pulled into Phase 1 because D17 adds columns to it; exit criterion strengthened to require a clean autogenerate | A single migration would have coupled risk-free `CREATE TABLE` work to data-destroying `ALTER` work, so one mistake rolls back both and neither can be reverted alone. D17 as written was unclosable: it named columns on a table that has never existed |
+
+| **2.6** | **2026-08-16** | **Tasks 1.1, 1.3, 1.4 and 1.10 recorded as done** — migrations `002_new_tables` and `003_realign_existing` close D1-D11, D15-D19 and D24's Phase-1 part; model-schema parity verified by a clean autogenerate; D6's idempotency guard demonstrated by a rejected replay; `DismissBody.reason` changed from free text to the bounded enum FR-M07-06 requires | Executing the split confirmed it was the right shape: `003` alone carries every operation capable of losing data. Recording the D18 downgrade limitation matters because Postgres cannot drop an enum value, so that reversal is conditional on the data |
+
 ---
 
-*End of IMPLEMENTATION_PLAN.md v2.4 — 2026-08-16.*
+*End of IMPLEMENTATION_PLAN.md v2.6 — 2026-08-16.*

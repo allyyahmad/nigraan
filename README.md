@@ -155,9 +155,13 @@ Documentation is complete and internally consistent. Implementation is mid-fligh
 
 **`IMPLEMENTATION_PLAN.md` §1.2 holds a 23-item drift register (D1–D23)** — places where code disagrees with the documents. Those are Phase 1, and no new feature work should be written against the current shapes.
 
-**Phase 1 in progress.** The one-command startup is done (**D13** closed), CI is green on all four packages, and the new-table models are in place (**D10, D11, D16** closed — though those tables reach the database only with migration `002`). Next is migration `002` itself, closing the alterations D1–D9 and D15–D19; that is why no feature work should start yet.
+**Phase 1 nearly done.** One-command startup (**D13**), CI green on all four packages, and the schema now matches the v2.1 ERD — migrations `002_new_tables` and `003_realign_existing` close **D1–D11 and D15–D19**. `alembic revision --autogenerate` on the result proposes nothing, which is how we know the models and the database actually agree rather than merely look similar.
 
-Closing D13 immediately exposed two bugs that a manual Postgres setup had been hiding, one of which meant no incident could ever have been saved. See the *Progress* block under Phase 1 in the plan — it records what has been verified rather than merely written.
+Remaining in Phase 1: **seed data** (task 1.7) and **RS256 signing** (task 1.9, D14).
+
+Two bugs surfaced the moment a real Postgres became easy to start, both invisible to code review: `001_initial` had never successfully run, and every incident insert failed because SQLAlchemy persisted enum member names rather than the values the ERD specifies. Both are fixed and both are guarded by tests. See the *Progress* block under Phase 1 in the plan — it records what was verified, not what was intended.
+
+A new drift item **D24** records that six ERD entities still have no table; each is scheduled to the phase that fills it, so their absence is a decision rather than an oversight.
 
 ## Licence
 
