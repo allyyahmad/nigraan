@@ -6,30 +6,62 @@ import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
+import bcrypt
 from jose import jwt
-from passlib.context import CryptContext
 
+from app.auth.keys import private_key_pem, public_key_pem
 from app.core.config import settings
 
 # --------------------------------------------------------------------------- #
 # Password hashing — bcrypt cost ≥ 12 (NFR-SEC-1)                             #
 # --------------------------------------------------------------------------- #
+#
+# `bcrypt` directly, not through passlib.
+#
+# passlib 1.7.4 is its last release (2020) and is incompatible with bcrypt 4.1+:
+# it reads `bcrypt.__about__`, which no longer exists, and it probes the backend
+# at import with a deliberately over-long password to detect a historical wrap
+# bug. bcrypt 5.x raises on that instead of truncating, so **every call to
+# hash_password raised ValueError** — login, user creation and the seed script
+# were all non-functional. Pinning bcrypt below 4.1 would have restored it while
+# tying the project to an unmaintained library and an EOL pin; using the pyca
+# library directly removes both problems and is a dozen lines.
 
-_pwd_context = CryptContext(
-    schemes=["bcrypt"],
-    deprecated="auto",
-    bcrypt__rounds=settings.BCRYPT_ROUNDS,
-)
+# bcrypt hashes at most the first 72 bytes of a password and ignores the rest.
+_MAX_PASSWORD_BYTES = 72
 
 
 def hash_password(plain: str) -> str:
-    """Return bcrypt hash of plain-text password."""
-    return _pwd_context.hash(plain)
+    """Return a bcrypt hash of a plain-text password.
+
+    Raises `ValueError` for a password over 72 bytes rather than silently
+    hashing only its first 72. Truncating quietly would mean two different
+    passwords sharing a hash, and the user would never know which prefix was
+    actually protecting the account.
+    """
+    raw = plain.encode("utf-8")
+    if len(raw) > _MAX_PASSWORD_BYTES:
+        raise ValueError(
+            f"password must be at most {_MAX_PASSWORD_BYTES} bytes; bcrypt ignores the remainder"
+        )
+    return bcrypt.hashpw(raw, bcrypt.gensalt(rounds=settings.BCRYPT_ROUNDS)).decode("utf-8")
 
 
 def verify_password(plain: str, hashed: str) -> bool:
-    """Return True if plain matches the bcrypt hash."""
-    return _pwd_context.verify(plain, hashed)
+    """Return True if `plain` matches `hashed`.
+
+    Never raises. A malformed or empty stored hash is a failed verification,
+    not a 500 — an attacker must not be able to tell a corrupted record from a
+    wrong password by the response they get.
+    """
+    raw = plain.encode("utf-8")
+    if len(raw) > _MAX_PASSWORD_BYTES:
+        # Nothing was ever hashed from a password this long, so it cannot match.
+        return False
+    try:
+        return bcrypt.checkpw(raw, hashed.encode("utf-8"))
+    except (ValueError, TypeError):
+        return False
 
 
 # --------------------------------------------------------------------------- #
@@ -38,7 +70,10 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 
 def create_access_token(user_id: uuid.UUID, role: str) -> str:
-    """Create a short-lived HS256 JWT containing sub and role."""
+    """Create a short-lived RS256 JWT containing sub and role.
+
+    Signed with the private key, which only this service holds (D14, M01-R1).
+    """
     now = datetime.now(timezone.utc)
     payload = {
         "sub": str(user_id),
@@ -46,7 +81,7 @@ def create_access_token(user_id: uuid.UUID, role: str) -> str:
         "iat": now,
         "exp": now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
     }
-    return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+    return jwt.encode(payload, private_key_pem(), algorithm=settings.JWT_ALGORITHM)
 
 
 def verify_access_token(token: str) -> dict:
@@ -55,10 +90,16 @@ def verify_access_token(token: str) -> dict:
 
     Raises jose.JWTError (caught upstream → HTTP 401) on failure.
     Returns the raw payload dict on success.
+
+    `algorithms` is pinned to the single configured algorithm on purpose. Passing
+    a list that includes `none`, or letting the token's own header choose, is the
+    classic JWT forgery: an attacker re-signs a payload with `alg: none` or with
+    HS256 using the *public* key as the HMAC secret, and a permissive verifier
+    accepts it.
     """
     return jwt.decode(
         token,
-        settings.SECRET_KEY,
+        public_key_pem(),
         algorithms=[settings.JWT_ALGORITHM],
     )
 
