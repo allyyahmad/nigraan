@@ -125,8 +125,11 @@ USERS = [
 # ── Incidents ─────────────────────────────────────────────────────────────────
 # Notes on the deliberately awkward rows:
 #
-#   04  Weapon signal — raises priority by one level, never raises an alert
-#       alone and never reaches CRITICAL unaided (BDR-007).
+#   04  Weapon signal — raises priority by one level (MEDIUM to HIGH here),
+#       never raises an alert alone, and never reaches CRITICAL unaided
+#       (BDR-007). It stays HIGH for a second reason: FR-M06-02a routes every
+#       CRITICAL straight to VERIFIED, so a CRITICAL sitting in
+#       PENDING_VERIFICATION is a state the system cannot produce.
 #   05  CRITICAL fast path — created already VERIFIED, human review after
 #       rather than before. The UI must offer Recall while auto_verified
 #       (FR-M06-02a/02b).
@@ -146,7 +149,7 @@ INCIDENTS = [
     ("01", "cam-03", "perimeter-north",   CrimeClass.INTRUSION,       IncidentSource.ZONE_RULE,  IncidentPriority.HIGH,     IncidentStatus.DETECTED,               0.2,   {}),
     ("02", "cam-05", "park-after-hours",  CrimeClass.INTRUSION,       IncidentSource.ZONE_RULE,  IncidentPriority.MEDIUM,   IncidentStatus.DETECTED,               0.4,   {}),
     ("03", "cam-06", None,                CrimeClass.FIGHTING,        IncidentSource.MODEL,      IncidentPriority.HIGH,     IncidentStatus.PENDING_VERIFICATION,   0.6,   {"confidence": 0.81}),
-    ("04", "cam-01", None,                CrimeClass.ROBBERY,         IncidentSource.MODEL,      IncidentPriority.CRITICAL, IncidentStatus.PENDING_VERIFICATION,   0.8,   {"confidence": 0.88, "weapon_signal": True}),
+    ("04", "cam-01", None,                CrimeClass.ROBBERY,         IncidentSource.MODEL,      IncidentPriority.HIGH,     IncidentStatus.PENDING_VERIFICATION,   0.8,   {"confidence": 0.88, "weapon_signal": True}),
     ("05", "cam-04", "perimeter-north",   CrimeClass.SHOOTING,        IncidentSource.MODEL,      IncidentPriority.CRITICAL, IncidentStatus.VERIFIED,               1.2,   {"confidence": 0.93, "weapon_signal": True, "auto_verified": True}),
     ("06", "cam-07", None,                CrimeClass.ASSAULT,         IncidentSource.MODEL,      IncidentPriority.HIGH,     IncidentStatus.DISPATCHED,             1.6,   {"confidence": 0.76}),
     ("07", "cam-02", None,                CrimeClass.UNCLASSIFIED,    IncidentSource.PANIC,      IncidentPriority.CRITICAL, IncidentStatus.ACKNOWLEDGED,           2.1,   {}),

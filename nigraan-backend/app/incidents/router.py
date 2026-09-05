@@ -148,15 +148,6 @@ async def create_incident_endpoint(
 # reason to think was legitimate.
 
 
-# What each target additionally requires, and who may be the actor beyond what
-# the state machine already enforces.
-_GUARD_MUST_OWN = {
-    IncidentStatus.ACKNOWLEDGED,
-    IncidentStatus.ON_SCENE,
-    IncidentStatus.RESOLVED,
-}
-
-
 @router.post("/{incident_id}/transitions", response_model=IncidentOut)
 async def transition_incident(
     incident_id: uuid.UUID,
@@ -196,10 +187,11 @@ async def transition_incident(
             detail="guard_id is required when dispatching",
         )
 
-    # A guard may only advance an incident that is actually theirs. The state
+    # A guard may only act on an incident that is actually theirs. The state
     # machine knows FIELD_GUARD is allowed to make the move; only this knows
-    # *which* guard.
-    if current_user.role is UserRole.FIELD_GUARD and body.to in _GUARD_MUST_OWN:
+    # *which* guard. Rejection is included: a guard cannot decline an
+    # assignment that was never made to them.
+    if current_user.role is UserRole.FIELD_GUARD:
         if incident.guard_id != current_user.user_id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -221,8 +213,16 @@ async def transition_incident(
 
     if body.to is IncidentStatus.DISMISSED:
         incident.dismissal_reason = body.reason
+
     if body.to is IncidentStatus.RESOLVED and body.guard_outcome is not None:
         incident.guard_outcome = body.guard_outcome
+
+    # A guard declining an assignment (DISPATCHED → VERIFIED) is not a dismissal:
+    # the incident is still real, only the assignment failed. Clearing guard_id
+    # returns it to the dispatch queue rather than leaving it pinned to someone
+    # who already said they cannot attend.
+    if body.to is IncidentStatus.VERIFIED and incident.status is IncidentStatus.DISPATCHED:
+        incident.guard_id = None
 
     await apply_transition(
         db,

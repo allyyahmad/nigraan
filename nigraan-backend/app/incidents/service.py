@@ -10,25 +10,53 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.incidents.state_machine import assert_transition
-from app.models.incident import Incident, IncidentEvent, IncidentStatus
+from app.models.incident import Incident, IncidentEvent, IncidentPriority, IncidentStatus
 from app.models.user import User
 
 
 async def create_incident(db: AsyncSession, data: dict) -> Incident:
+    """Create an incident and route it by priority (FR-M06-02a, BDR-008).
+
+    **Priority decides the path, not just the sort order.** A CRITICAL
+    armed-robbery alert and a MEDIUM ambiguous-scuffle alert previously followed
+    the same queue through the same two people; SCOPE §4.5 promised otherwise
+    and no such path existed.
+
+    - **CRITICAL** enters directly at `VERIFIED` with `auto_verified = True`.
+      Human review happens *after*, and the operator or Security Command may
+      recall it in one action (FR-M06-02b).
+    - **Everything else** enters at `PENDING_VERIFICATION` for a human to judge.
+
+    Auto-dispatch of CRITICAL to the nearest on-duty guard is **not** done here.
+    It needs a duty roster and guard positions, neither of which exists yet —
+    see D33. Until then a CRITICAL incident arrives verified and waits for a
+    dispatcher, which is the safe half of the requirement rather than a guess at
+    the other half.
+    """
     incident = Incident(**data)
     db.add(incident)
     await db.flush()
-    # auto-transition DETECTED → PENDING_VERIFICATION
+
+    is_critical = incident.priority is IncidentPriority.CRITICAL
+    target = IncidentStatus.VERIFIED if is_critical else IncidentStatus.PENDING_VERIFICATION
+
+    if is_critical:
+        incident.auto_verified = True
+
     await _record_event(
         db,
         incident=incident,
-        event_type="AUTO_PENDING",
+        event_type="AUTO_VERIFIED" if is_critical else "AUTO_PENDING",
+        # The system is the actor for both. `actor_id` is not a foreign key yet
+        # (D32), so the zero UUID stands in; when that FK lands this needs a
+        # real service principal rather than a magic value.
         actor_id=data.get("operator_id") or uuid.UUID(int=0),
         actor_role="SYSTEM",
         prev_status=IncidentStatus.DETECTED,
-        new_status=IncidentStatus.PENDING_VERIFICATION,
+        new_status=target,
+        correlation_id=incident.correlation_id,
     )
-    incident.status = IncidentStatus.PENDING_VERIFICATION
+    incident.status = target
     await db.flush()
     return incident
 

@@ -13,7 +13,7 @@ import pytest
 from email_validator import EmailNotValidError, validate_email
 from pydantic import ValidationError
 
-from app.models.incident import IncidentStatus
+from app.models.incident import IncidentPriority, IncidentStatus
 from app.schemas.zone import ZoneCreate, ZoneSchedule
 from app.seed import CAMERAS, INCIDENTS, TRAIL, USERS, ZONES
 
@@ -92,3 +92,28 @@ def test_incident_keys_are_unique():
     """Keys derive the deterministic UUIDs; a duplicate silently overwrites."""
     keys = [row[0] for row in INCIDENTS]
     assert len(set(keys)) == len(keys)
+
+
+def test_no_seeded_critical_sits_in_pending_verification():
+    """FR-M06-02a routes CRITICAL straight to VERIFIED.
+
+    A seeded CRITICAL in PENDING_VERIFICATION is a state the running system
+    cannot produce, so the demo would be showing something impossible. This
+    caught exactly that when the routing rule landed.
+    """
+    impossible = [
+        row[0]
+        for row in INCIDENTS
+        if row[5] is IncidentPriority.CRITICAL and row[6] is IncidentStatus.PENDING_VERIFICATION
+    ]
+    assert not impossible, f"CRITICAL incidents stuck before verification: {impossible}"
+
+
+def test_seeded_weapon_signals_never_stand_alone_at_critical():
+    """BDR-007: a weapon raises priority by one level and never reaches
+    CRITICAL without a corroborating detection."""
+    for row in INCIDENTS:
+        if row[8].get("weapon_signal") and row[5] is IncidentPriority.CRITICAL:
+            assert row[8].get("confidence", 0) >= 0.9, (
+                f"incident {row[0]} is CRITICAL on a weapon signal with weak corroboration"
+            )

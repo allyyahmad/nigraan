@@ -109,6 +109,27 @@ def headers(api):
     return {w: token(w) for w in ("operator", "command", "guard", "admin")}
 
 
+def _create(api, headers, priority="HIGH"):
+    camera = api.get("/incidents?page_size=1", headers=headers["operator"]).json()["items"][0][
+        "camera_id"
+    ]
+    r = api.post(
+        "/incidents",
+        json={
+            "crime_class": "Fighting",
+            "source": "MODEL",
+            "confidence": 0.9,
+            "weapon_signal": False,
+            "camera_id": camera,
+            "detection_time": "2026-08-16T10:00:00Z",
+            "priority": priority,
+        },
+        headers=headers["admin"],
+    )
+    r.raise_for_status()
+    return r.json()
+
+
 @pytest.fixture
 def dispatched(api, headers):
     """A fresh incident already dispatched to the seeded guard."""
@@ -222,3 +243,113 @@ def test_resolve_records_the_guard_outcome(api, headers, dispatched):
     )
     assert r.status_code == 200
     assert r.json()["guard_outcome"] == "REAL_INCIDENT"
+
+
+# ── 1.13: state machine corrections ───────────────────────────────────────────
+
+
+@live
+def test_a_critical_incident_enters_at_verified(api, headers):
+    """FR-M06-02a. Human review happens after dispatch, not before.
+
+    Everything below CRITICAL still waits for a human first — the point of
+    priority-tiered routing is that the two paths differ.
+    """
+    critical = _create(api, headers, "CRITICAL")
+    assert critical["status"] == "VERIFIED"
+    assert critical["auto_verified"] is True
+
+    ordinary = _create(api, headers, "HIGH")
+    assert ordinary["status"] == "PENDING_VERIFICATION"
+    assert ordinary["auto_verified"] is False
+
+
+@live
+def test_the_operator_can_dispatch_without_security_command(api, headers):
+    """FR-M06-03a — the latency fix, finally in the code.
+
+    Until now this returned 403 and every verified incident had to wait for a
+    frequently off-site second party to relay a judgement the operator had
+    already made.
+    """
+    inc = _create(api, headers, "HIGH")["incident_id"]
+    api.post(f"/incidents/{inc}/transitions", json={"to": "VERIFIED"}, headers=headers["operator"])
+    r = api.post(
+        f"/incidents/{inc}/transitions",
+        json={"to": "DISPATCHED", "guard_id": GUARD_ID},
+        headers=headers["operator"],
+    )
+    assert r.status_code == 200
+    assert r.json()["guard_id"] == GUARD_ID
+
+
+@live
+def test_security_command_can_verify_as_well_as_the_operator(api, headers):
+    """FR-M06-02a's HIGH tier: it sits in both queues and either may act."""
+    inc = _create(api, headers, "HIGH")["incident_id"]
+    r = api.post(
+        f"/incidents/{inc}/transitions", json={"to": "VERIFIED"}, headers=headers["command"]
+    )
+    assert r.status_code == 200
+
+
+@live
+def test_a_guard_rejecting_an_assignment_returns_it_for_reassignment(api, headers, dispatched):
+    """DISPATCHED -> VERIFIED. The incident is real; only the assignment failed.
+
+    `guard_id` must be cleared, or it stays pinned to someone who has already
+    said they cannot attend.
+    """
+    r = api.post(
+        f"/incidents/{dispatched}/transitions", json={"to": "VERIFIED"}, headers=headers["guard"]
+    )
+    assert r.status_code == 200
+    assert r.json()["status"] == "VERIFIED"
+    assert r.json()["guard_id"] is None
+
+
+@live
+def test_a_dispatched_incident_can_be_recalled(api, headers, dispatched):
+    """FR-M06-02b — an auto-dispatch must be reversible in one action."""
+    r = api.post(
+        f"/incidents/{dispatched}/transitions",
+        json={"to": "DISMISSED", "reason": "CAMERA_ARTEFACT"},
+        headers=headers["command"],
+    )
+    assert r.status_code == 200
+    assert r.json()["dismissal_reason"] == "CAMERA_ARTEFACT"
+
+
+@live
+def test_a_verified_incident_can_be_stood_down(api, headers):
+    """VERIFIED -> DISMISSED, the other half of the recall path."""
+    inc = _create(api, headers, "CRITICAL")["incident_id"]
+    r = api.post(
+        f"/incidents/{inc}/transitions",
+        json={"to": "DISMISSED", "reason": "FRIENDS_PLAYFUL"},
+        headers=headers["operator"],
+    )
+    assert r.status_code == 200
+
+
+@live
+def test_a_guard_cannot_dismiss(api, headers, dispatched):
+    """Dismissal is a control-room judgement, never the field's."""
+    r = api.post(
+        f"/incidents/{dispatched}/transitions",
+        json={"to": "DISMISSED", "reason": "OTHER"},
+        headers=headers["guard"],
+    )
+    assert r.status_code == 403
+
+
+@live
+def test_the_lifecycle_cannot_be_short_circuited(api, headers, dispatched):
+    """Every skip is a 409, not a silent success."""
+    for target in ("ON_SCENE", "RESOLVED"):
+        r = api.post(
+            f"/incidents/{dispatched}/transitions",
+            json={"to": target},
+            headers=headers["guard"],
+        )
+        assert r.status_code == 409, f"{target} should not be reachable from DISPATCHED"
