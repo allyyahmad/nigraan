@@ -39,11 +39,11 @@ pnpm test:watch
 
 | Email | Role | Lands on |
 |---|---|---|
-| operator@nigraan.local | OPERATOR | `/operator` |
-| command@nigraan.local | SECURITY_COMMAND | `/command` |
-| admin@nigraan.local | ADMIN | `/admin` |
-| manager@nigraan.local | SOCIETY_MANAGER | `/analytics` |
-| guard@nigraan.local | FIELD_GUARD | redirected (guards use the mobile app) |
+| operator@nigraan.example | OPERATOR | `/operator` |
+| command@nigraan.example | SECURITY_COMMAND | `/command` |
+| admin@nigraan.example | ADMIN | `/admin` |
+| manager@nigraan.example | SOCIETY_MANAGER | `/analytics` |
+| guard@nigraan.example | FIELD_GUARD | redirected (guards use the mobile app) |
 
 The guard account defaults to `language: 'UR'` so the Urdu/RTL path stays exercised in development rather than rotting until someone remembers it.
 
