@@ -8,15 +8,19 @@ propose dropping its table if one already exists.
 
 from app.models.camera import Camera, CameraStatus
 from app.models.coverage import CoverageGap, GapCause
+from app.models.evidence import EvidenceRecord
 from app.models.incident import (
     CrimeClass,
+    DismissalReason,
+    GuardOutcome,
     Incident,
     IncidentEvent,
     IncidentPriority,
+    IncidentSource,
     IncidentStatus,
 )
 from app.models.metrics import GatekeeperMetric, GatekeeperStage, MissedDetection
-from app.models.user import AuditLog, User, UserRole
+from app.models.user import AuditLog, Language, User, UserRole
 from app.models.zone import Zone
 
 __all__ = [
@@ -30,10 +34,16 @@ __all__ = [
     "CrimeClass",
     "IncidentPriority",
     "IncidentStatus",
+    # Realigned to the ERD by migration 003 — D2, D4, D9, D19
+    "IncidentSource",
+    "DismissalReason",
+    "GuardOutcome",
+    "Language",
     # Phase 1 task 1.2 — D10, D11, D16
     "Zone",
     "CoverageGap",
     "GapCause",
+    "EvidenceRecord",
     "GatekeeperMetric",
     "GatekeeperStage",
     "MissedDetection",
