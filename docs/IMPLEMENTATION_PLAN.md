@@ -127,6 +127,7 @@ Every row is a defect against the locked chain. **These are Phase 1; nothing els
 | **D30** | `incidents/router.py` | `guard_outcome` is never captured; resolve returns `None` | `/resolve` records it | ERD §7.1. It is the only field ground truth the system ever receives, and M10's precision measurement depends on it |
 | **D31** | `auth/router.py` | Hard lockout after 5 failures, **no per-IP limiter** | Per-IP rate limit evaluated **before** lockout; progressive delay for OPERATOR | FR-M01-04/05, **M01-R3** — which names this exact hazard: lockout as a denial-of-service against the control room |
 | **D32** | `models/incident.py`, `cameras/router.py`, `schemas/auth.py` | `IncidentEvent.actor_id` is a bare UUID and takes a magic `UUID(int=0)` for system actions; two unhandled `500`s (malformed `camera_id` filter, dispatch to a non-existent guard); `UserOut` omits `language`; `UserCreate` exists with no endpoint | FK on `actor_id`; `4xx` for bad input; `language` exposed; user management or the dead schema removed | ERD §7.1; a 500 on user input is a defect in any case |
+| **D33** | `models/user.py`, ERD §7.1 | **No on-duty field on `USER`** | Duty state, and a position or zone assignment | FR-M06-02a dispatches CRITICAL "to the nearest **on-duty** guard"; FR-M06-04a auto-assigns "the nearest **on-duty** guard"; FR-M06-04b flags `UNASSIGNABLE` when none is found. **Three requirements depend on a roster the ERD never modelled** — and the guard app already has a duty toggle posting to `/guards/duty-status`, an endpoint that does not exist. Blocks auto-dispatch, which is why the CRITICAL fast path currently stops at `VERIFIED` |
 
 > **On D24 and D25-D32 — the register had a blind spot, twice.** It was built by
 > diffing the *existing models* against the documents. That method cannot see two
@@ -586,7 +587,60 @@ unit tests that always run plus live tests that skip when no stack is reachable.
 and CI skip them: **67 passed, 12 skipped**. `NIGRAAN_E2E_URL` points them
 elsewhere.
 
-**Still open in Phase 1:** 1.13, 1.14, 1.15, 1.16, and the remainder of 1.17 —
+#### Task 1.13 — done
+
+**D27 closed.** The table was rewritten against the state diagram in SRS_v2 §6
+rather than against the prose, because the diagram is exhaustive and the prose
+is not. That turned up **three edges nobody had scoped**, including one in
+neither the review nor the plan entry:
+
+- `PENDING_VERIFICATION → VERIFIED` and `→ DISMISSED` were OPERATOR-only; the
+  spec gives both to Security Command as well (FR-M06-02a's HIGH tier puts an
+  incident in both queues, and "either role may verify or dismiss it").
+- **`VERIFIED → DISPATCHED` now permits the operator** (FR-M06-03a) — the
+  latency correction made to the documents long ago and never to the code.
+- `VERIFIED → DISMISSED` and `DISPATCHED → DISMISSED` are the recall path
+  (FR-M06-02b), previously absent, so an auto-dispatch could not be reversed.
+- **`DISPATCHED → VERIFIED` — a guard declining an assignment.** Missing
+  entirely and not in the drift register either. It clears `guard_id` so the
+  incident returns to the dispatch queue: the incident is still real, only the
+  assignment failed, and routing it to `DISMISSED` would discard a genuine
+  incident because one guard could not attend.
+- CRITICAL now enters at `VERIFIED` with `auto_verified = true` (FR-M06-02a).
+
+> **Auto-dispatch is deliberately not implemented.** FR-M06-02a also wants a
+> CRITICAL incident sent to the nearest on-duty guard, and there is no duty
+> roster to ask — see **D33**. A CRITICAL therefore arrives verified and waits
+> for a dispatcher. That is the safe half of the requirement rather than a guess
+> at the other half, and it is recorded rather than quietly skipped.
+
+**Testing, given that an error here is expensive in both directions** — a
+missing edge blocks real work at three in the morning, a spurious one grants an
+authority the design withholds, and neither shows up on a happy path:
+
+- **The whole `status × status × role` product is asserted**, all 320
+  combinations, with no sampling. 409 (not from here) and 403 (not by you) are
+  checked separately, because a client acts on the difference.
+- **`test_the_table_matches_the_specification`** compares the table to the
+  diagram edge by edge, transcribed by hand rather than derived from the code —
+  a test that computes its expectation from the code under test proves only that
+  the code equals itself.
+- Structural guarantees: every status reachable from `DETECTED`, no self-loops
+  (the 60 s and 90 s escalations are events, not progress), `RESOLVED` terminal
+  and `DISMISSED` not, no guard may dismiss, no society manager may transition,
+  and ADMIN holds no operational authority.
+- **401 → 421 tests.** In-container `make test` runs the live ones too and all
+  pass.
+
+**A seeded state the system can no longer produce.** Implementing the routing
+rule made incident `04` — CRITICAL sitting in `PENDING_VERIFICATION` — an
+impossible state, so the demo would have displayed one. It is now HIGH, which is
+also the more faithful reading of BDR-007: a weapon raises priority *by one
+level* and never reaches CRITICAL without corroboration. Two tests now hold the
+seed to both rules.
+
+
+**Still open in Phase 1:** 1.14, 1.15, 1.16, and the remainder of 1.17 —
 the malformed-`camera_id` 500, the `actor_id` FK, `language` on `UserOut`, and
 the dead `UserCreate` schema.
 
