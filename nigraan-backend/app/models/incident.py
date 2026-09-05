@@ -6,7 +6,7 @@ from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, String, Text,
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base
+from app.db.base import Base, enum_values
 
 
 class CrimeClass(str, enum.Enum):
@@ -45,7 +45,7 @@ class Incident(Base):
         server_default=text("gen_random_uuid()"),
     )
     crime_class: Mapped[CrimeClass] = mapped_column(
-        Enum(CrimeClass, name="crimeclass"), nullable=False
+        Enum(CrimeClass, name="crimeclass", values_callable=enum_values), nullable=False
     )
     confidence: Mapped[float] = mapped_column(Float, nullable=False)
     weapon_present: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
@@ -54,10 +54,11 @@ class Incident(Base):
         DateTime(timezone=True), nullable=False, index=True
     )
     priority: Mapped[IncidentPriority] = mapped_column(
-        Enum(IncidentPriority, name="incidentpriority"), nullable=False
+        Enum(IncidentPriority, name="incidentpriority", values_callable=enum_values),
+        nullable=False,
     )
     status: Mapped[IncidentStatus] = mapped_column(
-        Enum(IncidentStatus, name="incidentstatus"),
+        Enum(IncidentStatus, name="incidentstatus", values_callable=enum_values),
         default=IncidentStatus.DETECTED,
         nullable=False,
         index=True,

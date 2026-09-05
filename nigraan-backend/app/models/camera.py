@@ -6,7 +6,7 @@ from sqlalchemy import Boolean, DateTime, Enum, Float, Integer, String, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.db.base import Base
+from app.db.base import Base, enum_values
 
 
 class CameraStatus(str, enum.Enum):
@@ -32,7 +32,7 @@ class Camera(Base):
     zone_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     frame_skip: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
     status: Mapped[CameraStatus] = mapped_column(
-        Enum(CameraStatus, name="camerastatus"),
+        Enum(CameraStatus, name="camerastatus", values_callable=enum_values),
         default=CameraStatus.HEALTHY,
         nullable=False,
     )

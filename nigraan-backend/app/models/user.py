@@ -6,7 +6,7 @@ from sqlalchemy import Boolean, DateTime, Enum, Integer, String, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.db.base import Base
+from app.db.base import Base, enum_values
 
 
 class UserRole(str, enum.Enum):
@@ -28,7 +28,9 @@ class User(Base):
     )
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
-    role: Mapped[UserRole] = mapped_column(Enum(UserRole, name="userrole"), nullable=False)
+    role: Mapped[UserRole] = mapped_column(
+        Enum(UserRole, name="userrole", values_callable=enum_values), nullable=False
+    )
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
     badge_number: Mapped[str | None] = mapped_column(String(64), nullable=True)
     fcm_token: Mapped[str | None] = mapped_column(String(512), nullable=True)
