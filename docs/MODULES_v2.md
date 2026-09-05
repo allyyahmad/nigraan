@@ -764,8 +764,8 @@ app/evidence/
 | FR-M06-12a | MUST | **Transport acknowledgement** required within 10 s; absent one, mark `UNDELIVERED`, surface on both dashboards, and apply FR-M06-04a. A dispatch nobody received must not look like one that was received and ignored. |
 | FR-M06-13 | MUST | **Reopen a dismissal** to `PENDING_VERIFICATION` within **24 h** (OPERATOR, SECURITY_COMMAND or ADMIN) with a mandatory reason and an `INCIDENT_REOPENED` event. |
 | FR-M06-14 | MUST | **Flag stale events.** Incidents whose detection timestamp precedes creation by more than 120 s (consumer restart backlog) are flagged `STALE`, display detection time, and are excluded from response-time analytics. |
-| FR-M06-13 | MUST | Accept a **guard outcome** on `RESOLVED` — `REAL_INCIDENT` / `NOTHING_FOUND` / `ALREADY_RESOLVED` — and persist it. This is the highest-quality label in the system: a human physically attended. |
-| FR-M06-14 | MUST | Support **assignment rejection**: an assigned guard may decline with a bounded reason, returning the incident to `VERIFIED` for reassignment, recorded in `incident_events`. |
+| FR-M06-16 | MUST | Accept a **guard outcome** on `RESOLVED` — `REAL_INCIDENT` / `NOTHING_FOUND` / `ALREADY_RESOLVED` — and persist it. This is the highest-quality label in the system: a human physically attended. |
+| FR-M06-17 | MUST | Support **assignment rejection**: an assigned guard may decline with a bounded reason, returning the incident to `VERIFIED` for reassignment, recorded in `incident_events`. |
 | FR-M06-15 | COULD | When feature-flagged and connected, push **incident metadata only** to a configured cloud endpoint. Video, keyframes and evidence files SHALL NOT be transmitted. |
 
 ### 4. API Endpoints
