@@ -70,7 +70,7 @@ the command that decides what healthy means.
 `GET /health` → `{"status": "ok", "version": "..."}`.
 Interactive docs at `/docs` while `DEBUG=true`.
 
-Configuration is `pydantic-settings`, read from `.env` — see `app/core/config.py` for every key and its default. **The defaults are development-only**; `SECRET_KEY` and the MinIO credentials must be overridden anywhere real.
+Configuration is `pydantic-settings`, read from `.env` — see `app/core/config.py` for every key and its default. **The defaults are development-only**; the MinIO credentials must be overridden anywhere real. There is no JWT secret to override — tokens are RS256-signed with a key mounted as a Docker secret (see *JWT signing keys* below).
 
 ## Layout
 
@@ -91,8 +91,9 @@ app/
 └── api/v1/endpoints/         (reserved)
 alembic/versions/            001_initial · 002_new_tables · 003_realign_existing
 app/seed.py                   Demo data — idempotent, deterministic ids
-tests/                        health · zone_schemas · enum_persistence
-                              password_hashing · jwt_rs256 · seed_data
+tests/                        health · zone_schemas · enum_persistence · seed_data
+                              password_hashing · jwt_rs256
+                              state_machine (exhaustive matrix) · transitions
 Dockerfile                    One image, two roles (api · worker)
 .dockerignore
 ```
@@ -107,7 +108,7 @@ dropping its table if one already exists.
 | Module | State |
 |---|---|
 | M01 Auth | 🟡 Login/refresh/logout, bcrypt, lockout, role dependency, **RS256 signing (D14 closed)**. Session revocation (D20) and Socket.IO auth (D12) outstanding |
-| M06 Incidents | 🟡 CRUD + state machine + events; schema matches the ERD and `client_action_id` is enforced. No real-time dispatch yet |
+| M06 Incidents | 🟡 One transitions endpoint, idempotent replay, state machine matching the spec diagram, recall/reopen, and an audit row on every outcome. No real-time dispatch or escalation timers yet |
 | M02 Cameras | 🟡 Router only; no RTSP ingestion |
 | M03 Pipeline · M04 Re-ID · M05 Evidence | ⬜ Not started — plan Phases 2–5 |
 | M09 · M12 · M13 | ⬜ Not started — plan Phase 6 |
@@ -206,7 +207,7 @@ These come from decision records and are easy to violate by accident:
 3. **Intrusion is never a model output.** It comes from the zone rule engine (BDR-003).
 4. **A weapon signal never raises an alert alone** — it raises an existing alert's priority by one level (BDR-007).
 5. **The assistant never composes SQL.** It selects a pre-written parameterised template and fills slots (BDR-005).
-6. **Every state-changing route writes an audit log entry**, and the audit log is append-only.
+6. **Every state-changing route writes an audit log entry** — success, refusal and replay alike. Refusals matter most: a rejected transition is what a security review looks for. Anything read *after* a `rollback()` must already be a plain value, or the lazy reload raises `MissingGreenlet` and turns the refusal into a 500. The append-only grant and the 90-day retention sweep (NFR-SEC-11) are deployment concerns and land with M13.
 
 ## Source of truth
 

@@ -694,7 +694,51 @@ Corrected, with a note on that edge that it is read from the requirement rather
 than the picture.
 
 
-**Still open in Phase 1:** 1.15, 1.16, and the remainder of 1.17 —
+#### Task 1.15 — done
+
+**D29 and D30 closed.** `audit_logs` held only `LOGIN` and `LOGIN_FAILED`: not
+one incident transition was recorded, while the backend README listed "every
+state-changing route writes an audit log entry" under **rules that are not
+negotiable** and NFR-SEC-11 requires an append-only trail retained 90 days. The
+system was quietly violating a rule it stated.
+
+Now every outcome is recorded — `INCIDENT_CREATED`, `INCIDENT_TRANSITION`,
+`INCIDENT_TRANSITION_DENIED` and `INCIDENT_TRANSITION_REPLAYED` — with actor,
+IP, the from/to pair and, on a refusal, the status code and reason.
+
+**Refusals are audited, and that is the point.** "A guard tried to dismiss an
+incident" is worth more to a security review than the successes around it, and
+it is exactly the record that disappears when auditing happens only on the happy
+path. It needs a rollback first and a commit of its own, because the refusal
+must survive while the half-applied change must not.
+
+Validation moved into `_validate_and_stage` so the audit wrapper around it stays
+readable: every refusal is raised in one function and caught in one place.
+
+**A real async-ORM trap, found by the tests.** Auditing a refusal returned
+**500** instead of the 403 it was recording. `db.rollback()` expires every
+loaded instance, so reading `current_user.user_id` afterwards triggered a lazy
+reload outside the greenlet context and SQLAlchemy raised `MissingGreenlet` —
+the audit of a refusal was destroying the refusal. Both handlers now capture the
+actor id as a plain value before any rollback can expire it. Worth remembering
+generally: **anything read after a rollback must already be a plain value.**
+
+**Verified in the database, not just in assertions.** After a suite run,
+`audit_logs` holds 229 `INCIDENT_TRANSITION`, 109 `INCIDENT_CREATED`, 28
+`INCIDENT_TRANSITION_DENIED` and 6 `INCIDENT_TRANSITION_REPLAYED` rows against
+the previous two action types. Tests read the table directly, because there is
+no audit-browser endpoint yet — that is M13, task 6.6 — and the trail has to
+exist in the store rather than merely in a response. One test asserts a refused
+dispatch leaves `guard_id` untouched, which is the case the rollback ordering
+exists for.
+
+> **The other half of NFR-SEC-11 is not done.** "Append-only (no UPDATE/DELETE
+> grants)" is a database grant on a restricted role, and retention is a
+> scheduled job. Both are deployment concerns belonging to M13 rather than to
+> this endpoint, and neither is implied by the rows now being written.
+
+
+**Still open in Phase 1:** 1.16, and the remainder of 1.17 —
 the malformed-`camera_id` 500, the `actor_id` FK, `language` on `UserOut`, and
 the dead `UserCreate` schema.
 
