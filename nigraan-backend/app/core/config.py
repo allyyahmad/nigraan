@@ -47,6 +47,22 @@ class Settings(BaseSettings):
     # failures accumulated forever.
     FAILED_WINDOW_MINUTES: int = 10
 
+    # ── Pipeline implementation selection (plan §3.1) ─────────────────────────
+    # Which Tier-1 and Tier-2 implementation the pipeline builds at start-up.
+    # `heuristic` / `scripted` are the stubs that let every non-GPU phase
+    # proceed; `onnx` / `videomae` arrive with the trained weights in Phase 5.
+    #
+    # **Swapping the real model in is this setting plus a file drop.** No call
+    # site anywhere names a concrete implementation, which is the property that
+    # makes the GPU deferral in plan §3 work at all.
+    TIER1_IMPL: str = "heuristic"
+    TIER2_IMPL: str = "scripted"
+    # Where Phase 5 drops the exported models. Read only by the ONNX
+    # implementations; a missing file falls back to the stub rather than
+    # crashing the pipeline, and says so at WARN.
+    TIER1_MODEL_PATH: str = "/srv/models/tier1_screener.onnx"
+    TIER2_MODEL_PATH: str = "/srv/models/tier2_videomae.onnx"
+
     MINIO_ENDPOINT: str = "localhost:9000"
     MINIO_ACCESS_KEY: str = "minioadmin"
     # MinIO's own well-known dev default. Overridden by docker-compose secrets
