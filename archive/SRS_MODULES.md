@@ -1,5 +1,16 @@
 # Nigraan — SRS Module Specifications (M01–M13)
 
+> ## ⛔ SUPERSEDED — DO NOT USE AS A SOURCE OF TRUTH
+>
+> This is SRS_MODULES v1.0, kept only as a historical record.
+> **The current document is `docs/MODULES_v2.md` — always read the version in the repository.**
+>
+> Its own header says "Baselined", which was true when written and is not now.
+>
+> Nothing in `archive/` is maintained. Where it disagrees with `docs/`,
+> `docs/` is correct and this file is simply out of date. See the root
+> `README.md` for the current document chain.
+
 **Project:** Nigraan — AI-Powered Surveillance & Crime Detection System
 **Document Type:** Software Requirements Specification (SRS)
 **Section:** Module Specifications (M01 – M13)

@@ -1,13 +1,14 @@
-# Nigraan — Project Scope Document (v2.1)
+# Nigraan — Project Scope Document
 
 > **Project Title:** Nigraan — Edge-AI Surveillance for Bounded Premises
 > **Institution:** COMSATS University Islamabad (CUI), Islamabad Campus
 > **Programme:** Bachelor of Science in Data Science (2023–2027)
-> **Document Version:** 2.2
-> **Date:** 2026-08-06
+> **Document Version:** 2.3
+> **Date:** 2026-09-05
 > **Project Category:** C (Problem Solving and Artificial Intelligence) — with elements of B (Web Application) and H (Image Processing)
+> **Status:** CURRENT — the scope contract for the whole chain. Realigned to `IDEA.md` v1.3.
 > **Replaces:** SCOPE.md v1.0 (archived) · supersedes SCOPE_v2.md v2.0 (2026-05-04)
-> **Source-of-truth:** `IDEA.md` v1.1 — every claim in this document inherits from IDEA.md and must not contradict it.
+> **Source-of-truth:** `IDEA.md` v1.3 — every claim in this document inherits from IDEA.md and must not contradict it.
 > **Revision rationale:** §25.
 
 ---
@@ -893,23 +894,26 @@ If schedule pressure requires cutting, features are cut **in this order**, and t
 
 ## 24. Document Lineage
 
+Numbering matches `IDEA.md` §19 exactly. Where the two disagree, IDEA wins and this table is corrected.
+
 | Step | Document | Status |
 |---|---|---|
-| 1 | `IDEA.md` v1.1 | **CURRENT — source of truth** |
-| 2 | **`SCOPE_v2.md` v2.1** *(this document)* | **CURRENT** |
-| 3 | `SRS_v2.md` | Realignment to IDEA v1.1 / SCOPE v2.1 pending |
-| 4 | `MODULES_v2.md` | Realignment pending |
-| 5 | `WORKFLOW_v2.md` | Realignment pending |
-| 6 | `TECH_STACK_REVIEW.md` | Realignment pending |
-| 7 | `IMPLEMENTATION_PLAN.md` | To be superseded by the next-phase plan |
-| 8 | `SDS_UPDATE_PLAN.md` | Re-run after the chain realigns |
-| 9 | `DATA_PLAN.md` | To be written *(blocking week 1)* |
-| 10 | `EVAL_PLAN.md` | To be written *(blocking week 1)* |
-| 11 | `PILOT_PLAN.md` | To be written |
-| 12 | `RUNBOOK.md` | To be written |
-| 13 | `SECURITY.md` | To be written |
-| 14 | *(Decision records)* | Held in `SRS_v2.md` **Appendix A** (BDR-001, backend choice) and **Appendix B** (BDR-002 … BDR-007). Kept inside the SRS rather than a separate directory, so the chain stays at one file per artefact. |
-| — | `SCOPE.md` v1.0 · `SRS.md` v1.0 · `SRS_MODULES.md` v1.0 · `WORKFLOW.md` v1.0 | ARCHIVED — kept for evolution reference |
+| 1 | `IDEA.md` | **CURRENT — source of truth** |
+| 2 | **`SCOPE_v2.md`** *(this document)* | **CURRENT** |
+| 3 | `SRS_v2.md` | **CURRENT** — realigned; holds the decision records |
+| 4 | `MODULES_v2.md` | **CURRENT** — realigned |
+| 5 | `WORKFLOW_v2.md` | **CURRENT** — realigned |
+| 6 | `TECH_STACK_REVIEW.md` | **CURRENT** — realigned |
+| 7 | `IMPLEMENTATION_PLAN.md` | **CURRENT** — the phased plan the team works from |
+| 8 | `SDS_UPDATE_PLAN.md` | **CURRENT** — change list for the Word SDS deliverable |
+| 9 | `DATA_PLAN.md` | **To be written — blocks Phase 5.** Milestone 0.5 in §23 |
+| 10 | `EVAL_PLAN.md` | **To be written — blocks Phase 5 and SC-1.** Milestone 0.5 in §23 |
+| 11 | `WBS.md` | Schedule absorbed into §23 and `IMPLEMENTATION_PLAN.md` §12; buffer is plan Phase 7. **Only the descope ladder remains unwritten** |
+| 12 | `PILOT_PLAN.md` | To be written |
+| 13 | `RUNBOOK.md` | To be written |
+| 14 | `SECURITY.md` | To be written |
+| 15 | *(Decision records)* | Held in `SRS_v2.md` **Appendix A** (BDR-001, backend choice) and **Appendix B** (BDR-002 … BDR-009). Kept inside the SRS rather than a separate `ADR/` directory, so the chain stays at one file per artefact. |
+| — | `SCOPE.md` v1.0 · `SRS.md` v1.0 · `SRS_MODULES.md` v1.0 · `WORKFLOW.md` v1.0 · `SDS_v2.md` | ARCHIVED in `archive/` — kept for evolution reference, superseded in full |
 
 **Rule:** No document below this one in the chain may contradict it. If a contradiction is discovered, `IDEA.md` and this document are updated first, then everything downstream is realigned.
 
@@ -931,7 +935,8 @@ If schedule pressure requires cutting, features are cut **in this order**, and t
 | | | **Operational tooling added to scope**: CI, structured logging, backup and restore, RTSP simulator, one-command deployment (§6.1, §9, §14) | Converts maintainability claims from assertions into evidence |
 | | | **Ownership rebalanced** (M09 → Hashir, M12 → Ali); **methodology reordered** so a thin vertical slice completes first; **Phase 0 de-risking and Phase 6 buffer added**; **descope ladder written** (§16, §17, §21) | Platform bottleneck removed from the critical path; integration risk moved earlier; slack declared rather than assumed |
 | **2.2** | 2026-08-06 | **§4 item 5 rewritten** from "confidence-tiered triage" to the priority-tiered routing that is actually specified — CRITICAL auto-dispatch, HIGH to both queues, operator dispatch authority, and the two escalation timers (BDR-008) | The section promised that high-confidence events go straight to command. No such path existed in the state machine, so the scope document was describing a system nobody had specified |
+| **2.3** | 2026-09-05 | **§24 lineage table rewritten to agree with `IDEA.md` §19 row for row** — the two had diverged into 14 rows versus 15, disagreeing on `WBS.md`, on `ADR/`, and on every status. The decision-record row extended from BDR-002 … BDR-007 to **BDR-009**, so a reader following it no longer misses operator dispatch and LAN-primary delivery. `DATA_PLAN.md` and `EVAL_PLAN.md` marked as blocking Phase 5 and cross-referenced to the §23 milestone that has gone undelivered. A **Status** line added to the header, and the version removed from the H1 title, which said v2.1 while the version line said 2.2 | Two lineage tables that disagree are worse than one, because each looks authoritative |
 
 ---
 
-*End of SCOPE_v2.md — version 2.2, 2026-08-06.*
+*End of SCOPE_v2.md — version 2.3, 2026-09-05.*

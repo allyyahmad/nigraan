@@ -1,10 +1,10 @@
 # Nigraan — Implementation Plan
 
-> **Version:** 2.3
-> **Date:** 2026-08-16
-> **Source-of-truth chain:** `IDEA.md` v1.2 → `SCOPE_v2.md` v2.2 → `SRS_v2.md` v2.4 → `MODULES_v2.md` v2.3 → `WORKFLOW_v2.md` v2.4 → `TECH_STACK_REVIEW.md` v1.1
+> **Version:** 3.3
+> **Date:** 2026-09-05
+> **Source-of-truth chain:** `IDEA.md` v1.3 → `SCOPE_v2.md` v2.3 → `SRS_v2.md` v2.5 → `MODULES_v2.md` v2.4 → `WORKFLOW_v2.md` v2.5 → `TECH_STACK_REVIEW.md` v1.2
 > **Supersedes:** v1.0 (2026-05-05), which planned the 30% milestone against the v2.0 document chain
-> **Status:** Draft for team confirmation
+> **Status:** CURRENT — Phase 1 complete, Phase 2 next. Document-chain audit applied at v3.3.
 
 ---
 
@@ -29,11 +29,67 @@ This version replaces it entirely. It is built around three constraints the team
 | `docs/` | ✅ **Aligned** | Seven documents, all realigned to v2.1. This file was the last one outstanding |
 | `nigraan-backend/` | 🟡 **Substantial, drifted** | FastAPI app with `/api/v1` prefix; `auth` (router/service/deps), `incidents` (router/service/state_machine), `cameras` router; SQLAlchemy models for User/AuditLog/Camera/Incident/IncidentEvent; alembic `001_initial`; Redis client; audit helper. **No Zone model. No docker-compose. Drifted per §1.2** |
 | `nigraan-ai/` | 🟡 **Two of five stages** | `run_two_stage_gatekeeper.py` (Bouncer 1 MOG2 + Bouncer 2 YOLOv8n), one notebook, PyTest on decision logic. No Bouncer 3, motion stack, Tier-1, Tier-2, zone engine, weapon detector or Re-ID |
-| `nigraan-frontend/` | ✅ **Rich** | 25-component operator module, RTK Query store, auth flow, mock data layer, socket stub, command palette, theme toggle. `tsc` clean, 8/8 tests pass |
-| `nigraan-mobile/` | ✅ **Functional** | 6 screens (login, guard home, incident detail, panic, history, settings), offline queue, auth + incident slices, mock API. `tsc` clean |
-| **Domain types** | ✅ **Aligned 2026-08-05** | `nigraan-frontend/src/types/index.ts` and `nigraan-mobile/types/index.ts` both match SRS_v2 §7.1 (v2.1) |
+| `nigraan-frontend/` | 🟠 **Substantial but mock-backed** | ~10,000 lines: 25-component operator module, RTK Query store, auth flow, command palette, theme toggle. **Talks to a mock layer, not the API** — `VITE_USE_MOCKS` defaults on, and the 8 passing tests exercise the mocks. `tsc` clean. Needs restructuring before it can consume the real contract (see Phase 2.5) |
+| `nigraan-mobile/` | 🟠 **Demo scaffolding** | ~3,300 lines, 6 screens, offline queue, mock API. `tsc` clean, but it **calls three endpoints that do not exist** (`/incidents/my`, `/incidents/transition`, `/guards/panic`). Built in a single pass for a milestone demo and slated for rebuild, not repair (Phase 4.9) |
+| **Domain types** | ✅ **Aligned 2026-08-05** | Both `types/index.ts` files match SRS_v2 §7.1. **They are not a source of truth** — see the note below |
 
-### 1.2 Drift register — code that disagrees with the v2.1 documents
+> **The frontend is not a contract.** Task 1.4 originally said to verify the
+> Pydantic schemas "field-for-field against `nigraan-frontend/src/types/index.ts`".
+> That is backwards: the frontend is stale demo code awaiting rebuild, and using
+> it as the reference would let its staleness propagate into the API. **The ERD
+> (SRS_v2 §7.1) is the contract**; the type files are downstream of it and are
+> corrected to match, never consulted to decide.
+>
+> Where an earlier decision cited those files as corroboration — the D10
+> `ZoneSchedule` question — the conclusion still holds, because the ERD and §7.4's
+> index plan said the same thing independently. The method was wrong even where
+> the answer was right.
+
+### 1.1a Client audit — 2026-08-16
+
+Both clients were read in full. The summary matters because the plan had their
+difficulty **backwards**.
+
+**`nigraan-frontend` — 6,970 authored lines** (plus 3,016 of regenerated shadcn
+primitives, which are not maintained code).
+
+| Finding | Detail |
+|---|---|
+| **One of four role surfaces exists** | `/operator` is built. `/command`, `/admin` and `/analytics` are all `PlaceholderPage` |
+| **No data layer beyond auth** | `store/api/` contains exactly one file, `authApi.ts`. `baseApi` declares tag types for Incident, Camera, User, Notification, Evidence and Trail — **and defines endpoints for none of them** |
+| **The operator module does not use the API at all** | All 3,205 lines import fixtures from `data/mock.ts` directly. One RTK Query hook exists in the whole application, in `LoginPage`. There is no `fetch` or `axios` call anywhere |
+| **A parallel type vocabulary** | The UI is typed against `Alert` and `Camera` from `data/mock.ts`, not the ERD-aligned `types/index.ts`. `Alert` carries **10 fields against the ERD's 24** |
+| **The missing fields are the ones with MUST requirements** | `source` (BDR-003 — the only way to distinguish a rule-raised Intrusion), `auto_verified` (FR-M06-02b requires a Recall action whenever true), `is_stale` (FR-M06-14 forbids showing it as live), `weapon_signal`, `guard_outcome`, `contributing_sources` |
+| **`AlertStatus` covers 3 of 8 statuses** | The operator UI cannot represent `DETECTED`, `DISPATCHED`, `ACKNOWLEDGED`, `ON_SCENE` or `RESOLVED` |
+| **`CameraStatus` conflicts outright** | `"online" \| "offline" \| "degraded"` against the backend's `HEALTHY \| DEGRADED \| OFFLINE` |
+| Denormalised fixtures | `Alert` embeds `cameraName`, `zone` and `thumbnail`; the API returns ids |
+| `LandingPage.tsx` is 1,114 lines | The largest file in the repository is marketing copy |
+
+**`nigraan-mobile` — 3,331 lines. Materially healthier**, and the plan
+mischaracterised it.
+
+| Finding | Detail |
+|---|---|
+| **Types against the ERD** | `incident_id`, `crime_class`, `source`, snake_case throughout. All eight statuses. `CameraStatus` casing correct |
+| **Sound architecture** | RTK Query with a swappable `baseQuery`, AsyncStorage-backed offline queue with retry counts, `expo-secure-store`, `client_action_id` generation |
+| **Closer to spec than the backend is** | It calls `POST /incidents/transition` — which is what FR-M06-05 mandates and the backend does not implement |
+| Blocked by three things | A mock `baseQuery` intercepting every call; three endpoints that never existed (`/incidents/my`, `/incidents/transition`, `/guards/panic`); a client-side copy of the state machine in `GUARD_TRANSITIONS` |
+
+> **The consequence for the plan.** Task 4.9 called the guard app a rebuild and
+> Phase 2.5 called the web client a de-mocking. It is the other way round: the
+> **mobile app needs rewiring** — swap the baseQuery, align three routes, delete
+> the duplicated state machine — while the **operator module needs its data model
+> rebuilt**, because its types, its status vocabulary and its camera states all
+> disagree with the contract, and the fields it never modelled are the ones
+> carrying MUST requirements. Both estimates are corrected below.
+>
+> What survives in the web client is real and worth keeping: the component tree,
+> the layout, the command palette, the theming, the shadcn primitives. What has to
+> go is the fixture layer and the type vocabulary built on it.
+
+---
+
+### 1.2 Drift register — code that disagrees with the locked documents
 
 Every row is a defect against the locked chain. **These are Phase 1; nothing else starts until they are closed**, because every later phase writes against these shapes.
 
@@ -59,9 +115,56 @@ Every row is a defect against the locked chain. **These are Phase 1; nothing els
 | **D18** | `CrimeClass` enum | 5 values | 7 — adds `UNCLASSIFIED`, `CAMERA_OFFLINE` | FR-M03-17, FR-M02-04a. **Both `types/index.ts` files are already updated; the SQLAlchemy enum is not** |
 | **D19** | `IncidentSource` | *(absent)* | 4 values incl. `SYSTEM` | System-raised incidents have no source value to carry |
 | **D20** | `auth/service.py` | Deactivation flips `is_active` only | Blacklist tokens **and force-close sockets** within 5 s; `SESSION_REVOKED` audit | FR-M01-13/14/15 — today "revoked" means ~15 min of API access and an open live feed |
-| **D21** | *(nothing)* | — | Assistant defaults to the **local** model; cloud off-by-default and redacted | FR-M12-09/10 — incident specifics must not leave the premises by default |
+| **D21** | *(nothing)* | — | Assistant defaults to the **local** model; cloud off-by-default and redacted | FR-M12-12/13 — incident specifics must not leave the premises by default |
 | **D22** | *(nothing)* | — | Export reads **blurred** copies; 180-day retention on the export directory | FR-M10-09a/09b — otherwise the nightly job builds an unexpiring unblurred archive |
 | **D23** | *(nothing)* | — | Backup covers **MinIO evidence**, or documents its exclusion | FR-M13-08a — a database-only restore yields records whose every clip is a broken link |
+| **D24** | *(nothing)* | 9 of the ERD's 16 entities exist | `evidence_records`, `notifications`, `panic_alerts`, `persons`, `person_sightings`, `model_evaluations`, `assistant_queries`; and `incidents.person_id` | ERD §7.1 — **added 2026-08-16**. See the note below |
+| **D25** | `incidents/router.py` | **Seven verb endpoints** (`/verify`, `/dismiss`, `/dispatch`, `/ack`, `/enroute`, `/onscene`, `/resolve`) | **One** `POST /incidents/{id}/transitions` | FR-M06-05, which gives the reason: "so the state machine is enforced at exactly one point in the code". It is currently enforced in seven. `/ack` and `/enroute` map to the *same* transition, so calling both returns 409 |
+| **D26** | `incidents/service.py` | `client_action_id` is never written — **0 of 39 event rows carry one** | Endpoint accepts it, stores it, and a replay returns the **original result** | FR-M06-06. The column and unique index exist; nothing populates them, so the guard never fires and the mobile double-apply is still live |
+| **D27** | `state_machine.py` | `DISMISSED` only from `PENDING_VERIFICATION`; every incident enters at `PENDING_VERIFICATION`; `VERIFIED → DISPATCHED` is SECURITY_COMMAND only | `DISMISSED` from `PENDING_VERIFICATION`, `VERIFIED` and `DISPATCHED`; **CRITICAL enters at `VERIFIED`**; dispatch permitted to **OPERATOR and SECURITY_COMMAND** | FR-M06-03 and **FR-M06-03a**. The last is the operator-latency correction made to the documents and never to the code |
+| **D28** | `incidents/router.py` | No recall, no reopen | Recall a CRITICAL auto-dispatch; reopen a dismissal within 24 h | FR-M06-02b, FR-M06-13. `/reopen` returns 404 today |
+| **D29** | `incidents/*` | **No transition writes an audit row** — `audit_logs` holds only `LOGIN`/`LOGIN_FAILED` | Every state-changing route audits | NFR-SEC-11, and the backend README's own "not negotiable" rule 6. The system silently violates a rule it states |
+| **D30** | `incidents/router.py` | `guard_outcome` is never captured; resolve returns `None` | `/resolve` records it | ERD §7.1. It is the only field ground truth the system ever receives, and M10's precision measurement depends on it |
+| **D31** | `auth/router.py` | Hard lockout after 5 failures, **no per-IP limiter** | Per-IP rate limit evaluated **before** lockout; progressive delay for OPERATOR | FR-M01-04/05, **M01-R3** — which names this exact hazard: lockout as a denial-of-service against the control room |
+| **D32** | `models/incident.py`, `cameras/router.py`, `schemas/auth.py` | `IncidentEvent.actor_id` is a bare UUID and takes a magic `UUID(int=0)` for system actions; two unhandled `500`s (malformed `camera_id` filter, dispatch to a non-existent guard); `UserOut` omits `language`; `UserCreate` exists with no endpoint | FK on `actor_id`; `4xx` for bad input; `language` exposed; user management or the dead schema removed | ERD §7.1; a 500 on user input is a defect in any case |
+| **D33** | `models/user.py`, ERD §7.1 | **No on-duty field on `USER`** | Duty state, and a position or zone assignment | FR-M06-02a dispatches CRITICAL "to the nearest **on-duty** guard"; FR-M06-04a auto-assigns "the nearest **on-duty** guard"; FR-M06-04b flags `UNASSIGNABLE` when none is found. **Three requirements depend on a roster the ERD never modelled** — and the guard app already has a duty toggle posting to `/guards/duty-status`, an endpoint that does not exist. Blocks auto-dispatch, which is why the CRITICAL fast path currently stops at `VERIFIED` |
+| **D34** | `nigraan-frontend/src/store/baseApi.ts`, `.env.example` | `baseUrl` is `http://localhost:8000` — the API serves every route under `/api/v1`, so **every** web request 404s | `http://localhost:8000/api/v1` | Backend `app/main.py`. Undetected because `VITE_USE_MOCKS` defaults to **true**, so no request had ever left the browser. **Fixed** while writing `DEMO_SCRIPT.md` §1; flipping the mocks default is Phase 2.5 |
+
+> **On D24 and D25-D32 — the register had a blind spot, twice.** It was built by
+> diffing the *existing models* against the documents. That method cannot see two
+> whole categories: entities with no model to diff (D24), and **behaviour**, which
+> has no model at all (D25-D32).
+>
+> The consequence was concrete. Phase 1 closed twenty-four schema items and left
+> the incident lifecycle — the one module in the system with real business logic —
+> violating its specification in eight ways, while the plan said "no new feature
+> work should be written against the current shapes", implying a clean base.
+> D25-D32 were found by reading `incidents/` line by line and driving the live API,
+> not by diffing anything.
+>
+> **Most were scheduled**, in Phase 4 tasks 4.1-4.3 — so this is a sequencing and
+> registration failure rather than an omission. They are now Phase 1, because
+> Phase 2's triage consumer creates incidents and drives this state machine:
+> building it against the current one means rewriting both.
+>
+> **On D24 specifically.** The register was written by diffing the *existing*
+> models against the documents, so it never caught the entities that have no model
+> to diff.
+> Seven of the ERD's sixteen are absent, and `incidents.person_id` — the
+> operator-selected trail subject — is absent from both the model and this
+> register.
+>
+> This matters immediately for one of them: **D17 says to add three columns to
+> `evidence_records`, a table that has never existed.** That item cannot be
+> closed as written, so `evidence_records` is created in migration `002` with
+> the D17 columns present from the start.
+>
+> The remaining six are **not** Phase 1 work. A table with no writer is
+> speculative, and each belongs with the feature that fills it: `notifications`
+> with dispatch (Phase 2), `panic_alerts` with M11 (Phase 4), `persons` +
+> `person_sightings` + `incidents.person_id` with Re-ID (Phase 5), and
+> `model_evaluations` + `assistant_queries` with M10/M12 (Phase 6). They are
+> recorded here so their absence is a scheduled fact rather than a discovery.
 
 > **On D6 specifically.** `nigraan-mobile` already enqueues a failed transition for retry and now sends a `client_action_id` with it. The server currently ignores that field. Until D6 lands, a transition that reached the server but whose response was lost gets applied twice on flush. The client half of this contract is done; the server half is not.
 
@@ -167,22 +270,60 @@ Effort is in person-hours. Phases are ordered by dependency; where two phases ar
 
 | # | Task | Output |
 |---|---|---|
-| 1.1 | Alembic `002_realign_v21` closing D1–D11 | Migration applies cleanly on a fresh DB and on top of `001` |
+| 1.1 | Alembic **`002_new_tables`** (additive) and **`003_realign_existing`** (alterations), together closing D1–D11 | Both apply cleanly on a fresh DB and on top of `001`, and both round-trip |
 | 1.2 | `Zone` + `ZoneSchedule` models, `MissedDetection`, `GatekeeperMetric` | D10, D11 closed |
-| 1.3 | `client_action_id` on `incident_events` with a **unique index**, and transition endpoint returns the current incident on replay instead of 409 | D6 closed; mobile offline queue becomes correct |
-| 1.4 | Pydantic schemas regenerated to match; verify field-for-field against `nigraan-frontend/src/types/index.ts` | API and clients agree |
+| 1.3 | `client_action_id` on `incident_events` with a **unique index** | Column and index only. The endpoint half moved to **1.12**, which is where it always belonged — this task's original wording also promised the endpoint, duplicating Phase 4.2, and that ambiguity caused 1.3 to be recorded as complete when only the schema half was done |
+| 1.4 | Pydantic schemas regenerated to match; verify field-for-field against **the ERD (SRS_v2 §7.1)**, then correct the two `types/index.ts` files to match the result | API and clients agree, with the ERD as the single reference |
 | 1.5 | **`docker-compose.yml`** — Postgres 15, Redis 7 **with AOF**, MinIO, API, worker. Restart policies + health checks | D13 closed |
 | 1.6 | **`Makefile`** — `make up`, `make seed`, `make demo`, `make test`, `make migrate` | One-command startup |
 | 1.7 | **Seed script** — 5 users (one per role, guard set to `language=UR`), 8 cameras, 3 zones, 12 incidents spanning every status | Demo has content on first boot |
 | 1.8 | GitHub Actions CI — pytest + tsc + vitest on push | Regressions caught |
 | 1.9 | JWT signing moved to **RS256** with a generated keypair; private key mounted as a Docker secret, public key used for verification (D14) | NFR-SEC-1 |
-| 1.10 | Migration covers **D15–D19**: incident routing/state columns, `COVERAGE_GAP`, evidence original fields, expanded `CrimeClass` and `IncidentSource` enums | BDR-008/009 |
+| 1.10 | Migrations cover **D15–D19 and D24's Phase-1 part**: incident routing/state columns, `COVERAGE_GAP`, `evidence_records` with its original-clip fields, expanded `CrimeClass` and new `IncidentSource` | BDR-008/009 |
+| **1.11** | **Single `POST /incidents/{id}/transitions`** with `{to, reason?, client_action_id?}`, role-guarded per target, replacing all seven verb endpoints | **D25** · FR-M06-05 |
+| **1.12** | **Idempotent replay** — a repeated `(incident_id, to, client_action_id)` returns the **original result**, not 409. Completes the endpoint half of 1.3 | **D26** · FR-M06-06 |
+| **1.13** | State machine corrected: `DISMISSED` from `PENDING_VERIFICATION`/`VERIFIED`/`DISPATCHED`; **CRITICAL enters at `VERIFIED`**; `VERIFIED → DISPATCHED` permitted to **OPERATOR and SECURITY_COMMAND** | **D27** · FR-M06-03/03a |
+| **1.14** | Recall a CRITICAL auto-dispatch; reopen a dismissal within 24 h; bounded rejection reason | **D28** · FR-M06-02b, FR-M06-13, FR-M06-17 |
+| **1.15** | **Audit row on every state change**, and `guard_outcome` captured on resolve | **D29, D30** · NFR-SEC-11 |
+| **1.16** | Per-IP rate limit **before** account lockout; progressive delay for OPERATOR | **D31** · FR-M01-04/05, M01-R3 |
+| **1.17** | `actor_id` FK; the two unhandled `500`s return `4xx`; `language` on `UserOut`; the dead `UserCreate` schema either gets an endpoint or goes | **D32** |
+
+> **Why 1.1 is two migrations, not one.** The plan originally specified a single
+> `002_realign_v21`. Splitting it is the better shape, because the two halves
+> have different risk profiles and different failure modes:
+>
+> - **`002_new_tables` is additive only** — `CREATE TYPE` and `CREATE TABLE`.
+>   It cannot lose data, its downgrade is a clean drop, and it can be reviewed
+>   by reading the ERD.
+> - **`003_realign_existing` alters live tables** — renaming
+>   `weapon_present`, converting `incidents.camera_id` from `String` to a real
+>   FK, replacing free-text `dismiss_reason` with a bounded enum. Each of those
+>   can destroy data if it is wrong, and `ALTER TYPE … ADD VALUE` has
+>   transaction rules the additive half never touches.
+>
+> Combined, a mistake in the risky half rolls back the safe half with it, and a
+> reviewer has to hold both in mind at once. Split, `003` can be reverted on its
+> own, and the new tables — which nothing yet writes to — stay put.
+
+> **Why 1.11-1.17 are here and not in Phase 4.** Most of this was already
+> scheduled — 4.1, 4.2 and 4.3 covered the state machine, the single endpoint and
+> the timers. It moves forward for one reason: **Phase 2 builds the triage
+> consumer, and that consumer creates incidents and drives this state machine.**
+> Writing it against a machine that enters at the wrong state, refuses operator
+> dispatch and silently discards idempotency keys means rewriting both later.
+>
+> The rest — audit rows, `guard_outcome`, the two 500s, rate limiting — was in no
+> phase at all, because a register built by diffing models cannot see behaviour.
+>
+> **Escalation timers stay in Phase 4** (4.3). They need Celery Beat sweeps and a
+> notification path that does not exist until then, so pulling them forward would
+> buy nothing.
 
 #### Progress — 2026-08-16
 
-**Done: 1.5, 1.6, 1.8.** Infrastructure was taken first, ahead of 1.1, because a
-migration cannot be tested without a database to run it against, and hand-rolled
-local Postgres is exactly the fragility D13 exists to remove.
+**Done: all ten tasks, 1.1-1.10.** Infrastructure was taken first, ahead of 1.1,
+because a migration cannot be tested without a database to run it against, and
+hand-rolled local Postgres is exactly the fragility D13 exists to remove.
 
 - `docker-compose.yml` — Postgres 15, Redis 7 with AOF, MinIO, a one-shot bucket
   initialiser, api, worker. Health-gated `depends_on` throughout; `up --wait`
@@ -195,17 +336,58 @@ local Postgres is exactly the fragility D13 exists to remove.
   both Redis, whose durability BDR-004 already mandates.
 - 1.8 was completed earlier: four CI jobs, one per package, all green.
 
-**Defect found and fixed: `001_initial` had never successfully run.** It
-pre-created each enum type and then re-declared the same values inline inside
-`op.create_table`, where SQLAlchemy's default `create_type=True` emitted a second
-`CREATE TYPE` and aborted with `type "userrole" already exists`. Because Postgres
-DDL is transactional the whole migration rolled back, leaving an empty database
-and no clue as to why. Every column now references the pre-created object with
-`create_type=False`.
+**Task 1.2 — new tables. D10, D11 and D16 closed.** `Zone`, `CoverageGap`,
+`GatekeeperMetric` and `MissedDetection`, with the two indexes §7.4 mandates and
+one it does not (see below). Additive only: no existing table is touched, so
+`make demo` keeps working at every commit and the alterations stay in one place.
 
-This is the first thing the one-command startup bought us. The bug was
-unreachable while standing up a database was a manual chore — which is the
-argument for D13 being ranked the biggest demo risk in the repo, made concrete.
+- **`ZoneSchedule` is a payload shape, not a table.** D10's wording ("`Zone`,
+  `ZoneSchedule` models") reads as two tables, but all three authorities agree
+  it is one: the ERD gives `ZONE.active_schedule` as `json "days + time
+  windows"`, §7.4's index plan lists no `zone_schedules`, and the frontend type
+  already models it as `ZoneSchedule[]` with no id and no foreign key. It is
+  therefore a validated Pydantic shape in `app/schemas/zone.py` over a JSONB
+  column. A child table would add a join and a second write path to a structure
+  only ever read whole, alongside its zone, by an engine that caches it.
+- Polygon coordinates are **normalised** to 0.0–1.0, not pixels, because
+  FR-M02-03 allows sub-stream ingestion at a different resolution — a
+  pixel polygon would silently describe a different region the moment
+  ingestion switched streams.
+- `coverage_gaps` gets an index not in §7.4, which predates D16. The one
+  question the table exists to answer is a per-camera range scan.
+
+**Two defects found and fixed. Both were invisible before D13 closed.**
+
+*`001_initial` had never successfully run.* It pre-created each enum type and
+then re-declared the same values inline inside `op.create_table`, where
+SQLAlchemy's default `create_type=True` emitted a second `CREATE TYPE` and
+aborted with `type "userrole" already exists`. Postgres DDL being transactional,
+the whole migration rolled back — an empty database and no clue as to why. Every
+column now references the pre-created object with `create_type=False`.
+
+*Every incident insert failed.* SQLAlchemy persists enum **member names** by
+default, so `CrimeClass.FIGHTING = "Fighting"` was written as `'FIGHTING'` into
+a type whose labels are `'Fighting'`, `'Assault'`, … — the values SRS_v2 §7.1
+and both frontend type files specify. The result was
+`invalid input value for enum crimeclass: "FIGHTING"` on **every** write to
+`incidents`, i.e. the feature did not work at all against a real database.
+`CrimeClass` is the only enum where name and value differ; the other eight
+satisfied the rule by coincidence. Fixed with a shared `values_callable`
+(`app/db/base.py::enum_values`) applied to **all nine** enum columns rather than
+only the broken one, so the next display-cased enum cannot reintroduce it, and
+guarded by a test that walks `Base.metadata` and fails on any column persisting
+names.
+
+Both bugs were unreachable while standing up a database was a manual chore. That
+is the argument for D13 being ranked the biggest demo risk in the repo, made
+concrete rather than asserted — and the second bug means no incident could ever
+have been recorded, which no amount of code review had caught.
+
+> **Warning for task 1.1.** `alembic revision --autogenerate` emits
+> `sa.Enum(..., name="crimeclass")` with **no** `create_type=False` for types
+> that already exist. Migration `002` written from raw autogenerate output will
+> fail exactly the way `001` did. Add the flag by hand, or pre-create and
+> reference as `001` now does.
 
 **Verified, not assumed:** `up --wait` exits 0 with all six services healthy ·
 `001` round-trips (upgrade → downgrade → upgrade, ending at 6 tables / 5 enum
@@ -216,11 +398,500 @@ types / version `001`, with the downgrade dropping every table and type) ·
 the `nigraan` bucket exists and is private · `make test` and `make lint` pass
 inside the container.
 
-**Still open in this phase:** 1.1–1.4, 1.7 (seed), 1.9 (RS256), 1.10. `make
-demo` therefore brings up a stack whose database is migrated but empty; seed
-data joins the `demo` chain in 1.7.
+**Verified for 1.2:** all four tables register in `Base.metadata` ·
+autogenerate proposes exactly those four tables and three indexes with no
+spurious diff and no proposed drop · an `Incident` round-trips through Postgres
+storing `'Fighting'` and reading back as `CrimeClass.FIGHTING` · 27 tests pass
+locally and in the container, up from 1.
 
-**Exit:** `git clone && make demo` brings up the stack with data, on a machine that has only Docker. Migration `002` round-trips (`upgrade` then `downgrade`).
+**Tasks 1.1, 1.3, 1.4 and 1.10 — the schema is now aligned.** Two migrations,
+split as argued above.
+
+- **`002_new_tables`** — `zones`, `coverage_gaps`, `gatekeeper_metrics`,
+  `missed_detections`, `evidence_records`, plus the `gapcause` and
+  `gatekeeperstage` types. **D10, D11, D16, D17** and D24's Phase-1 part.
+- **`003_realign_existing`** — `users.language`; `cameras` loses
+  `is_ptz_capable`, gains `prefer_substream`, and `zone_id` becomes a real FK;
+  `incidents` gets `weapon_signal`, `source`, `zone_id`, `guard_outcome`,
+  `correlation_id`, a bounded `dismissal_reason`, the six BDR-008 routing
+  columns and a `camera_id` FK; `incident_events` gets `client_action_id` and
+  `correlation_id`; `crimeclass` gains `UNCLASSIFIED` and `CAMERA_OFFLINE`.
+  **D1-D9, D15, D18, D19.**
+- **1.3 is closed inside `003`.** `client_action_id` carries a *partial* unique
+  index on `(incident_id, client_action_id) WHERE client_action_id IS NOT NULL`.
+  Partial matters: server-originated transitions carry no client id, and a
+  plain unique index would allow only one such row per incident.
+- **1.4** — Pydantic schemas realigned. `IncidentOut` matches
+  `nigraan-frontend/src/types/index.ts` field for field, minus `person_id`
+  (Phase 5, D24). `DismissBody.reason` changed from free `str` to the
+  `DismissalReason` enum: FR-M07-06 forbids free text, and the API was the last
+  place still accepting it.
+- Three §7.4 composite indexes replaced single-column indexes from `001` that
+  were prefixes of them, and therefore redundant.
+
+**Verified against a real Postgres, not asserted:**
+
+- `make nuke && make demo` reaches `003` from destroyed volumes in 92 s.
+- Each migration round-trips, and `downgrade base` leaves exactly one table
+  (`alembic_version`) and **zero** orphaned enum types.
+- `alembic revision --autogenerate` on the finished schema emits `pass` — the
+  phase exit criterion met. Models and database agree exactly.
+- A live insert exercises the result: a `ZONE_RULE` Intrusion carrying a zone
+  FK; a `SYSTEM` incident using the new `UNCLASSIFIED` value with JSONB
+  `contributing_sources`; a guard with `language=UR`; a camera with
+  `prefer_substream`. **Replaying a `client_action_id` is rejected by the
+  index**, while two events with a NULL one both insert — D6 demonstrated
+  rather than claimed.
+- 27 tests and ruff pass locally and in the container.
+
+> **Reversing D18 is not free.** Postgres has no `ALTER TYPE ... DROP VALUE`, so
+> `003`'s downgrade rebuilds `crimeclass` and swaps both columns over. It fails
+> by design if any row actually uses `UNCLASSIFIED` or `CAMERA_OFFLINE` —
+> silently rewriting those rows to another class would corrupt the very
+> training data the active-learning export reads.
+
+**Task 1.7 — seed data.** `app/seed.py`, wired into `make demo` as
+`up -> migrate -> seed -> urls`. Five users (one per role), 8 cameras, 3 zones,
+12 incidents, 32 lifecycle events, 2 coverage gaps.
+
+- **Idempotent.** `make demo` runs it every time, and a demo that breaks the
+  second time it is run is worse than no demo. A second run is a no-op that
+  exits 0; `make reseed` wipes and reloads.
+- **Deterministic ids.** Every primary key is a UUIDv5 over a fixed namespace,
+  so incident `05` is the same UUID after every reseed. A demo script can name
+  a specific incident, and the frontend's fixtures can line up with real rows.
+- **All eight statuses and all four sources are represented**, because a queue,
+  its filters and its empty states cannot be demonstrated — or reviewed —
+  against one shape of row. The awkward rows are deliberate: a CRITICAL
+  auto-verified fast path, a stale backlog replay, a dedup carrying two
+  contributing sources, an unassignable camera-loss event, and a panic press
+  recorded as `UNCLASSIFIED` because a panic button says "help", not what is
+  happening.
+- **Urdu deferred.** Task 1.7 originally specified the seeded guard at
+  `language=UR`. Every seeded account is `EN` until the guard app is actually
+  localised — otherwise the standing demo renders half in a language nothing
+  else in the system speaks yet. The column stays (BO-7); only the seed value
+  changed.
+
+**Third defect found and fixed: `hash_password` raised for every password.**
+`passlib` 1.7.4 — its final release, from 2020 — probes its bcrypt backend at
+import with a deliberately over-long password to detect a historical wrap bug,
+and reads `bcrypt.__about__`. `bcrypt` 5.x raises instead of truncating, and
+removed `__about__` in 4.1. **Login, user creation and the seed were all
+non-functional**, and nothing caught it because nothing tested password hashing.
+`passlib` is dropped for the pyca `bcrypt` library directly, which is a dozen
+lines and removes an unmaintained dependency rather than pinning `bcrypt<4.1`
+and carrying an EOL pin. Cost factor is still 12 (NFR-SEC-1), asserted from the
+hash itself. Nine tests now cover it, including the 72-byte boundary measured
+in bytes rather than characters.
+
+That is three bugs, all of the same species: **code that had never been run
+against a real dependency or a real database.** Each was invisible to review and
+each was found within minutes of it becoming easy to run the thing.
+
+**Build time, measured and fixed.** A container rebuild was taking 20+ minutes
+and had already failed once on a PyPI read timeout. Measurement rather than
+guesswork: the link here runs at **~50 KB/s** (1 MB from Cloudflare in 20.1 s),
+so the build was almost entirely download wait. Two changes:
+
+- **A BuildKit pip cache mount**, replacing `PIP_NO_CACHE_DIR=1`. The cache
+  lives in the builder and never in the image, so the layer stays the same size
+  while wheels persist across builds. Measured: a rebuild after editing
+  `pyproject.toml` went from **1,304 s to 67 s**, a 19× improvement.
+- **The inference stack moved to a `pipeline` extra.** opencv (107 MB),
+  onnxruntime (45 MB) and the numpy they pull in (37 MB) are 189 MB of the
+  361 MB installed set, and **nothing imports any of them** — `app/pipeline/`
+  is seven empty `__init__.py` files totalling 2.3 KB. Phase 2 task 2.0 turns
+  them back on.
+
+For a three-person team on links like this, one person should build and push
+the image to a registry rather than each paying the download; a pull also
+resumes on failure, which a pip install does not.
+
+**Task 1.9 — RS256. D14 closed, and Phase 1 with it.**
+
+HS256 used one shared secret to both sign and verify, so every component able
+to *check* a token could also *mint* one — which is exactly the risk M01-R1
+names. Tokens are now signed with an RSA-2048 private key and verified with the
+public half.
+
+- **Keys live at `/run/secrets/`**, Docker's own secret mount point, so one set
+  of paths serves both worlds: a `keys-init` one-shot generates a development
+  pair into a volume, and production mounts a real Docker secret at the same
+  path with no code or config change. `api` and `worker` mount it **read-only**.
+- **`SECRET_KEY` is gone**, not merely unused. It existed only for HS256, and
+  `config.py` had promised the shipped default would "disappear rather than
+  being ignored". A default signing secret in a public repository is a real
+  weakness that whoever forgot to override it would never notice.
+- **`algorithms` is pinned to RS256 on verification.** Two tests forge tokens by
+  hand — one using the public key as an HMAC secret with `alg: HS256`, one with
+  `alg: none` — and assert both are refused. They are assembled without library
+  help on purpose: `jose.jwt.encode` refuses to build such a token, which is a
+  good guard but is the library's, not ours, and going through it would leave
+  our verifier untested.
+- **Rotation is cheap, and the procedure is documented** (M01-R1) in
+  `nigraan-backend/README.md`. Refresh tokens here are opaque strings in Redis
+  rather than JWTs, so replacing the keypair invalidates only access tokens — at
+  most 15 minutes of them. Every session survives and nobody is logged out.
+
+**Verified against the running stack, not asserted:** a real login returns a
+token whose header reads `{"alg":"RS256"}` with a **256-byte signature**
+(2048-bit RSA; an HMAC would be 32) and `exp - iat = 900s` · that token
+authorises `GET /incidents` and returns the 12 seeded rows · a tampered token
+gets HTTP 401 · the private key is `0600`, the mount is read-only, and a write
+attempt from `api` fails · re-running `keys-init` reports "already present —
+leaving it alone".
+
+**A fourth defect, found by testing the thing rather than trusting it.** The
+first login attempt failed with HTTP 422, not from the auth work but from the
+seed: every account was at `@nigraan.local`, and `email-validator` rejects
+`.local` as an RFC 6762 special-use name. **All five seeded accounts were
+unusable**, and `make demo` had reported success. Addresses moved to
+`.example` (RFC 2606, reserved for exactly this and unable to collide with a
+real domain), and `tests/test_seed_data.py` now validates every seeded address,
+plus the zone geometry, the camera and zone references and the status coverage,
+before any of it reaches a database.
+
+---
+
+### Phase 1 — schema and infrastructure complete, lifecycle outstanding
+
+The original ten tasks are done. `git clone && make demo` brings up a migrated, seeded,
+healthy five-service stack in ~40 s on a warm cache, and every drift item in
+scope for the phase — **D1–D11, D13–D19** and D24's Phase-1 part — is closed.
+
+#### Tasks 1.11 and 1.12 — done
+
+**D25, D26 and D30 closed; D32 partly.**
+
+`POST /incidents/{id}/transitions` replaces all seven verb endpoints — they now
+return 404, and the state machine is enforced at one point as FR-M06-05 asks.
+
+- **Idempotent replay works** (FR-M06-06): a repeated `client_action_id` returns
+  the current incident with 200, writes no second event, and persists the key.
+  The replay check runs **before** validation, deliberately — a resend of an
+  action that already succeeded must not be refused for being illegal *now*. The
+  guard sent it when it was legal; the response was lost, not the action.
+- **The concurrent race is handled.** Two simultaneous identical requests both
+  return 200 and exactly one event is written: the unique index catches the
+  loser, which then returns what the winner produced.
+- **The actor comes from the token.** `TransitionRequest` has no `actor_id` field
+  at all, so no client can attribute a transition to someone else on an
+  append-only record. Verified by sending one and confirming it is ignored.
+- **Dispatch to an unknown guard is 422, not 500** (part of D32), and a real user
+  who is not a FIELD_GUARD is refused too.
+- **`guard_outcome` is captured on resolve** (D30).
+
+**The verification was kept, not thrown away.** `tests/test_transitions.py` holds
+unit tests that always run plus live tests that skip when no stack is reachable.
+`make test` runs them from inside the container — **79 passed** — while the host
+and CI skip them: **67 passed, 12 skipped**. `NIGRAAN_E2E_URL` points them
+elsewhere.
+
+#### Task 1.13 — done
+
+**D27 closed.** The table was rewritten against the state diagram in SRS_v2 §6
+rather than against the prose, because the diagram is exhaustive and the prose
+is not. That turned up **three edges nobody had scoped**, including one in
+neither the review nor the plan entry:
+
+- `PENDING_VERIFICATION → VERIFIED` and `→ DISMISSED` were OPERATOR-only; the
+  spec gives both to Security Command as well (FR-M06-02a's HIGH tier puts an
+  incident in both queues, and "either role may verify or dismiss it").
+- **`VERIFIED → DISPATCHED` now permits the operator** (FR-M06-03a) — the
+  latency correction made to the documents long ago and never to the code.
+- `VERIFIED → DISMISSED` and `DISPATCHED → DISMISSED` are the recall path
+  (FR-M06-02b), previously absent, so an auto-dispatch could not be reversed.
+- **`DISPATCHED → VERIFIED` — a guard declining an assignment.** Missing
+  entirely and not in the drift register either. It clears `guard_id` so the
+  incident returns to the dispatch queue: the incident is still real, only the
+  assignment failed, and routing it to `DISMISSED` would discard a genuine
+  incident because one guard could not attend.
+- CRITICAL now enters at `VERIFIED` with `auto_verified = true` (FR-M06-02a).
+
+> **Auto-dispatch is deliberately not implemented.** FR-M06-02a also wants a
+> CRITICAL incident sent to the nearest on-duty guard, and there is no duty
+> roster to ask — see **D33**. A CRITICAL therefore arrives verified and waits
+> for a dispatcher. That is the safe half of the requirement rather than a guess
+> at the other half, and it is recorded rather than quietly skipped.
+
+**Testing, given that an error here is expensive in both directions** — a
+missing edge blocks real work at three in the morning, a spurious one grants an
+authority the design withholds, and neither shows up on a happy path:
+
+- **The whole `status × status × role` product is asserted**, all 320
+  combinations, with no sampling. 409 (not from here) and 403 (not by you) are
+  checked separately, because a client acts on the difference.
+- **`test_the_table_matches_the_specification`** compares the table to the
+  diagram edge by edge, transcribed by hand rather than derived from the code —
+  a test that computes its expectation from the code under test proves only that
+  the code equals itself.
+- Structural guarantees: every status reachable from `DETECTED`, no self-loops
+  (the 60 s and 90 s escalations are events, not progress), `RESOLVED` terminal
+  and `DISMISSED` not, no guard may dismiss, no society manager may transition,
+  and ADMIN holds no operational authority.
+- **401 → 421 tests.** In-container `make test` runs the live ones too and all
+  pass.
+
+**A seeded state the system can no longer produce.** Implementing the routing
+rule made incident `04` — CRITICAL sitting in `PENDING_VERIFICATION` — an
+impossible state, so the demo would have displayed one. It is now HIGH, which is
+also the more faithful reading of BDR-007: a weapon raises priority *by one
+level* and never reaches CRITICAL without corroboration. Two tests now hold the
+seed to both rules.
+
+
+#### Task 1.14 — done
+
+**D28 closed.** Recall already worked once 1.13 added the edges; this added the
+reopen window, the mandatory reasons and the event types that make both
+legible afterwards.
+
+- **Reopen** — `DISMISSED → PENDING_VERIFICATION` within **24 hours**, by
+  OPERATOR, SECURITY_COMMAND **or ADMIN**, with a mandatory reason, an
+  `INCIDENT_REOPENED` event and `reopened_at` set. The dismissal reason is
+  cleared: it described a judgement that has been reversed, and leaving it would
+  misreport the incident to the active-learning export.
+- **Past the window is 409, not 403.** The window closing is a fact about the
+  incident, not about who is asking — no other user could succeed where this one
+  failed, and the distinction is what a client acts on.
+- **Rejection** now requires a bounded reason (FR-M06-17), recorded as an
+  `ASSIGNMENT_REJECTED` event.
+
+**Two document defects fixed on the way.**
+
+**Four requirements shared two numbers.** `FR-M06-13` and `FR-M06-14` were each
+defined twice — reopen/guard-outcome and stale-events/assignment-rejection — in
+**both** SRS_v2 and MODULES_v2, the same transcription error propagated across
+documents. The second pair is renumbered **FR-M06-16** and **FR-M06-17**; nothing
+cited them by number, and FR-M11-05's cross-reference was repointed. Every M06
+requirement is now defined exactly once in both files.
+
+Worth noting what the duplication hid: the second FR-M06-14 specified assignment
+rejection, which task 1.13 found through the state diagram and recorded as an
+*unscoped* edge. It had been specified all along, under a number that pointed
+somewhere else.
+
+**No document defines the bounded rejection reasons.** FR-M06-17 and FR-M11-05
+both require the reason to be bounded and neither enumerates the set.
+`RejectionReason` — `ALREADY_ENGAGED`, `TOO_FAR`, `OFF_DUTY`, `NEEDS_BACKUP`,
+`OTHER` — is therefore **proposed, not transcribed**, and is the only enum in the
+backend invented rather than copied from the chain. It wants team confirmation
+before the guard app builds a picker on it. It rides in `incident_events.notes`
+because the ERD has no column and FR-M06-17 asks only that the rejection be
+recorded there; a column and a migration are the answer if analytics later needs
+to group by it.
+
+**Testing.** The 24-hour boundary is asserted from both sides — 25 hours refused,
+23 hours accepted — by backdating the row in the database, since there is no
+endpoint for time travel and there should not be. Asserting only the closed case
+would pass just as happily if the window were accidentally zero.
+
+**The state-machine test earned its keep.** Adding ADMIN to the reopen edge broke
+`test_the_table_matches_the_specification`, and the *test* was wrong: `SPEC_EDGES`
+was transcribed from the diagram, which shows edges but not roles, so control-room
+had been inferred where FR-M06-13's prose names all three roles explicitly.
+Corrected, with a note on that edge that it is read from the requirement rather
+than the picture.
+
+
+#### Task 1.15 — done
+
+**D29 and D30 closed.** `audit_logs` held only `LOGIN` and `LOGIN_FAILED`: not
+one incident transition was recorded, while the backend README listed "every
+state-changing route writes an audit log entry" under **rules that are not
+negotiable** and NFR-SEC-11 requires an append-only trail retained 90 days. The
+system was quietly violating a rule it stated.
+
+Now every outcome is recorded — `INCIDENT_CREATED`, `INCIDENT_TRANSITION`,
+`INCIDENT_TRANSITION_DENIED` and `INCIDENT_TRANSITION_REPLAYED` — with actor,
+IP, the from/to pair and, on a refusal, the status code and reason.
+
+**Refusals are audited, and that is the point.** "A guard tried to dismiss an
+incident" is worth more to a security review than the successes around it, and
+it is exactly the record that disappears when auditing happens only on the happy
+path. It needs a rollback first and a commit of its own, because the refusal
+must survive while the half-applied change must not.
+
+Validation moved into `_validate_and_stage` so the audit wrapper around it stays
+readable: every refusal is raised in one function and caught in one place.
+
+**A real async-ORM trap, found by the tests.** Auditing a refusal returned
+**500** instead of the 403 it was recording. `db.rollback()` expires every
+loaded instance, so reading `current_user.user_id` afterwards triggered a lazy
+reload outside the greenlet context and SQLAlchemy raised `MissingGreenlet` —
+the audit of a refusal was destroying the refusal. Both handlers now capture the
+actor id as a plain value before any rollback can expire it. Worth remembering
+generally: **anything read after a rollback must already be a plain value.**
+
+**Verified in the database, not just in assertions.** After a suite run,
+`audit_logs` holds 229 `INCIDENT_TRANSITION`, 109 `INCIDENT_CREATED`, 28
+`INCIDENT_TRANSITION_DENIED` and 6 `INCIDENT_TRANSITION_REPLAYED` rows against
+the previous two action types. Tests read the table directly, because there is
+no audit-browser endpoint yet — that is M13, task 6.6 — and the trail has to
+exist in the store rather than merely in a response. One test asserts a refused
+dispatch leaves `guard_id` untouched, which is the case the rollback ordering
+exists for.
+
+> **The other half of NFR-SEC-11 is not done.** "Append-only (no UPDATE/DELETE
+> grants)" is a database grant on a restricted role, and retention is a
+> scheduled job. Both are deployment concerns belonging to M13 rather than to
+> this endpoint, and neither is implied by the rows now being written.
+
+
+#### Task 1.16 — done
+
+**D31 closed, and FR-M01-05 with it.**
+
+The previous defence was the attack. Counting failures per account and hard-locking
+it is not a brute-force countermeasure — it hands an attacker a way to disable the
+control room, which is precisely what **M01-R3** names: fail five logins against
+each operator account and the night shift cannot sign in. Five requests per
+operator was the whole cost.
+
+- **Per-IP limiting on every `/auth/*` route**, as a router-level dependency
+  rather than a call inside each handler, so an endpoint added later cannot be
+  left unprotected. It runs before the handler body and therefore before the
+  account is looked up — that ordering *is* FR-M01-04.
+- **30 requests per address per minute**, deliberately generous. The control
+  room shares one LAN address, so a tight limit would lock out the room it
+  protects. Brute force against bcrypt at cost 12 is hopeless at that rate
+  regardless.
+- **OPERATOR is never locked**, only delayed: nothing for the first two
+  mistakes, then 2, 4, 8, 16, 32 seconds, **capped at 60**. An unbounded delay
+  is a lock wearing a different hat. A minute per guess still defeats brute
+  force while an operator who fumbled a password waits a minute instead of
+  losing a shift. Every other role keeps the hard lockout.
+- **`make unlock EMAIL=…`** and `make locked` (FR-M01-05). A console command,
+  not an endpoint: an admin-only unlock route fails exactly when it is needed,
+  because a locked-out control room includes the administrator. Shell access to
+  the edge server is the authorisation, and a stronger one than a password.
+
+**A dead setting turned out to be a live bug.** `FAILED_WINDOW_MINUTES` existed
+in config and was never read. FR-M01-04 says five failures **within a 10-minute
+window**; the code counted forever, so four failures last month plus one typo
+today locked the account. The counter now lives in a Redis key whose TTL *is*
+the window — a column cannot expire — and `users.failed_attempts` is kept in
+step because the ERD declares it.
+
+**Verified:** ten wrong passwords against an operator, then the correct one
+still works · an admin hard-locked at five · a 429 with `Retry-After` for an
+email belonging to no account, which is the proof the limiter fires before the
+account is considered · `/auth/refresh` limited too, not just login · a
+successful sign-in clears the window · and the unlock path exercised for real —
+locked, listed by `make locked`, cleared by `make unlock`, signed in again.
+**458 tests pass in-container, none skipped.**
+
+> **Not done: "alert admin on repeated lockouts"**, the third mitigation listed
+> under M01-R3. It needs the notification fan-out that arrives in Phase 4
+> (task 4.10), and is noted here rather than quietly dropped.
+
+
+#### Task 1.17 — done. **Phase 1 is complete.**
+
+**D32 closed**, and with it the last item in the phase.
+
+- **Typed query filters.** `camera_id` and `priority` were declared `str` and
+  compared against a UUID column and an enum column, so a malformed value
+  travelled to Postgres and returned a 500. Declaring the real types moves the
+  refusal to FastAPI, which answers 422 and names the offending parameter.
+- **`incident_events.actor_id` is a nullable foreign key** (migration `004`),
+  `ON DELETE RESTRICT`: deleting a user must not erase who did what.
+- **System events carry no actor.** Routing on creation is not something a
+  person did, and attributing it to whoever posted the incident misreported the
+  decision. The all-zeros UUID that stood in for this would have violated the
+  new constraint the first time the Phase 2 triage consumer created an incident
+  with no operator behind it — the placeholder was a latent break, not a
+  cosmetic one.
+- **`language` is exposed on `/auth/me`** (D9, BO-7). The client had nowhere
+  else to learn it.
+- **`UserCreate` deleted.** No endpoint used it, user management is task 6.6,
+  and it declared `min_length=8` with no upper bound while `hash_password`
+  raises above 72 bytes — so the first long password would have been a 500 for
+  whoever wired it up. It gets written with the policy it belongs to.
+
+**Verified:** five malformed filter values each return 422 · well-formed filters
+still match, and an unknown-but-valid camera id is an empty page rather than an
+error · system events have a null actor while human transitions keep theirs · a
+hand-written INSERT naming a nonexistent actor is refused **by the database**,
+not only by the model · `004` round-trips · autogenerate proposes nothing.
+
+---
+
+### Phase 1 complete — 2026-08-16
+
+All seventeen tasks are done. `git clone && make demo` reaches a migrated,
+seeded, healthy five-service stack with a working RS256 login in about two
+minutes cold, forty seconds warm. **470 tests pass in-container, none skipped.**
+
+**Closed:** D1–D11, D13–D19 and D25–D32 — every schema item, and every
+behavioural item the review found.
+
+**Deliberately open, each with a home:** **D12** Socket.IO (Phase 2) · **D20**
+session revocation · **D21–D23** assistant locality, export privacy, evidence
+backup (Phase 6) · **D24** six ERD tables, each scheduled to the phase that
+fills them · **D33** the duty roster, which blocks auto-dispatch and is why the
+CRITICAL fast path stops at `VERIFIED`.
+
+**Nine defects surfaced during this phase, and they were all one species: code
+that had never been executed against a real dependency, a real database or a
+real request.**
+
+1. `001_initial` had never successfully run — a duplicate `CREATE TYPE`.
+2. Every incident insert failed: SQLAlchemy persisted enum *names*, the type
+   held *values*.
+3. Every password hash raised — `passlib` 1.7.4 against `bcrypt` 5.x.
+4. Every seeded account was unable to log in — `.local` is a reserved name.
+5. The single transitions endpoint was seven, enforcing the machine in seven
+   places, two of them colliding.
+6. `client_action_id` was accepted and discarded, so the mobile double-apply
+   was live behind a guard that never fired.
+7. The state machine refused the operator dispatch its own specification
+   grants, and lacked the guard-reject edge entirely.
+8. No transition wrote an audit row, against a rule the README called
+   non-negotiable.
+9. Account lockout *was* the denial of service it was meant to prevent.
+
+None were catchable by reading. Each was found within minutes of the relevant
+thing becoming easy to run, which is the argument for D13 having been ranked the
+biggest risk in the repository — now evidence rather than assertion.
+
+Two document defects were fixed alongside: four requirements sharing two
+numbers, in both SRS_v2 and MODULES_v2, and §8's placement of the compose file
+contradicting Phase 1's own exit criterion.
+
+**Next: Phase 2**, opening with task **2.0** — restore the `pipeline` extra to
+the Dockerfile, or the first inference import fails.
+
+
+the malformed-`camera_id` 500, the `actor_id` FK, `language` on `UserOut`, and
+the dead `UserCreate` schema.
+
+
+**Tasks 1.11-1.17 remain**, added after a line-by-line review of `incidents/`
+and a live end-to-end exercise of the API found eight behavioural defects
+(**D25-D32**) that a schema-only register could not see. Two of them —
+D27's operator-dispatch rule and D26's dropped idempotency key — are
+corrections already made to the documents and never to the code.
+
+**Task 1.3 was recorded as complete in error.** Its wording covered both the
+column and the endpoint; only the column shipped. The endpoint is now 1.12, and
+1.3 is narrowed to what it actually delivered. Recorded here rather than quietly
+amended, because the plan is only useful if its "done" means done.
+
+Still open elsewhere, and scheduled rather than forgotten: **D12** (Socket.IO,
+Phase 2), **D20** (session revocation), **D21–D23** (assistant locality, export
+privacy, evidence backup) and the remaining six tables of **D24**.
+
+**Four bugs surfaced during this phase, all of one species: code that had never
+been executed against a real dependency, a real database or a real request.**
+`001_initial` had never run; every incident insert failed on enum casing; every
+password hash raised; and every seeded account was unable to log in. None were
+catchable by review, and each was found within minutes of the relevant thing
+becoming easy to run. That is the argument for D13 having been ranked the
+biggest risk in the repo, and it is now evidence rather than assertion.
+
+**Exit:** `git clone && make demo` brings up the stack with data, on a machine that has only Docker. Migrations `002` and `003` each round-trip (`upgrade` then `downgrade`), and `alembic revision --autogenerate` on the finished schema proposes **no changes** — the strongest available proof that the models and the database agree.
 
 **Demo after this phase:** *"Here is the system running from a clean clone in one command, with the full data model the design documents specify."* Modest, but it is the foundation every later demo stands on.
 
@@ -236,6 +907,7 @@ data joins the `demo` chain in 1.7.
 | 2.2 | Redis **Streams** `detection` + consumer group; **dedicated Triage consumer process** (not in a web worker) | FR-M06-01, BDR-004 |
 | 2.3 | Triage consumer: event → priority → `Incident` row → Socket.IO emit. Idempotent on stream-message id | Detection becomes an incident, live |
 | 2.4 | `BinaryScreener` / `Tier2Classifier` Protocols + `HeuristicScreener` + `ScriptedClassifier` (§3.1) | The GPU seam exists |
+| 2.0 ⚠ | **Add the `pipeline` extra to the Dockerfile's install** — `pip install -e ".[dev,pipeline]"` | onnxruntime and opencv were moved out of the default install in Phase 1 because nothing imported them; the first task here that touches inference must turn them back on, or it will fail on `ModuleNotFoundError` |
 | 2.5 | `MotionStackBuilder` — 3-channel composite `[frame_t, abs(frame_t − frame_t−5), abs(frame_t − frame_t−10)]` | Feeds Tier-1 whichever impl is active |
 | 2.6 | **RTSP simulator** — MediaMTX + FFmpeg looping fixture clips as real RTSP endpoints | Development and demos need no cameras |
 | 2.7 ⚠ | **LAN service discovery for mobile** — mDNS or configured host, plus a foreground Socket.IO connection held by the guard app | BDR-009. **New work, not in the original estimate** — see the note below |
@@ -247,6 +919,49 @@ data joins the `demo` chain in 1.7.
 **Exit:** publishing a synthetic `DetectionEvent` to the stream creates an incident and lights up the operator dashboard in under a second. Killing and restarting the Triage consumer loses nothing (the group re-delivers unacked messages). **A guard device on the LAN receives a dispatch with the WAN interface disabled.**
 
 **Demo:** *"Watch — I publish a detection, and the alert appears on the operator screen, the guard's phone buzzes, and the audit trail records who saw it when. Now I kill the consumer mid-flight and restart it; nothing is lost."* The restart is worth rehearsing — durability is hard to assert and easy to show.
+
+---
+
+### Phase 2.5 — Operator client rebuild
+
+**Owner:** A · **~26–34 h** · After 2.1-2.3 · **Blocks 3.6, 4.8**
+
+Named a rebuild, not a de-mocking, because §1.1a found the problem is deeper than
+wiring. There is **no data layer at all** beyond `authApi` — the 3,205-line operator
+module imports fixtures from `data/mock.ts` directly, and the whole application
+contains one RTK Query hook. Its `Alert` type carries 10 fields against the ERD's
+24, its status union covers 3 of 8, and its camera states disagree with the backend
+in both spelling and meaning.
+
+**The component tree, layout, command palette, theming and shadcn primitives all
+survive.** The fixture layer and the type vocabulary built on it do not.
+
+Placed here deliberately: earlier and there is no real API or socket stream to
+consume; later and 3.6 and 4.8 get written twice against a model that is about to
+change.
+
+| # | Task | Output |
+|---|---|---|
+| 2.5.1 | **Delete `data/mock.ts` and `src/mocks/`**, drop `VITE_USE_MOCKS`, point RTK Query at `/api/v1`. Not a flag flip — a toggle left in place is a toggle that rots | One code path, exercised every run |
+| 2.5.2 | **Retire the `Alert`/`Camera` vocabulary.** The operator module re-types against `Incident` and `Camera` from the ERD-aligned `types/index.ts`, generated from the contract rather than hand-written beside it | One vocabulary, and it is the contract's |
+| 2.5.3 | Real auth flow — RS256 access token, refresh rotation, `401 → refresh → retry` interceptor, logout revoking server-side | The auth work from Phase 1 becomes reachable |
+| 2.5.4 | Socket.IO client with handshake auth; incident list updates live from the stream rather than by polling | Phase 2's exit criterion becomes literally true |
+| 2.5.5 | Render the fields the UI has never modelled: **`source`** (BDR-003, the only way to see that an Intrusion came from a rule), **`auto_verified`** (FR-M06-02b requires a Recall action while true), **`is_stale`** (FR-M06-14 forbids showing it as live), `weapon_signal`, `guard_outcome`, `contributing_sources` | Three MUST requirements currently have no surface at all |
+| 2.5.6 | Support all **eight** statuses, not three, and the real `HEALTHY/DEGRADED/OFFLINE` camera states | The queue can represent the lifecycle it drives |
+| 2.5.7 | Tests that hit a **running API**, not mocks. The current 8 prove only that the mocks are self-consistent | A green suite means something |
+
+**Exit:** the operator dashboard runs against `make demo`, shows the twelve seeded
+incidents with their real fields, and updates live when a detection is published to
+the stream. No mock layer remains in the repository.
+
+**Demo:** *"This is the actual system — the dashboard is reading the same database
+you just watched migrate, and this alert appeared without a refresh."*
+
+> **The guard app is not in this phase**, and it is not a rebuild. §1.1a found it
+> already types against the ERD, already has an offline queue and idempotency, and
+> already calls the single-transitions route FR-M06-05 mandates. It needs rewiring,
+> not rewriting, and it needs dispatch and notifications to exist first — so it
+> stays at 4.9.
 
 ---
 
@@ -279,19 +994,29 @@ That answers "show me your AI system" with something that works every single tim
 
 ### Phase 4 — Incident lifecycle, evidence and dispatch
 
-**Owner:** S (lifecycle) + A (surfaces) · **~30–36 h** · Parallel with Phase 3 after 2.3
+**Owner:** S (lifecycle) + A (surfaces) · **~30–38 h** · Parallel with Phase 3 after 2.3
+
+> Tasks 4.1 and 4.2 moved to Phase 1. 4.9 grew from a mock swap into a rebuild.
+> Net effect is roughly neutral on hours.
 
 | # | Task | Output |
 |---|---|---|
-| 4.1 | Full 8-state machine server-side with guarded transitions + `incident_events` audit | FR-M06-03 |
-| 4.2 | Single `/incidents/{id}/transitions` endpoint, idempotent on `client_action_id` | FR-M06-05/06 |
+| ~~4.1~~ | **Moved to Phase 1 (1.13, 1.15).** The triage consumer built in Phase 2 drives this state machine; it could not be left until here | — |
+| ~~4.2~~ | **Moved to Phase 1 (1.11, 1.12).** Same reason, and task 1.3 had already promised it | — |
 | 4.3 | Escalation timer — unacknowledged dispatch re-notifies and escalates | FR-M06-04 |
 | 4.4 | Evidence capture — bounded ring buffer (**≤ 150 MB/camera**) → clip + keyframes → MinIO | FR-M02-02, FR-M05-01 |
 | 4.5 | **Face auto-blur** (MediaPipe) on the public copy; original behind audit-logged unmask | FR-M05-03, FR-M05-05 |
 | 4.6 | Operator verify / dismiss at **equal interaction cost**, bounded dismissal reasons | FR-M07-06 |
 | 4.7 | **Missed-detection reporting** — operator flags something the pipeline missed, clip pulled from buffer | FR-M07-08 |
-| 4.8 | Command dashboard (M08) — Leaflet map, zone polygons, incident pins, dispatch to nearest guard | FR-M08-01 |
-| 4.9 | Mobile: swap mocks → real API; offline write log reconciles against the live server | Workflow C4 |
+| 4.8 | Command dashboard (M08) — Leaflet map, zone polygons, incident pins, dispatch to nearest guard. Builds on the restructured client from Phase 2.5 | FR-M08-01 |
+| 4.9 | **Rewire the guard app**: replace the mock `baseQuery`; align the three routes that never existed (`/incidents/my`, `/incidents/transition`, `/guards/panic`); rename `new_status → to` and `notes → reason`; move the id from body to path; **stop sending `actor_id`**; delete the client-side `GUARD_TRANSITIONS` copy of the state machine. The offline queue and `client_action_id` handling are already correct and reconcile against 1.12 | Workflow C4, FR-M11-08 |
+
+> **On `actor_id`.** The mock contract puts the actor in the request body. The real
+> endpoint (1.11) takes it from the JWT and ignores any client-supplied value —
+> otherwise a guard could attribute a transition to another user on a permanent,
+> append-only audit record. Implementing the mobile shape as found would have built
+> that hole in, which is the argument for auditing a client before coding to it
+> rather than after.
 | 4.10 | Notification fan-out (Celery group) + durable partition queue with idempotent replay | FR-M06-07, workflow E2 |
 
 **Exit:** an alert travels camera → zone rule → incident → operator verify → command dispatch → guard phone → acknowledge → on-scene → resolve, with evidence attached and every step audited.
@@ -308,6 +1033,8 @@ Runs when GPU-backed training capacity is in the schedule. Nothing in Phases 1�
 
 | # | Task | Output |
 |---|---|---|
+| **5.0a** | **Write `DATA_PLAN.md`** — dataset roles, licences, access status, splitting discipline, self-collection protocol | **Blocks 5.1–5.3.** SCOPE §24 row 9 |
+| **5.0b** | **Write `EVAL_PLAN.md`** — event-level matching rule, three-test-set protocol, false-alarm methodology, ablation design | **Blocks 5.6–5.8 and SC-1.** SCOPE §24 row 10 |
 | 5.1 | Dataset assembly per IDEA §13 — UBI-Fights, RLVS, ShanghaiTech, NWPU, DarkFace; licences recorded | Data ready before compute |
 | 5.2 | **Tier-1 binary screener** trained on motion-stacked input, exported ONNX | BO-1 |
 | 5.3 | **Tier-2 VideoMAE** fine-tune, 4 classes, exported ONNX | BO-1 |
@@ -319,7 +1046,9 @@ Runs when GPU-backed training capacity is in the schedule. Nothing in Phases 1�
 | 5.9 | Weapon sub-detector fine-tune + zone/shift suppression | FR-M03-09/10 |
 | 5.10 | Re-ID trail (OSNet pretrained, rate-bounded 1 embedding/track/2 s) — **can start before GPU is available** | FR-M04-02 |
 
-> **Sequencing note.** 5.1 and 5.10 are not GPU work and should be pulled forward into Phase 3 or 4 if there is slack. Assembling and licence-checking the datasets in particular is pure legwork that would otherwise sit on the critical path once compute is available — do it early so training starts the day capacity opens.
+> **Sequencing note — 5.0a and 5.0b are not optional and not GPU work.** Both were scheduled as milestone 0.5 in `SCOPE_v2.md` §23 at **High** priority and neither has been written; until this revision the implementation plan did not mention them at all, which is how a High-priority blocking deliverable went eight months unnoticed. `EVAL_PLAN.md` in particular must be written **before** training, not after: an evaluation protocol chosen once the numbers are visible is not a protocol, and SC-1 is measured against it. Write both now — they are a day's work between them and they sit on the critical path.
+>
+> 5.1 and 5.10 are likewise not GPU work and should be pulled forward into Phase 3 or 4 if there is slack. Assembling and licence-checking the datasets in particular is pure legwork that would otherwise sit on the critical path once compute is available — do it early so training starts the day capacity opens.
 
 **Exit:** the four learned classes report per-class precision/recall/F1 on three held-out sets under event-level matching, with the ablation control published alongside.
 
@@ -341,6 +1070,8 @@ Runs when GPU-backed training capacity is in the schedule. Nothing in Phases 1�
 | 6.6 | Admin panel — users, cameras, zones, AI config, audit browser, plain-language status page | M13 |
 | 6.7 | Nightly `pg_dump` + **restore drill actually executed once** | FR-M13-08 |
 | 6.8 | Structured JSON logging with correlation IDs end-to-end | NFR-OBS |
+| **6.9** | **Write `RUNBOOK.md`** — operational recovery procedures, written *from* the drills in 6.7 and plan 7.3 rather than imagined ahead of them | IDEA §19 row 13 |
+| **6.10** | **Write `SECURITY.md`** — threat model plus the consolidated security requirements currently scattered across NFR-SEC, M01-R2/R3 and BDR-005 | IDEA §19 row 14 |
 
 **Exit:** an operator asks *"how many incidents at the north gate last week?"* in Urdu and gets a table plus a sentence, with the executed template id recorded in `assistant_queries` and **no generated SQL anywhere in the system**.
 
@@ -358,19 +1089,26 @@ Deliberate slack. Historically this is where multi-camera load testing, the CPU-
 | 7.2 | Full demo rehearsal, from clean clone, run by someone who did not build the feature |
 | 7.3 | Failure-path rehearsal — partition, consumer restart, camera drop, replayed transition |
 | 7.4 | Bug burn-down |
+| **7.5** | **Write `PILOT_PLAN.md`** — consent template, install checklist, shadow-mode protocol, demo runbook |
+| **7.6** | Final pass over `DEMO_SCRIPT.md`: every section rehearsed end to end from a clean clone by someone who did not build it |
 
 ---
 
 ## 6. The standing demo script
 
-`docs/DEMO_SCRIPT.md` is created in Phase 1 and gains a section per phase. **Only working steps go in.** Structure:
+`docs/DEMO_SCRIPT.md` gains a section per phase. **Only working steps go in.**
+
+> **It was missing.** This file was a Phase 1 deliverable and a Definition-of-Done item (§11), Phase 1 was declared complete, and it had never been written — so for three phases the rehearsal rule below governed a document that did not exist. **Created at v3.3** with sections 0 and 1, each step run and observed first. Writing it immediately found D34: the web client's API base path was missing `/api/v1`, so no browser request could ever have reached the backend.
+
+Structure:
 
 | Section | Available from | Length | The point it makes |
 |---|---|---|---|
-| 0 · One-command startup | Phase 1 | 1 min | It runs anywhere, from scratch |
-| 1 · Login and role routing | Phase 1 | 1 min | Five roles, five surfaces |
+| 0 · One-command startup | **Phase 1 ✅ written** | 1 min | It runs anywhere, from scratch |
+| 1 · Login, roles and the audited lifecycle | **Phase 1 ✅ written** | 3 min | Five roles; a state machine that refuses illegal moves **and records the refusal** |
 | 2 · Live alert arriving | Phase 2 | 2 min | The real-time spine works |
 | 3 · Consumer restart mid-flight | Phase 2 | 1 min | Durability, shown not claimed |
+| 3.5 · Five roles, five surfaces | Phase 2.5 | 2 min | The operator client against the real contract |
 | 4 · **Draw a zone, walk into it** | Phase 3 | 3 min | **Detection that works every time, no model** |
 | 5 · Gatekeeper funnel | Phase 3 | 1 min | The CPU-viability argument |
 | 6 · Verify → dispatch → guard → resolve | Phase 4 | 4 min | The complete operational loop |
@@ -406,7 +1144,7 @@ Current layout is correct and needs only additions:
 
 ```
 nigraan/
-├── docs/                     # locked v2.1 chain + DEMO_SCRIPT.md [new]
+├── docs/                     # the locked chain + DEMO_SCRIPT.md
 ├── nigraan-ai/               # research + training only; emits .onnx
 │   ├── notebooks/  training/  weights/  tests/
 ├── nigraan-backend/
@@ -482,6 +1220,51 @@ file. The two statements disagreed; the exit criterion won.
 | R8 | Zone editor UX proves fiddly (polygon drawing on video is harder than it looks) | M | M | Phase 3 budget assumes two iterations. Fallback: rectangle-only zones, which satisfy FR-M03-08 |
 | R9 | Dataset licences block a planned corpus | L | M | Phase 5.1 pulled forward; licences recorded before training, not after |
 
+### 10.1 The descope ladder
+
+`IDEA.md` §19 promised a `WBS.md` carrying "schedule with declared buffer and
+descope ladder". The schedule landed in `SCOPE_v2.md` §23 and §12 below, and the
+buffer is Phase 7 — **but the descope ladder was never written anywhere**, which
+left the most valuable third of that document missing.
+
+It belongs here, and it belongs *now*. A descope ladder decided under time
+pressure is not a plan, it is a panic: whoever is most tired argues for cutting
+whatever they personally find hardest. Deciding the order in advance, while
+nothing is on fire, is the entire point.
+
+**Cut in this order. Never out of order, and never below the floor.**
+
+| Rung | Cut | Costs us | Why it goes first |
+|---|---|---|---|
+| 1 | **M12 assistant** (6.1–6.3) | Nothing measured. It is a convenience surface | Already named the release valve in R7, and the most self-contained thing we own — removing it touches no other module |
+| 2 | **Urdu / RTL** (6.5) | BO-7 | Real accessibility loss, but the system is fully operable in English and the strings can land after the deadline |
+| 3 | **Analytics depth** (6.4) — heatmap and trends | Nothing measured | The counts are in the database; a panel can be shown a query. Only the visualisation goes |
+| 4 | **Re-ID trail** (5.10) | FR-M04-02 | Genuinely impressive and genuinely optional. Nothing else depends on it |
+| 5 | **Weapon sub-detector** (5.9) | FR-M03-09/10 | BDR-007 already demoted it from an alert source to a priority nudge, so cutting it changes a priority, not a decision |
+| 6 | **Tier-2 VideoMAE** (5.3) | **SC-1** | The last rung before the floor. We would ship Tier-1 screening plus zone rules, and report honestly that classification was descoped — *"here is the screener's operating curve; the four-class head was not trained in time"* |
+
+**The floor — never cut, at any cost:**
+
+- **Zone rules end-to-end (Phase 3).** This is the demo that works every time in
+  front of a panel because no model is in the loop. It is also the whole of
+  BDR-003. A Nigraan with no learned classes still detects intrusions.
+- **The incident lifecycle and dispatch loop (Phase 1 + 4).** Detection with
+  nowhere for the incident to go is not a product. SC-5, SC-6, SC-7.
+- **One-command startup and `DEMO_SCRIPT.md`.** If it cannot be shown, none of
+  the rest of this matters.
+- **Evidence capture with the privacy blur (4.4, 4.6).** The ethics position is
+  not a feature; cutting it changes what the project *is*.
+- **Event-level evaluation of whatever models do ship (5.7).** Fewer models is a
+  descope. Measuring the surviving ones loosely is a methodology failure, and
+  the panel will read it as one. **SC-10's ablation survives every rung above** —
+  it costs hours, not days, and it is the single most defensible thing in the
+  results chapter.
+
+**The rule:** descoping is a decision recorded in this table with a date and a
+reason, not something discovered afterwards in a status meeting. If a rung is
+taken, say so in the revision history and say so to the panel — a declared cut
+reads as judgement, an undeclared one reads as failure.
+
 ---
 
 ## 11. Definition of Done — per phase
@@ -493,7 +1276,7 @@ A phase is done when **all** of these hold:
 - [ ] The new `DEMO_SCRIPT.md` section has been run by someone who did not build it
 - [ ] Test bar met for the touched surfaces (§9)
 - [ ] CI green
-- [ ] No new drift against the v2.1 chain — or the doc chain is updated *first* and the change recorded as a BDR
+- [ ] No new drift against the locked chain (`SRS_v2` v2.4 · `MODULES_v2` v2.3 · `WORKFLOW_v2` v2.4) — or the doc chain is updated *first* and the change recorded as a BDR
 - [ ] Effort actuals recorded against the estimate, so later phases get calibrated
 
 ---
@@ -502,16 +1285,30 @@ A phase is done when **all** of these hold:
 
 | Phase | Owner(s) | Hours | GPU? |
 |---|---|---|---|
-| 1 · Schema + one-command startup | S | 22–28 | ❌ |
+| 1 · Schema, startup **+ incident lifecycle** | S | 22–28 **+ 16–22** | ❌ |
 | 2 · Real-time spine + pipeline seams | S, H, A | 42–52 | ❌ |
+| **2.5 · Operator client rebuild** | **A** | **26–34** | ❌ |
 | 3 · **Zone rules end-to-end** | H, A | 22–28 | ❌ |
-| 4 · Lifecycle, evidence, dispatch | S, A | 30–36 | ❌ |
-| 5 · Learned detection | H | 40–50 | ✅ |
-| 6 · Assistant, analytics, hardening | A, S | 30–38 | ❌ |
-| 7 · Integration + buffer | all | 20–26 | ❌ |
-| **Total** | | **206–262** | |
+| 4 · Evidence, dispatch, guard-app rewire | S, A | 30–36 | ❌ |
+| 5 · Learned detection **+ `DATA_PLAN` / `EVAL_PLAN`** | H | 40–50 **+ 6–8** | ✅ *(the two documents are not)* |
+| 6 · Assistant, analytics, hardening **+ `RUNBOOK` / `SECURITY`** | A, S | 30–38 **+ 4–6** | ❌ |
+| 7 · Integration + buffer **+ `PILOT_PLAN`** | all | 20–26 **+ 4–6** | ❌ |
+| **Total** | | **262–336** | |
 
-Roughly 69–87 h per person. **Only Phase 5 requires GPU**, and it is ~19 % of the total — the remaining 79 % can proceed in any order the schedule allows.
+Roughly 87–112 h per person. **Only Phase 5 requires GPU**, and it is ~17 % of the total — the remaining 84 % can proceed in any order the schedule allows.
+
+Up from 206–262. The increase is **+16–22 h** of incident-lifecycle work pulled
+into Phase 1 and **+26–34 h** for the operator client rebuild that no phase had
+budgeted, less **2 h** as the guard app turns out to need rewiring rather than
+rebuilding.
+
+None of it is new scope. It is work the system always needed, which the plan had
+either scheduled too late, costed against the wrong client, or — in the case of
+the web client's absent data layer — never seen at all. The estimate rose because
+the review replaced an assumption with a measurement, which is the only honest
+direction for it to move.
+
+**v3.3 adds a further 14–20 h**, all of it documentation the chain had already promised: `DATA_PLAN.md` and `EVAL_PLAN.md` (a High-priority milestone in `SCOPE_v2.md` §23 that this plan had never carried), `RUNBOOK.md`, `SECURITY.md` and `PILOT_PLAN.md`. Again not new scope — five deliverables named in `IDEA.md` §19 that no phase had ever costed.
 
 ---
 
@@ -524,7 +1321,24 @@ Roughly 69–87 h per person. **Only Phase 5 requires GPU**, and it is ~19 % of 
 | **2.1** | **2026-08-06** | **Drift register extended to D19** (routing/state columns, `COVERAGE_GAP`, evidence originals, expanded enums); **Phase 1 gains task 1.10**; **Phase 2 gains tasks 2.7–2.9** including LAN service discovery for the guard app; **effort revised 186–234 h → 206–262 h** | BDR-008 and BDR-009, plus the second pipeline review pass (evidence anchoring, retained originals, Re-ID subject selection, panic fan-out). LAN discovery is genuinely new work with soft estimates, flagged as such rather than absorbed silently |
 | **2.2** | **2026-08-06** | **Drift register extended to D23** (session revocation, assistant locality, export privacy, evidence backup); verification list grown from 5 tests to 10 | Third review pass over auth, assistant, active learning, analytics and ops |
 | **2.3** | **2026-08-16** | **Phase 1 tasks 1.5, 1.6 and 1.8 recorded as done** with a verification list; **§8 corrected** to place `docker-compose.yml` and `Makefile` at the repository root rather than inside `nigraan-backend/`; `Dockerfile`, `.dockerignore`, `celery_app.py` and `.env.example` added to §8; a defect in `001_initial` recorded as found and fixed | First execution of the plan. §8 and the Phase 1 exit criterion contradicted each other on where the compose file lives, and the exit criterion (`git clone && make demo`) is the one Phase 2 task 2.6 also depends on. The `001_initial` defect is recorded because it demonstrates the argument for D13 rather than merely asserting it |
+| **2.4** | **2026-08-16** | **Task 1.2 recorded as done** — D10, D11, D16 closed; D10 clarified as one table plus a payload shape, not two tables, on the authority of the ERD, §7.4 and the frontend types; a **second defect recorded**, in which every `incidents` insert failed because SQLAlchemy persisted enum member names rather than the values the ERD specifies; a warning added for task 1.1 about autogenerate and `create_type` | Executing 1.2 required resolving D10's ambiguous wording against the ERD, and surfaced a bug that made the incidents feature non-functional. Both are recorded because neither is inferable from the code that fixes them |
+
+| **2.5** | **2026-08-16** | **Task 1.1 split into `002_new_tables` and `003_realign_existing`**; **D24 added** — seven ERD entities and `incidents.person_id` have no model, which the register never caught because it was built by diffing models that exist; `evidence_records` pulled into Phase 1 because D17 adds columns to it; exit criterion strengthened to require a clean autogenerate | A single migration would have coupled risk-free `CREATE TABLE` work to data-destroying `ALTER` work, so one mistake rolls back both and neither can be reverted alone. D17 as written was unclosable: it named columns on a table that has never existed |
+
+| **2.6** | **2026-08-16** | **Tasks 1.1, 1.3, 1.4 and 1.10 recorded as done** — migrations `002_new_tables` and `003_realign_existing` close D1-D11, D15-D19 and D24's Phase-1 part; model-schema parity verified by a clean autogenerate; D6's idempotency guard demonstrated by a rejected replay; `DismissBody.reason` changed from free text to the bounded enum FR-M07-06 requires | Executing the split confirmed it was the right shape: `003` alone carries every operation capable of losing data. Recording the D18 downgrade limitation matters because Postgres cannot drop an enum value, so that reversal is conditional on the data |
+
+| **2.7** | **2026-08-16** | **Task 1.7 recorded as done** — idempotent seed with deterministic ids, wired into `make demo`; the seeded guard is `EN` rather than `UR` and Urdu is deferred until the guard app is localised; a **third defect recorded**, in which `passlib` 1.7.4 made every `hash_password` call raise against `bcrypt` 5.x, leaving login and user creation non-functional | The seed is what makes the standing demo show anything, so it has to survive being run twice. The passlib failure is the third bug of the same species — code never run against a real dependency — which is the pattern worth recording, not just the fix |
+
+| **2.8** | **2026-08-16** | **Task 1.9 recorded as done and Phase 1 marked complete** — RS256 with the key as a Docker secret, `SECRET_KEY` removed rather than left unused, algorithm pinning tested against hand-forged confusion and `alg:none` tokens, rotation procedure documented; a **fourth defect recorded**, in which all five seeded accounts were unable to log in because `.local` is an RFC 6762 special-use name | D14 was the last open item in the phase. The seed-email defect is recorded because it is the fourth of the same species and was found the same way — by exercising the system rather than reading it |
+
+| **3.0** | **2026-08-16** | **Codebase review.** Drift register extended with **D25-D32**, the first behavioural items it has ever carried; **tasks 1.11-1.17 added to Phase 1**, pulling the incident lifecycle forward from 4.1/4.2; **new Phase 2.5** budgets the client foundation no phase had costed; §1.1's "✅ Rich" / "✅ Functional" claims for frontend and mobile corrected; **task 1.3 recorded as having been marked complete in error**; task 1.4's reference changed from the frontend type files to the ERD; 4.9 rescoped from a mock swap to a rebuild; total **206-262 h → 242-308 h** | A line-by-line read of `incidents/` and a live end-to-end API exercise found eight behavioural defects. The register could not have caught them: it was built by diffing models, and behaviour has no model. Most were scheduled for Phase 4, but Phase 2's triage consumer drives this state machine, so building it first would mean writing it twice. The frontend gap was real — ~10,000 lines that have never spoken to the API, with three later tasks depending on their shape |
+
+| **3.1** | **2026-08-16** | **Full client audit (§1.1a).** Both clients read end to end. The web client has **no data layer beyond auth** — one RTK Query hook in the whole application, and 3,205 lines of operator UI importing fixtures directly against a parallel `Alert` vocabulary of 10 fields where the ERD has 24, covering 3 of 8 statuses. Phase 2.5 rescoped from de-mocking to rebuild, **18–24 h → 26–34 h**. The guard app was found **healthier than assumed** — ERD-typed, offline queue and idempotency already correct, already calling the single-transitions route the backend lacks — so 4.9 dropped from rebuild to rewire. Total **242–308 → 248–316 h** | The plan had the two clients' difficulty backwards, and would have under-resourced the one that needed the work while over-resourcing the one that did not. The web client's missing fields are not cosmetic: `source`, `auto_verified` and `is_stale` each carry a MUST requirement about what the operator must be shown |
+
+| **3.2** | **2026-08-16** | **Phase 1 complete.** Tasks 1.11-1.17 done: one idempotent transitions endpoint replacing seven, the state machine corrected against the spec diagram, recall and a 24-hour reopen window, an audit row on every outcome including refusals, per-IP rate limiting ahead of account lockout with a console recovery path, and migration `004` making `actor_id` a real foreign key. **D25-D32 closed.** 470 tests, none skipped | Nine defects surfaced, all of one species — code never executed against a real dependency, database or request. Two were latent breaks rather than cosmetic: the enum placeholder for `actor_id` would have violated the new constraint the first time the Phase 2 triage consumer created an incident, and account lockout was itself the denial of service it was meant to prevent |
+
+| **3.3** | **2026-09-05** | **Document-chain audit — the last pass over `docs/` and `archive/` before Phase 2.** Duplicate FR ids eliminated (`FR-M07-11/12`, `FR-M12-09/10/11` renumbered); `FR-M13-12` resolved, which meant *"manual restart"* in the SRS and *"CI pipeline"* in MODULES; `FR-M06-12a` merged into `FR-M06-09b` as the same requirement under two ids; SRS gained `FR-M07-16/17`, which its own revision history claimed it already had. **Both documents now define an identical 183-requirement set with zero duplicates and zero dangling references.** The `ADR/` contradiction resolved — `IDEA.md` mandated a directory, `SCOPE_v2.md` §24 said the records stay in the SRS; the SRS appendices won and IDEA was corrected. Both lineage tables rewritten to agree, and the four H1 titles carrying a version that disagreed with their own version line six lines below had it removed, so the version is now stated exactly once per document. Supersession banners added to all five `archive/*.md`. **Five deliverables named in `IDEA.md` §19 were scheduled nowhere:** `DATA_PLAN.md` and `EVAL_PLAN.md` — a **High**-priority milestone in `SCOPE_v2.md` §23 — now Phase **5.0a/5.0b** and blocking; `RUNBOOK.md`/`SECURITY.md` now **6.9/6.10**; `PILOT_PLAN.md` now **7.5**. `DEMO_SCRIPT.md` was a Phase 1 deliverable and a §11 Definition-of-Done item that had never been written while Phase 1 was declared complete — **written**, sections 0 and 1, every step run first. Writing it found **D34**: the web client's API base path omitted `/api/v1`, so no browser request could ever have reached the backend, hidden because `VITE_USE_MOCKS` defaults to true. **§10.1 descope ladder added** — the one part of the promised `WBS.md` that existed nowhere. Effort 248–316 h → **262–336 h** | Final document review before Phase 2. Nothing here is new scope: every item is either a contradiction between two documents that both claimed authority, or a deliverable the chain had promised and no phase had costed |
 
 ---
 
-*End of IMPLEMENTATION_PLAN.md v2.3 — 2026-08-16.*
+*End of IMPLEMENTATION_PLAN.md v3.3 — 2026-09-05.*

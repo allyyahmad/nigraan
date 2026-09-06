@@ -1,10 +1,10 @@
-# Nigraan — Module Specifications (MODULES v2.1)
+# Nigraan — Module Specifications
 
 > **Document type:** Implementation-ready module specification
-> **Version:** 2.3
-> **Date:** 2026-08-04
+> **Version:** 2.4
+> **Date:** 2026-09-05
 > **Status:** CURRENT — supersedes MODULES v2.0 (2026-05-04) and `SRS_MODULES.md` v1.0
-> **Source-of-truth:** `IDEA.md` v1.1 + `SCOPE_v2.md` v2.1 + `SRS_v2.md` v2.1 (decisions BDR-001 … BDR-007)
+> **Source-of-truth:** `IDEA.md` v1.3 + `SCOPE_v2.md` v2.3 + `SRS_v2.md` v2.5 (decisions BDR-001 … BDR-009)
 > **Total modules:** 13 (M01–M13)
 > **Rule:** No statement here may contradict the locked upstream documents. If a contradiction is discovered, IDEA → SCOPE → SRS is updated first, then this file.
 > **Revision rationale:** §Revision History.
@@ -291,8 +291,11 @@ app/auth/
 |---|---|---|
 | FR-M02-01 | MUST | Maintain a persistent RTSP connection per registered camera; auto-reconnect within **5 s** with exponential back-off (max 30 s). |
 | FR-M02-02 | MUST | Maintain a rolling pre-incident buffer per camera **with an explicit budget of ≤ 150 MB per camera**, as either a ring of **encoded H.264 packets** or decoded frames at reduced rate and resolution (e.g. 5 fps at 320×180). **Storing 60 s of full-rate decoded frames is prohibited**: at 640×360×3 bytes and 30 fps that is ≈ 1.24 GB per camera, which exhausts a 16 GB host at fewer than a dozen cameras. Total allocation SHALL be bounded and reported at start-up. |
+| FR-M02-02a | MUST | **Guaranteed pre-roll**: within the byte budget the buffer retains **at least 30 s** per camera. A budget without a floor can silently shrink the clip to nothing. |
 | FR-M02-03 | MUST | Prefer each camera's **sub-stream profile** where available; otherwise downscale at ingest and account for the cost in the capacity budget. |
 | FR-M02-04 | MUST | Classify each stream **HEALTHY / DEGRADED (< 80 % nominal frame rate) / OFFLINE**; expose via API and Socket.IO event, evaluated every 30 s. |
+| FR-M02-04a | MUST | **Camera loss is a security event.** On OFFLINE, raise a `CAMERA_OFFLINE` incident and open a `coverage_gaps` row — losing sight of a place is a security fact, not a maintenance ticket. |
+| FR-M02-04b | MUST | **Coverage gaps are queryable**: the dashboards can answer "were we blind here?" for any time range and camera. |
 | FR-M02-05 | MUST | Encrypt RTSP URLs **AES-256 (Fernet)** at rest; a centralised log filter SHALL strip any `rtsp://user:pass@` pattern from logs, API responses and error messages. |
 | FR-M02-06 | MUST | Operate fully without internet; reconnect logic SHALL NOT depend on any external service. |
 | FR-M02-07 | SHOULD | Sustain **≥ 12 simultaneous RTSP sub-streams on a 4-vCPU server** without dropping frames. The measured figure SHALL be published (SC-2). |
@@ -400,6 +403,7 @@ app/ingestion/
 | FR-M03-03 | MUST | Construct a **motion-stacked input**: three channels `[frame_t, ¦frame_t − frame_{t−5}¦, ¦frame_t − frame_{t−10}¦]`. Tier-1 SHALL NOT receive a raw single RGB frame. |
 | FR-M03-04 | MUST | Run **Tier-1 binary screener (EfficientNet-B0, ONNX)** on every gatekeeper-passing motion stack, producing a **binary** `normal` / `anomalous` score. **Tier-1 SHALL NOT assign a crime class.** |
 | FR-M03-05 | MUST | Maintain a **15-second sliding window per camera in Redis**; escalate when **K of the last N** samples are anomalous. K and N runtime-configurable via M13 (defaults K=8, N=10). |
+| FR-M03-05a | MUST | On escalation, record `event_onset_time` — the **first anomalous sample in the run**, not the escalation moment. Evidence anchors to it (M05). |
 | FR-M03-06 | MUST | Run **Tier-2 (VideoMAE, fine-tuned)** on the 16-frame buffer around the trigger; output `(class, confidence)` over **4 classes**: Fighting, Assault, Robbery, Shooting. |
 | FR-M03-07 | MUST | Publish `DetectionEvent(camera_id, ts, class, confidence, bbox, modality, correlation_id)` to the **durable `detection` Redis Stream** within **2 s** of Tier-2 completion — a stream, not fire-and-forget pub/sub, so no detection is lost to a consumer restart. |
 | FR-M03-08 | MUST | **Evaluate zone-and-schedule rules** on every Bouncer-2 person detection: if the detection's ground point falls inside an active zone polygon during that zone's configured hours, publish a `ZoneEvent` with `crime_class = Intrusion`, **with no model involvement**. Evaluation SHALL complete within 1 ms per detection. |
@@ -412,6 +416,7 @@ app/ingestion/
 | FR-M03-15 | SHOULD | Filter **≥ 90 % of frames before Tier-1** and **≥ 99 % before Tier-2**. |
 | FR-M03-16 | MUST | Consume hot-config updates from M13 and apply them **within 5 s without restarting the pipeline**. |
 | FR-M03-17 | MUST | Support **shadow mode** (M10 FR-M10-07): run the full pipeline and log candidate alerts without publishing events that create incidents. |
+| FR-M03-18 | MUST | **Cross-source duplicate suppression.** Suppress an event duplicating one already published for the same camera inside the correlation window; one occurrence in the world is one row on the operator's screen. |
 
 ### 4. API Endpoints
 
@@ -758,14 +763,15 @@ app/evidence/
 | FR-M06-07 | MUST | Emit `incident:created` to authorised subscribers within **500 ms**, respecting the role-gated rooms of FR-M01-08. |
 | FR-M06-08 | MUST | Record every transition in `incident_events` with `actor_id`, `actor_role`, `prev_status`, `new_status`, `ts`, `correlation_id`, optional `notes`. Append-only. |
 | FR-M06-09 | MUST | On `VERIFIED`, fan out via Celery. **FCM and SMS ship live**; WhatsApp and Email are adapters against the same interface and may be stubbed. Each channel retries **3× with 10-s back-off**. |
+| FR-M06-09a | MUST | **LAN-primary guard dispatch (BDR-009).** Dispatch travels over the authenticated Socket.IO connection on the local network, with FCM as secondary — so a severed uplink does not stop a guard being sent. |
 | FR-M06-10 | MUST | When the link is down, persist all outbound messages to a **durable Redis queue** (AOF enabled) with `(channel, payload, target, attempt_count, idempotency_key)` and **replay idempotently within 60 s** of reconnection, with no duplicate delivery. |
 | FR-M06-11 | MUST | If all channels fail after retries, flag `NOTIFICATION_FAILED` and emit a persistent banner. |
 | FR-M06-12 | MUST | On `DISPATCHED`, notify the assigned guard within **10 s** — **LAN Socket.IO primary**, FCM secondary for off-site devices (BDR-009). |
-| FR-M06-12a | MUST | **Transport acknowledgement** required within 10 s; absent one, mark `UNDELIVERED`, surface on both dashboards, and apply FR-M06-04a. A dispatch nobody received must not look like one that was received and ignored. |
+| FR-M06-09b | MUST | **Transport acknowledgement** required within 10 s; absent one, mark `UNDELIVERED`, surface on both dashboards, and apply FR-M06-04a. A dispatch nobody received must not look like one that was received and ignored. |
 | FR-M06-13 | MUST | **Reopen a dismissal** to `PENDING_VERIFICATION` within **24 h** (OPERATOR, SECURITY_COMMAND or ADMIN) with a mandatory reason and an `INCIDENT_REOPENED` event. |
 | FR-M06-14 | MUST | **Flag stale events.** Incidents whose detection timestamp precedes creation by more than 120 s (consumer restart backlog) are flagged `STALE`, display detection time, and are excluded from response-time analytics. |
-| FR-M06-13 | MUST | Accept a **guard outcome** on `RESOLVED` — `REAL_INCIDENT` / `NOTHING_FOUND` / `ALREADY_RESOLVED` — and persist it. This is the highest-quality label in the system: a human physically attended. |
-| FR-M06-14 | MUST | Support **assignment rejection**: an assigned guard may decline with a bounded reason, returning the incident to `VERIFIED` for reassignment, recorded in `incident_events`. |
+| FR-M06-16 | MUST | Accept a **guard outcome** on `RESOLVED` — `REAL_INCIDENT` / `NOTHING_FOUND` / `ALREADY_RESOLVED` — and persist it. This is the highest-quality label in the system: a human physically attended. |
+| FR-M06-17 | MUST | Support **assignment rejection**: an assigned guard may decline with a bounded reason, returning the incident to `VERIFIED` for reassignment, recorded in `incident_events`. |
 | FR-M06-15 | COULD | When feature-flagged and connected, push **incident metadata only** to a configured cloud endpoint. Video, keyframes and evidence files SHALL NOT be transmitted. |
 
 ### 4. API Endpoints
@@ -842,7 +848,7 @@ app/incidents/
 | M06-R5 | **Detections lost during a restart** | Durable stream with acknowledgement, not pub/sub (FR-M06-01) |
 | M06-R6 | **Duplicate notifications on replay** | Idempotency keys on every queued message (FR-M06-10) |
 | M06-R7 | **Alert sits unattended and nothing happens** | Two escalation timers — 60 s on `PENDING_VERIFICATION` (FR-M06-04) and 90 s on `VERIFIED` (FR-M06-04a). The second exists because v2.1 covered only the first, leaving a verified real incident able to wait indefinitely for an off-site dispatcher |
-| M06-R8 | **Guard is dispatched but never learns of it** | LAN-primary delivery (FR-M06-12) plus a required transport ACK (FR-M06-12a); no ACK → `UNDELIVERED` → escalation. Previously FCM was the only path and failed silently during a partition |
+| M06-R8 | **Guard is dispatched but never learns of it** | LAN-primary delivery (FR-M06-12) plus a required transport ACK (FR-M06-09b); no ACK → `UNDELIVERED` → escalation. Previously FCM was the only path and failed silently during a partition |
 | M06-R9 | **Nobody on duty to dispatch to** | `UNASSIGNABLE` flag, persistent banner, notification to all admins (FR-M06-04b) — the condition is made loud rather than left silent |
 | M06-R10 | **A false CRITICAL auto-dispatches a guard** | CRITICAL requires a high-confidence class **plus** a corroborating weapon signal, or a panic press; one-action recall by either operator or command (FR-M06-02b) |
 
@@ -889,8 +895,6 @@ app/incidents/
 | FR-M07-04 | MUST | Define **concurrent-alert behaviour**: simultaneous alerts queue in priority order with a visible pending count; a newly arriving higher-priority alert does not discard the one under review. |
 | FR-M07-05 | MUST | Verify and Dismiss each reachable in **≤ 2 clicks** **and at the same interaction cost**. An asymmetry that makes verification cheaper engineers the over-trust failure mode of R6. |
 | FR-M07-06 | MUST | Dismissal captures a bounded reason (Friends/playful, Camera artefact, Animal/vehicle, Low video quality, Other). **Free text NOT permitted.** |
-| FR-M07-11 | MUST | **Dispatch from the operator surface** (BDR-008). After verifying, the operator SHALL be able to assign a guard without leaving M07, using the same nearest-on-duty pre-selection as M08 (FR-M08-04). The operator holds the video context and made the verification call; requiring them to hand off to a frequently off-site dispatcher adds latency without adding information. |
-| FR-M07-12 | MUST | **Recall an auto-dispatched CRITICAL** in one action (FR-M06-02b), and **reopen a dismissal** within the 24-hour window (FR-M06-13). A CRITICAL incident that arrived already dispatched SHALL be visually distinct from one the operator verified. |
 | FR-M07-07 | MUST | Provide a **10-second undo window** on dismissal — dismissals feed the retraining set, so a misclick otherwise introduces a permanent mislabel. |
 | FR-M07-08 | MUST | Provide **missed-detection reporting**: record that a real event occurred which the system did not alert on, capturing camera, approximate time (default now) and class; the backend extracts the clip from M02's buffer and files it as a positive example for M10. |
 | FR-M07-09 | MUST | Provide a **zone / tripwire editor**: draw, edit and delete polygons over a still frame from the selected camera (via `/cameras/{id}/snapshot`); set active hours and days, default priority, and guard-zone flag. Changes reach M03 within 5 s. |
@@ -900,6 +904,8 @@ app/incidents/
 | FR-M07-13 | SHOULD | **Keyboard shortcuts** for verify, dismiss, and next/previous alert. |
 | FR-M07-14 | SHOULD | **Manual person-unlink** action on the suspect trail (M04 FR-M04-10). |
 | FR-M07-15 | COULD | Operator settings: alert sound, auto-expand behaviour, show LOW alerts. |
+| FR-M07-16 | MUST | **Dispatch from the operator surface** (BDR-008). After verifying, the operator SHALL be able to assign a guard without leaving M07, using the same nearest-on-duty pre-selection as M08 (FR-M08-04). The operator holds the video context and made the verification call; requiring them to hand off to a frequently off-site dispatcher adds latency without adding information. |
+| FR-M07-17 | MUST | **Recall an auto-dispatched CRITICAL** in one action (FR-M06-02b), and **reopen a dismissal** within the 24-hour window (FR-M06-13). A CRITICAL incident that arrived already dispatched SHALL be visually distinct from one the operator verified. |
 
 ### 4. API Endpoints (consumed)
 
@@ -1295,6 +1301,7 @@ app/evaluation/
 | FR-M11-05 | MUST | **Accept or reject** an assignment; rejection captures a bounded reason and returns the incident for reassignment. A guard already handling an incident must be able to decline. |
 | FR-M11-06 | MUST | On `RESOLVED`, prompt for the **on-scene outcome** (Real incident / Nothing found / Already resolved) and submit it with the transition. |
 | FR-M11-07 | MUST | **Panic Button** with a short confirm-or-cancel window before firing, then write `panic_alerts` and broadcast a HIGH alert. The confirm window prevents accidental activation from a pocketed device. |
+| FR-M11-07a | MUST | **Panic fan-out to other guards uses the LAN Socket.IO channel as primary** (BDR-009), exactly as dispatch does, with FCM secondary. |
 | FR-M11-08 | MUST | **Offline-first**: write every transition to a local queue with a client-generated `client_action_id`, apply optimistically, reconcile within **30 s of reconnection**, idempotently. |
 | FR-M11-09 | MUST | **Display queue state per action** — pending / syncing / confirmed / failed — so the guard sees whether an update reached the server rather than assuming it did. |
 | FR-M11-10 | MUST | Provide the full interface in **English and Urdu with RTL layout**. |
@@ -1410,14 +1417,14 @@ nigraan-mobile/
 | FR-M12-04 | MUST | **Shift briefing skill.** Generate a scheduled daily briefing — overnight incidents by class and priority, dismissal rate, camera health, unresolved items, busiest zone, comparison to the trailing 7-day average — delivered to the dashboard and, where configured, by email or WhatsApp. |
 | FR-M12-05 | MUST | **Partition behaviour.** When the link is unavailable: templated queries execute and return formatted results **with no model involvement at all**; narration and briefing fall back to the local quantised model. Because the local model competes for CPU with the pipeline, fallback generation is restricted to scheduled or explicitly-requested operations, displays an expected-duration indicator, and does not support interactive chat. This limitation SHALL be stated in the UI. |
 | FR-M12-06 | MUST | Execute all queries through a PostgreSQL role holding **`GRANT SELECT` only**, as defence in depth. |
-| FR-M12-09 | MUST | **Local model by default for phrasing, narration and briefing — in connected mode too.** Incident specifics SHALL NOT leave the premises by default; the data-sovereignty claim in `IDEA.md` §4 does not survive a foreign LLM seeing the incident log. |
-| FR-M12-10 | MUST | Cloud generation is an **off-by-default admin setting**; when enabled, camera names, zone names and incident IDs are redacted, and the admin panel states plainly what is transmitted. Intent classification MAY use cloud regardless — it sees only the user's own question. |
-| FR-M12-11 | MUST | Record the serving engine (`LOCAL` \| `CLOUD` \| `NONE`) on every `assistant_queries` row. |
 | FR-M12-07 | MUST | Log every request, resolved intent, template identifier, bound parameters, row count and engine used to `assistant_queries`. |
 | FR-M12-08 | MUST | Enforce **30 requests per hour per user**. |
 | FR-M12-09 | MUST | Answer in the user's selected language, **including Urdu**, across all three skills. |
 | FR-M12-10 | SHOULD | Cite source incident IDs in narration and query responses. |
 | FR-M12-11 | SHOULD | Display example query chips on first use. |
+| FR-M12-12 | MUST | **Local model by default for phrasing, narration and briefing — in connected mode too.** Incident specifics SHALL NOT leave the premises by default; the data-sovereignty claim in `IDEA.md` §4 does not survive a foreign LLM seeing the incident log. |
+| FR-M12-13 | MUST | Cloud generation is an **off-by-default admin setting**; when enabled, camera names, zone names and incident IDs are redacted, and the admin panel states plainly what is transmitted. Intent classification MAY use cloud regardless — it sees only the user's own question. |
+| FR-M12-14 | MUST | Record the serving engine (`LOCAL` \| `CLOUD` \| `NONE`) on every `assistant_queries` row. |
 
 ### 4. API Endpoints
 
@@ -1526,6 +1533,7 @@ app/assistant/
 | FR-M13-06 | MUST | **Audit Log Browser** filterable by date range, action type and actor, with CSV export. |
 | FR-M13-07 | MUST | **Service supervision** provided primarily by Docker restart policies and container health checks. M13 polls health, exposes `/admin/health` (CPU, RAM, queue depth, stream count, disk usage, shadow-mode state), and **sends SMS to all ADMIN numbers if a critical service is unhealthy for > 60 s**. A bespoke process supervisor SHALL NOT be written. |
 | FR-M13-08 | MUST | **Nightly backup**: scheduled `pg_dump` plus configuration export to the secondary disk, retaining 7 daily and 4 weekly snapshots. **The restore procedure SHALL be documented and executed successfully at least once before pilot deployment** — an untested backup is not a backup. |
+| FR-M13-08a | MUST | **Evidence is in the backup, or its exclusion is a stated decision.** `pg_dump` preserves incident records but not MinIO objects; a database-only restore yields records whose every clip is a broken link. |
 | FR-M13-09 | MUST | **Non-technical status page** readable without the ADMIN role: cameras online, detection running, link state, storage used, in plain language. |
 | FR-M13-10 | MUST | OpenAPI documentation endpoints **disabled or ADMIN-restricted** in production configuration. |
 | FR-M13-11 | MUST | Emit **structured JSON logs** with a `correlation_id` propagated from frame batch through detection, incident, evidence and notification. |
@@ -1743,7 +1751,10 @@ CI runs tests, lint and type-check on every push. **No module is complete until 
 | | | **M08 revised**: zone layer, nearest-guard default, print-stylesheet report replacing server-side PDF | Same artefact at a fraction of the effort |
 | | | **M09 revised**: area risk score removed in favour of a patrol-planning view; materialised views removed | Invented weights cannot be defended; indexed queries suffice at this volume |
 | | | **Ownership updated** (M09 → Hashir, M12 → Ali); **dependency map is now genuinely acyclic**; CC1 rewritten as partition behaviour; **CC4 observability and CC5 testing/CI contracts added**; endpoints versioned under `/api/v1/` | Platform bottleneck removed from the critical path; the DAG claim was previously false as drawn |
+| **2.2** | 2026-09-05 | *(Backfilled — this row and 2.3 were never recorded at the time.)* **M06:** four requirements sharing two numbers, corrected | The version advanced twice with no history entry, so the document could not explain its own state |
+| **2.3** | 2026-09-05 | *(Backfilled.)* Realignment to the SRS v2.4 chain | As above |
+| **2.4** | 2026-09-05 | **Requirement-id audit against `SRS_v2.md`.** `FR-M07-11/12` and `FR-M12-09/10/11` were each defined twice, the newer requirements having been inserted at the top of a block over numbers already taken below; renumbered to **M07 16/17** and **M12 12/13/14**. `FR-M06-12a` was `FR-M06-09b` under a second name — the same 10-second transport acknowledgement — and is merged. `FR-M13-12` contradiction with the SRS resolved in this document's favour. Version removed from the H1, which said v2.1 while the version line said 2.3 | A duplicate id silently overwrites one of the two requirements in every reader's head, and the checklist that tracks it |
 
 ---
 
-*End of MODULES_v2.md — version 2.1, 2026-08-04. All 13 modules locked. No overlap, no cycles, panel-defensible.*
+*End of MODULES_v2.md — version 2.4, 2026-09-05. All 13 modules locked. No overlap, no cycles, panel-defensible.*

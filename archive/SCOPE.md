@@ -1,5 +1,16 @@
 # Nigraan — Project Scope Document
 
+> ## ⛔ SUPERSEDED — DO NOT USE AS A SOURCE OF TRUTH
+>
+> This is SCOPE v1.0, kept only as a historical record.
+> **The current document is `docs/SCOPE_v2.md` — always read the version in the repository.**
+>
+> Scope was re-derived after the evaluation remarks: Intrusion became a deterministic rule rather than a learned class, and the success criteria were made measurable.
+>
+> Nothing in `archive/` is maintained. Where it disagrees with `docs/`,
+> `docs/` is correct and this file is simply out of date. See the root
+> `README.md` for the current document chain.
+
 **Project Title:** Nigraan — AI-Assisted Surveillance System for Crime Detection and Decision Support
 **Institution:** COMSATS University Islamabad (CUI), Islamabad Campus
 **Programme:** Bachelor of Science in Data Science (2023–2027)

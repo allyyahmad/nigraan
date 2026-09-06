@@ -6,7 +6,18 @@ from sqlalchemy import Boolean, DateTime, Enum, Integer, String, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.db.base import Base
+from app.db.base import Base, enum_values
+
+
+class Language(str, enum.Enum):
+    """UI language. BO-7 — the guard app ships Urdu.
+
+    A property of the person, not the device, so a guard signing in on a
+    replacement handset keeps their language.
+    """
+
+    EN = "EN"
+    UR = "UR"
 
 
 class UserRole(str, enum.Enum):
@@ -28,10 +39,18 @@ class User(Base):
     )
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
-    role: Mapped[UserRole] = mapped_column(Enum(UserRole, name="userrole"), nullable=False)
+    role: Mapped[UserRole] = mapped_column(
+        Enum(UserRole, name="userrole", values_callable=enum_values), nullable=False
+    )
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
     badge_number: Mapped[str | None] = mapped_column(String(64), nullable=True)
     fcm_token: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    language: Mapped[Language] = mapped_column(
+        Enum(Language, name="language", values_callable=enum_values),
+        default=Language.EN,
+        server_default="EN",
+        nullable=False,
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     failed_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

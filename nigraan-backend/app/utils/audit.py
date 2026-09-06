@@ -11,6 +11,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
+from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import AuditLog
@@ -34,3 +35,17 @@ async def audit_log(
     )
     db.add(entry)
     await db.flush()
+
+
+def client_ip(request: Request) -> str | None:
+    """Best-effort caller address for the audit trail.
+
+    Trusts `X-Forwarded-For` because the edge server sits behind a reverse
+    proxy on the premises. That header is client-supplied and therefore
+    spoofable — acceptable for an audit note on a LAN, and **not** acceptable
+    as an input to any authorisation decision. Nothing here makes one.
+    """
+    forwarded = request.headers.get("X-Forwarded-For")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else None

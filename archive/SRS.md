@@ -1,5 +1,16 @@
 # Nigraan — Software Requirements Specification (SRS)
 
+> ## ⛔ SUPERSEDED — DO NOT USE AS A SOURCE OF TRUTH
+>
+> This is the original SRS (unversioned), kept only as a historical record.
+> **The current document is `docs/SRS_v2.md` — always read the version in the repository.**
+>
+> Rewritten for the FastAPI stack (BDR-001) and corrected by decisions BDR-002 … BDR-009. **It also states the programme years as 2022–2027; every current document says 2023–2027.**
+>
+> Nothing in `archive/` is maintained. Where it disagrees with `docs/`,
+> `docs/` is correct and this file is simply out of date. See the root
+> `README.md` for the current document chain.
+
 **Project:** Nigraan — AI-Assisted Surveillance System for Crime Detection and Decision Support
 **Institution:** COMSATS University Islamabad, Pakistan
 **Programme:** Bachelor of Science in Data Science (2022–2027)

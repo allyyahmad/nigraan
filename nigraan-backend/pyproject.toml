@@ -15,11 +15,13 @@ dependencies = [
   "redis>=5.0,<6.0",
   "celery>=5.4,<6.0",
   "python-jose[cryptography]>=3.3,<4.0",
-  "passlib[bcrypt]>=1.7,<2.0",
+  # Imported directly by app/auth/keys.py to generate and load the RSA
+  # keypair, so it is declared rather than relied on as a transitive of
+  # python-jose[cryptography].
+  "cryptography>=42.0",
+  "bcrypt>=4.1,<6.0",
   "python-multipart>=0.0.9,<1.0",
   "minio>=7.2,<8.0",
-  "onnxruntime>=1.17,<2.0",
-  "opencv-python-headless==4.9.*",
   "python-dotenv>=1.0,<2.0",
 ]
 
@@ -29,6 +31,24 @@ dev = [
   "pytest-asyncio>=0.23,<1.0",
   "httpx>=0.27,<1.0",
   "ruff>=0.8,<1.0",
+]
+
+# The inference stack. Separated from the runtime dependencies because **no code
+# imports it yet** — `app/pipeline/` is seven empty `__init__.py` files totalling
+# 2.3 KB, and the first real consumer arrives in plan Phase 2.
+#
+# It is not a small distinction: opencv (107 MB), onnxruntime (45 MB) and the
+# numpy they drag in (37 MB) are ~190 MB of the 361 MB installed set. Every
+# container rebuild was downloading all of it to support nothing, which on a
+# slow link is the difference between a two-minute build and a twenty-minute
+# one.
+#
+# **Phase 2 turns this on**: add `pipeline` to the extras the Dockerfile
+# installs, at the point where something actually calls it. The libGL and glib
+# system packages the Dockerfile installs are already there waiting.
+pipeline = [
+  "onnxruntime>=1.17,<2.0",
+  "opencv-python-headless==4.9.*",
 ]
 
 [build-system]

@@ -1,5 +1,16 @@
 # Nigraan — Software Design Specification (SDS)
 
+> ## ⛔ SUPERSEDED — DO NOT USE AS A SOURCE OF TRUTH
+>
+> This is the extracted Chapter 3 of `Nigraan_SDS_v2_M13.docx`, kept only as a historical record.
+> **The current document is `docs/SDS_UPDATE_PLAN.md` — always read the version in the repository.**
+>
+> This is the **source** the Word SDS deliverable is being rewritten *from*, not a description of the current design. `SDS_UPDATE_PLAN.md` lists every change needed to produce v3.
+>
+> Nothing in `archive/` is maintained. Where it disagrees with `docs/`,
+> `docs/` is correct and this file is simply out of date. See the root
+> `README.md` for the current document chain.
+
 > **Document:** Software Design Specification
 > **Version:** 2.0
 > **Source:** `Nigraan_SDS_v2_M13.docx` (extracted 2026-05-04)

@@ -11,11 +11,11 @@ class CameraOut(BaseModel):
     name: str
     gps_lat: float
     gps_lng: float
-    zone_id: str | None
+    zone_id: uuid.UUID | None
     frame_skip: int
     status: CameraStatus
     last_heartbeat: datetime | None
-    is_ptz_capable: bool
+    prefer_substream: bool
     is_active: bool
     created_at: datetime
 
@@ -27,6 +27,6 @@ class CameraCreate(BaseModel):
     rtsp_url_encrypted: str
     gps_lat: float
     gps_lng: float
-    zone_id: str | None = None
+    zone_id: uuid.UUID | None = None
     frame_skip: int = 3
-    is_ptz_capable: bool = False
+    prefer_substream: bool = False

@@ -41,6 +41,7 @@ Each package has its own README covering setup, layout and status. Read that one
 | `WORKFLOW_v2.md` | Behavioural workflows — sequence, activity, state |
 | `TECH_STACK_REVIEW.md` | Every technology choice, and the alternatives rejected |
 | `IMPLEMENTATION_PLAN.md` | **Current state, drift register, phased plan** — read before writing code |
+| `DEMO_SCRIPT.md` | The rehearsed walkthrough. **Only steps that have been run go in** |
 | `SDS_UPDATE_PLAN.md` | Change list for the Word SDS deliverable |
 
 **If you need to change a contract, change the document first.** The decision records in `SRS_v2.md` Appendix B exist so that "why is it built this way?" has an answer that outlives the conversation.
@@ -68,12 +69,16 @@ make help        # every target, grouped
 make ps          # service status and health
 make logs        # follow all services
 make migrate     # alembic upgrade head
+make reseed      # wipe demo data and reload it
 make test        # pytest inside the container
 make down        # stop, keep the data
 make nuke        # stop and DESTROY the volumes
 ```
 
-The database comes up migrated but **empty** — seed data is plan task 1.7.
+It also loads demo data — 5 accounts (one per role), 8 cameras, 3 zones and 12 incidents
+covering every status. Sign in as `operator@nigraan.example` with password
+`nigraan-dev-1234`. Seeding is idempotent, so `make demo` is safe to re-run;
+`make reseed` wipes and reloads.
 
 ### The JavaScript packages
 
@@ -145,13 +150,47 @@ These are the ones most often violated by accident. Each has a decision record i
 5. **A weapon signal never raises an alert alone** — it raises an existing alert's priority by one level. (BDR-007)
 6. **Client-originated state changes carry a `client_action_id`.** One id per logical action, reused across offline retries, so a lost response cannot apply a transition twice. (FR-M06-06)
 
+And one rule with no decision record, because it is a bug that already happened rather than a choice anyone made:
+
+> **Every `sa.Enum` column passes `values_callable=enum_values`.** SQLAlchemy persists enum *member names* by default, so `CrimeClass.FIGHTING = "Fighting"` is written as `'FIGHTING'` — into a Postgres type whose labels are the values. This made **every incident insert fail** until it was fixed. `CrimeClass` is the only enum where name and value differ today, so the rest pass by coincidence; the flag goes on all of them so the next display-cased enum cannot reintroduce it. Guarded by `nigraan-backend/tests/test_enum_persistence.py`.
+
 ## Status
 
-Documentation is complete and internally consistent. Implementation is mid-flight: the web and mobile surfaces are substantial, the backend has auth/incidents/cameras, and the AI package has the first two gatekeeper stages.
+Documentation is complete and internally consistent — **audited end to end on 2026-09-05**, the last pass before Phase 2. `SRS_v2.md` and `MODULES_v2.md` define an identical 183-requirement set with zero duplicates and zero dangling references; the two lineage tables agree; every version is stated once per document.
 
-**`IMPLEMENTATION_PLAN.md` §1.2 holds a 23-item drift register (D1–D23)** — places where code disagrees with the documents. Those are Phase 1, and no new feature work should be written against the current shapes.
+Implementation is mid-flight: the backend has auth, incidents and cameras with the lifecycle enforced; the AI package has the first two gatekeeper stages; the mobile app is sound but wired to mocks, and the web client is rebuilt in Phase 2.5.
 
-**Phase 1 in progress.** The one-command startup is done (D13 closed) and CI is green on all four packages. The schema realignment — the migration closing D1–D11 and D15–D19 — is next, and is the reason no feature work should start yet. See the *Progress* block under Phase 1 in the plan for what has been verified rather than merely written.
+**`IMPLEMENTATION_PLAN.md` §1.2 holds the drift register (D1–D34)** — places where code disagrees with the documents.
+
+**Phase 1 is complete.** `git clone && make demo` reaches a migrated, seeded,
+healthy five-service stack with a working RS256 login — about two minutes cold,
+forty seconds warm. **470 tests pass in-container, none skipped.**
+
+Closed: **D1–D11, D13–D19 and D25–D32** — every schema item, and every
+behavioural item the codebase review found. Still open, each scheduled to a
+phase: **D12** Socket.IO, **D20** session revocation, **D21–D23** assistant
+locality / export privacy / evidence backup, **D24** six ERD tables, and
+**D33** the duty roster that auto-dispatch needs. **D34** — the web client's
+API base path omitted `/api/v1`, so no browser request could ever have reached
+the backend — is **fixed**; it went unseen because `VITE_USE_MOCKS` defaults to
+true, so the client had never once called the real API.
+
+**Nine defects surfaced during Phase 1, all of one species — code that had never
+been executed against a real dependency, database or request.** `001_initial`
+had never run; every incident insert failed on enum casing; every password hash
+raised; every seeded account was unable to log in; the "single" transitions
+endpoint was seven; idempotency keys were accepted and discarded; the state
+machine refused the operator dispatch its own spec grants; no transition was
+audited, against a rule the backend README called non-negotiable; and account
+lockout *was* the denial of service it was meant to prevent.
+
+None were catchable by reading. Each was found within minutes of the relevant
+thing becoming easy to run — which is the case for having ranked the
+one-command startup the biggest risk in the repository.
+
+**The clients are the next problem.** The web client has no data layer beyond
+auth (plan §1.1a), and Phase 2.5 rebuilds the operator surface against the real
+contract.
 
 ## Licence
 

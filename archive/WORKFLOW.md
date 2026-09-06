@@ -1,5 +1,16 @@
 # Nigraan — Complete System Workflow
 
+> ## ⛔ SUPERSEDED — DO NOT USE AS A SOURCE OF TRUTH
+>
+> This is WORKFLOW v2.0, kept only as a historical record.
+> **The current document is `docs/WORKFLOW_v2.md` — always read the version in the repository.**
+>
+> Its header reads "Updated Post-Evaluation Remarks", which describes a *previous* round of remarks, not the current chain.
+>
+> Nothing in `archive/` is maintained. Where it disagrees with `docs/`,
+> `docs/` is correct and this file is simply out of date. See the root
+> `README.md` for the current document chain.
+
 **Project:** Nigraan — AI-Assisted Crime Detection & Decision Support
 **Team:** Muhammad Hashir (034) · Sarwat Irum Irfani (046) · Ali Ahmad (006)
 **Supervisor:** Dr. Nusrat Shaheen

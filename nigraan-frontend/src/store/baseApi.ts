@@ -12,7 +12,12 @@ import type { RootState } from "./index";
 export const baseApi = createApi({
   reducerPath: "api",
   baseQuery: fetchBaseQuery({
-    baseUrl: import.meta.env.VITE_API_URL ?? "http://localhost:8000",
+    // The API mounts every router under `/api/v1` (backend `app/main.py`).
+    // The prefix belongs here rather than in each endpoint's `url`, and it
+    // was missing entirely until the demo script tried to sign in for real:
+    // `VITE_USE_MOCKS` defaults to **true**, so no request had ever left the
+    // browser to prove the path wrong.
+    baseUrl: import.meta.env.VITE_API_URL ?? "http://localhost:8000/api/v1",
     prepareHeaders: (headers, { getState }) => {
       const token = (getState() as RootState).auth.accessToken;
       if (token) headers.set("Authorization", `Bearer ${token}`);

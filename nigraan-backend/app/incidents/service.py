@@ -10,27 +10,77 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.incidents.state_machine import assert_transition
-from app.models.incident import Incident, IncidentEvent, IncidentStatus
+from app.models.incident import Incident, IncidentEvent, IncidentPriority, IncidentStatus
 from app.models.user import User
 
 
 async def create_incident(db: AsyncSession, data: dict) -> Incident:
+    """Create an incident and route it by priority (FR-M06-02a, BDR-008).
+
+    **Priority decides the path, not just the sort order.** A CRITICAL
+    armed-robbery alert and a MEDIUM ambiguous-scuffle alert previously followed
+    the same queue through the same two people; SCOPE §4.5 promised otherwise
+    and no such path existed.
+
+    - **CRITICAL** enters directly at `VERIFIED` with `auto_verified = True`.
+      Human review happens *after*, and the operator or Security Command may
+      recall it in one action (FR-M06-02b).
+    - **Everything else** enters at `PENDING_VERIFICATION` for a human to judge.
+
+    Auto-dispatch of CRITICAL to the nearest on-duty guard is **not** done here.
+    It needs a duty roster and guard positions, neither of which exists yet —
+    see D33. Until then a CRITICAL incident arrives verified and waits for a
+    dispatcher, which is the safe half of the requirement rather than a guess at
+    the other half.
+    """
     incident = Incident(**data)
     db.add(incident)
     await db.flush()
-    # auto-transition DETECTED → PENDING_VERIFICATION
+
+    is_critical = incident.priority is IncidentPriority.CRITICAL
+    target = IncidentStatus.VERIFIED if is_critical else IncidentStatus.PENDING_VERIFICATION
+
+    if is_critical:
+        incident.auto_verified = True
+
     await _record_event(
         db,
         incident=incident,
-        event_type="AUTO_PENDING",
-        actor_id=data.get("operator_id") or uuid.UUID(int=0),
+        event_type="AUTO_VERIFIED" if is_critical else "AUTO_PENDING",
+        # No user routed this — priority did. `actor_id` is NULL rather than
+        # the id of whoever posted the incident, because attributing an
+        # automatic decision to a person misreports who made it.
+        actor_id=None,
         actor_role="SYSTEM",
         prev_status=IncidentStatus.DETECTED,
-        new_status=IncidentStatus.PENDING_VERIFICATION,
+        new_status=target,
+        correlation_id=incident.correlation_id,
     )
-    incident.status = IncidentStatus.PENDING_VERIFICATION
+    incident.status = target
     await db.flush()
     return incident
+
+
+async def find_replayed_transition(
+    db: AsyncSession,
+    incident_id: uuid.UUID,
+    client_action_id: str,
+) -> IncidentEvent | None:
+    """Return the event a previous identical request already wrote, if any.
+
+    FR-M06-06. The mobile offline queue resends a transition whose response was
+    lost, carrying the same `client_action_id`. That resend must return the
+    original result rather than a 409 — from the guard's point of view the
+    action succeeded, and a spurious conflict for work that was actually done
+    is worse than useless.
+    """
+    result = await db.execute(
+        select(IncidentEvent).where(
+            IncidentEvent.incident_id == incident_id,
+            IncidentEvent.client_action_id == client_action_id,
+        )
+    )
+    return result.scalar_one_or_none()
 
 
 async def apply_transition(
@@ -40,6 +90,8 @@ async def apply_transition(
     actor: User,
     event_type: str,
     notes: str | None = None,
+    client_action_id: str | None = None,
+    correlation_id: str | None = None,
 ) -> Incident:
     assert_transition(incident.status, target, actor.role)
 
@@ -56,6 +108,8 @@ async def apply_transition(
         prev_status=prev,
         new_status=target,
         notes=notes,
+        client_action_id=client_action_id,
+        correlation_id=correlation_id or incident.correlation_id,
     )
     await db.flush()
     return incident
@@ -65,11 +119,13 @@ async def _record_event(
     db: AsyncSession,
     incident: Incident,
     event_type: str,
-    actor_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
     actor_role: str,
     prev_status: IncidentStatus | None,
     new_status: IncidentStatus,
     notes: str | None = None,
+    client_action_id: str | None = None,
+    correlation_id: str | None = None,
 ) -> IncidentEvent:
     event = IncidentEvent(
         event_id=uuid.uuid4(),
@@ -81,6 +137,8 @@ async def _record_event(
         prev_status=prev_status.value if prev_status else None,
         new_status=new_status.value,
         notes=notes,
+        client_action_id=client_action_id,
+        correlation_id=correlation_id,
     )
     db.add(event)
     return event
