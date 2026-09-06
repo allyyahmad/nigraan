@@ -1,10 +1,10 @@
 # Nigraan — Implementation Plan
 
-> **Version:** 3.6
+> **Version:** 3.7
 > **Date:** 2026-09-06
 > **Source-of-truth chain:** `IDEA.md` v1.3 → `SCOPE_v2.md` v2.3 → `SRS_v2.md` v2.5 → `MODULES_v2.md` v2.4 → `WORKFLOW_v2.md` v2.5 → `TECH_STACK_REVIEW.md` v1.2
 > **Supersedes:** v1.0 (2026-05-05), which planned the 30% milestone against the v2.0 document chain
-> **Status:** CURRENT — Phase 1 complete. **Phase 2 in progress: 2.0–2.5 done.**
+> **Status:** CURRENT — Phase 1 complete. **Phase 2 in progress: 2.0–2.5, 2.9, 2.10 done; 2.6 and 2.7 remain.**
 
 ---
 
@@ -827,12 +827,15 @@ minutes cold, forty seconds warm. **470 tests pass in-container, none skipped.**
 **Closed:** D1–D11, D13–D19 and D25–D32 — every schema item, and every
 behavioural item the review found.
 
-**Deliberately open, each with a home — and as of v3.4 that claim is true.**
-**D12** Socket.IO (2.1) · **D20** session revocation (**2.10**) · **D21**
-assistant locality (**6.11**) · **D22** export privacy (**5.11**) · **D23**
-evidence backup (Phase 6) · **D24** six ERD tables, each scheduled to the phase
-that fills them · **D33** the duty roster, which blocks auto-dispatch and is why
-the CRITICAL fast path stops at `VERIFIED`.
+**Closed in Phase 2:** **D12** Socket.IO (task 2.1) · **D20** session revocation
+(task 2.10) · **D34** the web client's API base path.
+
+**Still open, each with a home — and as of v3.4 that claim is true.**
+**D21** assistant locality (**6.11**) · **D22** export privacy (**5.11**) ·
+**D23** evidence backup (Phase 6) · **D24** six ERD tables, each scheduled to
+the phase that fills them · **D33** the duty roster, which blocks auto-dispatch,
+is why the CRITICAL fast path stops at `VERIFIED`, and is why every 90-second
+escalation currently resolves to `UNASSIGNABLE`.
 
 > Three of those had no task row when Phase 2 opened. D20 appeared in no phase
 > table at all; D21 was assumed covered by 6.3, which answers a different
@@ -1128,6 +1131,106 @@ assembled without a single trained weight.**
 all** · `numpy 2.4.6 / cv2 4.14.0 / onnxruntime 1.29.0` all import ·
 `up --wait` still exits 0 with six healthy · **571 pass in-container, 501 with
 no stack and no Redis** · ruff clean.
+
+**Task 2.9 — the escalation timers.** Two deadlines, two different holes, both
+run by a **separate `beat` container**.
+
+- **60 s in `PENDING_VERIFICATION`** (FR-M06-04): nobody has looked. Siren,
+  command notified, `TIMEOUT_ESCALATED` recorded — and **no status change**,
+  because the incident still needs a human verdict and moving it would report
+  that one had been given.
+- **90 s in `VERIFIED`** (FR-M06-04a): somebody agreed it was real and then
+  nobody dispatched. BDR-008 is blunt about why this one exists — the original
+  design escalated operator inattention and left dispatcher inattention open,
+  with `SECURITY_COMMAND` characterised as *"often off-site"*.
+
+- **Idempotency comes from the event log, not a new column.** The sweep runs
+  every 15 s against a 60 s deadline, so without a marker one unattended
+  incident produces four sirens a minute. `incident_events` is append-only and
+  already authoritative, so the query asks it directly — no migration, and no
+  second store that could disagree with the first.
+
+- **The 90-second clock keys on `updated_at`, not `created_at`.** FR-M06-04a
+  applies again after a guard declines and hands the incident back;
+  `created_at` cannot express that, and would escalate a two-hour-old incident
+  the instant it was verified.
+
+- **`find_nearest_on_duty_guard()` is a stub that returns `None`, on purpose.**
+  D33 means `USER` has no duty state. The alternatives were both worse: guess a
+  guard — dispatching a real person on an ordering that means nothing, and
+  *looking* like it works — or skip the timer entirely and ship the escalation
+  path untested next to the roster it depends on. Instead the seam exists, the
+  timer runs through it, and `None` routes to **FR-M06-04b**, which already
+  covers exactly this: flagged `unassignable`, banner, ADMIN and
+  SECURITY_COMMAND told. The log says *which* reason produced the `None`.
+
+- **`UNASSIGNABLE` is a flag, not a status.** SRS §6 has eight statuses and this
+  is not one of them; the incident stays `VERIFIED`, waiting.
+
+- **Beat is its own container, not `worker -B`.** Embedded beat saves a
+  container and its failure mode is silent: a second worker would schedule the
+  same sweep and every escalation would notify twice.
+
+**Verified for 2.9:** 17 tests · the **deployed** beat+worker escalated a
+planted incident within ~3 polls, with a null actor and `SYSTEM` role · polled
+60 times across several sweep cycles and the escalation count stayed at **1**,
+so the deployed sweep is idempotent and not merely the unit test's copy of it.
+
+> **Caught by running it, not by testing it.** All 17 tests passed while the
+> deployed worker was logging `Received unregistered task`. `up -d` had not
+> recreated the worker — its own config had not changed — so the process
+> predated the task module. The unit tests called the sweeps directly and could
+> never have seen it. The e2e check is the only reason it was found.
+
+**Task 2.10 — session revocation. D20 closed.** Revocation now means revoked.
+
+- **Access tokens: a revocation epoch, not a token blacklist.** There is no
+  `jti` and no record of which tokens exist, so `revoked:{user_id}` holds a
+  timestamp and any token whose `iat` predates it is refused. One key, O(1),
+  and it expires by itself once every token it could refuse has expired anyway.
+- **Refresh tokens are deleted**, via a new reverse index — the forward mapping
+  is token → user, and scanning every key to find one user's tokens is O(all
+  sessions) at exactly the moment somebody is being locked out.
+- **Sockets close over pub/sub.** The FR-M01-14 sweep would notice in up to five
+  minutes; FR-M01-13 says five seconds. Same control-plane pattern BDR-004 keeps
+  for config hot-reload — a signal worthless if stale.
+- Every socket now joins `user:{user_id}`, which carries no events and exists
+  only so one person's connections can be found and closed.
+
+> **A real security bug, found by a failing test.** The first version used
+> `int(time.time())` for the epoch. JWT `iat` is whole seconds, so a token
+> minted at 10.7 s carries `iat = 10` — and `10 < 10` is false, so **any token
+> issued in the same second as the revocation survived for its full fifteen
+> minutes.** When the revocation is a lockout triggered by an attacker guessing
+> passwords, that surviving session may be theirs. Fixed by rounding the epoch
+> **up**: everything issued during the current second is revoked, at the cost of
+> a legitimate re-login inside that same second also being refused. Over-revoking
+> for under a second is the safe direction.
+
+> **And a second gap the tests caught:** the check was added to
+> `deps.get_current_user` but not to the socket handshake, so a revoked user
+> could have their socket closed and open a new one two seconds later with the
+> same token. `test_a_socket_cannot_be_reopened_with_the_revoked_token` failed
+> until the handshake checked too.
+
+**Verified for 2.10:** 16 tests · a token that worked a moment earlier returns
+**401** immediately after revocation · an open socket closes within the
+five-second budget · a new socket with the same token is refused · the account
+can sign in again a second later · revoking one user leaves another's session
+untouched · `SESSION_REVOKED` carries all four fields FR-M01-15 names · and the
+**lockout path** — the one trigger that exists today — revokes in-process.
+
+> **`connections_closed` is the count closed by the revoking process.** With one
+> API process holding every socket, and revocation always triggered inside it,
+> that is the total. A test revoking from pytest sees 0 while the API does the
+> closing over pub/sub, which is why there is a separate in-process test.
+
+**`tests/conftest.py` now clears the per-IP auth budget before each test.** The
+limiter is 30/minute and correct — a control room shares one address (M01-R3) —
+but the suite is a far denser client than any control room, and past thirty it
+began refusing logins with a 429 that looks like a product bug. Resetting
+between tests keeps each test's traffic its own; `test_rate_limiting.py` still
+spends the budget inside one test and asserts the refusal.
 
 ---
 
@@ -1556,6 +1659,8 @@ direction for it to move.
 
 | **3.6** | **2026-09-06** | **Tasks 2.0, 2.4 and 2.5 done — the GPU seam exists.** Two `runtime_checkable` Protocols with `HeuristicScreener` and `ScriptedClassifier` behind them, `app/pipeline/factory.py` as the only module naming a concrete implementation, and `MotionStackBuilder` producing the 3-channel composite BDR-002 specifies. Phase 5 is now a config value plus a file drop. **`ModelCrimeClass` is four members and the tests enforce it** — `Intrusion` excluded per BDR-003, `UNCLASSIFIED` excluded because it is what M06 records when Tier-2 did not answer, not something a model says. Restoring the `pipeline` extra (2.0) exposed a **real dependency defect**: `opencv-python-headless==4.9.*` aborts under NumPy 2 with `numpy.core.multiarray failed to import`, because wheels before 4.10 carry the NumPy 1.x C ABI. Relaxed to `>= 4.10` — `TECH_STACK_REVIEW` §8.1 says "OpenCV 4.x" and pins no minor, so the `4.9` pin had silently narrowed the contract — and NumPy is now declared explicitly, since three packages in that extra share its ABI. Image 513 MB → 941 MB. **One deliberate deviation from §3.1:** the heuristic takes `person_count` as an *optional keyword* outside the Protocol, because the Protocol is `score(motion_stack)` and the trained EfficientNet-B0 consumes the stack alone; a required parameter the real implementation ignores would corrupt the seam it exists to protect | Left alone, the opencv pin would have surfaced in Phase 5 with a GPU booked and a deadline. The seam is the whole reason Phases 2–4 and 6 can proceed without training capacity, so the thing worth testing is not that the stubs work but that **swapping them changes no call site** |
 
+| **3.7** | **2026-09-06** | **Tasks 2.9 and 2.10 done — D20 closed.** Both escalation timers on a **separate `beat` container**, idempotent through the append-only event log rather than a new column, with the 90-second clock keyed on `updated_at` so FR-M06-04a's "the same rule applies after a guard declines" actually holds. `find_nearest_on_duty_guard()` is a deliberate stub: D33 means there is no duty state, so it returns `None` and routes to **FR-M06-04b**, which already covers "nobody could be assigned" — rather than guessing a guard, which would dispatch a real person on an ordering that means nothing while *looking* like it works. Session revocation replaces "revoked in fifteen minutes, live feed open indefinitely" with a revocation epoch, deleted refresh tokens, and sockets closed over pub/sub inside the five-second budget. **Two defects found by running rather than reading:** all 17 escalation tests passed while the deployed worker logged `Received unregistered task` — `up -d` had not recreated it, and unit tests calling the sweeps directly could never have seen it; and the first revocation epoch used `int(time.time())`, so **any token minted in the same second as a revocation survived its full fifteen minutes**, which for a lockout triggered by an attacker may be the attacker's own session. A third gap — the handshake honouring revocation, not just the HTTP path — was caught by a failing test. `tests/conftest.py` now resets the per-IP auth budget per test, since the suite is a denser client than the control room the 30/min limit was sized for | The escalation timers are the half of the lifecycle no human triggers, so nothing else would have noticed them not running. And "we revoked their access" has to be a verifiable claim rather than an assurance — which is why FR-M01-15 names the four fields and why the audit records the connection count |
+
 ---
 
-*End of IMPLEMENTATION_PLAN.md v3.6 — 2026-09-06.*
+*End of IMPLEMENTATION_PLAN.md v3.7 — 2026-09-06.*
