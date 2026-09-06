@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,6 +29,7 @@ from app.schemas.incident import (
     PaginatedIncidents,
     TransitionRequest,
 )
+from app.utils.audit import audit_log, client_ip
 
 # FR-M06-13. A mis-click on a real crime must be recoverable well past the
 # 10-second undo, and the reopen record is itself a valuable training label.
@@ -116,9 +117,15 @@ async def get_incident(
 @router.post("", response_model=IncidentOut, status_code=status.HTTP_201_CREATED)
 async def create_incident_endpoint(
     body: IncidentCreate,
+    request: Request,
     current_user: Annotated[User, Depends(require_role(UserRole.ADMIN))],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
+    # Same reasoning as in the transitions handler: read the actor once, as a
+    # plain value, rather than off an ORM instance that a later rollback or
+    # commit may have expired.
+    actor_id = current_user.user_id
+
     incident = await create_incident(
         db,
         data={
@@ -134,7 +141,23 @@ async def create_incident_endpoint(
             "priority": body.priority,
             "correlation_id": body.correlation_id,
             "status": IncidentStatus.DETECTED,
-            "operator_id": current_user.user_id,
+            "operator_id": actor_id,
+        },
+    )
+    await audit_log(
+        db,
+        action="INCIDENT_CREATED",
+        user_id=actor_id,
+        ip_address=client_ip(request),
+        details={
+            "incident_id": str(incident.incident_id),
+            "priority": incident.priority.value,
+            "source": incident.source.value,
+            # CRITICAL takes the fast path into VERIFIED, so the entry state is
+            # worth recording: it is the difference between an incident a human
+            # judged and one the system routed past them.
+            "entered_at_status": incident.status.value,
+            "auto_verified": incident.auto_verified,
         },
     )
     await db.commit()
@@ -153,34 +176,20 @@ async def create_incident_endpoint(
 # reason to think was legitimate.
 
 
-@router.post("/{incident_id}/transitions", response_model=IncidentOut)
-async def transition_incident(
-    incident_id: uuid.UUID,
+async def _validate_and_stage(
+    incident,
     body: TransitionRequest,
-    current_user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    """Move an incident to `body.to`.
+    actor: User,
+    db: AsyncSession,
+) -> tuple[str, str | None]:
+    """Check the request against its target and stage the incident's fields.
 
-    Role permission is decided by the state machine per (from, to) pair rather
-    than by a decorator, because the same endpoint serves every target and the
-    permitted roles differ for each.
+    Returns `(event_type, event_notes)`. Raises `HTTPException` on any refusal.
 
-    The actor is always `current_user`. Any `actor_id` in the request body is
-    ignored — see `TransitionRequest`.
+    Separated from the handler so the audit wrapper around it stays legible:
+    every refusal raised here is caught in one place and recorded before it
+    reaches the caller.
     """
-    incident = await _get_incident_or_404(incident_id, db)
-
-    # ── Idempotent replay (FR-M06-06) ─────────────────────────────────────────
-    # Checked before validation, not after: a replay of an action that already
-    # succeeded must not be rejected for being illegal *now*. The guard sent it
-    # when it was legal; the response was lost, not the action.
-    if body.client_action_id:
-        replayed = await find_replayed_transition(db, incident_id, body.client_action_id)
-        if replayed is not None:
-            return incident
-
-    # ── Per-target requirements ───────────────────────────────────────────────
     is_reopen = (
         incident.status is IncidentStatus.DISMISSED
         and body.to is IncidentStatus.PENDING_VERIFICATION
@@ -204,6 +213,7 @@ async def transition_incident(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="A bounded rejection_reason is required when declining (FR-M06-17)",
         )
+
     if is_reopen:
         # FR-M06-13. Mandatory, and not bounded — the operator is explaining a
         # judgement reversal, which does not reduce to a fixed list. The record
@@ -233,14 +243,12 @@ async def transition_incident(
     # machine knows FIELD_GUARD is allowed to make the move; only this knows
     # *which* guard. Rejection is included: a guard cannot decline an
     # assignment that was never made to them.
-    if current_user.role is UserRole.FIELD_GUARD:
-        if incident.guard_id != current_user.user_id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="A guard may only act on incidents assigned to them",
-            )
+    if actor.role is UserRole.FIELD_GUARD and incident.guard_id != actor.user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="A guard may only act on incidents assigned to them",
+        )
 
-    # ── Apply ─────────────────────────────────────────────────────────────────
     if body.to is IncidentStatus.DISPATCHED:
         guard = await db.get(User, body.guard_id)
         if guard is None or guard.role is not UserRole.FIELD_GUARD:
@@ -259,19 +267,17 @@ async def transition_incident(
     if body.to is IncidentStatus.RESOLVED and body.guard_outcome is not None:
         incident.guard_outcome = body.guard_outcome
 
-    # A guard declining an assignment (DISPATCHED → VERIFIED) is not a dismissal:
-    # the incident is still real, only the assignment failed. Clearing guard_id
-    # returns it to the dispatch queue rather than leaving it pinned to someone
-    # who already said they cannot attend.
+    # Declining an assignment is not a dismissal: the incident is still real,
+    # only the assignment failed. Clearing guard_id returns it to the dispatch
+    # queue rather than leaving it pinned to someone who cannot attend.
     if is_rejection:
         incident.guard_id = None
 
     if is_reopen:
-        # Marks the incident as having been recovered, so the operator queue can
-        # show that this one was dismissed and brought back rather than newly
-        # detected. The dismissal reason is cleared: it described a judgement
-        # that has now been reversed, and leaving it would misreport the
-        # incident to the active-learning export.
+        # Marks the incident as recovered, so the queue can show it was
+        # dismissed and brought back rather than newly detected. The dismissal
+        # reason is cleared: it described a judgement that has been reversed,
+        # and leaving it would misreport the incident to the export.
         incident.reopened_at = datetime.now(timezone.utc)
         incident.dismissal_reason = None
 
@@ -283,18 +289,107 @@ async def transition_incident(
         else body.to.value
     )
     # FR-M06-17 asks that the rejection be recorded in `incident_events`. There
-    # is no column for it on the incident, so the bounded value rides in `notes`;
-    # add a column if analytics later needs to group by it.
+    # is no column for it on the incident, so the bounded value rides in
+    # `notes`; add a column if analytics later needs to group by it.
     event_notes = body.rejection_reason.value if is_rejection else body.notes
+    return event_type, event_notes
 
-    await apply_transition(
+
+@router.post("/{incident_id}/transitions", response_model=IncidentOut)
+async def transition_incident(
+    incident_id: uuid.UUID,
+    body: TransitionRequest,
+    request: Request,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Move an incident to `body.to`.
+
+    Role permission is decided by the state machine per (from, to) pair rather
+    than by a decorator, because the same endpoint serves every target and the
+    permitted roles differ for each.
+
+    The actor is always `current_user`. Any `actor_id` in the request body is
+    ignored — see `TransitionRequest`.
+
+    **Every outcome is audited** — success, replay and refusal alike (D29,
+    NFR-SEC-11). The refusals are the entries a security review most wants: "a
+    guard tried to dismiss an incident" is worth more than the successes around
+    it, and it is exactly the record that disappears when auditing only happens
+    on the happy path.
+    """
+    incident = await _get_incident_or_404(incident_id, db)
+
+    # Captured before anything mutates it: the audit row records what the
+    # incident moved *from*, and by the time it is written the field has moved.
+    prev_status = incident.status
+    ip = client_ip(request)
+
+    # Captured as a plain value, not read from the ORM object later.
+    # `db.rollback()` in the refusal path below expires every loaded instance,
+    # and touching `current_user.user_id` after that triggers a lazy reload
+    # outside the async context — SQLAlchemy raises MissingGreenlet and the
+    # refusal becomes a 500, hiding the very 403 it was meant to record.
+    actor_id = current_user.user_id
+
+    def detail(**extra) -> dict:
+        return {
+            "incident_id": str(incident_id),
+            "from": prev_status.value,
+            "to": body.to.value,
+            "client_action_id": body.client_action_id,
+            **extra,
+        }
+
+    # ── Idempotent replay (FR-M06-06) ─────────────────────────────────────────
+    # Checked before validation, not after: a replay of an action that already
+    # succeeded must not be rejected for being illegal *now*. The guard sent it
+    # when it was legal; the response was lost, not the action.
+    if body.client_action_id:
+        replayed = await find_replayed_transition(db, incident_id, body.client_action_id)
+        if replayed is not None:
+            await audit_log(
+                db,
+                action="INCIDENT_TRANSITION_REPLAYED",
+                user_id=actor_id,
+                ip_address=ip,
+                details=detail(original_event_id=str(replayed.event_id)),
+            )
+            await db.commit()
+            return incident
+
+    try:
+        event_type, event_notes = await _validate_and_stage(incident, body, current_user, db)
+        await apply_transition(
+            db,
+            incident,
+            body.to,
+            current_user,
+            event_type=event_type,
+            notes=event_notes,
+            client_action_id=body.client_action_id,
+        )
+    except HTTPException as exc:
+        # Roll back first: staging may already have set `guard_id` or
+        # `reopened_at` before a later check refused, and only the audit row
+        # should survive a refusal.
+        await db.rollback()
+        await audit_log(
+            db,
+            action="INCIDENT_TRANSITION_DENIED",
+            user_id=actor_id,
+            ip_address=ip,
+            details=detail(status_code=exc.status_code, reason=str(exc.detail)),
+        )
+        await db.commit()
+        raise
+
+    await audit_log(
         db,
-        incident,
-        body.to,
-        current_user,
-        event_type=event_type,
-        notes=event_notes,
-        client_action_id=body.client_action_id,
+        action="INCIDENT_TRANSITION",
+        user_id=actor_id,
+        ip_address=ip,
+        details=detail(event_type=event_type),
     )
 
     try:

@@ -583,3 +583,178 @@ def test_the_reopen_window_is_still_open_just_inside_it(api, headers):
     )
     assert r.status_code == 200
     assert r.json()["reopened_at"] is not None
+
+
+# ── 1.15: the audit trail ─────────────────────────────────────────────────────
+
+
+def _audit_rows(incident_id: str) -> list[dict]:
+    """Every audit row mentioning this incident, oldest first.
+
+    Read straight from the database because there is no audit-browser endpoint
+    yet — that is M13, plan task 6.6. Reaching past the API is the point here:
+    the trail has to exist in the store, not merely in a response.
+    """
+    import asyncio
+
+    from sqlalchemy import text as sqltext
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.core.config import settings
+
+    async def run() -> list[dict]:
+        engine = create_async_engine(settings.DATABASE_URL)
+        async with engine.connect() as conn:
+            result = await conn.execute(
+                sqltext(
+                    "SELECT action, user_id::text, ip_address, details FROM audit_logs "
+                    "WHERE details->>'incident_id' = :i ORDER BY ts"
+                ),
+                {"i": incident_id},
+            )
+            rows = [
+                {"action": a, "user_id": u, "ip_address": ip, "details": d}
+                for a, u, ip, d in result.all()
+            ]
+        await engine.dispose()
+        return rows
+
+    return asyncio.run(run())
+
+
+@live
+def test_a_successful_transition_is_audited(api, headers):
+    """D29, NFR-SEC-11 — and the backend's own non-negotiable rule 6.
+
+    Before this, `audit_logs` held only LOGIN and LOGIN_FAILED: not one
+    incident transition was recorded, while the README declared that every
+    state-changing route audits.
+    """
+    inc = _create(api, headers, "HIGH")["incident_id"]
+    api.post(f"/incidents/{inc}/transitions", json={"to": "VERIFIED"}, headers=headers["operator"])
+
+    rows = _audit_rows(inc)
+    actions = [r["action"] for r in rows]
+    assert "INCIDENT_CREATED" in actions
+    assert "INCIDENT_TRANSITION" in actions
+
+    entry = [r for r in rows if r["action"] == "INCIDENT_TRANSITION"][0]
+    assert entry["details"]["from"] == "PENDING_VERIFICATION"
+    assert entry["details"]["to"] == "VERIFIED"
+    assert entry["user_id"] is not None
+    assert entry["ip_address"]
+
+
+@live
+def test_a_refused_transition_is_audited_and_changes_nothing(api, headers, dispatched):
+    """The entry a security review most wants.
+
+    "A guard tried to dismiss an incident" is worth more than the successes
+    around it, and it is exactly what disappears when auditing only happens on
+    the happy path. The refusal must be recorded **and** the incident must be
+    untouched — the audit write must not smuggle a partial change past the
+    rollback.
+    """
+    before = api.get(f"/incidents/{dispatched}", headers=headers["operator"]).json()
+
+    r = api.post(
+        f"/incidents/{dispatched}/transitions",
+        json={"to": "DISMISSED", "reason": "OTHER"},
+        headers=headers["guard"],
+    )
+    assert r.status_code == 403
+
+    denied = [a for a in _audit_rows(dispatched) if a["action"] == "INCIDENT_TRANSITION_DENIED"]
+    assert len(denied) == 1
+    assert denied[0]["details"]["status_code"] == 403
+    assert denied[0]["details"]["to"] == "DISMISSED"
+    assert denied[0]["details"]["reason"]
+
+    after = api.get(f"/incidents/{dispatched}", headers=headers["operator"]).json()
+    assert after["status"] == before["status"]
+    assert after["dismissal_reason"] is None
+
+
+@live
+def test_an_illegal_transition_is_audited_as_a_conflict(api, headers, dispatched):
+    """409s are recorded too, with the code that distinguishes them from 403s."""
+    r = api.post(
+        f"/incidents/{dispatched}/transitions", json={"to": "RESOLVED"}, headers=headers["guard"]
+    )
+    assert r.status_code == 409
+
+    denied = [a for a in _audit_rows(dispatched) if a["action"] == "INCIDENT_TRANSITION_DENIED"]
+    assert any(d["details"]["status_code"] == 409 for d in denied)
+
+
+@live
+def test_a_rolled_back_staging_change_does_not_survive_the_audit_commit(api, headers):
+    """The subtle one.
+
+    Dispatch stages `guard_id` before later checks run. If the audit write
+    committed without rolling that back first, a refused dispatch would leave
+    the incident assigned to a guard who was never sent.
+    """
+    inc = _create(api, headers, "HIGH")["incident_id"]
+    api.post(f"/incidents/{inc}/transitions", json={"to": "VERIFIED"}, headers=headers["operator"])
+
+    r = api.post(
+        f"/incidents/{inc}/transitions",
+        json={"to": "DISPATCHED", "guard_id": str(uuid.UUID(int=0))},
+        headers=headers["command"],
+    )
+    assert r.status_code == 422
+
+    after = api.get(f"/incidents/{inc}", headers=headers["operator"]).json()
+    assert after["guard_id"] is None
+    assert after["status"] == "VERIFIED"
+
+
+@live
+def test_a_replay_is_audited_distinctly(api, headers, dispatched):
+    """A queue resending the same action is worth seeing when a device misbehaves."""
+    body = {"to": "ACKNOWLEDGED", "client_action_id": "act-audit-replay"}
+    api.post(f"/incidents/{dispatched}/transitions", json=body, headers=headers["guard"])
+    api.post(f"/incidents/{dispatched}/transitions", json=body, headers=headers["guard"])
+
+    rows = _audit_rows(dispatched)
+    # Scoped to the ACKNOWLEDGED hop: the fixture already dispatched this
+    # incident, so the bare INCIDENT_TRANSITION count includes its two steps.
+    acks = [
+        r
+        for r in rows
+        if r["action"] == "INCIDENT_TRANSITION" and r["details"]["to"] == "ACKNOWLEDGED"
+    ]
+    replays = [r for r in rows if r["action"] == "INCIDENT_TRANSITION_REPLAYED"]
+    assert len(acks) == 1, "the replay was recorded as a second real transition"
+    assert len(replays) == 1
+    assert replays[0]["details"]["original_event_id"]
+
+
+@live
+def test_the_whole_lifecycle_leaves_a_complete_trail(api, headers):
+    """Every step audited, in order, with the actor recorded at each one."""
+    inc = _create(api, headers, "HIGH")["incident_id"]
+    steps = [
+        ({"to": "VERIFIED"}, "operator"),
+        ({"to": "DISPATCHED", "guard_id": GUARD_ID}, "operator"),
+        ({"to": "ACKNOWLEDGED"}, "guard"),
+        ({"to": "ON_SCENE"}, "guard"),
+        ({"to": "RESOLVED", "guard_outcome": "REAL_INCIDENT"}, "guard"),
+    ]
+    for payload, who in steps:
+        r = api.post(f"/incidents/{inc}/transitions", json=payload, headers=headers[who])
+        assert r.status_code == 200, f"{payload} as {who}: {r.status_code} {r.text[:120]}"
+
+    rows = _audit_rows(inc)
+    transitions = [r for r in rows if r["action"] == "INCIDENT_TRANSITION"]
+    assert len(transitions) == len(steps)
+    assert [t["details"]["to"] for t in transitions] == [s[0]["to"] for s in steps]
+    # Each hop starts where the previous one ended.
+    assert [t["details"]["from"] for t in transitions] == [
+        "PENDING_VERIFICATION",
+        "VERIFIED",
+        "DISPATCHED",
+        "ACKNOWLEDGED",
+        "ON_SCENE",
+    ]
