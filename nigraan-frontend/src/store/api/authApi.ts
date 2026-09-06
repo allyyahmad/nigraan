@@ -1,43 +1,35 @@
 import { baseApi } from "../baseApi";
-import type { LoginRequest, LoginResponse, User } from "../../types";
-import { mockAuth } from "../../mocks/auth";
+import type { LoginRequest, TokenPair, User } from "../../types";
 
 /**
- * M01 Auth endpoints.
+ * M01 auth endpoints, against the real API.
  *
- * At the 30% milestone these resolve against the local mock layer (when
- * VITE_USE_MOCKS is true). Post-30%, the same endpoints will hit FastAPI
- * /auth/* with no consumer-side changes.
+ * **Login returns tokens and no user**, so `useMeQuery` follows it. That is the
+ * contract rather than an omission: the role gating every surface is read from
+ * the database row on each request, so a token minted before a demotion cannot
+ * carry the stale role around inside a cached login response (FR-M01-14).
  */
-const useMocks = import.meta.env.VITE_USE_MOCKS !== "false";
-
 export const authApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
-    login: builder.mutation<LoginResponse, LoginRequest>(
-      useMocks
-        ? {
-            queryFn: async (creds) => {
-              const result = await mockAuth.login(creds);
-              return result.ok ? { data: result.data } : { error: { status: 401, data: result.error } };
-            },
-          }
-        : {
-            query: (creds) => ({ url: "/auth/login", method: "POST", body: creds }),
-          },
-    ),
-    me: builder.query<User, void>(
-      useMocks
-        ? {
-            queryFn: async () => {
-              const result = await mockAuth.me();
-              return result.ok ? { data: result.data } : { error: { status: 401, data: result.error } };
-            },
-          }
-        : {
-            query: () => "/auth/me",
-          },
-    ),
+    login: builder.mutation<TokenPair, LoginRequest>({
+      query: (credentials) => ({ url: "/auth/login", method: "POST", body: credentials }),
+    }),
+
+    me: builder.query<User, void>({
+      query: () => "/auth/me",
+      providesTags: ["User"],
+    }),
+
+    /**
+     * Ends the session **server-side**, not just in this tab.
+     *
+     * Clearing local state alone would leave the refresh token live for seven
+     * days and any open socket connected. Logout is a revocation.
+     */
+    logout: builder.mutation<void, { refresh_token: string }>({
+      query: (body) => ({ url: "/auth/logout", method: "POST", body }),
+    }),
   }),
 });
 
-export const { useLoginMutation, useMeQuery } = authApi;
+export const { useLoginMutation, useMeQuery, useLazyMeQuery, useLogoutMutation } = authApi;

@@ -52,10 +52,34 @@ const authSlice = createSlice({
   name: "auth",
   initialState: loadInitial(),
   reducers: {
-    setSession(state, action: PayloadAction<{ user: User; access_token: string; refresh_token: string }>) {
-      state.user = action.payload.user;
+    /**
+     * Store the tokens a login returned.
+     *
+     * **No user**, because `POST /auth/login` does not return one — it returns
+     * `TokenPair`. The old signature demanded `{ user, access_token,
+     * refresh_token }`, which is the shape the *mock* returned, and it type-checked
+     * for months against a response the API has never produced.
+     */
+    setTokens(state, action: PayloadAction<{ access_token: string; refresh_token: string }>) {
       state.accessToken = action.payload.access_token;
       state.refreshToken = action.payload.refresh_token;
+      persist(state);
+    },
+
+    /** The identity `/auth/me` reported for the current token. */
+    setUser(state, action: PayloadAction<User>) {
+      state.user = action.payload;
+      persist(state);
+    },
+    /**
+     * A refresh replaced the access token; the session is otherwise unchanged.
+     *
+     * Separate from `setSession` because the refresh response carries **only**
+     * an access token — writing the whole session here would blank the user and
+     * the refresh token on every routine renewal.
+     */
+    tokenRefreshed(state, action: PayloadAction<string>) {
+      state.accessToken = action.payload;
       persist(state);
     },
     logout(state) {
@@ -67,5 +91,5 @@ const authSlice = createSlice({
   },
 });
 
-export const { setSession, logout } = authSlice.actions;
+export const { setTokens, setUser, tokenRefreshed, logout } = authSlice.actions;
 export default authSlice.reducer;
