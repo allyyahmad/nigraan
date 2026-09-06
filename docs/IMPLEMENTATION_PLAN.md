@@ -738,7 +738,55 @@ exists for.
 > this endpoint, and neither is implied by the rows now being written.
 
 
-**Still open in Phase 1:** 1.16, and the remainder of 1.17 —
+#### Task 1.16 — done
+
+**D31 closed, and FR-M01-05 with it.**
+
+The previous defence was the attack. Counting failures per account and hard-locking
+it is not a brute-force countermeasure — it hands an attacker a way to disable the
+control room, which is precisely what **M01-R3** names: fail five logins against
+each operator account and the night shift cannot sign in. Five requests per
+operator was the whole cost.
+
+- **Per-IP limiting on every `/auth/*` route**, as a router-level dependency
+  rather than a call inside each handler, so an endpoint added later cannot be
+  left unprotected. It runs before the handler body and therefore before the
+  account is looked up — that ordering *is* FR-M01-04.
+- **30 requests per address per minute**, deliberately generous. The control
+  room shares one LAN address, so a tight limit would lock out the room it
+  protects. Brute force against bcrypt at cost 12 is hopeless at that rate
+  regardless.
+- **OPERATOR is never locked**, only delayed: nothing for the first two
+  mistakes, then 2, 4, 8, 16, 32 seconds, **capped at 60**. An unbounded delay
+  is a lock wearing a different hat. A minute per guess still defeats brute
+  force while an operator who fumbled a password waits a minute instead of
+  losing a shift. Every other role keeps the hard lockout.
+- **`make unlock EMAIL=…`** and `make locked` (FR-M01-05). A console command,
+  not an endpoint: an admin-only unlock route fails exactly when it is needed,
+  because a locked-out control room includes the administrator. Shell access to
+  the edge server is the authorisation, and a stronger one than a password.
+
+**A dead setting turned out to be a live bug.** `FAILED_WINDOW_MINUTES` existed
+in config and was never read. FR-M01-04 says five failures **within a 10-minute
+window**; the code counted forever, so four failures last month plus one typo
+today locked the account. The counter now lives in a Redis key whose TTL *is*
+the window — a column cannot expire — and `users.failed_attempts` is kept in
+step because the ERD declares it.
+
+**Verified:** ten wrong passwords against an operator, then the correct one
+still works · an admin hard-locked at five · a 429 with `Retry-After` for an
+email belonging to no account, which is the proof the limiter fires before the
+account is considered · `/auth/refresh` limited too, not just login · a
+successful sign-in clears the window · and the unlock path exercised for real —
+locked, listed by `make locked`, cleared by `make unlock`, signed in again.
+**458 tests pass in-container, none skipped.**
+
+> **Not done: "alert admin on repeated lockouts"**, the third mitigation listed
+> under M01-R3. It needs the notification fan-out that arrives in Phase 4
+> (task 4.10), and is noted here rather than quietly dropped.
+
+
+**Still open in Phase 1:** the remainder of 1.17 —
 the malformed-`camera_id` 500, the `actor_id` FK, `language` on `UserOut`, and
 the dead `UserCreate` schema.
 

@@ -91,6 +91,7 @@ app/
 └── api/v1/endpoints/         (reserved)
 alembic/versions/            001_initial · 002_new_tables · 003_realign_existing
 app/seed.py                   Demo data — idempotent, deterministic ids
+app/unlock.py                 Console lockout recovery (FR-M01-05)
 tests/                        health · zone_schemas · enum_persistence · seed_data
                               password_hashing · jwt_rs256
                               state_machine (exhaustive matrix) · transitions
@@ -107,7 +108,7 @@ dropping its table if one already exists.
 
 | Module | State |
 |---|---|
-| M01 Auth | 🟡 Login/refresh/logout, bcrypt, lockout, role dependency, **RS256 signing (D14 closed)**. Session revocation (D20) and Socket.IO auth (D12) outstanding |
+| M01 Auth | 🟡 Login/refresh/logout, bcrypt, RS256, per-IP rate limiting with progressive delay for OPERATOR, console unlock. Session revocation (D20) and Socket.IO auth (D12) outstanding |
 | M06 Incidents | 🟡 One transitions endpoint, idempotent replay, state machine matching the spec diagram, recall/reopen, and an audit row on every outcome. No real-time dispatch or escalation timers yet |
 | M02 Cameras | 🟡 Router only; no RTSP ingestion |
 | M03 Pipeline · M04 Re-ID · M05 Evidence | ⬜ Not started — plan Phases 2–5 |
