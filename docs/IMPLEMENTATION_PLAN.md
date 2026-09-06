@@ -1,10 +1,10 @@
 # Nigraan — Implementation Plan
 
-> **Version:** 3.5
+> **Version:** 3.6
 > **Date:** 2026-09-06
 > **Source-of-truth chain:** `IDEA.md` v1.3 → `SCOPE_v2.md` v2.3 → `SRS_v2.md` v2.5 → `MODULES_v2.md` v2.4 → `WORKFLOW_v2.md` v2.5 → `TECH_STACK_REVIEW.md` v1.2
 > **Supersedes:** v1.0 (2026-05-05), which planned the 30% milestone against the v2.0 document chain
-> **Status:** CURRENT — Phase 1 complete. **Phase 2 in progress: 2.1, 2.2, 2.3 done.**
+> **Status:** CURRENT — Phase 1 complete. **Phase 2 in progress: 2.0–2.5 done.**
 
 ---
 
@@ -1064,6 +1064,71 @@ determines the rooms and CRITICAL is created `VERIFIED` — and its auto-dispatc
 half stays blocked on D33's duty roster, which is why the CRITICAL fast path
 stops short of `DISPATCHED`.
 
+**Tasks 2.0, 2.4 and 2.5 — the GPU seam exists, and the pipeline can be
+assembled without a single trained weight.**
+
+- **2.0.** The `pipeline` extra is back in the image. It went in immediately
+  before 2.5 rather than at the top of the phase, because 2.1–2.3 import none of
+  it and it costs **513 MB → 941 MB**. That is the price of the seam and it is
+  worth paying once, here, rather than on every rebuild since 2.1.
+
+  **It did not install cleanly, and the failure is worth recording.**
+  `opencv-python-headless==4.9.*` aborts on import under NumPy 2 —
+  `numpy.core.multiarray failed to import` — because wheels before 4.10 carry
+  the NumPy 1.x C ABI. The pin was the defect: `TECH_STACK_REVIEW` §8.1
+  specifies "OpenCV 4.x" and pins no minor, so `>= 4.10` stays inside the
+  contract while `== 4.9.*` had silently narrowed it. **NumPy is now declared
+  explicitly** too — three packages in that extra share its C ABI, so which
+  major resolves is a compatibility decision, not an implementation detail of
+  whichever dependency pip consults first. Left alone, this would have surfaced
+  in Phase 5 with a GPU booked and a deadline.
+
+- **2.4.** `BinaryScreener` and `Tier2Classifier` as `runtime_checkable`
+  Protocols, with `HeuristicScreener` and `ScriptedClassifier` behind them, and
+  `app/pipeline/factory.py` as **the only module that names a concrete
+  implementation**. Everything else takes the Protocol. That is the property the
+  GPU deferral rests on: Phase 5 is `TIER1_IMPL=onnx` plus a file, not a search
+  for call sites.
+
+- **`ModelCrimeClass` has four members and the tests enforce it.** BDR-003 is
+  the decision most easily undone by accident — adding `Intrusion` to the
+  classifier's output looks like a one-word improvement, and would set a learned
+  guess against a rule that is correct by construction. `UNCLASSIFIED` is
+  excluded for a different reason: it is what M06 records when Tier-2 *did not
+  answer* (FR-M03-17), and letting the model emit it would blur "I looked and
+  could not tell" into "I never ran".
+
+- **The stubs announce themselves at WARN on construction**, per risk R3 and
+  plan §9, and a missing weights file falls back rather than crashing — an edge
+  box that will not boot because a model is absent is worse than one running the
+  heuristic and saying so, since nothing in the alert path needs Tier-1 to exist
+  at all (BDR-003). A *typo* in the config falls back too, but at **ERROR**:
+  silently defaulting `TIER1_IMPL=onxn` to the stub is how a deployment believes
+  it is running a model.
+
+- **One deviation, deliberate.** Plan §3.1 describes the heuristic as
+  "optical-flow magnitude + **person-count** + motion-ratio", but the Protocol is
+  `score(motion_stack) -> float` and the trained EfficientNet-B0 consumes the
+  stack and nothing else. A required parameter the real implementation ignores
+  would corrupt the seam, so `person_count` is an **optional keyword** outside
+  the Protocol: Bouncer-2 has just counted people when it decides to run Tier-1
+  and passes the real number, while anything calling through the bare Protocol
+  omits it and a spatial-spread proxy stands in.
+
+- **2.5.** `MotionStackBuilder` produces
+  `[frame_t, |frame_t − frame_(t−5)|, |frame_t − frame_(t−10)|]` from a bounded
+  per-camera ring buffer. Two details carry real bugs: differences are computed
+  in `int16` because **uint8 subtraction wraps**, so 10 − 20 becomes 246 and a
+  small darkening reads as a huge change — a screener that fires on shadows; and
+  a cold builder returns `None` rather than a padded stack, because padding
+  hands Tier-1 a confident "nothing is happening" for the first ten frames after
+  every reconnect.
+
+**Verified for 2.0/2.4/2.5:** 36 tests, **all of which run with no stack at
+all** · `numpy 2.4.6 / cv2 4.14.0 / onnxruntime 1.29.0` all import ·
+`up --wait` still exits 0 with six healthy · **571 pass in-container, 501 with
+no stack and no Redis** · ruff clean.
+
 ---
 
 ### Phase 2.5 — Operator client rebuild
@@ -1489,6 +1554,8 @@ direction for it to move.
 
 | **3.5** | **2026-09-06** | **Tasks 2.2 and 2.3 done — the detection spine is live.** The `detection` Redis Stream, a `triage` consumer group, and the Triage Agent as its own compose service. **Exactly-once is enforced by the primary key**: the incident id is `uuid5(namespace, stream_message_id)`, so a redelivered entry is refused by Postgres rather than by a bookkeeping table that could drift out of step with it. Priority extracted to `app/incidents/priority.py` as pure functions and tested at its boundaries — the weapon bump saturates and never fires alone (BDR-007), `UNCLASSIFIED` is MEDIUM regardless of confidence (FR-M03-17), and **LOW returns an empty room tuple**, which is FR-M06-02a's "silent log, no surface" rather than an oversight. **2.8's routing half landed with it** (priority decides the rooms; CRITICAL is created `VERIFIED`); the auto-dispatch half stays blocked on D33. `DEMO_SCRIPT.md` gains **sections 2 and 3**, and the Phase 2 exit criterion — kill the consumer, publish, restart, lose nothing — was **run and observed** before being written down. The stack is now **six** services; the README's own count was already wrong in one place and right in another, and both now say six | The durability claim is the one a panel will probe, and it is invisible when it works. The exactly-once claim is the one that fails silently in production — an operator seeing the same alert twice after every restart — so both got mutation checks rather than assertions that pass whether or not the mechanism exists |
 
+| **3.6** | **2026-09-06** | **Tasks 2.0, 2.4 and 2.5 done — the GPU seam exists.** Two `runtime_checkable` Protocols with `HeuristicScreener` and `ScriptedClassifier` behind them, `app/pipeline/factory.py` as the only module naming a concrete implementation, and `MotionStackBuilder` producing the 3-channel composite BDR-002 specifies. Phase 5 is now a config value plus a file drop. **`ModelCrimeClass` is four members and the tests enforce it** — `Intrusion` excluded per BDR-003, `UNCLASSIFIED` excluded because it is what M06 records when Tier-2 did not answer, not something a model says. Restoring the `pipeline` extra (2.0) exposed a **real dependency defect**: `opencv-python-headless==4.9.*` aborts under NumPy 2 with `numpy.core.multiarray failed to import`, because wheels before 4.10 carry the NumPy 1.x C ABI. Relaxed to `>= 4.10` — `TECH_STACK_REVIEW` §8.1 says "OpenCV 4.x" and pins no minor, so the `4.9` pin had silently narrowed the contract — and NumPy is now declared explicitly, since three packages in that extra share its ABI. Image 513 MB → 941 MB. **One deliberate deviation from §3.1:** the heuristic takes `person_count` as an *optional keyword* outside the Protocol, because the Protocol is `score(motion_stack)` and the trained EfficientNet-B0 consumes the stack alone; a required parameter the real implementation ignores would corrupt the seam it exists to protect | Left alone, the opencv pin would have surfaced in Phase 5 with a GPU booked and a deadline. The seam is the whole reason Phases 2–4 and 6 can proceed without training capacity, so the thing worth testing is not that the stubs work but that **swapping them changes no call site** |
+
 ---
 
-*End of IMPLEMENTATION_PLAN.md v3.5 — 2026-09-06.*
+*End of IMPLEMENTATION_PLAN.md v3.6 — 2026-09-06.*
