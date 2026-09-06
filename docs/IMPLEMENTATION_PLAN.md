@@ -1,10 +1,10 @@
 # Nigraan — Implementation Plan
 
-> **Version:** 3.3
+> **Version:** 3.4
 > **Date:** 2026-09-05
 > **Source-of-truth chain:** `IDEA.md` v1.3 → `SCOPE_v2.md` v2.3 → `SRS_v2.md` v2.5 → `MODULES_v2.md` v2.4 → `WORKFLOW_v2.md` v2.5 → `TECH_STACK_REVIEW.md` v1.2
 > **Supersedes:** v1.0 (2026-05-05), which planned the 30% milestone against the v2.0 document chain
-> **Status:** CURRENT — Phase 1 complete, Phase 2 next. Document-chain audit applied at v3.3.
+> **Status:** CURRENT — Phase 1 complete. **Phase 2 in progress: 2.1 done.**
 
 ---
 
@@ -827,11 +827,20 @@ minutes cold, forty seconds warm. **470 tests pass in-container, none skipped.**
 **Closed:** D1–D11, D13–D19 and D25–D32 — every schema item, and every
 behavioural item the review found.
 
-**Deliberately open, each with a home:** **D12** Socket.IO (Phase 2) · **D20**
-session revocation · **D21–D23** assistant locality, export privacy, evidence
-backup (Phase 6) · **D24** six ERD tables, each scheduled to the phase that
-fills them · **D33** the duty roster, which blocks auto-dispatch and is why the
-CRITICAL fast path stops at `VERIFIED`.
+**Deliberately open, each with a home — and as of v3.4 that claim is true.**
+**D12** Socket.IO (2.1) · **D20** session revocation (**2.10**) · **D21**
+assistant locality (**6.11**) · **D22** export privacy (**5.11**) · **D23**
+evidence backup (Phase 6) · **D24** six ERD tables, each scheduled to the phase
+that fills them · **D33** the duty roster, which blocks auto-dispatch and is why
+the CRITICAL fast path stops at `VERIFIED`.
+
+> Three of those had no task row when Phase 2 opened. D20 appeared in no phase
+> table at all; D21 was assumed covered by 6.3, which answers a different
+> question; and D22 depended on an active-learning export that §9 asserted a
+> property of and no phase built. The sentence above had been true when it was
+> written and quietly stopped being true — the same failure as the five
+> `IDEA.md` §19 deliverables, found the same way: by checking rather than
+> re-reading.
 
 **Nine defects surfaced during this phase, and they were all one species: code
 that had never been executed against a real dependency, a real database or a
@@ -906,19 +915,82 @@ biggest risk in the repo, and it is now evidence rather than assertion.
 | 2.1 | Socket.IO server with **handshake JWT auth**; rooms derived from role; guards see only their own dispatches (D12) | FR-M01-08 |
 | 2.2 | Redis **Streams** `detection` + consumer group; **dedicated Triage consumer process** (not in a web worker) | FR-M06-01, BDR-004 |
 | 2.3 | Triage consumer: event → priority → `Incident` row → Socket.IO emit. Idempotent on stream-message id | Detection becomes an incident, live |
+| 2.0 ⚠ | **Add the `pipeline` extra to the Dockerfile's install** — `pip install -e ".[dev,pipeline]"` | onnxruntime and opencv were moved out of the default install in Phase 1 because nothing imported them; **2.4 and 2.5 below are the first code that imports them**, so this runs immediately before 2.4 — not at the top of the phase, where it would re-add ~190 MB to every rebuild during 2.1–2.3, which need none of it, or it will fail on `ModuleNotFoundError` |
 | 2.4 | `BinaryScreener` / `Tier2Classifier` Protocols + `HeuristicScreener` + `ScriptedClassifier` (§3.1) | The GPU seam exists |
-| 2.0 ⚠ | **Add the `pipeline` extra to the Dockerfile's install** — `pip install -e ".[dev,pipeline]"` | onnxruntime and opencv were moved out of the default install in Phase 1 because nothing imported them; the first task here that touches inference must turn them back on, or it will fail on `ModuleNotFoundError` |
 | 2.5 | `MotionStackBuilder` — 3-channel composite `[frame_t, abs(frame_t − frame_t−5), abs(frame_t − frame_t−10)]` | Feeds Tier-1 whichever impl is active |
 | 2.6 | **RTSP simulator** — MediaMTX + FFmpeg looping fixture clips as real RTSP endpoints | Development and demos need no cameras |
 | 2.7 ⚠ | **LAN service discovery for mobile** — mDNS or configured host, plus a foreground Socket.IO connection held by the guard app | BDR-009. **New work, not in the original estimate** — see the note below |
 | 2.8 | **Priority-tiered routing** in the Triage consumer: CRITICAL auto-verify + auto-dispatch, HIGH to both queues, recall path | FR-M06-02a/02b |
 | 2.9 | **Two escalation timers** (60 s `PENDING_VERIFICATION`, 90 s `VERIFIED`) as Celery Beat sweeps, plus `UNASSIGNABLE` handling | FR-M06-04/04a/04b |
+| **2.10** | **Session revocation (D20)** — deactivate / lock / delete / role change blacklists the token in Redis **and force-closes the user's open sockets within 5 s**, with a `SESSION_REVOKED` audit row. The 5-minute socket re-authorisation of FR-M01-14 ships with 2.1, since it is the same handshake code; this task is the immediate half | FR-M01-13/14/15. **Was in no phase table at all** until v3.4, despite §1.3 claiming every open drift item had a home |
 
 > **⚠ Task 2.7 is new work with real unknowns.** BDR-009 makes the guard app hold a LAN Socket.IO connection to the edge server, which needs service discovery (mDNS, or a configured host as the fallback) and a foreground connection that survives Android Doze and iOS background suspension. This is the least predictable item in the plan: it depends on OS power-management behaviour that varies by device and vendor, and Expo's managed workflow constrains what can be done about it. **Budget 8–12 h and treat the estimate as soft.** If it proves intractable within Expo managed, the fallback is a short foreground-service ejection — decide that early rather than at the end.
 
 **Exit:** publishing a synthetic `DetectionEvent` to the stream creates an incident and lights up the operator dashboard in under a second. Killing and restarting the Triage consumer loses nothing (the group re-delivers unacked messages). **A guard device on the LAN receives a dispatch with the WAN interface disabled.**
 
 **Demo:** *"Watch — I publish a detection, and the alert appears on the operator screen, the guard's phone buzzes, and the audit trail records who saw it when. Now I kill the consumer mid-flight and restart it; nothing is lost."* The restart is worth rehearsing — durability is hard to assert and easy to show.
+
+### Phase 2 progress
+
+**Task 2.1 — the real-time spine is authenticated. D12 closed.** A Socket.IO
+server mounted at `/socket.io`, refusing any handshake that does not carry a
+valid token, and placing every accepted socket in exactly the rooms its identity
+earns: `role:{ROLE}`, plus `guard:{user_id}` for field guards.
+
+- **Three files, split along the module boundary.** `app/auth/socket_auth.py`
+  (M01) validates and derives rooms and imports no `socketio` at all, so that
+  logic is testable without a server, a loop or a client. `app/realtime/`
+  holds the server, and is the only place in the codebase that imports
+  `socketio`. The emitter lands with 2.3 in `app/incidents/`, per MODULES §M06.
+  `app/realtime/` is not named in MODULES — it is infrastructure both M01 and
+  M06 need and neither should own, and having M01 import M06's emitter to reach
+  the server would be worse.
+
+- **The client manager is `AsyncRedisManager`, and that is load-bearing.**
+  BDR-004 puts the Triage consumer in its own process. An in-process manager
+  would deliver its `incident:created` to the zero sockets that process holds —
+  and an emit to nobody raises nothing, so the system would look healthy and
+  never alert. `test_an_emit_from_another_process_reaches_a_connected_socket`
+  exists to make that failure loud.
+
+- **The role comes from the database row, not the token's role claim.** A token
+  minted before a demotion carries the old role for up to fifteen minutes. Read
+  the row and a demotion takes effect at the next handshake or the next sweep.
+
+- **FR-M01-14 shipped with it**, because it is the same handshake code: a
+  five-minute sweep re-validates every socket and reconciles rooms **in both
+  directions**. `reconcile_rooms()` is extracted and separately tested for one
+  reason — an implementation that only ever *joins* passes every test about
+  receiving events while leaving a demoted `SECURITY_COMMAND` in the command
+  room until they happen to reconnect. The remaining half of D20 (blacklisting
+  the token, force-closing sockets on deactivation) is task 2.10.
+
+- **Mounted, not wrapped.** `socketio.ASGIApp(sio, other_asgi_app=app)` is the
+  usual pattern and it replaces the exported `app` with something that is no
+  longer FastAPI — breaking `TestClient(app)` and every later `include_router`.
+
+- **The handshake accepts the auth payload only.** `MODULES_v2.md` §M01
+  specifies `io(url, {auth: {token}})`. No header path and no query parameter:
+  a query parameter puts the token in access logs, and a second undocumented
+  path is how a contract grows a version the documents do not describe. If the
+  guard app needs another shape at 2.7, the contract changes first.
+
+**Verified for 2.1:** 31 tests, 16 of which need no stack · the engine.io
+handshake answers on `/socket.io/` with a websocket upgrade offered ·
+`app.main` imports with Redis unreachable, so CI does not break on the new
+manager · a guard receives their own dispatch and **not** one addressed to
+another guard — and a mutation check confirms that test fails when the emit
+goes to `role:FIELD_GUARD` instead, so it is not vacuous · an operator does not
+receive guard-addressed traffic · a deactivated account cannot open a socket,
+with a positive control proving the same account connects while active · an
+`alg:none` forgery is refused · **501 pass in-container, 440 pass with no stack
+and no Redis reachable**, ruff clean.
+
+**Not covered:** the sweep *loop* is not exercised end to end — only
+`reauthorise()` and `reconcile_rooms()`, which is where the logic is. Proving
+the 300-second timer fires would mean either waiting five minutes or making the
+interval a setting purely for a test to shorten. Recorded rather than papered
+over.
 
 ---
 
@@ -1044,6 +1116,7 @@ Runs when GPU-backed training capacity is in the schedule. Nothing in Phases 1�
 | 5.7 | **Event-level matching** (±5 s, one-to-one, greedy by start) + three-test-set report | SRS Ch. 9 |
 | 5.8 | **Shadow mode** — decisions logged, alerting suppressed → alerts per camera-hour | SC-9, workflow E5 |
 | 5.9 | Weapon sub-detector fine-tune + zone/shift suppression | FR-M03-09/10 |
+| **5.11** | **Active-learning export (D22)** — built from the three dismissal/outcome sources, reading the **blurred public copies and never the retained originals**, with 180-day retention and its size on the M13 status page | FR-M10-09/09a/09b. §9 already asserts "every exported clip is a blurred copy" — of an export no task had ever scheduled |
 | 5.10 | Re-ID trail (OSNet pretrained, rate-bounded 1 embedding/track/2 s) — **can start before GPU is available** | FR-M04-02 |
 
 > **Sequencing note — 5.0a and 5.0b are not optional and not GPU work.** Both were scheduled as milestone 0.5 in `SCOPE_v2.md` §23 at **High** priority and neither has been written; until this revision the implementation plan did not mention them at all, which is how a High-priority blocking deliverable went eight months unnoticed. `EVAL_PLAN.md` in particular must be written **before** training, not after: an evaluation protocol chosen once the numbers are visible is not a protocol, and SC-1 is measured against it. Write both now — they are a day's work between them and they sit on the critical path.
@@ -1070,6 +1143,7 @@ Runs when GPU-backed training capacity is in the schedule. Nothing in Phases 1�
 | 6.6 | Admin panel — users, cameras, zones, AI config, audit browser, plain-language status page | M13 |
 | 6.7 | Nightly `pg_dump` + **restore drill actually executed once** | FR-M13-08 |
 | 6.8 | Structured JSON logging with correlation IDs end-to-end | NFR-OBS |
+| **6.11** | **Assistant stays on the premises (D21)** — the local model is the default for phrasing, narration and briefing **in connected mode too**; cloud generation is an off-by-default admin setting that redacts camera names, zone names and incident ids | FR-M12-12/13. 6.3 covers the *partitioned* fallback, which is a different requirement: it says what happens when the cloud is unreachable, not that the cloud is off by default when it is |
 | **6.9** | **Write `RUNBOOK.md`** — operational recovery procedures, written *from* the drills in 6.7 and plan 7.3 rather than imagined ahead of them | IDEA §19 row 13 |
 | **6.10** | **Write `SECURITY.md`** — threat model plus the consolidated security requirements currently scattered across NFR-SEC, M01-R2/R3 and BDR-005 | IDEA §19 row 14 |
 
@@ -1132,7 +1206,7 @@ Defined in Phase 1–2, frozen thereafter. Changing one requires updating the do
 | Tier-2 | `Tier2Classifier.classify() -> (ModelCrimeClass, float)` | pipeline → classifier impl |
 | Zone rules | `ZoneRuleEngine.evaluate(point, ts) -> Zone \| None` | M03 → M03 |
 | API ↔ web/mobile | OpenAPI → `openapi-typescript` generated types, checked against `types/index.ts` in CI | backend → clients |
-| Real-time | Socket.IO events `incident:detected`, `incident:updated`, `connectivity:status` | M06 → clients |
+| Real-time | Socket.IO events `incident:created`, `incident:status_changed`, `incident:escalated`, `incident:notification_failed`, `camera:health_changed`, `guard:location_updated` — **the names in `MODULES_v2.md` §M06/§M07**. Rooms are `role:{ROLE}` plus `guard:{user_id}` | M06 → clients |
 | Model artefacts | `nigraan-ai/` emits `.onnx`; `nigraan-backend/app/pipeline/` consumes by path convention. **Notebooks are never imported into production** | AI research → production |
 | Idempotency | `client_action_id` on every client-originated transition | mobile/web → M06 |
 
@@ -1339,6 +1413,8 @@ direction for it to move.
 
 | **3.3** | **2026-09-05** | **Document-chain audit — the last pass over `docs/` and `archive/` before Phase 2.** Duplicate FR ids eliminated (`FR-M07-11/12`, `FR-M12-09/10/11` renumbered); `FR-M13-12` resolved, which meant *"manual restart"* in the SRS and *"CI pipeline"* in MODULES; `FR-M06-12a` merged into `FR-M06-09b` as the same requirement under two ids; SRS gained `FR-M07-16/17`, which its own revision history claimed it already had. **Both documents now define an identical 183-requirement set with zero duplicates and zero dangling references.** The `ADR/` contradiction resolved — `IDEA.md` mandated a directory, `SCOPE_v2.md` §24 said the records stay in the SRS; the SRS appendices won and IDEA was corrected. Both lineage tables rewritten to agree, and the four H1 titles carrying a version that disagreed with their own version line six lines below had it removed, so the version is now stated exactly once per document. Supersession banners added to all five `archive/*.md`. **Five deliverables named in `IDEA.md` §19 were scheduled nowhere:** `DATA_PLAN.md` and `EVAL_PLAN.md` — a **High**-priority milestone in `SCOPE_v2.md` §23 — now Phase **5.0a/5.0b** and blocking; `RUNBOOK.md`/`SECURITY.md` now **6.9/6.10**; `PILOT_PLAN.md` now **7.5**. `DEMO_SCRIPT.md` was a Phase 1 deliverable and a §11 Definition-of-Done item that had never been written while Phase 1 was declared complete — **written**, sections 0 and 1, every step run first. Writing it found **D34**: the web client's API base path omitted `/api/v1`, so no browser request could ever have reached the backend, hidden because `VITE_USE_MOCKS` defaults to true. **§10.1 descope ladder added** — the one part of the promised `WBS.md` that existed nowhere. Effort 248–316 h → **262–336 h** | Final document review before Phase 2. Nothing here is new scope: every item is either a contradiction between two documents that both claimed authority, or a deliverable the chain had promised and no phase had costed |
 
+| **3.4** | **2026-09-05** | **Phase 2 opens; task 2.1 done — D12 closed.** Authenticated Socket.IO with role-derived rooms, `guard:{user_id}` isolation and the FR-M01-14 five-minute re-authorisation sweep. **Three drift items had no phase table row**, contradicting §1.3's claim that every open item had a home: **D20** appeared nowhere at all and is now **2.10**; **D21** was assumed covered by 6.3, which answers a different question, and is now **6.11**; **D22** depended on an active-learning export that §9 asserted a property of and no phase built, now **5.11**. **§7's real-time seam contradicted `MODULES_v2.md`** — it listed `incident:detected` / `incident:updated` / `connectivity:status`, which are the *stale web client's* names; corrected to the six events M06 and M07 actually specify. Task **2.0** moved from mid-table to immediately before 2.4, where it belongs — at the top of the phase it would re-add ~190 MB to every rebuild during 2.1–2.3, which import none of it | The same failure as the five `IDEA.md` §19 deliverables, found the same way: by grepping the task tables rather than re-reading the sentence that claimed coverage. And a seam that names the wrong events is worse than one that names none, because both sides implement it confidently |
+
 ---
 
-*End of IMPLEMENTATION_PLAN.md v3.3 — 2026-09-05.*
+*End of IMPLEMENTATION_PLAN.md v3.4 — 2026-09-05.*
