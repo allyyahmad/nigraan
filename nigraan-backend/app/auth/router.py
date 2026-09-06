@@ -28,17 +28,10 @@ from app.schemas.auth import (
     TokenPair,
     UserOut,
 )
-from app.utils.audit import audit_log
+from app.utils.audit import audit_log, client_ip
 from app.utils.redis_client import get_redis
 
 router = APIRouter(prefix="/auth", tags=["auth"])
-
-
-def _client_ip(request: Request) -> str | None:
-    forwarded = request.headers.get("X-Forwarded-For")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else None
 
 
 # --------------------------------------------------------------------------- #
@@ -53,7 +46,7 @@ async def login(
     db: Annotated[AsyncSession, Depends(get_db)],
     redis=Depends(get_redis),
 ):
-    ip = _client_ip(request)
+    ip = client_ip(request)
 
     result = await db.execute(select(User).where(User.email == body.email))
     user: User | None = result.scalar_one_or_none()
@@ -193,7 +186,7 @@ async def logout(
     redis=Depends(get_redis),
 ):
     await revoke_refresh_token(redis, body.refresh_token)
-    ip = _client_ip(request)
+    ip = client_ip(request)
     await audit_log(
         db,
         action="LOGOUT",
