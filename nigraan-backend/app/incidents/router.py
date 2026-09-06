@@ -19,7 +19,7 @@ from app.incidents.service import (
     get_incident_with_events,
     get_incidents_paginated,
 )
-from app.models.incident import IncidentStatus
+from app.models.incident import IncidentPriority, IncidentStatus
 from app.models.user import User, UserRole
 from app.schemas.incident import (
     IncidentCreate,
@@ -61,8 +61,12 @@ async def list_incidents(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     status: IncidentStatus | None = Query(None),
-    priority: str | None = Query(None),
-    camera_id: str | None = Query(None),
+    # Typed, not `str` (D32). Both reach typed columns, and as plain strings a
+    # malformed value travelled all the way to Postgres and came back as a 500.
+    # Declaring the real types makes FastAPI reject bad input with a 422 that
+    # names the offending parameter, which is both correct and more useful.
+    priority: IncidentPriority | None = Query(None),
+    camera_id: uuid.UUID | None = Query(None),
 ):
     total, items = await get_incidents_paginated(
         db,

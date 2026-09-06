@@ -99,7 +99,9 @@ class IncidentEventOut(BaseModel):
     event_id: uuid.UUID
     incident_id: uuid.UUID
     event_type: str
-    actor_id: uuid.UUID
+    # None for system-originated events — routing on creation, timeout
+    # escalation. `actor_role` says SYSTEM in that case.
+    actor_id: uuid.UUID | None
     actor_role: str
     ts: datetime
     prev_status: str | None

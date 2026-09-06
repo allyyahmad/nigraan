@@ -758,3 +758,134 @@ def test_the_whole_lifecycle_leaves_a_complete_trail(api, headers):
         "ACKNOWLEDGED",
         "ON_SCENE",
     ]
+
+
+# ── 1.17: input validation, the actor FK, and the exposed language ────────────
+
+
+@live
+@pytest.mark.parametrize(
+    "query",
+    [
+        "camera_id=not-a-uuid",
+        "camera_id=12345",
+        "priority=URGENT",
+        "priority=critical",  # the enum is upper-case; near-misses are still input errors
+        "status=MADE_UP",
+    ],
+)
+def test_a_malformed_filter_is_a_422_not_a_500(api, headers, query):
+    """D32. These reached Postgres as raw strings and came back as 500s.
+
+    A server error tells the caller nothing about what they got wrong, and
+    misreports their mistake as ours.
+    """
+    r = api.get(f"/incidents?{query}", headers=headers["operator"])
+    assert r.status_code == 422, f"{query} gave {r.status_code}"
+
+
+@live
+def test_well_formed_filters_still_work(api, headers):
+    """Tightening the types must not break the filters themselves."""
+    first = api.get("/incidents?page_size=1", headers=headers["operator"]).json()["items"][0]
+
+    by_camera = api.get(f"/incidents?camera_id={first['camera_id']}", headers=headers["operator"])
+    assert by_camera.status_code == 200
+    assert by_camera.json()["total"] >= 1
+    assert all(i["camera_id"] == first["camera_id"] for i in by_camera.json()["items"])
+
+    by_priority = api.get("/incidents?priority=HIGH", headers=headers["operator"])
+    assert by_priority.status_code == 200
+    assert all(i["priority"] == "HIGH" for i in by_priority.json()["items"])
+
+
+@live
+def test_an_unknown_camera_id_is_an_empty_page_not_an_error(api, headers):
+    """Well-formed but matching nothing is a legitimate query."""
+    r = api.get(f"/incidents?camera_id={uuid.uuid4()}", headers=headers["operator"])
+    assert r.status_code == 200
+    assert r.json()["total"] == 0
+
+
+@live
+def test_a_system_event_has_no_actor(api, headers):
+    """D32. Routing on creation is not something a person did.
+
+    Attributing it to whoever posted the incident misreports who made the
+    decision — and the all-zeros UUID that used to stand in here would have
+    violated the foreign key the moment the triage consumer created an incident
+    with no operator behind it.
+    """
+    inc = _create(api, headers, "HIGH")["incident_id"]
+    events = api.get(f"/incidents/{inc}/events", headers=headers["operator"]).json()
+
+    system = [e for e in events if e["actor_role"] == "SYSTEM"]
+    assert system, "no system event was recorded on creation"
+    for e in system:
+        assert e["actor_id"] is None, "a system event claims a human actor"
+
+
+@live
+def test_a_human_transition_still_records_its_actor(api, headers):
+    """Nullable must not mean routinely null."""
+    inc = _create(api, headers, "HIGH")["incident_id"]
+    api.post(f"/incidents/{inc}/transitions", json={"to": "VERIFIED"}, headers=headers["operator"])
+
+    events = api.get(f"/incidents/{inc}/events", headers=headers["operator"]).json()
+    verified = [e for e in events if e["new_status"] == "VERIFIED"][0]
+    assert verified["actor_id"] is not None
+    assert verified["actor_role"] == "OPERATOR"
+
+
+@live
+def test_the_actor_foreign_key_is_enforced(api, headers):
+    """The constraint has to be in the database, not only in the model."""
+    import asyncio
+
+    from sqlalchemy import text as sqltext
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.core.config import settings
+
+    inc = _create(api, headers, "HIGH")["incident_id"]
+
+    async def run() -> str:
+        engine = create_async_engine(settings.DATABASE_URL)
+        try:
+            async with engine.begin() as conn:
+                await conn.execute(
+                    sqltext(
+                        "INSERT INTO incident_events "
+                        "(event_id, incident_id, event_type, actor_id, actor_role, ts, new_status) "
+                        "VALUES (gen_random_uuid(), :i, 'FORGED', "
+                        "'00000000-0000-0000-0000-000000000000', 'ADMIN', now(), 'VERIFIED')"
+                    ),
+                    {"i": inc},
+                )
+            return "accepted"
+        except Exception as exc:
+            return type(exc).__name__
+        finally:
+            await engine.dispose()
+
+    assert asyncio.run(run()) != "accepted", "an event with a nonexistent actor was accepted"
+
+
+@live
+def test_the_current_user_reports_their_language(api, headers):
+    """D9/BO-7. The client has nowhere else to learn it."""
+    r = api.get("/auth/me", headers=headers["guard"])
+    assert r.status_code == 200
+    assert r.json()["language"] in ("EN", "UR")
+
+
+def test_the_dead_user_create_schema_is_gone():
+    """It had no endpoint, and it declared a password with no upper bound.
+
+    `hash_password` raises above 72 bytes, so the first long password would
+    have been a 500 for whoever wired it up. User management is task 6.6 and
+    the schema gets written with the policy it belongs to.
+    """
+    import app.schemas.auth as auth_schemas
+
+    assert not hasattr(auth_schemas, "UserCreate")
