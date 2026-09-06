@@ -1,10 +1,10 @@
 # Nigraan — Implementation Plan
 
-> **Version:** 3.9
+> **Version:** 3.10
 > **Date:** 2026-09-06
 > **Source-of-truth chain:** `IDEA.md` v1.3 → `SCOPE_v2.md` v2.3 → `SRS_v2.md` v2.5 → `MODULES_v2.md` v2.4 → `WORKFLOW_v2.md` v2.5 → `TECH_STACK_REVIEW.md` v1.2
 > **Supersedes:** v1.0 (2026-05-05), which planned the 30% milestone against the v2.0 document chain
-> **Status:** CURRENT — Phase 1 complete. **Phase 2 complete** (2.7b moved to 4.9). Phase 2.5 next.
+> **Status:** CURRENT — Phase 1 complete. **Phase 2 complete** (2.7b moved to 4.9). **Phase 2.5 complete.** Phase 3 next.
 
 ---
 
@@ -129,6 +129,7 @@ Every row is a defect against the locked chain. **These are Phase 1; nothing els
 | **D32** | `models/incident.py`, `cameras/router.py`, `schemas/auth.py` | `IncidentEvent.actor_id` is a bare UUID and takes a magic `UUID(int=0)` for system actions; two unhandled `500`s (malformed `camera_id` filter, dispatch to a non-existent guard); `UserOut` omits `language`; `UserCreate` exists with no endpoint | FK on `actor_id`; `4xx` for bad input; `language` exposed; user management or the dead schema removed | ERD §7.1; a 500 on user input is a defect in any case |
 | **D33** | `models/user.py`, ERD §7.1 | **No on-duty field on `USER`** | Duty state, and a position or zone assignment | FR-M06-02a dispatches CRITICAL "to the nearest **on-duty** guard"; FR-M06-04a auto-assigns "the nearest **on-duty** guard"; FR-M06-04b flags `UNASSIGNABLE` when none is found. **Three requirements depend on a roster the ERD never modelled** — and the guard app already has a duty toggle posting to `/guards/duty-status`, an endpoint that does not exist. Blocks auto-dispatch, which is why the CRITICAL fast path currently stops at `VERIFIED` |
 | **D34** | `nigraan-frontend/src/store/baseApi.ts`, `.env.example` | `baseUrl` is `http://localhost:8000` — the API serves every route under `/api/v1`, so **every** web request 404s | `http://localhost:8000/api/v1` | Backend `app/main.py`. Undetected because `VITE_USE_MOCKS` defaults to **true**, so no request had ever left the browser. **Fixed** while writing `DEMO_SCRIPT.md` §1; flipping the mocks default is Phase 2.5 |
+| **D35** | `schemas/camera.py`, `cameras/router.py` | `CameraOut` exposes no way to address a camera's video stream | A safe `stream_key` (or playback URL) the HLS gateway understands | M07-R1 puts HLS on the focused camera view and `TECH_STACK_REVIEW` §6.9 agrees; the simulator now serves HLS and `useHls` is wired. `rtsp_url_encrypted` carries credentials and must never reach a browser, and deriving a path from a naming convention would work against the simulator and break against real cameras. **Found at 2.5** |
 
 > **On D24 and D25-D32 — the register had a blind spot, twice.** It was built by
 > diffing the *existing models* against the documents. That method cannot see two
@@ -1377,6 +1378,104 @@ you just watched migrate, and this alert appeared without a refresh."*
 > not rewriting, and it needs dispatch and notifications to exist first — so it
 > stays at 4.9.
 
+### Phase 2.5 progress
+
+**Tasks 2.5.1 – 2.5.7 done. The operator dashboard reads the API.**
+
+- **2.5.1 — the mock layer is gone.** `src/data/mock.ts`, `src/mocks/` and
+  `VITE_USE_MOCKS` deleted, not disabled. The flag defaulted to *fixtures*, so
+  the API path was the untested one — which is how the base URL sat without
+  `/api/v1` for months (D34).
+
+- **2.5.2 — types are generated, not mirrored.** `pnpm types:api` emits
+  `src/types/api.ts` from the live OpenAPI document, and `types/index.ts` is now
+  aliases over it plus the domain notes a generator cannot produce. The old file
+  said *"SOURCE OF TRUTH … Do NOT diverge"* and had already diverged: a
+  `person_id` the API has never returned, no `event_onset_time`, `created_at` or
+  `updated_at`, and a required `correlation_id` the API returns nullable. A
+  hand-written mirror of a contract drifts silently — the compiler agrees with
+  you the whole time.
+
+- **2.5.3 — real auth.** Login returns **tokens only**; the client follows with
+  `/auth/me`. The mock returned `{user, access_token, refresh_token}` and the
+  client read `result.user.role`, against a response the API has never produced.
+  `401 → refresh → retry once`, with a **single shared in-flight refresh**:
+  refresh tokens rotate, so six queries hitting 401 together would send six
+  refreshes and five would lose, logging the user out during routine renewal.
+
+- **2.5.4 — the socket drives the cache.** Events invalidate RTK Query rather
+  than feeding a parallel state tree, and a reconnect refetches, because the
+  stream is not replayed to a client that was away.
+
+- **2.5.5 / 2.5.6 — the fields and the states.** `IncidentFlags` surfaces
+  `source`, `weapon_signal`, `is_stale`, `auto_verified` and `unassignable`;
+  confidence renders as "Deterministic" for a rule-raised incident, because 0 %
+  next to a correct zone-rule finding reads as a failed detection. All eight
+  statuses, and `HEALTHY/DEGRADED/OFFLINE` rather than `online/offline/degraded`.
+
+- **2.5.7 — tests against a running API.** Ten of them, plus the five type
+  pins. They assert what the contract actually answers: login carries no `user`,
+  the row carries all six previously-unmodelled fields, camera statuses use the
+  backend's vocabulary, a malformed filter is 422.
+
+> **Three client-side implementations of FR-M06-02, all disagreeing.**
+> `useLiveAlerts` had a `PRIORITY_FLOOR` table mapping crime class straight to
+> priority. `utils.ts` had `priorityForConfidence`, with a *third* set of
+> thresholds that invented **CRITICAL at 0.95 confidence** — which the server
+> never does, because CRITICAL requires a corroborating weapon signal or a panic
+> press (BDR-008). The Triage consumer derives priority from
+> `(crime_class, confidence, weapon_signal)`. Both client copies are deleted:
+> priority is a server decision and the client displays it.
+
+> **What was fabricated, and is now absent.** `deriveEvents` synthesised an
+> incident timeline from its current status — `VERIFIED at +22s by OP-204`,
+> `ACKNOWLEDGED at +41s by GUARD-09` — for incidents nobody had touched, and
+> rendered it on the evidence panel beside real data. It is replaced by
+> `toTimeline(events)` over the append-only `incident_events` rows, which also
+> carry the distinction a synthesised log cannot make: `actor_role = SYSTEM`
+> with a null actor for automatic transitions. `SystemStatus` listed six
+> services at "99.98 % uptime" that nothing measured. `PersonTrailView` and
+> `TrailPolylineMap` drew a four-camera Re-ID trail for `PERSON-0047`, a person
+> and a capability that do not exist (D24). Each is now an empty state that
+> names what is missing and which phase supplies it.
+
+**Two defects found by building against the real thing:**
+
+- **A Recall button with no legal transition.** FR-M06-02b requires recall while
+  `auto_verified` holds, so the first version offered it at `VERIFIED` and
+  `DISPATCHED`. The state machine has twelve edges and
+  `VERIFIED → PENDING_VERIFICATION` is not one: what BDR-008 makes reversible is
+  the auto-*dispatch*, not the auto-verification. At `VERIFIED` the button would
+  have posted a 409 every time. Today **every** auto-verified incident sits in
+  exactly that state, because D33 has no duty roster — so the queue now shows
+  that group with no action and says why.
+
+- **`401` and `403` were inverted.** FastAPI's `HTTPBearer(auto_error=True)`
+  answers a *missing* credential with **403**, which RFC 7235 reserves for
+  "authenticated and still not permitted". The client refreshes on 401 and
+  routes to login when that fails, so a signed-out operator would have been sent
+  to a permission-denied screen, and a genuine role refusal was
+  indistinguishable from an expired token. Now 401 with `WWW-Authenticate` for
+  absent credentials, 403 kept for role refusals.
+
+**Verified for 2.5:** typecheck clean across both packages · **15 frontend
+tests, 10 of them against the running API** · production build succeeds · **5
+lint errors, all pre-existing and documented in the README** — the three added
+during the rebuild were fixed, including replacing a `setState`-in-effect with
+`useSyncExternalStore` for socket connection state · backend **636 pass**, ruff
+clean.
+
+**Not done here, and recorded rather than assumed:**
+
+- **D35 — no playback key on `CameraOut`.** M07-R1 puts HLS on the focused
+  camera view, MediaMTX now serves HLS, and `useHls` is wired — but the contract
+  exposes no safe way to *address* a camera's stream. `rtsp_url_encrypted`
+  carries credentials and must never reach a browser, and deriving a path from a
+  naming convention would work against the simulator and break against real
+  cameras. The fix is a `stream_key` on `CameraOut`.
+- Notifications are **session-scoped**, fed by the socket. The `notifications`
+  table and its fan-out are task 4.10.
+
 ---
 
 ### Phase 3 — Zone rules end-to-end ⭐
@@ -1767,6 +1866,8 @@ direction for it to move.
 
 | **3.9** | **2026-09-06** | **Task 2.7a done — Phase 2 complete.** `/.well-known/nigraan.json` lets a guard's phone confirm it has found a Nigraan **edge** server and learn where the API and socket live, unauthenticated because it is read before login and therefore restricted to an eight-field allow-list a test enforces exactly. The mDNS advertiser ships **off**: a container on Docker's bridge network can join the multicast group — measured — but only reaches the bridge, so it would advertise `172.18.0.x`, and a record pointing somewhere unreachable is worse than none because the client stops looking. It refuses loopback, warns on Docker's `172.16/12`, and requires an explicit `LAN_HOST`. **Task 2.7 was split**: the client half — a foreground Socket.IO connection surviving Android Doze and iOS background suspension — **moves to 4.9**, where the guard app is rewired and it can be run on a real handset | Half of 2.7 had a testable failure mode and half did not. Shipping unverifiable mobile code next to a guard app already scheduled for a rewire would have meant a central claim — *it stays connected* — asserted rather than shown, which is the one habit this project has been trying to break. The configured-host path BDR-009 permits is complete without it |
 
+| **3.10** | **2026-09-06** | **Phase 2.5 complete — the operator dashboard reads the API.** The mock layer is deleted rather than disabled; types are **generated** from the live OpenAPI document instead of hand-mirrored (the old file said "Do NOT diverge" and carried a `person_id` the API has never returned); login follows the real contract of tokens-then-`/auth/me`; the socket invalidates the RTK Query cache rather than feeding a parallel queue; and the six previously-unmodelled fields — `source`, `weapon_signal`, `is_stale`, `auto_verified`, `contributing_sources`, `unassignable` — finally have a surface. **Three client-side implementations of FR-M06-02 were found and deleted**, one of which invented CRITICAL at 0.95 confidence, which the server never does. Three fabrications removed: a synthesised incident timeline, six services at "99.98 % uptime" that nothing measured, and a four-camera Re-ID trail for a person and a capability that do not exist. **Two defects found by building against the real thing:** a Recall button offered where the state machine has no edge (it would have 409'd on every auto-verified incident, which today is all of them), and **`401`/`403` inverted** — FastAPI answers a *missing* credential with 403, so a signed-out operator would have been sent to a permission-denied screen. New drift item **D35**: `CameraOut` exposes no safe way to address a camera's video stream | The client had been built against a fixture that was easier to satisfy than the contract, and every disagreement between them was invisible because both sides type-checked. Generating the types removes the class of bug rather than the instances |
+
 ---
 
-*End of IMPLEMENTATION_PLAN.md v3.9 — 2026-09-06.*
+*End of IMPLEMENTATION_PLAN.md v3.10 — 2026-09-06.*

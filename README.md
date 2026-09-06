@@ -130,14 +130,20 @@ Linting staged files only is deliberate: new and changed code must be clean, whi
 
 ### Known lint debt
 
-**Five errors remain**, all predating this tooling. `pnpm run verify` does **not** run lint — it runs typecheck and tests, matching the `pre-push` hook. Use `pnpm run verify:full` to include lint.
+**Three errors remain**, all predating this tooling. `pnpm run verify` does **not** run lint — it runs typecheck and tests, matching the `pre-push` hook. Use `pnpm run verify:full` to include lint.
 
 **CI does not run lint at all.** A check that can never pass trains everyone to ignore red, so rather than ship a permanently-failing job the debt is tracked here instead. Once the list below is empty, add `pnpm lint` as a step in the frontend CI job.
 
 | Rule | Where | Why it's still open |
 |---|---|---|
-| `react-hooks/set-state-in-effect` ×3 | `use-mobile`, `useHls`, `DismissReasonSheet` | React 19 rules flagging real cascading-render patterns. Each needs a behavioural fix (`useSyncExternalStore`, derive-during-render, or a `key` reset) — not a mechanical one |
-| `react-refresh/only-export-components` ×2 | `PreferencesContext`, `IncidentTimeline` | Each exports a hook or constant beside a component. Fixing means splitting the file and updating imports |
+| `react-hooks/set-state-in-effect` ×2 | `use-mobile`, `useHls` | React 19 rules flagging real cascading-render patterns. Each needs a behavioural fix, not a mechanical one — `useSyncExternalStore` for both, which is how `useLiveIncidents` was fixed |
+| `react-refresh/only-export-components` ×1 | `PreferencesContext` | Exports a hook beside a component. Fixing means splitting the file and updating imports |
+
+**Two were cleared during the Phase 2.5 rebuild**, because the pre-commit hook
+lints staged files and both were in the changeset — which is the policy working
+as intended. `DismissReasonSheet` reset its form with `setState` in an effect
+and now remounts on a `key`; `IncidentTimeline`'s helper moved to `timeline.ts`
+so the component file exports only components.
 
 These are worth doing properly rather than quickly. Fix them when you next touch those files, then add lint to CI as a blocking step.
 
@@ -205,9 +211,15 @@ camera to develop against. **636 tests pass in-container.**
 The one piece deferred is the guard app holding a LAN socket through Android
 Doze (task 2.7b) — moved to 4.9, where it can be tested on a real handset.
 
-**The clients are the next problem.** The web client has no data layer beyond
-auth (plan §1.1a), and Phase 2.5 rebuilds the operator surface against the real
-contract.
+**Phase 2.5 is complete: the operator dashboard reads the API.** The mock layer
+is deleted rather than disabled, the domain types are **generated** from the live
+OpenAPI document (`pnpm types:api`) instead of hand-mirrored, and the socket
+keeps the incident queue live. Three client-side reimplementations of the
+priority rule were found and removed — one of them invented CRITICAL at 0.95
+confidence, which the server never does.
+
+**The guard app is next, at task 4.9.** It types against the ERD already and
+needs rewiring rather than rewriting.
 
 ## Licence
 
