@@ -69,9 +69,12 @@ def test_a_bearer_prefix_is_tolerated():
         UserRole.SOCIETY_MANAGER,
     ],
 )
-def test_a_non_guard_gets_exactly_one_room(role):
-    identity = SocketIdentity(user_id=uuid.uuid4(), role=role)
-    assert rooms_for(identity) == (f"role:{role.value}",)
+def test_a_non_guard_gets_a_role_room_and_their_own(role):
+    """`user:{id}` carries no events — it exists so FR-M01-13 can find and close
+    one person's connections in five seconds. Every socket joins it."""
+    uid = uuid.uuid4()
+    identity = SocketIdentity(user_id=uid, role=role)
+    assert rooms_for(identity) == (f"role:{role.value}", f"user:{uid}")
 
 
 def test_a_guard_also_gets_a_room_of_their_own():
@@ -81,16 +84,23 @@ def test_a_guard_also_gets_a_room_of_their_own():
     """
     uid = uuid.uuid4()
     rooms = rooms_for(SocketIdentity(user_id=uid, role=UserRole.FIELD_GUARD))
-    assert rooms == ("role:FIELD_GUARD", f"guard:{uid}")
+    assert rooms == ("role:FIELD_GUARD", f"user:{uid}", f"guard:{uid}")
 
 
 def test_no_two_guards_share_a_room():
     a = SocketIdentity(user_id=uuid.uuid4(), role=UserRole.FIELD_GUARD)
     b = SocketIdentity(user_id=uuid.uuid4(), role=UserRole.FIELD_GUARD)
-    private_a = set(rooms_for(a)) - {"role:FIELD_GUARD"}
-    private_b = set(rooms_for(b)) - {"role:FIELD_GUARD"}
+    private_a = {r for r in rooms_for(a) if r.startswith("guard:")}
+    private_b = {r for r in rooms_for(b) if r.startswith("guard:")}
     assert private_a and private_b
     assert not (private_a & private_b)
+
+
+def test_every_socket_joins_a_room_of_its_own_user():
+    """FR-M01-13 closes connections by user, so every role needs the handle."""
+    for role in UserRole:
+        uid = uuid.uuid4()
+        assert f"user:{uid}" in rooms_for(SocketIdentity(user_id=uid, role=role))
 
 
 def test_every_role_derives_a_room():
