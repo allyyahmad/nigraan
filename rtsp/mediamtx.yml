@@ -20,7 +20,19 @@ rtsp: yes
 rtspAddress: :8554
 rtspTransports: [tcp]
 
-hls: no
+# **HLS is on, and only HLS.** Browsers cannot play RTSP, and M07-R1's
+# mitigation for the stream-grid connection limit is *"HLS upgrade for the
+# focused view"* — so the operator's focused camera needs exactly this.
+# `TECH_STACK_REVIEW` §6.9 says the same. The grid does not stream.
+#
+# WebRTC, SRT and RTMP stay off: nothing in the system speaks them, and each is
+# a listening port for no benefit.
+hls: yes
+hlsAddress: :8888
+hlsAlwaysRemux: no
+# The dashboard is served from another origin in development.
+hlsAllowOrigin: "*"
+
 webrtc: no
 srt: no
 rtmp: no

@@ -90,11 +90,20 @@ def test_streams_are_on_demand():
 
 
 @needs_files
-def test_only_rtsp_is_enabled():
-    """MediaMTX serves HLS, WebRTC, SRT and RTMP by default. M02 speaks RTSP;
-    the rest are ports and attack surface for no benefit."""
+def test_only_the_protocols_with_a_consumer_are_enabled():
+    """MediaMTX serves HLS, WebRTC, SRT and RTMP by default. Each one that stays
+    on needs a consumer, or it is a listening port for nothing.
+
+    **RTSP** is what M02 ingests. **HLS** is what the operator's focused camera
+    view needs — browsers cannot play RTSP, and M07-R1's mitigation for the
+    stream-grid connection limit is *"HLS upgrade for the focused view"*
+    (`TECH_STACK_REVIEW` §6.9 agrees). Nothing in the system speaks WebRTC, SRT
+    or RTMP.
+    """
     text = CONFIG.read_text(encoding="utf-8")
-    for protocol in ("hls", "webrtc", "srt", "rtmp"):
+    assert "rtsp: yes" in text
+    assert "hls: yes" in text, "the focused camera view has no transport"
+    for protocol in ("webrtc", "srt", "rtmp"):
         assert f"{protocol}: no" in text, f"{protocol} is not disabled"
 
 

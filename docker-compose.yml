@@ -336,6 +336,9 @@ services:
       # `ffplay rtsp://localhost:8554/cam-01` is the fastest way to see whether
       # the fixture is the problem or the pipeline is.
       - "${RTSP_PORT:-8554}:8554"
+      # HLS, for the operator's focused camera view (M07-R1). Browsers cannot
+      # play RTSP; the grid does not stream and only the focused view upgrades.
+      - "${HLS_PORT:-8888}:8888"
     volumes:
       - ./rtsp/mediamtx.yml:/mediamtx.yml:ro
       - ./rtsp/publish.sh:/publish.sh:ro
