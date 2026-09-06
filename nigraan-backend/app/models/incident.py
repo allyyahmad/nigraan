@@ -282,7 +282,23 @@ class IncidentEvent(Base):
         nullable=False,
     )
     event_type: Mapped[str] = mapped_column(String(64), nullable=False)
-    actor_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+
+    # Nullable, and a real foreign key (D32).
+    #
+    # NULL means the system did it — routing an incident on creation, or a
+    # timeout escalation. Those have no user behind them, and the previous code
+    # papered over that with a magic all-zeros UUID that would have violated
+    # this constraint the moment the triage consumer started creating incidents
+    # without an operator.
+    #
+    # RESTRICT rather than SET NULL: deleting a user must not be able to erase
+    # who did what. Accounts are deactivated, not deleted, so this should never
+    # fire — and if it does, the deletion is the thing that is wrong.
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        nullable=True,
+    )
     actor_role: Mapped[str] = mapped_column(String(64), nullable=False)
     ts: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

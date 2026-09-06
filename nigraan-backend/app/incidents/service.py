@@ -47,10 +47,10 @@ async def create_incident(db: AsyncSession, data: dict) -> Incident:
         db,
         incident=incident,
         event_type="AUTO_VERIFIED" if is_critical else "AUTO_PENDING",
-        # The system is the actor for both. `actor_id` is not a foreign key yet
-        # (D32), so the zero UUID stands in; when that FK lands this needs a
-        # real service principal rather than a magic value.
-        actor_id=data.get("operator_id") or uuid.UUID(int=0),
+        # No user routed this — priority did. `actor_id` is NULL rather than
+        # the id of whoever posted the incident, because attributing an
+        # automatic decision to a person misreports who made it.
+        actor_id=None,
         actor_role="SYSTEM",
         prev_status=IncidentStatus.DETECTED,
         new_status=target,
@@ -119,7 +119,7 @@ async def _record_event(
     db: AsyncSession,
     incident: Incident,
     event_type: str,
-    actor_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
     actor_role: str,
     prev_status: IncidentStatus | None,
     new_status: IncidentStatus,
