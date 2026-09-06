@@ -47,6 +47,27 @@ class Settings(BaseSettings):
     # failures accumulated forever.
     FAILED_WINDOW_MINUTES: int = 10
 
+    # ── LAN discovery (BDR-009, FR-M06-09a) ───────────────────────────────────
+    # How a guard's phone finds the edge server without a hard-coded address.
+    # BDR-009 permits "mDNS **or** configured host", and the two have very
+    # different operational costs — see `app/realtime/discovery.py`.
+    #
+    # **Off by default, and not out of caution.** A container on Docker's bridge
+    # network can join the mDNS group but only reaches the bridge: it would
+    # advertise 172.18.0.x, which no phone on the real LAN can route to. Turning
+    # this on without host networking produces a service record that resolves to
+    # an unreachable address — worse than no record, because the client stops
+    # looking.
+    MDNS_ENABLED: bool = False
+    # The address to advertise: the **host's** LAN address, not the container's.
+    # Required when MDNS_ENABLED is true; there is no sane default to guess.
+    LAN_HOST: str = ""
+    LAN_PORT: int = 8000
+    # Shown to a guard so they can tell they are on the right system. Deliberately
+    # not the society's legal name by default — this is readable by anyone on the
+    # LAN.
+    SITE_NAME: str = "Nigraan edge server"
+
     # ── Escalation timers (FR-M06-04, FR-M06-04a, FR-M06-04b) ─────────────────
     # "A system whose premise is that humans miss things SHALL NOT rely solely
     # on a human noticing." Both thresholds are configurable because they are
