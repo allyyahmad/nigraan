@@ -30,7 +30,7 @@ COMPOSE := docker compose
 .DEFAULT_GOAL := help
 
 .PHONY: help demo up down stop restart ps logs migrate downgrade revision \
-        keys seed reseed test lint shell psql redis ping urls clean nuke
+        keys seed reseed unlock locked test lint shell psql redis ping urls clean nuke
 
 # ── Everyday ──────────────────────────────────────────────────────────────────
 
@@ -53,6 +53,8 @@ help:
 	@echo downgrade alembic downgrade by one revision
 	@echo revision  autogenerate a migration - make revision M=describe_it
 	@echo psql      open a psql prompt
+	@echo unlock    clear a lockout without logging in - make unlock EMAIL=a@b.c
+	@echo locked    list accounts currently locked or delayed
 	@echo ------------------------------------------------------------------
 	@echo CHECKS
 	@echo test      pytest inside the api container
@@ -114,6 +116,15 @@ seed:
 
 reseed:
 	$(COMPOSE) run --rm api python -m app.seed --reset
+
+# FR-M01-05: recovery must not depend on the thing that is broken. If the
+# control room is locked out the administrator is too, so the unlock path is
+# a console command whose authorisation is shell access to the edge server.
+unlock:
+	$(COMPOSE) run --rm api python -m app.unlock $(EMAIL)
+
+locked:
+	$(COMPOSE) run --rm api python -m app.unlock --list
 
 psql:
 	$(COMPOSE) exec postgres psql -U nigraan -d nigraan
