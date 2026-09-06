@@ -60,7 +60,17 @@ dev = [
 # system packages the Dockerfile installs are already there waiting.
 pipeline = [
   "onnxruntime>=1.17,<2.0",
-  "opencv-python-headless==4.9.*",
+  # **>= 4.10, not 4.9.** opencv wheels before 4.10 were compiled against the
+  # NumPy 1.x C ABI and abort on import under NumPy 2 with
+  # `numpy.core.multiarray failed to import` — which is what happened the first
+  # time this extra was installed, at plan task 2.0. `TECH_STACK_REVIEW` §8.1
+  # specifies "OpenCV 4.x" and pins no minor, so this stays inside the contract.
+  "opencv-python-headless>=4.10,<5.0",
+  # Declared rather than inherited. Three packages in this extra share NumPy's
+  # C ABI, so which major version gets resolved is a real compatibility
+  # decision — not an implementation detail of whichever dependency pip
+  # happens to consult first.
+  "numpy>=2.0,<3.0",
 ]
 
 [build-system]
