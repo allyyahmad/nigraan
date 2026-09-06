@@ -20,10 +20,13 @@ import uuid
 import socketio
 
 from app.core.config import settings
-from app.incidents.priority import rooms_for
+from app.incidents.priority import COMMAND_ROOM, OPERATOR_ROOM, rooms_for
 from app.models.incident import Incident
 
 log = logging.getLogger(__name__)
+
+# FR-M06-04b routes to ADMIN as well as command; no other emission does.
+ADMIN_ROOM = "role:ADMIN"
 
 
 def _payload(incident: Incident) -> dict:
@@ -94,6 +97,27 @@ class RealtimeEmitter:
         body = _payload(incident)
         for room in rooms:
             await self._manager.emit("incident:status_changed", body, room=room, namespace="/")
+        return tuple(rooms)
+
+    async def incident_escalated(self, incident: Incident) -> tuple[str, ...]:
+        """`incident:escalated` — FR-M06-04, FR-M06-04a, FR-M06-04b.
+
+        **Escalation is louder than the original routing, deliberately.** A
+        MEDIUM incident normally reaches the operator alone; if it has sat
+        unattended past its deadline, the point is that the operator did *not*
+        see it, so telling only the operator again is the one audience that has
+        already been proven not to be looking. Command is added.
+
+        An `unassignable` incident additionally reaches ADMIN, per FR-M06-04b —
+        nobody is coming, and that has to be somebody's problem.
+        """
+        rooms = [OPERATOR_ROOM, COMMAND_ROOM]
+        if incident.unassignable:
+            rooms.append(ADMIN_ROOM)
+
+        body = _payload(incident) | {"unassignable": incident.unassignable}
+        for room in rooms:
+            await self._manager.emit("incident:escalated", body, room=room, namespace="/")
         return tuple(rooms)
 
     async def emit_to_guard(self, guard_id: uuid.UUID, event: str, body: dict) -> None:

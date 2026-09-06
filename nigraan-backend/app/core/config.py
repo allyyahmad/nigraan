@@ -47,6 +47,16 @@ class Settings(BaseSettings):
     # failures accumulated forever.
     FAILED_WINDOW_MINUTES: int = 10
 
+    # ── Escalation timers (FR-M06-04, FR-M06-04a, FR-M06-04b) ─────────────────
+    # "A system whose premise is that humans miss things SHALL NOT rely solely
+    # on a human noticing." Both thresholds are configurable because they are
+    # operational tuning, not design: a busy society may want a shorter fuse.
+    ESCALATION_PENDING_SECONDS: int = 60
+    ESCALATION_VERIFIED_SECONDS: int = 90
+    # How often the sweeps run. Finer than the thresholds, so an incident is
+    # escalated close to its deadline rather than up to a full period late.
+    ESCALATION_SWEEP_SECONDS: int = 15
+
     # ── Pipeline implementation selection (plan §3.1) ─────────────────────────
     # Which Tier-1 and Tier-2 implementation the pipeline builds at start-up.
     # `heuristic` / `scripted` are the stubs that let every non-GPU phase

@@ -27,7 +27,7 @@ celery_app = Celery(
     backend=settings.REDIS_URL,
     # Task modules land here as they are written: app.evidence.tasks (Phase 4),
     # app.notifications.tasks (Phase 4), app.analytics.tasks (Phase 6).
-    include=[],
+    include=["app.tasks.escalation_tasks"],
 )
 
 celery_app.conf.update(
@@ -52,6 +52,24 @@ celery_app.conf.update(
     worker_max_tasks_per_child=200,
     worker_prefetch_multiplier=1,
 )
+
+
+# ── Beat schedule ─────────────────────────────────────────────────────────────
+# Run by the **separate `beat` container**, never by `worker -B`. Embedded beat
+# is a development convenience whose failure mode here is silent and expensive:
+# a second worker would schedule the same sweep, and every escalation would
+# notify twice. One container makes the schedule visible in `docker compose ps`
+# and keeps that mistake impossible to make by accident.
+celery_app.conf.beat_schedule = {
+    "escalate-unattended": {
+        "task": "nigraan.escalate_unattended",
+        "schedule": float(settings.ESCALATION_SWEEP_SECONDS),
+    },
+    "escalate-undispatched": {
+        "task": "nigraan.escalate_undispatched",
+        "schedule": float(settings.ESCALATION_SWEEP_SECONDS),
+    },
+}
 
 
 @celery_app.task(name="nigraan.ping")

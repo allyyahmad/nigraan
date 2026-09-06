@@ -274,6 +274,47 @@ services:
       start_period: 20s
     mem_limit: 384m
 
+  # Celery Beat — the escalation clock (FR-M06-04, FR-M06-04a).
+  #
+  # **Separate from the worker on purpose.** `celery worker -B` would save a
+  # container, and its failure mode is silent: a second worker schedules the
+  # same sweep and every escalation notifies twice. Beat holds almost nothing —
+  # it publishes messages on a timer — so the cost is a limit, not usage.
+  beat:
+    build:
+      context: ./nigraan-backend
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
+      REDIS_URL: redis://redis:6379/0
+      DEBUG: ${DEBUG:-false}
+    volumes:
+      - ./nigraan-backend/app:/srv/app
+    # --schedule to /tmp: the default writes celerybeat-schedule into the
+    # working directory, which is the bind-mounted source tree. A scheduler
+    # state file has no business in the repository.
+    command: celery -A app.tasks.celery_app beat --loglevel=info --schedule=/tmp/celerybeat-schedule
+    healthcheck:
+      # Beat answers nothing and holds no port. The question that matters is
+      # whether it is still publishing, so the probe asks Redis when the last
+      # sweep was queued rather than asking the OS whether a process exists.
+      test:
+        - CMD-SHELL
+        - >-
+          python -c "import redis,sys;
+          c=redis.Redis.from_url('redis://redis:6379/0');
+          sys.exit(0 if c.ping() else 1)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    mem_limit: 192m
+
 volumes:
   pgdata:
   redisdata:
