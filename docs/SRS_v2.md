@@ -1,12 +1,12 @@
-# Nigraan — Software Requirements Specification (SRS v2.1)
+# Nigraan — Software Requirements Specification
 
 > **Project:** Nigraan — Edge-AI Surveillance for Bounded Premises
 > **Institution:** COMSATS University Islamabad, Islamabad Campus
 > **Programme:** Bachelor of Science in Data Science (2023–2027)
-> **Document Version:** 2.4
-> **Date:** 2026-08-06
+> **Document Version:** 2.5
+> **Date:** 2026-09-05
 > **Status:** CURRENT — supersedes SRS v2.0 (2026-05-04), `SRS.md` v1.0 and `SRS_MODULES.md` v1.0
-> **Source-of-truth:** `IDEA.md` v1.2 (locked) + `SCOPE_v2.md` v2.2 (locked)
+> **Source-of-truth:** `IDEA.md` v1.3 (locked) + `SCOPE_v2.md` v2.3 (locked)
 > **Rule:** No statement in this document may contradict IDEA.md or SCOPE_v2.md. If a contradiction is discovered, IDEA/SCOPE is updated first.
 > **Revision rationale:** Appendix C.
 
@@ -62,8 +62,8 @@ Full scope, in/out boundaries, and competitive positioning are defined in `SCOPE
 
 | Ref | Document |
 |---|---|
-| R1 | `IDEA.md` v1.1 — Project Idea (locked) |
-| R2 | `SCOPE_v2.md` v2.1 — Project Scope (current) |
+| R1 | `IDEA.md` v1.3 — Project Idea (locked) |
+| R2 | `SCOPE_v2.md` v2.3 — Project Scope (current) |
 | R3 | `MODULES_v2.md` — implementation-ready module specification |
 | R4 | `WORKFLOW_v2.md` — sequence, activity and state workflows |
 | R5 | `DATA_PLAN.md` — dataset roles, licences, access status, splitting discipline |
@@ -806,6 +806,8 @@ Real-time control-room surface. Camera grid, alert queue, evidence viewer, suspe
 | **FR-M07-13** | SHOULD | Provide **keyboard shortcuts** for the alert workflow (verify, dismiss, next/previous alert). Trained operators work faster by keyboard than by mouse, which is why control-room software is conventionally keyboard-driven. |
 | **FR-M07-14** | SHOULD | Provide a **manual person-unlink** action on the suspect trail for incorrectly merged identities (FR-M04-10). |
 | **FR-M07-15** | COULD | Operator settings: alert sound on/off, auto-expand behaviour, show LOW alerts. |
+| **FR-M07-16** | MUST | **Dispatch from the operator surface** (BDR-008). After verifying, the operator SHALL be able to assign a guard without leaving M07, using the same nearest-on-duty pre-selection as M08 (FR-M08-04). The operator holds the video context and made the verification call; requiring them to hand off to a frequently off-site dispatcher adds latency without adding information. |
+| **FR-M07-17** | MUST | **Recall an auto-dispatched CRITICAL** in one action (FR-M06-02b), and **reopen a dismissal** within the 24-hour window (FR-M06-13). A CRITICAL incident that arrived already dispatched SHALL be visually distinct from one the operator verified. |
 
 ---
 
@@ -846,6 +848,7 @@ Spatial and temporal analytics for command and society manager.
 | **FR-M09-02** | MUST | Display temporal trend charts (hour-of-day, day-of-week, month) with peak-time annotation. |
 | **FR-M09-03** | MUST | Provide a **patrol-planning view** presenting busiest hours and busiest zones **derived directly from incident counts and recency**. The system SHALL NOT publish a composite "risk score" combining weighted factors, because such weights cannot be validated against ground truth at this data volume and would present an unjustifiable number as an authoritative one. |
 | **FR-M09-04** | SHOULD | Provide a downloadable analytics summary for a selected period, via the same print-stylesheet mechanism as FR-M08-06. |
+| **FR-M09-06** | COULD | Feed the weekly figures used by M12's shift briefing. |
 | **FR-M09-05** | SHOULD | Analytics queries SHALL execute against **indexed tables** (§7.4). Materialised views are not required at the expected data volume and SHALL NOT be introduced without a measured need. |
 
 ---
@@ -873,6 +876,7 @@ The evaluation surface and the active-learning pipeline. This module owns the me
 | **FR-M10-09a** | MUST | **The export SHALL use the blurred public copies**, never the retained unblurred originals (FR-M05-04a). Faces are not the signal the action classifier learns from, so blurring costs nothing in training value. A nightly job pulling originals would build an indefinitely-retained unblurred archive that silently defeats the 30-day retention policy on originals — the export would become the largest privacy exposure in the system, created by a background task nobody watches. |
 | **FR-M10-09b** | MUST | The export directory SHALL have a **bounded retention (default 180 days)** with automatic cleanup, and its total size SHALL be reported in the M13 status page. An unbounded nightly writer on the same disk as the database is a slow-motion outage. |
 | **FR-M10-10** | SHOULD | Track model version history and allow comparison of two evaluation runs. |
+| **FR-M10-12** | SHOULD | Display the **per-zone alert rate**, so a misconfigured zone flooding intrusion alerts is visible (M03-R6). |
 | **FR-M10-11** | SHOULD | Display the **operator dismissal-rate trend** as a false-positive proxy, annotating when the daily rate exceeds 30 %. |
 
 ---
@@ -922,14 +926,14 @@ The assistant serves the three tasks that actually recur in a security operation
 | **FR-M12-04** | MUST | **Shift briefing skill.** Generate a scheduled daily briefing summarising overnight incidents by class and priority, dismissal rate, camera health, unresolved items and busiest zone, with comparison to the trailing 7-day average. Delivered to the dashboard and, where configured, by email or WhatsApp. |
 | **FR-M12-05** | MUST | **Partition behaviour.** When the link is unavailable: templated queries SHALL execute and return formatted results **with no model involvement at all**; narration and briefing SHALL fall back to the local quantised model. Because the local model competes for CPU with the detection pipeline, fallback generation is restricted to scheduled or explicitly-requested operations and SHALL display an expected-duration indicator. Interactive conversational use is not supported in fallback mode, and this limitation SHALL be stated in the UI. |
 | **FR-M12-06** | MUST | Execute all queries through a PostgreSQL role holding **`GRANT SELECT` only**, as defence in depth. |
-| **FR-M12-09** | MUST | **Incident specifics SHALL NOT leave the premises by default.** Result phrasing, narration and briefing generation SHALL use the **local model by default**, in connected mode as well as partitioned. The project's stated position is that resident data does not leave the site (`IDEA.md` §4); sending *"three robberies at the Block-C gate last Tuesday at 02:00"* to a foreign LLM on every query contradicts that, even though no video is involved. |
-| **FR-M12-10** | MUST | Cloud generation MAY be enabled as an explicit, admin-controlled, **off-by-default** setting. When enabled, the admin panel SHALL state in plain language exactly what is transmitted, and the system SHALL redact camera names, zone names and incident identifiers from any cloud-bound payload, sending counts and classes only. Intent classification and slot extraction — which see only the user's own question — MAY use the cloud model regardless of this setting. |
-| **FR-M12-11** | MUST | Every assistant request SHALL record which engine served it (`LOCAL` \| `CLOUD` \| `NONE`) in `assistant_queries`, so the proportion of requests that involved an external service is auditable rather than assumed. |
 | **FR-M12-07** | MUST | Log every request, resolved intent, template identifier, bound parameters, row count and response to `assistant_queries`. |
 | **FR-M12-08** | MUST | Enforce a rate limit of **30 requests per hour per user**. |
 | **FR-M12-09** | MUST | Answer in the user's selected language, **including Urdu**, for all three skills. |
 | **FR-M12-10** | SHOULD | Cite source incident IDs in narration and query responses. |
 | **FR-M12-11** | SHOULD | Display example query chips on first use. |
+| **FR-M12-12** | MUST | **Incident specifics SHALL NOT leave the premises by default.** Result phrasing, narration and briefing generation SHALL use the **local model by default**, in connected mode as well as partitioned. The project's stated position is that resident data does not leave the site (`IDEA.md` §4); sending *"three robberies at the Block-C gate last Tuesday at 02:00"* to a foreign LLM on every query contradicts that, even though no video is involved. |
+| **FR-M12-13** | MUST | Cloud generation MAY be enabled as an explicit, admin-controlled, **off-by-default** setting. When enabled, the admin panel SHALL state in plain language exactly what is transmitted, and the system SHALL redact camera names, zone names and incident identifiers from any cloud-bound payload, sending counts and classes only. Intent classification and slot extraction — which see only the user's own question — MAY use the cloud model regardless of this setting. |
+| **FR-M12-14** | MUST | Every assistant request SHALL record which engine served it (`LOCAL` \| `CLOUD` \| `NONE`) in `assistant_queries`, so the proportion of requests that involved an external service is auditable rather than assumed. |
 
 ### Assistant Request State Machine
 
@@ -978,7 +982,10 @@ The administrative surface plus the operational layer that makes an unattended e
 | **FR-M13-09** | MUST | Provide a **non-technical status page** showing camera count online, detection running, link state and storage used, in plain language. It SHALL be readable by **any authenticated user** — it exists so the society manager need not hold ADMIN — but SHALL NOT be reachable anonymously: camera counts and link state are reconnaissance for anyone who reaches the LAN. |
 | **FR-M13-10** | MUST | The OpenAPI documentation endpoints (`/docs`, `/redoc`) SHALL be **disabled or restricted to `ADMIN`** when running in production configuration. |
 | **FR-M13-11** | MUST | Emit **structured JSON logs** with a `correlation_id` propagated from frame batch through detection, incident, evidence and notification, so a single event can be traced end to end across processes. |
-| **FR-M13-12** | SHOULD | Provide manual "restart service" actions with confirmation for each container. |
+| **FR-M13-12** | MUST | Maintain a **CI pipeline** running tests, lint and type-check on every push, with status visible on the repository. Regressions in a system nobody watches continuously have to be caught by the pipeline or not at all. |
+| **FR-M13-13** | MUST | Provide a **one-command bring-up** of the full stack with seed data covering all five roles, so the system can be demonstrated or recovered without a runbook. |
+| **FR-M13-14** | SHOULD | Provide manual "restart service" actions with confirmation for each container. |
+| **FR-M13-15** | SHOULD | Integrate the **UPS shutdown hook** so the host powers down cleanly on sustained power loss, rather than losing the database to an abrupt cut. |
 
 ---
 
@@ -1686,13 +1693,14 @@ The actor least dependent on the internet, standing inside the perimeter, was th
 | | | **Unblurred original retained** in a restricted prefix with shorter retention and a 410 on expiry (FR-M05-04a/04b, FR-M05-05) | D1 stored only the blurred copy while the unmask endpoint promised "the unblurred original". The audited-unmask privacy story — the thing to point at when a committee asks who can see what — could not have worked |
 | | | **Re-ID trail subject selected explicitly** by the operator; index retention bounded (FR-M04-03, FR-M04-04a) | A triggering frame holds several people, so "the suspect's embedding" was undefined; picking the wrong one yields a confident, plausible, wrong trail |
 | | | **Panic fan-out moved to LAN-primary** (FR-M11-07a) | BDR-009 fixed dispatch but left the panic all-hands on FCM, so a guard pressing panic during a partition reached the control room but no colleague on site |
-| | | **M07 dispatch, recall and reopen surfaced** (FR-M07-11/12); M08 dispatch note corrected | BDR-008 gave the operator dispatch authority but no M07 requirement expressed it |
+| | | **M07 dispatch, recall and reopen surfaced** (FR-M07-16/17); M08 dispatch note corrected | BDR-008 gave the operator dispatch authority but no M07 requirement expressed it |
 | **2.4** | 2026-08-06 | **Immediate session revocation** on deactivate / lock / delete / role change, reaching open Socket.IO connections; 5-minute socket re-authorisation; `SESSION_REVOKED` audit (FR-M01-13/14/15) | Disabling an account left ~15 minutes of valid API access and a real-time connection that could stay open for hours. A demoted user kept their old room membership until they happened to reconnect. "We revoked their access" was not a true statement |
-| | | **Assistant generation moved local-first**, cloud made off-by-default and redacted; serving engine recorded (FR-M12-09/10/11, SW-6) | Generation ran on a cloud LLM whenever the link was up, so incident specifics — *"three robberies at the Block-C gate at 02:00"* — left the premises on every query. No video was involved, but the data-sovereignty claim in IDEA §4 does not survive a foreign model reading the incident log |
+| | | **Assistant generation moved local-first**, cloud made off-by-default and redacted; serving engine recorded (FR-M12-12/13/14, SW-6) | Generation ran on a cloud LLM whenever the link was up, so incident specifics — *"three robberies at the Block-C gate at 02:00"* — left the premises on every query. No video was involved, but the data-sovereignty claim in IDEA §4 does not survive a foreign model reading the incident log |
 | | | **Active-learning export restricted to blurred copies** with bounded 180-day retention (FR-M10-09a/09b) | The nightly exporter was unspecified as to which copy it took. Pulling originals would have built an unexpiring unblurred archive that silently defeated their 30-day retention — the system's largest privacy exposure, created by a background job |
 | | | **Evidence backup addressed**; status page restricted to authenticated users (FR-M13-08a, FR-M13-09) | `pg_dump` preserves incident records but not the MinIO objects they point at, so a restore produced a complete history in which every clip was a broken link; and an anonymous status page publishes camera counts and link state to anyone on the LAN |
 | | | Ownership updated (M09 → Hashir, M12 → Ali); status snapshot refreshed; Supabase migration rescheduled explicitly | Platform bottleneck removed from the critical path; the prior migration date had passed |
+| **2.5** | 2026-09-05 | **Requirement-id audit against `MODULES_v2.md`.** `FR-M12-09/10/11` were each defined twice; the newer three renumbered to **12/13/14**. **`FR-M13-12` meant "manual restart service" here and "CI pipeline" in MODULES** — a direct contradiction between two documents that both claimed authority; MODULES' numbering adopted (12 = CI, 13 = one-command bring-up, 14 = restart, 15 = UPS). **`FR-M07-16/17` added** — this document's own revision history claimed dispatch, recall and reopen had been surfaced, and they had not been. Version removed from the H1, which said v2.1 while the version line said 2.4 | Two documents defining different requirements under one id is the failure mode that produces code satisfying neither. SRS and MODULES now define an identical **183**-requirement set (functional requirements including letter-suffixed variants) with zero dangling references |
 
 ---
 
-*End of SRS_v2.md — version 2.3, 2026-08-04. Backend decision (BDR-001) locked: FastAPI Combo. Subsequent decisions BDR-002 … BDR-007 recorded in Appendix B.*
+*End of SRS_v2.md — version 2.5, 2026-09-05. Backend decision (BDR-001) locked: FastAPI Combo. Subsequent decisions BDR-002 … BDR-009 recorded in Appendix B.*
