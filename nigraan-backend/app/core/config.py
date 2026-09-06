@@ -30,9 +30,21 @@ class Settings(BaseSettings):
     # Bcrypt cost factor (NFR-SEC-1: cost >= 12)
     BCRYPT_ROUNDS: int = 12
 
-    # Account lockout settings
+    # ── Brute-force defence (FR-M01-04, M01-R2/R3) ────────────────────────────
+    # The per-IP limit is evaluated first, on every /auth/* request. It is
+    # generous on purpose: the control room sits behind one LAN address, so
+    # several operators share an IP, and a tight limit would lock out the room
+    # it is meant to protect — the exact denial of service M01-R3 warns about.
+    # 30/minute still leaves brute force hopeless against bcrypt at cost 12.
+    AUTH_RATE_LIMIT_PER_MINUTE: int = 30
+
+    # Hard lockout applies to every role **except** OPERATOR, which gets a
+    # progressive delay instead (see auth/ratelimit.py).
     MAX_FAILED_ATTEMPTS: int = 5
     LOCKOUT_MINUTES: int = 30
+    # The window the five failures must fall inside. Enforced by a Redis key's
+    # TTL — a column cannot expire, which is why this setting sat unused while
+    # failures accumulated forever.
     FAILED_WINDOW_MINUTES: int = 10
 
     MINIO_ENDPOINT: str = "localhost:9000"

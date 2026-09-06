@@ -10,6 +10,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import get_current_user
+from app.auth.ratelimit import (
+    clear_failed_logins,
+    enforce_ip_rate_limit,
+    progressive_delay_seconds,
+    record_failed_login,
+)
 from app.auth.service import (
     create_access_token,
     generate_refresh_token,
@@ -20,7 +26,7 @@ from app.auth.service import (
 )
 from app.core.config import settings
 from app.db.session import get_db
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.schemas.auth import (
     AccessTokenResponse,
     LoginRequest,
@@ -31,7 +37,20 @@ from app.schemas.auth import (
 from app.utils.audit import audit_log, client_ip
 from app.utils.redis_client import get_redis
 
-router = APIRouter(prefix="/auth", tags=["auth"])
+
+async def _rate_limit(request: Request, redis=Depends(get_redis)) -> None:
+    """Per-IP budget, applied to **every** `/auth/*` route (FR-M01-04).
+
+    A router-level dependency rather than a call inside each handler: the
+    requirement covers all of `/auth/*`, and a new endpoint added later would
+    otherwise be unprotected until somebody remembered. Dependencies run before
+    the handler body, so this still fires before any per-account consideration —
+    which is the ordering the requirement is really about.
+    """
+    await enforce_ip_rate_limit(redis, client_ip(request))
+
+
+router = APIRouter(prefix="/auth", tags=["auth"], dependencies=[Depends(_rate_limit)])
 
 
 # --------------------------------------------------------------------------- #
@@ -48,6 +67,12 @@ async def login(
 ):
     ip = client_ip(request)
 
+    # The per-IP budget has already been charged by the router-level
+    # `_rate_limit` dependency, before this handler was entered and before the
+    # account below is looked up. That ordering is FR-M01-04's actual
+    # requirement: counting failures per account and locking it is not a
+    # brute-force defence, it hands the attacker a way to disable the control
+    # room (M01-R3).
     result = await db.execute(select(User).where(User.email == body.email))
     user: User | None = result.scalar_one_or_none()
 
@@ -82,13 +107,28 @@ async def login(
 
     # --- wrong password
     if not verify_password(body.password, user.password_hash):
-        user.failed_attempts += 1
+        # The count lives in Redis so the ten-minute window can actually expire;
+        # the column is kept in step because the ERD declares it.
+        attempts = await record_failed_login(redis, user.user_id)
+        user.failed_attempts = attempts
 
-        # Lock if threshold reached
-        if user.failed_attempts >= settings.MAX_FAILED_ATTEMPTS:
-            user.locked_until = datetime.now(timezone.utc) + timedelta(
-                minutes=settings.LOCKOUT_MINUTES
-            )
+        if user.role is UserRole.OPERATOR:
+            # Progressive delay, never a lock. An operator who cannot sign in is
+            # indistinguishable from an attack on the night shift (M01-R3), so
+            # the one role that must stay reachable is the one that is never
+            # locked out.
+            delay = progressive_delay_seconds(attempts)
+            penalty = "delay" if delay else "none"
+            if delay:
+                user.locked_until = datetime.now(timezone.utc) + timedelta(seconds=delay)
+        else:
+            delay = 0
+            penalty = "none"
+            if attempts >= settings.MAX_FAILED_ATTEMPTS:
+                user.locked_until = datetime.now(timezone.utc) + timedelta(
+                    minutes=settings.LOCKOUT_MINUTES
+                )
+                penalty = "lockout"
 
         await audit_log(
             db,
@@ -97,7 +137,10 @@ async def login(
             ip_address=ip,
             details={
                 "reason": "bad_password",
-                "failed_attempts": user.failed_attempts,
+                "failed_attempts": attempts,
+                "role": user.role.value,
+                "penalty": penalty,
+                "delay_seconds": delay,
             },
         )
         await db.commit()
@@ -117,6 +160,7 @@ async def login(
     user.failed_attempts = 0
     user.locked_until = None
     user.last_login = datetime.now(timezone.utc)
+    await clear_failed_logins(redis, user.user_id)
 
     access_token = create_access_token(user.user_id, user.role.value)
     refresh_token = generate_refresh_token()
