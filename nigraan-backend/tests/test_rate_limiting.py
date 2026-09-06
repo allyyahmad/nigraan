@@ -81,7 +81,11 @@ def _reachable() -> bool:
         return False
 
 
-live = pytest.mark.skipif(not _reachable(), reason=f"no stack at {E2E_URL}")
+# Probed once, at import. Both the `live` marker and the autouse fixture below
+# read it, so a run without a stack makes exactly one connection attempt.
+STACK_UP = _reachable()
+
+live = pytest.mark.skipif(not STACK_UP, reason=f"no stack at {E2E_URL}")
 
 
 @pytest.fixture
@@ -135,6 +139,20 @@ def _clear_ip_budget() -> None:
 
 @pytest.fixture(autouse=True)
 def _clean_slate():
+    """Reset the shared brute-force state around each live test.
+
+    **Guarded on `STACK_UP`, and that guard is the whole point.** Being autouse,
+    this fixture wraps every test in the module — including the arithmetic tests
+    above, which touch neither Redis nor Postgres. Without the guard it opened a
+    Redis connection on their behalf, so a run with no stack **errored** all
+    fifteen of them instead of passing them. That is exactly what happened in
+    CI, which runs pytest with no services: locally `make test` runs inside the
+    container where Redis is up, so the fault was invisible until CI saw it.
+    """
+    if not STACK_UP:
+        yield
+        return
+
     _clear_ip_budget()
     for who in ("operator", "admin", "command"):
         _unlock(f"{who}@nigraan.example")
