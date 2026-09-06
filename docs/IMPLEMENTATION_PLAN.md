@@ -1,6 +1,6 @@
 # Nigraan — Implementation Plan
 
-> **Version:** 3.1
+> **Version:** 3.2
 > **Date:** 2026-08-16
 > **Source-of-truth chain:** `IDEA.md` v1.2 → `SCOPE_v2.md` v2.2 → `SRS_v2.md` v2.4 → `MODULES_v2.md` v2.3 → `WORKFLOW_v2.md` v2.4 → `TECH_STACK_REVIEW.md` v1.1
 > **Supersedes:** v1.0 (2026-05-05), which planned the 30% milestone against the v2.0 document chain
@@ -786,7 +786,83 @@ locked, listed by `make locked`, cleared by `make unlock`, signed in again.
 > (task 4.10), and is noted here rather than quietly dropped.
 
 
-**Still open in Phase 1:** the remainder of 1.17 —
+#### Task 1.17 — done. **Phase 1 is complete.**
+
+**D32 closed**, and with it the last item in the phase.
+
+- **Typed query filters.** `camera_id` and `priority` were declared `str` and
+  compared against a UUID column and an enum column, so a malformed value
+  travelled to Postgres and returned a 500. Declaring the real types moves the
+  refusal to FastAPI, which answers 422 and names the offending parameter.
+- **`incident_events.actor_id` is a nullable foreign key** (migration `004`),
+  `ON DELETE RESTRICT`: deleting a user must not erase who did what.
+- **System events carry no actor.** Routing on creation is not something a
+  person did, and attributing it to whoever posted the incident misreported the
+  decision. The all-zeros UUID that stood in for this would have violated the
+  new constraint the first time the Phase 2 triage consumer created an incident
+  with no operator behind it — the placeholder was a latent break, not a
+  cosmetic one.
+- **`language` is exposed on `/auth/me`** (D9, BO-7). The client had nowhere
+  else to learn it.
+- **`UserCreate` deleted.** No endpoint used it, user management is task 6.6,
+  and it declared `min_length=8` with no upper bound while `hash_password`
+  raises above 72 bytes — so the first long password would have been a 500 for
+  whoever wired it up. It gets written with the policy it belongs to.
+
+**Verified:** five malformed filter values each return 422 · well-formed filters
+still match, and an unknown-but-valid camera id is an empty page rather than an
+error · system events have a null actor while human transitions keep theirs · a
+hand-written INSERT naming a nonexistent actor is refused **by the database**,
+not only by the model · `004` round-trips · autogenerate proposes nothing.
+
+---
+
+### Phase 1 complete — 2026-08-16
+
+All seventeen tasks are done. `git clone && make demo` reaches a migrated,
+seeded, healthy five-service stack with a working RS256 login in about two
+minutes cold, forty seconds warm. **470 tests pass in-container, none skipped.**
+
+**Closed:** D1–D11, D13–D19 and D25–D32 — every schema item, and every
+behavioural item the review found.
+
+**Deliberately open, each with a home:** **D12** Socket.IO (Phase 2) · **D20**
+session revocation · **D21–D23** assistant locality, export privacy, evidence
+backup (Phase 6) · **D24** six ERD tables, each scheduled to the phase that
+fills them · **D33** the duty roster, which blocks auto-dispatch and is why the
+CRITICAL fast path stops at `VERIFIED`.
+
+**Nine defects surfaced during this phase, and they were all one species: code
+that had never been executed against a real dependency, a real database or a
+real request.**
+
+1. `001_initial` had never successfully run — a duplicate `CREATE TYPE`.
+2. Every incident insert failed: SQLAlchemy persisted enum *names*, the type
+   held *values*.
+3. Every password hash raised — `passlib` 1.7.4 against `bcrypt` 5.x.
+4. Every seeded account was unable to log in — `.local` is a reserved name.
+5. The single transitions endpoint was seven, enforcing the machine in seven
+   places, two of them colliding.
+6. `client_action_id` was accepted and discarded, so the mobile double-apply
+   was live behind a guard that never fired.
+7. The state machine refused the operator dispatch its own specification
+   grants, and lacked the guard-reject edge entirely.
+8. No transition wrote an audit row, against a rule the README called
+   non-negotiable.
+9. Account lockout *was* the denial of service it was meant to prevent.
+
+None were catchable by reading. Each was found within minutes of the relevant
+thing becoming easy to run, which is the argument for D13 having been ranked the
+biggest risk in the repository — now evidence rather than assertion.
+
+Two document defects were fixed alongside: four requirements sharing two
+numbers, in both SRS_v2 and MODULES_v2, and §8's placement of the compose file
+contradicting Phase 1's own exit criterion.
+
+**Next: Phase 2**, opening with task **2.0** — restore the `pipeline` extra to
+the Dockerfile, or the first inference import fails.
+
+
 the malformed-`camera_id` 500, the `actor_id` FK, `language` on `UserOut`, and
 the dead `UserCreate` schema.
 
@@ -1198,6 +1274,8 @@ direction for it to move.
 
 | **3.1** | **2026-08-16** | **Full client audit (§1.1a).** Both clients read end to end. The web client has **no data layer beyond auth** — one RTK Query hook in the whole application, and 3,205 lines of operator UI importing fixtures directly against a parallel `Alert` vocabulary of 10 fields where the ERD has 24, covering 3 of 8 statuses. Phase 2.5 rescoped from de-mocking to rebuild, **18–24 h → 26–34 h**. The guard app was found **healthier than assumed** — ERD-typed, offline queue and idempotency already correct, already calling the single-transitions route the backend lacks — so 4.9 dropped from rebuild to rewire. Total **242–308 → 248–316 h** | The plan had the two clients' difficulty backwards, and would have under-resourced the one that needed the work while over-resourcing the one that did not. The web client's missing fields are not cosmetic: `source`, `auto_verified` and `is_stale` each carry a MUST requirement about what the operator must be shown |
 
+| **3.2** | **2026-08-16** | **Phase 1 complete.** Tasks 1.11-1.17 done: one idempotent transitions endpoint replacing seven, the state machine corrected against the spec diagram, recall and a 24-hour reopen window, an audit row on every outcome including refusals, per-IP rate limiting ahead of account lockout with a console recovery path, and migration `004` making `actor_id` a real foreign key. **D25-D32 closed.** 470 tests, none skipped | Nine defects surfaced, all of one species — code never executed against a real dependency, database or request. Two were latent breaks rather than cosmetic: the enum placeholder for `actor_id` would have violated the new constraint the first time the Phase 2 triage consumer created an incident, and account lockout was itself the denial of service it was meant to prevent |
+
 ---
 
-*End of IMPLEMENTATION_PLAN.md v3.1 — 2026-08-16.*
+*End of IMPLEMENTATION_PLAN.md v3.2 — 2026-08-16.*

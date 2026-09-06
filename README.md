@@ -159,39 +159,32 @@ Documentation is complete and internally consistent. Implementation is mid-fligh
 
 **`IMPLEMENTATION_PLAN.md` §1.2 holds a 23-item drift register (D1–D23)** — places where code disagrees with the documents. Those are Phase 1, and no new feature work should be written against the current shapes.
 
-**Phase 1: schema and infrastructure done, incident lifecycle outstanding.**
-One-command startup, CI green on four packages, the schema matching the v2.1 ERD,
-seed data, and RS256 signing. `git clone && make demo` gives a migrated, seeded,
-healthy five-service stack in about forty seconds. Drift items **D1–D11 and
-D13–D19** are closed.
+**Phase 1 is complete.** `git clone && make demo` reaches a migrated, seeded,
+healthy five-service stack with a working RS256 login — about two minutes cold,
+forty seconds warm. **470 tests pass in-container, none skipped.**
 
-A line-by-line review of the incident module and a live end-to-end exercise of the
-API then found **eight behavioural defects (D25–D32)** — a single-endpoint contract
-implemented as seven, idempotency keys accepted and discarded, a state machine that
-refuses the operator dispatch its own spec grants, and no audit row on any state
-change despite that being listed as non-negotiable. Most were scheduled for Phase 4;
-they are now Phase 1 tasks **1.11–1.17**, because Phase 2's triage consumer drives
-that state machine and would otherwise be written twice.
+Closed: **D1–D11, D13–D19 and D25–D32** — every schema item, and every
+behavioural item the codebase review found. Still open, each scheduled to a
+phase: **D12** Socket.IO, **D20** session revocation, **D21–D23** assistant
+locality / export privacy / evidence backup, **D24** six ERD tables, and
+**D33** the duty roster that auto-dispatch needs.
 
-**The web client has no data layer beyond auth.** A full audit (plan §1.1a) found
-one RTK Query hook in the entire application, and 3,205 lines of operator UI
-importing fixtures directly — typed against an `Alert` shape carrying 10 fields
-where the ERD has 24, covering 3 of 8 statuses, with camera states that disagree
-with the backend in spelling and meaning. The fields it never modelled are the ones
-with MUST requirements: `source`, `auto_verified`, `is_stale`. **Phase 2.5** now
-budgets the rebuild; the component tree, layout and theming survive it.
+**Nine defects surfaced during Phase 1, all of one species — code that had never
+been executed against a real dependency, database or request.** `001_initial`
+had never run; every incident insert failed on enum casing; every password hash
+raised; every seeded account was unable to log in; the "single" transitions
+endpoint was seven; idempotency keys were accepted and discarded; the state
+machine refused the operator dispatch its own spec grants; no transition was
+audited, against a rule the backend README called non-negotiable; and account
+lockout *was* the denial of service it was meant to prevent.
 
-**The guard app is healthier than assumed** — it types against the ERD, its offline
-queue and idempotency handling are already correct, and it already calls the
-single-transitions route the backend has yet to implement. It needs rewiring, not
-rewriting.
+None were catchable by reading. Each was found within minutes of the relevant
+thing becoming easy to run — which is the case for having ranked the
+one-command startup the biggest risk in the repository.
 
-**Five bugs surfaced during Phase 1, all of one species — code that had never been
-executed against a real dependency, database or request.** `001_initial` had never
-run; every incident insert failed on enum casing; every password hash raised;
-every seeded account was unable to log in; and every incident transition went
-unaudited. None were catchable by review. All are fixed or scheduled, and each
-fixed one is guarded by tests.
+**The clients are the next problem.** The web client has no data layer beyond
+auth (plan §1.1a), and Phase 2.5 rebuilds the operator surface against the real
+contract.
 
 ## Licence
 
