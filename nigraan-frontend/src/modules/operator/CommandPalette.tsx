@@ -22,7 +22,7 @@ import {
   Zap,
   Settings as SettingsIcon,
 } from "lucide-react";
-import type { Alert, Camera as Cam } from "@/data/mock";
+import type { IncidentView, CameraView as Cam } from "./view";
 import type { View } from "./Sidebar";
 import { crimeLabel } from "./utils";
 import { useTheme } from "@/hooks/useTheme";
@@ -31,18 +31,18 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   cameras: Cam[];
-  alerts: Alert[];
+  alerts: IncidentView[];
   onNavigate: (v: View) => void;
   onFocusCamera: (cam: Cam) => void;
-  onVerify: (a: Alert) => void;
-  onDismiss: (a: Alert) => void;
+  onVerify: (a: IncidentView) => void;
+  onDismiss: (a: IncidentView) => void;
   onSignOut: () => void;
   onSimulate?: () => void;
 }
 
 const VIEWS: { id: View; label: string; icon: React.ElementType; hint: string }[] = [
   { id: "grid", label: "Camera Grid", icon: LayoutGrid, hint: "Live feeds" },
-  { id: "alerts", label: "Alert Queue", icon: Bell, hint: "Pending review" },
+  { id: "alerts", label: "IncidentView Queue", icon: Bell, hint: "Pending review" },
   { id: "evidence", label: "Evidence", icon: FileVideo, hint: "Clips · keyframes" },
   { id: "trail", label: "Person Trail", icon: Footprints, hint: "Re-ID polyline" },
   { id: "system", label: "System Status", icon: Activity, hint: "Streams · gatekeeper" },
@@ -102,17 +102,17 @@ export const CommandPalette = ({
             <CommandGroup heading={`Pending alerts · ${pending.length}`}>
               {pending.map((a) => (
                 <CommandItem
-                  key={`alert-${a.id}`}
-                  value={`alert ${a.id} ${a.cameraId} ${a.cameraName} ${a.crimeType}`}
+                  key={`alert-${a.incident_id}`}
+                  value={`alert ${a.incident_id} ${a.camera_id} ${a.cameraName} ${a.crime_class}`}
                   onSelect={run(() => {
                     onNavigate("evidence");
                     // EvidencePanel opens to first pending; consumer can wire deep-link later.
                   })}
                 >
                   <Bell className="mr-2 text-destructive" />
-                  <span className="font-mono">{a.id}</span>
+                  <span className="font-mono">{a.incident_id}</span>
                   <span className="ml-2 truncate">
-                    {crimeLabel(a.crimeType)} · {a.cameraName}
+                    {crimeLabel(a.crime_class)} · {a.cameraName}
                   </span>
                   <span className="ml-auto font-mono text-[10px] text-muted-foreground">
                     {Math.round(a.confidence * 100)}%
@@ -125,7 +125,9 @@ export const CommandPalette = ({
               >
                 <ShieldCheck className="mr-2 text-success" />
                 Verify top alert
-                <span className="ml-auto font-mono text-[10px] text-muted-foreground">{pending[0].id}</span>
+                <span className="ml-auto font-mono text-[10px] text-muted-foreground">
+                  {pending[0].incident_id.slice(0, 8)}
+                </span>
               </CommandItem>
               <CommandItem
                 value="action dismiss top alert false positive"
@@ -133,7 +135,9 @@ export const CommandPalette = ({
               >
                 <XCircle className="mr-2 text-warning" />
                 Dismiss top alert
-                <span className="ml-auto font-mono text-[10px] text-muted-foreground">{pending[0].id}</span>
+                <span className="ml-auto font-mono text-[10px] text-muted-foreground">
+                  {pending[0].incident_id.slice(0, 8)}
+                </span>
               </CommandItem>
             </CommandGroup>
           </>
@@ -143,17 +147,19 @@ export const CommandPalette = ({
         <CommandGroup heading="Cameras">
           {cameras.map((c) => (
             <CommandItem
-              key={`cam-${c.id}`}
-              value={`camera ${c.id} ${c.name} ${c.zone}`}
+              key={`cam-${c.camera_id}`}
+              value={`camera ${c.camera_id} ${c.name} ${c.zone_id ?? "No zone"}`}
               onSelect={run(() => {
                 onNavigate("grid");
                 onFocusCamera(c);
               })}
             >
-              <Camera className={c.status === "offline" ? "mr-2 text-muted-foreground" : "mr-2"} />
-              <span className="font-mono">{c.id}</span>
+              <Camera className={c.status === "OFFLINE" ? "mr-2 text-muted-foreground" : "mr-2"} />
+              <span className="font-mono">{c.camera_id}</span>
               <span className="ml-2 truncate">{c.name}</span>
-              <span className="ml-auto font-mono text-[10px] text-muted-foreground">{c.zone}</span>
+              <span className="ml-auto font-mono text-[10px] text-muted-foreground">
+                {c.zone_id ?? "No zone"}
+              </span>
             </CommandItem>
           ))}
         </CommandGroup>

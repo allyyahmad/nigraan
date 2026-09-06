@@ -3,8 +3,8 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
 import { motion } from "framer-motion";
 
-import { useLoginMutation } from "../store/api/authApi";
-import { setSession } from "../store/authSlice";
+import { useLazyMeQuery, useLoginMutation } from "../store/api/authApi";
+import { setTokens, setUser } from "../store/authSlice";
 import { useAppDispatch } from "../store";
 import { HOME_ROUTE_BY_ROLE } from "../lib/utils";
 import { ThemeToggle } from "../components/ThemeToggle";
@@ -75,6 +75,7 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [login, { isLoading }] = useLoginMutation();
+  const [fetchMe] = useLazyMeQuery();
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const location = useLocation();
@@ -83,10 +84,19 @@ export default function LoginPage() {
     e.preventDefault();
     setError(null);
     try {
-      const result = await login({ email, password }).unwrap();
-      dispatch(setSession(result));
+      // Two calls, because that is the contract: login returns tokens, and the
+      // identity comes from `/auth/me`. The role gating every route is read
+      // from the database row rather than cached inside a login response, so a
+      // token minted before a demotion cannot carry the old role around
+      // (FR-M01-14).
+      const tokens = await login({ email, password }).unwrap();
+      dispatch(setTokens(tokens));
+
+      const profile = await fetchMe().unwrap();
+      dispatch(setUser(profile));
+
       const intended = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
-      const target = intended && intended !== "/login" ? intended : HOME_ROUTE_BY_ROLE[result.user.role];
+      const target = intended && intended !== "/login" ? intended : HOME_ROUTE_BY_ROLE[profile.role];
       navigate(target, { replace: true });
     } catch (err) {
       const msg =

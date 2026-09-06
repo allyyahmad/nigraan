@@ -1,13 +1,13 @@
-import { cameras } from "@/data/mock";
+import type { CameraView } from "./view";
 import { Button } from "@/components/ui/button";
 import { RefreshCw } from "lucide-react";
 import { StatusDot } from "./StatusDot";
-import { formatRelative } from "./utils";
+import { formatRelative } from "./view";
 import { useState } from "react";
 import { toast } from "sonner";
 import { GatekeeperFunnel } from "./GatekeeperFunnel";
 
-export const SystemStatus = () => {
+export const SystemStatus = ({ cameras }: { cameras: CameraView[] }) => {
   const [reconnecting, setReconnecting] = useState<string | null>(null);
   const tryReconnect = (id: string) => {
     setReconnecting(id);
@@ -17,14 +17,19 @@ export const SystemStatus = () => {
     }, 1500);
   };
 
-  const services = [
-    { name: "FastAPI Gateway", status: "Healthy", uptime: "99.98%" },
-    { name: "AI Inference (ONNX)", status: "Healthy", uptime: "99.92%" },
-    { name: "PostgreSQL", status: "Healthy", uptime: "99.99%" },
-    { name: "Redis Cache", status: "Healthy", uptime: "99.97%" },
-    { name: "MinIO / S3 Storage", status: "Healthy", uptime: "99.95%" },
-    { name: "Socket.IO Push", status: "Degraded", uptime: "98.21%" },
-  ];
+  /**
+   * **Service health is not available, and the uptimes here were invented.**
+   *
+   * This list used to read "PostgreSQL — Healthy — 99.99%", six services deep,
+   * with figures nothing measured. On a dashboard whose whole claim is that it
+   * shows real state, a fabricated uptime is the most damaging kind of
+   * decoration: it is precisely what somebody would check.
+   *
+   * The plain-language status page is M13's, at plan task **6.6**. Until then
+   * the honest signal is the one this component can actually observe — the API
+   * answered, or the page would not have rendered.
+   */
+  const services: { name: string; status: string; uptime: string }[] = [];
 
   return (
     <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-background p-4">
@@ -74,32 +79,35 @@ export const SystemStatus = () => {
           </thead>
           <tbody className="divide-y divide-border">
             {cameras.map((c) => (
-              <tr key={c.id} className={c.status === "offline" ? "bg-destructive/5" : ""}>
-                <td className="px-3 py-2 font-mono font-semibold">{c.id}</td>
+              <tr key={c.camera_id} className={c.status === "OFFLINE" ? "bg-destructive/5" : ""}>
+                <td className="px-3 py-2 font-mono font-semibold">{c.camera_id.slice(0, 8)}</td>
                 <td className="px-3 py-2">
                   {c.name}
-                  <div className="font-mono text-[10px] text-muted-foreground">{c.zone}</div>
+                  <div className="font-mono text-[10px] text-muted-foreground">
+                    {c.zone_id ? `Zone ${c.zone_id.slice(0, 8)}` : "No zone"}
+                  </div>
                 </td>
                 <td className="px-3 py-2">
                   <StatusDot status={c.status} withLabel />
                 </td>
-                <td className="px-3 py-2 font-mono">{c.fps}</td>
-                <td className="px-3 py-2 font-mono">{c.droppedPct.toFixed(1)}%</td>
+                {/* Frame rate and drop percentage are stream telemetry M02
+                      produces in Phase 3. The fixture carried "24 fps / 0.4%"
+                      per camera, which read as measurement and was decoration. */}
+                <td className="px-3 py-2 font-mono text-muted-foreground">&mdash;</td>
+                <td className="px-3 py-2 font-mono text-muted-foreground">&mdash;</td>
                 <td className="px-3 py-2 font-mono text-muted-foreground">
-                  {c.status === "offline"
-                    ? `Offline · ${formatRelative(c.lastFrameAt)}`
-                    : formatRelative(c.lastFrameAt)}
+                  {c.last_heartbeat ? formatRelative(c.last_heartbeat) : "never"}
                 </td>
                 <td className="px-3 py-2 text-right">
                   <Button
                     size="sm"
                     variant="outline"
                     className="h-7 gap-1 text-[11px]"
-                    disabled={reconnecting === c.id}
-                    onClick={() => tryReconnect(c.id)}
+                    disabled={reconnecting === c.camera_id}
+                    onClick={() => tryReconnect(c.camera_id)}
                   >
-                    <RefreshCw className={`h-3 w-3 ${reconnecting === c.id ? "animate-spin" : ""}`} />
-                    {reconnecting === c.id ? "Connecting..." : "Reconnect"}
+                    <RefreshCw className={`h-3 w-3 ${reconnecting === c.camera_id ? "animate-spin" : ""}`} />
+                    {reconnecting === c.camera_id ? "Connecting..." : "Reconnect"}
                   </Button>
                 </td>
               </tr>

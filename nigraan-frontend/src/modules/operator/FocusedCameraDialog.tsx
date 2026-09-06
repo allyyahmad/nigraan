@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import type { Alert, Camera } from "@/data/mock";
+import type { IncidentView, CameraView as Camera } from "./view";
 import { Button } from "@/components/ui/button";
 import { Loader2, Maximize, Pause, Play, Volume2, VolumeX, WifiOff } from "lucide-react";
 import { StatusDot } from "./StatusDot";
@@ -13,11 +13,20 @@ export const FocusedCameraDialog = ({
   onClose,
 }: {
   camera: Camera | null;
-  alert?: Alert;
+  alert?: IncidentView;
   onClose: () => void;
 }) => {
-  const offline = camera?.status === "offline";
-  const { videoRef, state } = useHls({ src: camera?.streamUrl, enabled: !!camera && !offline });
+  const offline = camera?.status === "OFFLINE";
+  // **No live view yet, and not for want of a player.** M07-R1 puts HLS
+  // exactly here — "HLS upgrade for the focused view" — and the RTSP simulator
+  // now serves HLS. What is missing is a way to *address* a camera's stream:
+  // `CameraOut` exposes no playback key, correctly, because the RTSP URL is
+  // encrypted and carries credentials that must never reach a browser.
+  //
+  // Inventing one from a naming convention would work against the simulator
+  // and break against real cameras. Recorded as drift item **D35**; the fix is
+  // a `stream_key` on `CameraOut` that the gateway understands.
+  const { videoRef, state } = useHls({ src: undefined, enabled: false });
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(true);
 
@@ -51,9 +60,11 @@ export const FocusedCameraDialog = ({
         <DialogHeader className="border-b border-border px-4 py-3">
           <DialogTitle className="flex items-center gap-3 text-base">
             <StatusDot status={camera.status} />
-            <span className="font-mono">{camera.id}</span>
+            <span className="font-mono">{camera.camera_id}</span>
             <span>· {camera.name}</span>
-            <span className="ml-auto font-mono text-xs text-muted-foreground">{camera.zone}</span>
+            <span className="ml-auto font-mono text-xs text-muted-foreground">
+              {camera.zone_id ?? "No zone"}
+            </span>
           </DialogTitle>
         </DialogHeader>
         <div className="relative aspect-video w-full overflow-hidden bg-black">
@@ -69,7 +80,7 @@ export const FocusedCameraDialog = ({
                 muted
                 playsInline
                 autoPlay
-                poster={camera.thumbnail}
+
                 className="h-full w-full object-cover"
               />
               <div className="absolute inset-0 scanlines pointer-events-none" />
@@ -89,7 +100,7 @@ export const FocusedCameraDialog = ({
           {alert && (
             <div className="absolute left-1/2 top-1/3 -translate-x-1/2 rounded-sm border-2 border-destructive bg-destructive/10 px-3 py-1.5 text-xs font-bold text-destructive-foreground shadow-popup">
               <span className="rounded-sm bg-destructive px-1.5 py-0.5">
-                {crimeLabel(alert.crimeType)} · {Math.round(alert.confidence * 100)}%
+                {crimeLabel(alert.crime_class)} · {Math.round(alert.confidence * 100)}%
               </span>
             </div>
           )}

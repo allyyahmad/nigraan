@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Alert } from "@/data/mock";
+import type { IncidentView } from "./view";
 import { Button } from "@/components/ui/button";
 import {
   ArrowLeft,
@@ -16,15 +16,21 @@ import {
 } from "lucide-react";
 import { crimeLabel } from "./utils";
 import { cn } from "@/lib/utils";
-import { IncidentTimeline, deriveEvents } from "./IncidentTimeline";
+import { IncidentTimeline } from "./IncidentTimeline";
+import { toTimeline } from "./timeline";
+import { useIncidentEventsQuery } from "@/store/api/incidentsApi";
 import { UnmaskRequestDialog } from "./UnmaskRequestDialog";
 
 interface Props {
-  alert: Alert | null;
+  alert: IncidentView | null;
   onBack: () => void;
 }
 
 export const EvidencePanel = ({ alert, onBack }: Props) => {
+  // The append-only truth, rather than a plausible reconstruction.
+  const { data: events } = useIncidentEventsQuery(alert?.incident_id ?? "", {
+    skip: !alert,
+  });
   const [unmaskFor, setUnmaskFor] = useState<string | null>(null);
   if (!alert) {
     return (
@@ -37,17 +43,17 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
 
   // Stable mock counts derived from incident ID so the same alert always
   // shows the same blur metadata across renders. Real value comes from M05.
-  const hash = alert.id.split("").reduce((s, c) => s + c.charCodeAt(0), 0);
+  const hash = alert.incident_id.split("").reduce((s, c) => s + c.charCodeAt(0), 0);
   const blurredFaces = (hash % 4) + 1;
   const blurredPlates = hash % 3;
 
   const meta: [string, string][] = [
-    ["Incident ID", alert.id],
-    ["Crime type", crimeLabel(alert.crimeType)],
+    ["Incident ID", alert.incident_id],
+    ["Crime type", crimeLabel(alert.crime_class)],
     ["Confidence", `${Math.round(alert.confidence * 100)}%`],
-    ["Camera", `${alert.cameraId} · ${alert.cameraName}`],
-    ["Zone", alert.zone],
-    ["Detected at", new Date(alert.createdAt).toLocaleString("en-GB")],
+    ["Camera", `${alert.camera_id} · ${alert.cameraName}`],
+    ["Zone", alert.zoneLabel],
+    ["Detected at", new Date(alert.detection_time).toLocaleString("en-GB")],
     ["Status", alert.status === "VERIFIED" ? "Verified · forwarded" : "Pending review"],
     ["Operator", "Officer J. Mitchell · OP-204"],
   ];
@@ -59,7 +65,7 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
           <ArrowLeft className="h-4 w-4" /> Back to dashboard
         </Button>
         <div className="ml-2">
-          <h2 className="text-sm font-bold">{alert.id} · Evidence Review</h2>
+          <h2 className="text-sm font-bold">{alert.incident_id} · Evidence Review</h2>
         </div>
         <div className="ml-auto flex items-center gap-4 font-mono text-[11px] text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
@@ -76,15 +82,15 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
           {/* Video player */}
           <div className="overflow-hidden rounded-sm border border-border bg-black shadow-card">
             <div className="relative aspect-video">
-              <img src={alert.thumbnail} alt="evidence" className="h-full w-full object-cover" />
+              <img src={undefined} alt="evidence" className="h-full w-full object-cover" />
               <div className="absolute inset-0 scanlines pointer-events-none" />
               <div className="absolute left-1/3 top-1/4 h-1/2 w-1/3 border-2 border-destructive">
                 <span className="absolute -top-5 left-0 rounded-sm bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground">
-                  {crimeLabel(alert.crimeType)} · {Math.round(alert.confidence * 100)}%
+                  {crimeLabel(alert.crime_class)} · {Math.round(alert.confidence * 100)}%
                 </span>
               </div>
               <div className="absolute right-3 top-3 rounded-sm bg-black/60 px-2 py-1 font-mono text-[10px] text-white">
-                30s pre-incident clip · {alert.id}
+                30s pre-incident clip · {alert.incident_id}
               </div>
               <div className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-sm border border-warning/60 bg-black/70 px-2 py-1 font-mono text-[10px] text-warning">
                 <EyeOff className="h-3 w-3" />
@@ -118,7 +124,7 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
           </div>
 
           {/* Lifecycle timeline */}
-          <IncidentTimeline events={deriveEvents({ status: alert.status, createdAt: alert.createdAt })} />
+          <IncidentTimeline events={toTimeline(events)} />
 
           {/* Keyframe strip */}
           <div>
@@ -136,11 +142,7 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
                       isPeak ? "border-destructive" : "border-border",
                     )}
                   >
-                    <img
-                      src={alert.thumbnail}
-                      alt={`frame ${i}`}
-                      className="aspect-video w-full object-cover"
-                    />
+                    <img src={undefined} alt={`frame ${i}`} className="aspect-video w-full object-cover" />
                     {/* Mock auto-blur regions (M05) */}
                     <div
                       className="pointer-events-none absolute"
@@ -225,7 +227,7 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
                 variant="outline"
                 size="sm"
                 className="justify-start gap-2 text-warning hover:text-warning"
-                onClick={() => setUnmaskFor(alert.id)}
+                onClick={() => setUnmaskFor(alert.incident_id)}
               >
                 <EyeOff className="h-3.5 w-3.5" /> Request unmask (audit-logged)
               </Button>

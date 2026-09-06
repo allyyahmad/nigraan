@@ -6,9 +6,13 @@ import { UserMenu } from "./UserMenu";
 import type { View } from "./Sidebar";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { cn } from "@/lib/utils";
+import type { LiveNotification } from "./NotificationsMenu";
 
 interface HeaderProps {
   pendingCount: number;
+  notifications: LiveNotification[];
+  onMarkAllRead: () => void;
+  onClearNotifications: () => void;
   systemOnline?: boolean;
   onNavigate?: (v: View) => void;
   sidebarOpen?: boolean;
@@ -75,6 +79,9 @@ function BrandMark({ size = 24 }: { size?: number }) {
 
 export const Header = ({
   pendingCount,
+  notifications,
+  onMarkAllRead,
+  onClearNotifications,
   systemOnline = true,
   onNavigate,
   sidebarOpen = true,
@@ -142,7 +149,12 @@ export const Header = ({
             </span>
           </div>
           <ThemeToggle variant="pill" />
-          <NotificationsMenu pendingCount={pendingCount} />
+          <NotificationsMenu
+            pendingCount={pendingCount}
+            items={notifications}
+            onMarkAllRead={onMarkAllRead}
+            onClear={onClearNotifications}
+          />
           <div className="border-l border-border pl-3">
             <UserMenu onNavigate={(v) => onNavigate?.(v)} />
           </div>

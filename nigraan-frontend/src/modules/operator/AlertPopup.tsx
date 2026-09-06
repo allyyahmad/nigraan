@@ -1,11 +1,12 @@
 import { AnimatePresence, motion } from "framer-motion";
-import type { Alert } from "@/data/mock";
+import type { IncidentView } from "./view";
 import { Button } from "@/components/ui/button";
 import { AlertTriangle, ShieldCheck, X } from "lucide-react";
-import { crimeLabel, formatRelative, formatTime } from "./utils";
+import { ConfidenceReadout, IncidentFlags } from "./IncidentFlags";
+import { crimeLabel, formatRelative, formatTime } from "./view";
 
 interface Props {
-  alert: Alert | null;
+  alert: IncidentView | null;
   onVerify: () => void;
   onDismiss: () => void;
   onClose: () => void;
@@ -22,7 +23,7 @@ export const AlertPopup = ({ alert, onVerify, onDismiss, onClose }: Props) => {
     <AnimatePresence>
       {alert && (
         <motion.div
-          key={alert.id}
+          key={alert.incident_id}
           initial={{ opacity: 0, x: 60, y: 12 }}
           animate={{ opacity: 1, x: 0, y: 0 }}
           exit={{ opacity: 0, x: 60, y: 12 }}
@@ -50,24 +51,27 @@ export const AlertPopup = ({ alert, onVerify, onDismiss, onClose }: Props) => {
           {/* Body */}
           <div className="p-3">
             <div className="flex gap-3">
-              <div className="relative h-16 w-24 shrink-0 overflow-hidden rounded-sm border border-border bg-black">
-                <img src={alert.thumbnail} alt="Trigger frame" className="h-full w-full object-cover" />
+              {/* No trigger frame yet: evidence capture is plan task 4.4. A stock
+                  CCTV photograph here would read as this incident's own footage,
+                  which is the kind of thing a panel is right to ask about. */}
+              <div className="relative flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-sm border border-border bg-black">
+                <span className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
+                  No clip
+                </span>
                 <div className="absolute inset-0 scanlines pointer-events-none" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-bold uppercase tracking-wide text-destructive">
-                  {crimeLabel(alert.crimeType)}
+                  {crimeLabel(alert.crime_class)}
                 </div>
                 <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-                  {alert.id} · {Math.round(alert.confidence * 100)}% confidence
+                  {alert.incident_id.slice(0, 8)} · <ConfidenceReadout incident={alert} />
                 </div>
-                <div className="mt-1 truncate text-xs">
-                  <span className="font-mono">{alert.cameraId}</span>
-                  <span className="text-muted-foreground"> · {alert.cameraName}</span>
-                </div>
+                <div className="mt-1 truncate text-xs text-muted-foreground">{alert.cameraName}</div>
                 <div className="font-mono text-[10px] text-muted-foreground">
-                  {formatTime(alert.createdAt)} · {formatRelative(alert.createdAt)} · {alert.zone}
+                  {formatTime(alert.detection_time)} · {formatRelative(alert.detection_time)}
                 </div>
+                <IncidentFlags incident={alert} className="mt-1" />
               </div>
             </div>
 

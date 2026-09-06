@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ShieldAlert, Lock } from "lucide-react";
 import { toast } from "sonner";
-import { operator } from "@/data/mock";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface Props {
   incidentId: string | null;
@@ -25,6 +25,10 @@ interface Props {
  * Command with mandatory justification text.
  */
 export const UnmaskRequestDialog = ({ incidentId, onClose }: Props) => {
+  // Who is asking. FR-M05-05 makes the unmask audit-logged with a mandatory
+  // reason, so the requester must be the real signed-in operator rather than a
+  // name baked into a fixture.
+  const { profile } = useAuth();
   const [reason, setReason] = useState("");
   const [ack, setAck] = useState(false);
   const open = !!incidentId;
@@ -35,7 +39,7 @@ export const UnmaskRequestDialog = ({ incidentId, onClose }: Props) => {
     const entry = {
       type: "UNMASK_REQUESTED",
       incidentId,
-      requestedBy: operator.badge,
+      requestedBy: profile?.badge ?? profile?.id ?? "unknown",
       ip: "10.0.4.18",
       reason: reason.trim(),
       ts: new Date().toISOString(),
@@ -72,7 +76,7 @@ export const UnmaskRequestDialog = ({ incidentId, onClose }: Props) => {
             <div>
               Requestor:{" "}
               <span className="text-foreground">
-                {operator.badge} · {operator.name}
+                {profile?.badge ?? "—"} · {profile?.full_name ?? "Unknown operator"}
               </span>
             </div>
             <div>

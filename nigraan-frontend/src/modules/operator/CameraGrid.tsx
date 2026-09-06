@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { cameras as initialCameras, type Alert, type Camera } from "@/data/mock";
+import type { CameraView as Camera, IncidentView as Alert } from "./view";
 import { CameraTile } from "./CameraTile";
 import { cn } from "@/lib/utils";
 import { Grid2x2, Grid3x3, LayoutGrid, Square } from "lucide-react";
@@ -16,12 +16,13 @@ const layoutClass: Record<Layout, string> = {
 };
 
 interface GridProps {
+  cameras: Camera[];
   alerts: Alert[];
   focused?: Camera | null;
   onFocusChange?: (cam: Camera | null) => void;
 }
 
-export const CameraGrid = ({ alerts, focused: focusedProp, onFocusChange }: GridProps) => {
+export const CameraGrid = ({ cameras, alerts, focused: focusedProp, onFocusChange }: GridProps) => {
   const [layout, setLayout] = useState<Layout>("4x4");
   const [focusedLocal, setFocusedLocal] = useState<Camera | null>(null);
   const focused = focusedProp !== undefined ? focusedProp : focusedLocal;
@@ -30,9 +31,9 @@ export const CameraGrid = ({ alerts, focused: focusedProp, onFocusChange }: Grid
     else setFocusedLocal(cam);
   };
 
-  const cams = initialCameras;
+  const cams = cameras;
   const alertByCamera = new Map(
-    alerts.filter((a) => a.status === "PENDING_VERIFICATION").map((a) => [a.cameraId, a]),
+    alerts.filter((a) => a.status === "PENDING_VERIFICATION").map((a) => [a.camera_id, a]),
   );
 
   return (
@@ -43,7 +44,7 @@ export const CameraGrid = ({ alerts, focused: focusedProp, onFocusChange }: Grid
             Live Camera Grid
           </h2>
           <p className="text-sm font-semibold">
-            {cams.filter((c) => c.status === "online").length} active feeds · {cams.length} cameras
+            {cams.filter((c) => c.status === "HEALTHY").length} active feeds · {cams.length} cameras
           </p>
         </div>
         <div className="flex items-center gap-1 rounded-sm border border-border bg-surface-muted p-1">
@@ -80,14 +81,19 @@ export const CameraGrid = ({ alerts, focused: focusedProp, onFocusChange }: Grid
       <div className="min-h-0 flex-1 overflow-y-auto bg-background p-3">
         <div className={cn("grid gap-3", layoutClass[layout])}>
           {cams.map((cam) => (
-            <CameraTile key={cam.id} camera={cam} alert={alertByCamera.get(cam.id)} onFocus={setFocused} />
+            <CameraTile
+              key={cam.camera_id}
+              camera={cam}
+              alert={alertByCamera.get(cam.camera_id)}
+              onFocus={setFocused}
+            />
           ))}
         </div>
       </div>
 
       <FocusedCameraDialog
         camera={focused}
-        alert={focused ? alertByCamera.get(focused.id) : undefined}
+        alert={focused ? alertByCamera.get(focused.camera_id) : undefined}
         onClose={() => setFocused(null)}
       />
     </section>
