@@ -1,10 +1,10 @@
 # Nigraan — Implementation Plan
 
-> **Version:** 3.4
-> **Date:** 2026-09-05
+> **Version:** 3.5
+> **Date:** 2026-09-06
 > **Source-of-truth chain:** `IDEA.md` v1.3 → `SCOPE_v2.md` v2.3 → `SRS_v2.md` v2.5 → `MODULES_v2.md` v2.4 → `WORKFLOW_v2.md` v2.5 → `TECH_STACK_REVIEW.md` v1.2
 > **Supersedes:** v1.0 (2026-05-05), which planned the 30% milestone against the v2.0 document chain
-> **Status:** CURRENT — Phase 1 complete. **Phase 2 in progress: 2.1 done.**
+> **Status:** CURRENT — Phase 1 complete. **Phase 2 in progress: 2.1, 2.2, 2.3 done.**
 
 ---
 
@@ -992,6 +992,78 @@ the 300-second timer fires would mean either waiting five minutes or making the
 interval a setting purely for a test to shorten. Recorded rather than papered
 over.
 
+**Tasks 2.2 and 2.3 — detection becomes an incident, live.** The `detection`
+Redis Stream, a `triage` consumer group, and the Triage Agent running in its own
+container. Publishing an event now creates a routed incident and lights up the
+operator's socket with no HTTP request anywhere in the path.
+
+- **Exactly-once, enforced by the primary key.** A consumer group is
+  at-*least*-once: crash after the commit and before the `XACK` and the entry is
+  redelivered. So `incident_id = uuid5(NAMESPACE, stream_message_id)` and the
+  duplicate insert is refused by Postgres. **No `processed_ids` table and no
+  Redis set** — both are a second store that has to stay in step with the first,
+  and neither can be written atomically with the incident row. The primary key
+  already is. The seed has used deterministic ids since Phase 1, so this is the
+  established pattern rather than a new one.
+
+  *Stated rather than buried:* stream ids are unique and monotonic for the life
+  of the stream, so deleting and recreating it could in principle re-issue an id
+  and drop a genuinely new event as a duplicate. Nothing deletes the stream, and
+  `make nuke` clears Redis and Postgres together.
+
+- **Priority is a pure function, in its own module.** `app/incidents/priority.py`
+  has no database, no clock and no I/O, so FR-M06-02's table is tested
+  exhaustively at its boundaries rather than inferred from what the consumer
+  happened to do. That includes the two rules easiest to get subtly wrong: a
+  weapon signal **bumps one level and saturates** (BDR-007 — it never raises an
+  alert alone, so a weapon on a 0.10 detection is MEDIUM, not CRITICAL), and
+  `UNCLASSIFIED` is MEDIUM regardless of confidence (FR-M03-17 — that number is
+  an anomaly score with no class behind it).
+
+- **LOW returns an empty room tuple, and that is the requirement.** FR-M06-02a
+  says *"silent log, no surface"*. The incident is written — analytics and the
+  active-learning export read it — and interrupts nobody.
+
+- **Every path acknowledges.** An entry that is never acked is retried forever,
+  so one malformed message would wedge the group and stop every later detection.
+  Created, already-existed, and unusable all ack; the third is a deliberate
+  poison-message policy, because retrying a foreign key against a camera that
+  does not exist cannot ever succeed.
+
+- **`XAUTOCLAIM` reclaims what a dead consumer left pending**, or that detection
+  is never turned into an incident — the precise loss the durable stream was
+  chosen to prevent.
+
+- **The session factory is injected.** Production always passes `SessionLocal`,
+  but an asyncpg pool belongs to the loop that created it and pytest-asyncio
+  gives each test a fresh one. Reaching for the module global surfaced as
+  `InterfaceError: another operation is in progress`, a message that describes
+  the symptom and hides the cause.
+
+**Verified for 2.2/2.3:** 34 tests, 25 of which need no stack · `docker compose
+up --wait` exits 0 with **all six** services healthy in 43 s warm ·
+**535 pass in-container, 465 with no stack and no Redis reachable** · ruff clean.
+
+Two mutation checks, because both guarantees are the kind that pass vacuously:
+making `incident_id_for` random produces **two** emits from one message id, so
+the redelivery test genuinely fails on a broken key; and
+`test_two_different_detections_create_two_incidents` catches the opposite error,
+a dedup so broad it never creates a second incident at all.
+
+**The Phase 2 exit criterion, proven manually on 2026-09-06:** the consumer was
+stopped, a detection published (incident count: 0), and the consumer restarted —
+the incident appeared in about five seconds, `HIGH` / `PENDING_VERIFICATION`.
+Written up as `DEMO_SCRIPT.md` §3. Not automated: reproducing "no consumer is
+reading" in-process means stopping the deployed one, and a test that races it
+would be flaky rather than durable.
+
+**Still open in Phase 2:** 2.4–2.6 (the pipeline seams and the RTSP simulator,
+with 2.0 immediately before them), 2.7 (LAN discovery), 2.9 (escalation timers),
+2.10 (session revocation). **2.8's routing half landed here** — priority
+determines the rooms and CRITICAL is created `VERIFIED` — and its auto-dispatch
+half stays blocked on D33's duty roster, which is why the CRITICAL fast path
+stops short of `DISPATCHED`.
+
 ---
 
 ### Phase 2.5 — Operator client rebuild
@@ -1415,6 +1487,8 @@ direction for it to move.
 
 | **3.4** | **2026-09-05** | **Phase 2 opens; task 2.1 done — D12 closed.** Authenticated Socket.IO with role-derived rooms, `guard:{user_id}` isolation and the FR-M01-14 five-minute re-authorisation sweep. **Three drift items had no phase table row**, contradicting §1.3's claim that every open item had a home: **D20** appeared nowhere at all and is now **2.10**; **D21** was assumed covered by 6.3, which answers a different question, and is now **6.11**; **D22** depended on an active-learning export that §9 asserted a property of and no phase built, now **5.11**. **§7's real-time seam contradicted `MODULES_v2.md`** — it listed `incident:detected` / `incident:updated` / `connectivity:status`, which are the *stale web client's* names; corrected to the six events M06 and M07 actually specify. Task **2.0** moved from mid-table to immediately before 2.4, where it belongs — at the top of the phase it would re-add ~190 MB to every rebuild during 2.1–2.3, which import none of it | The same failure as the five `IDEA.md` §19 deliverables, found the same way: by grepping the task tables rather than re-reading the sentence that claimed coverage. And a seam that names the wrong events is worse than one that names none, because both sides implement it confidently |
 
+| **3.5** | **2026-09-06** | **Tasks 2.2 and 2.3 done — the detection spine is live.** The `detection` Redis Stream, a `triage` consumer group, and the Triage Agent as its own compose service. **Exactly-once is enforced by the primary key**: the incident id is `uuid5(namespace, stream_message_id)`, so a redelivered entry is refused by Postgres rather than by a bookkeeping table that could drift out of step with it. Priority extracted to `app/incidents/priority.py` as pure functions and tested at its boundaries — the weapon bump saturates and never fires alone (BDR-007), `UNCLASSIFIED` is MEDIUM regardless of confidence (FR-M03-17), and **LOW returns an empty room tuple**, which is FR-M06-02a's "silent log, no surface" rather than an oversight. **2.8's routing half landed with it** (priority decides the rooms; CRITICAL is created `VERIFIED`); the auto-dispatch half stays blocked on D33. `DEMO_SCRIPT.md` gains **sections 2 and 3**, and the Phase 2 exit criterion — kill the consumer, publish, restart, lose nothing — was **run and observed** before being written down. The stack is now **six** services; the README's own count was already wrong in one place and right in another, and both now say six | The durability claim is the one a panel will probe, and it is invisible when it works. The exactly-once claim is the one that fails silently in production — an operator seeing the same alert twice after every restart — so both got mutation checks rather than assertions that pass whether or not the mechanism exists |
+
 ---
 
-*End of IMPLEMENTATION_PLAN.md v3.4 — 2026-09-05.*
+*End of IMPLEMENTATION_PLAN.md v3.5 — 2026-09-06.*

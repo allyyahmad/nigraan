@@ -59,9 +59,9 @@ git clone <repo> && cd nigraan
 make demo
 ```
 
-That builds the image, starts Postgres 15, Redis 7 (AOF on), MinIO, the API and
-the Celery worker, waits until all six report healthy, runs the migrations and
-prints the URLs. No `.env` needed — every value is already defaulted. Copy
+That builds the image, starts Postgres 15, Redis 7 (AOF on), MinIO, the API,
+the Celery worker and the Triage consumer, waits until **all six** report
+healthy, runs the migrations and prints the URLs. No `.env` needed — every value is already defaulted. Copy
 `.env.example` to `.env` only to resolve a port collision.
 
 ```bash
@@ -163,7 +163,7 @@ Implementation is mid-flight: the backend has auth, incidents and cameras with t
 **`IMPLEMENTATION_PLAN.md` §1.2 holds the drift register (D1–D34)** — places where code disagrees with the documents.
 
 **Phase 1 is complete.** `git clone && make demo` reaches a migrated, seeded,
-healthy five-service stack with a working RS256 login — about two minutes cold,
+healthy six-service stack with a working RS256 login — about two minutes cold,
 forty seconds warm. **470 tests pass in-container, none skipped.**
 
 Closed: **D1–D11, D13–D19 and D25–D32** — every schema item, and every
@@ -187,6 +187,13 @@ lockout *was* the denial of service it was meant to prevent.
 None were catchable by reading. Each was found within minutes of the relevant
 thing becoming easy to run — which is the case for having ranked the
 one-command startup the biggest risk in the repository.
+
+**Phase 2 is in progress.** The real-time spine is up: an authenticated
+Socket.IO server with role-gated rooms (2.1), the `detection` Redis Stream with
+a consumer group, and the Triage Agent running as its own process (2.2, 2.3).
+Publishing a detection creates a routed incident and lights up the operator
+socket, with no HTTP request in the path — and killing the consumer mid-flight
+loses nothing. **535 tests pass in-container.**
 
 **The clients are the next problem.** The web client has no data layer beyond
 auth (plan §1.1a), and Phase 2.5 rebuilds the operator surface against the real
