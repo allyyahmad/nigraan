@@ -174,6 +174,12 @@ services:
       - ./nigraan-backend/app:/srv/app
       - ./nigraan-backend/alembic:/srv/alembic
       - ./nigraan-backend/tests:/srv/tests
+      # The test suite runs in this container and asserts things about the RTSP
+      # simulator's configuration — that the OFFLINE camera has no path, that
+      # streams are on demand, that the generator uses `overlay` and not
+      # `drawbox`. Only `nigraan-backend` is copied into the image, so without
+      # this those assertions would skip in the one place they actually run.
+      - ./rtsp:/srv/rtsp:ro
       # Read-only: the API signs with this key but must never rewrite it.
       - jwtkeys:/run/secrets:ro
     ports:
@@ -314,6 +320,38 @@ services:
       retries: 3
       start_period: 20s
     mem_limit: 192m
+
+  # The RTSP simulator (plan task 2.6, SW-10, NFR-MAI-7).
+  #
+  # **Not a backend concern**, which is exactly why `docker-compose.yml` lives at
+  # the repository root rather than inside `nigraan-backend/` — see plan §8.
+  #
+  # The `-ffmpeg` image tag is required: `publish.sh` runs ffmpeg inside this
+  # container, and the plain image does not carry it.
+  rtsp:
+    image: bluenviron/mediamtx:1.11.3-ffmpeg
+    restart: unless-stopped
+    ports:
+      # Published so VLC or ffplay on the host can open a stream directly —
+      # `ffplay rtsp://localhost:8554/cam-01` is the fastest way to see whether
+      # the fixture is the problem or the pipeline is.
+      - "${RTSP_PORT:-8554}:8554"
+    volumes:
+      - ./rtsp/mediamtx.yml:/mediamtx.yml:ro
+      - ./rtsp/publish.sh:/publish.sh:ro
+      - ./rtsp/fixtures:/fixtures:ro
+    healthcheck:
+      # MediaMTX's own API. A TCP probe of 8554 would pass while the server was
+      # refusing every path, since RTSP accepts the connection before it looks
+      # at the request.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9997/v3/paths/list"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    # Streams are on demand, so the standing cost is one small Go process. The
+    # headroom is for the ffmpeg children a reader spawns.
+    mem_limit: 512m
 
 volumes:
   pgdata:
