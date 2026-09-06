@@ -41,6 +41,7 @@ Each package has its own README covering setup, layout and status. Read that one
 | `WORKFLOW_v2.md` | Behavioural workflows — sequence, activity, state |
 | `TECH_STACK_REVIEW.md` | Every technology choice, and the alternatives rejected |
 | `IMPLEMENTATION_PLAN.md` | **Current state, drift register, phased plan** — read before writing code |
+| `DEMO_SCRIPT.md` | The rehearsed walkthrough. **Only steps that have been run go in** |
 | `SDS_UPDATE_PLAN.md` | Change list for the Word SDS deliverable |
 
 **If you need to change a contract, change the document first.** The decision records in `SRS_v2.md` Appendix B exist so that "why is it built this way?" has an answer that outlives the conversation.
@@ -155,9 +156,11 @@ And one rule with no decision record, because it is a bug that already happened 
 
 ## Status
 
-Documentation is complete and internally consistent. Implementation is mid-flight: the web and mobile surfaces are substantial, the backend has auth/incidents/cameras, and the AI package has the first two gatekeeper stages.
+Documentation is complete and internally consistent — **audited end to end on 2026-09-05**, the last pass before Phase 2. `SRS_v2.md` and `MODULES_v2.md` define an identical 183-requirement set with zero duplicates and zero dangling references; the two lineage tables agree; every version is stated once per document.
 
-**`IMPLEMENTATION_PLAN.md` §1.2 holds a 23-item drift register (D1–D23)** — places where code disagrees with the documents. Those are Phase 1, and no new feature work should be written against the current shapes.
+Implementation is mid-flight: the backend has auth, incidents and cameras with the lifecycle enforced; the AI package has the first two gatekeeper stages; the mobile app is sound but wired to mocks, and the web client is rebuilt in Phase 2.5.
+
+**`IMPLEMENTATION_PLAN.md` §1.2 holds the drift register (D1–D34)** — places where code disagrees with the documents.
 
 **Phase 1 is complete.** `git clone && make demo` reaches a migrated, seeded,
 healthy five-service stack with a working RS256 login — about two minutes cold,
@@ -167,7 +170,10 @@ Closed: **D1–D11, D13–D19 and D25–D32** — every schema item, and every
 behavioural item the codebase review found. Still open, each scheduled to a
 phase: **D12** Socket.IO, **D20** session revocation, **D21–D23** assistant
 locality / export privacy / evidence backup, **D24** six ERD tables, and
-**D33** the duty roster that auto-dispatch needs.
+**D33** the duty roster that auto-dispatch needs. **D34** — the web client's
+API base path omitted `/api/v1`, so no browser request could ever have reached
+the backend — is **fixed**; it went unseen because `VITE_USE_MOCKS` defaults to
+true, so the client had never once called the real API.
 
 **Nine defects surfaced during Phase 1, all of one species — code that had never
 been executed against a real dependency, database or request.** `001_initial`

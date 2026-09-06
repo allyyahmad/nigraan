@@ -1,10 +1,10 @@
 # Nigraan — Implementation Plan
 
-> **Version:** 3.2
-> **Date:** 2026-08-16
-> **Source-of-truth chain:** `IDEA.md` v1.2 → `SCOPE_v2.md` v2.2 → `SRS_v2.md` v2.4 → `MODULES_v2.md` v2.3 → `WORKFLOW_v2.md` v2.4 → `TECH_STACK_REVIEW.md` v1.1
+> **Version:** 3.3
+> **Date:** 2026-09-05
+> **Source-of-truth chain:** `IDEA.md` v1.3 → `SCOPE_v2.md` v2.3 → `SRS_v2.md` v2.5 → `MODULES_v2.md` v2.4 → `WORKFLOW_v2.md` v2.5 → `TECH_STACK_REVIEW.md` v1.2
 > **Supersedes:** v1.0 (2026-05-05), which planned the 30% milestone against the v2.0 document chain
-> **Status:** Draft for team confirmation
+> **Status:** CURRENT — Phase 1 complete, Phase 2 next. Document-chain audit applied at v3.3.
 
 ---
 
@@ -89,7 +89,7 @@ mischaracterised it.
 
 ---
 
-### 1.2 Drift register — code that disagrees with the v2.1 documents
+### 1.2 Drift register — code that disagrees with the locked documents
 
 Every row is a defect against the locked chain. **These are Phase 1; nothing else starts until they are closed**, because every later phase writes against these shapes.
 
@@ -115,7 +115,7 @@ Every row is a defect against the locked chain. **These are Phase 1; nothing els
 | **D18** | `CrimeClass` enum | 5 values | 7 — adds `UNCLASSIFIED`, `CAMERA_OFFLINE` | FR-M03-17, FR-M02-04a. **Both `types/index.ts` files are already updated; the SQLAlchemy enum is not** |
 | **D19** | `IncidentSource` | *(absent)* | 4 values incl. `SYSTEM` | System-raised incidents have no source value to carry |
 | **D20** | `auth/service.py` | Deactivation flips `is_active` only | Blacklist tokens **and force-close sockets** within 5 s; `SESSION_REVOKED` audit | FR-M01-13/14/15 — today "revoked" means ~15 min of API access and an open live feed |
-| **D21** | *(nothing)* | — | Assistant defaults to the **local** model; cloud off-by-default and redacted | FR-M12-09/10 — incident specifics must not leave the premises by default |
+| **D21** | *(nothing)* | — | Assistant defaults to the **local** model; cloud off-by-default and redacted | FR-M12-12/13 — incident specifics must not leave the premises by default |
 | **D22** | *(nothing)* | — | Export reads **blurred** copies; 180-day retention on the export directory | FR-M10-09a/09b — otherwise the nightly job builds an unexpiring unblurred archive |
 | **D23** | *(nothing)* | — | Backup covers **MinIO evidence**, or documents its exclusion | FR-M13-08a — a database-only restore yields records whose every clip is a broken link |
 | **D24** | *(nothing)* | 9 of the ERD's 16 entities exist | `evidence_records`, `notifications`, `panic_alerts`, `persons`, `person_sightings`, `model_evaluations`, `assistant_queries`; and `incidents.person_id` | ERD §7.1 — **added 2026-08-16**. See the note below |
@@ -128,6 +128,7 @@ Every row is a defect against the locked chain. **These are Phase 1; nothing els
 | **D31** | `auth/router.py` | Hard lockout after 5 failures, **no per-IP limiter** | Per-IP rate limit evaluated **before** lockout; progressive delay for OPERATOR | FR-M01-04/05, **M01-R3** — which names this exact hazard: lockout as a denial-of-service against the control room |
 | **D32** | `models/incident.py`, `cameras/router.py`, `schemas/auth.py` | `IncidentEvent.actor_id` is a bare UUID and takes a magic `UUID(int=0)` for system actions; two unhandled `500`s (malformed `camera_id` filter, dispatch to a non-existent guard); `UserOut` omits `language`; `UserCreate` exists with no endpoint | FK on `actor_id`; `4xx` for bad input; `language` exposed; user management or the dead schema removed | ERD §7.1; a 500 on user input is a defect in any case |
 | **D33** | `models/user.py`, ERD §7.1 | **No on-duty field on `USER`** | Duty state, and a position or zone assignment | FR-M06-02a dispatches CRITICAL "to the nearest **on-duty** guard"; FR-M06-04a auto-assigns "the nearest **on-duty** guard"; FR-M06-04b flags `UNASSIGNABLE` when none is found. **Three requirements depend on a roster the ERD never modelled** — and the guard app already has a duty toggle posting to `/guards/duty-status`, an endpoint that does not exist. Blocks auto-dispatch, which is why the CRITICAL fast path currently stops at `VERIFIED` |
+| **D34** | `nigraan-frontend/src/store/baseApi.ts`, `.env.example` | `baseUrl` is `http://localhost:8000` — the API serves every route under `/api/v1`, so **every** web request 404s | `http://localhost:8000/api/v1` | Backend `app/main.py`. Undetected because `VITE_USE_MOCKS` defaults to **true**, so no request had ever left the browser. **Fixed** while writing `DEMO_SCRIPT.md` §1; flipping the mocks default is Phase 2.5 |
 
 > **On D24 and D25-D32 — the register had a blind spot, twice.** It was built by
 > diffing the *existing models* against the documents. That method cannot see two
@@ -1032,6 +1033,8 @@ Runs when GPU-backed training capacity is in the schedule. Nothing in Phases 1�
 
 | # | Task | Output |
 |---|---|---|
+| **5.0a** | **Write `DATA_PLAN.md`** — dataset roles, licences, access status, splitting discipline, self-collection protocol | **Blocks 5.1–5.3.** SCOPE §24 row 9 |
+| **5.0b** | **Write `EVAL_PLAN.md`** — event-level matching rule, three-test-set protocol, false-alarm methodology, ablation design | **Blocks 5.6–5.8 and SC-1.** SCOPE §24 row 10 |
 | 5.1 | Dataset assembly per IDEA §13 — UBI-Fights, RLVS, ShanghaiTech, NWPU, DarkFace; licences recorded | Data ready before compute |
 | 5.2 | **Tier-1 binary screener** trained on motion-stacked input, exported ONNX | BO-1 |
 | 5.3 | **Tier-2 VideoMAE** fine-tune, 4 classes, exported ONNX | BO-1 |
@@ -1043,7 +1046,9 @@ Runs when GPU-backed training capacity is in the schedule. Nothing in Phases 1�
 | 5.9 | Weapon sub-detector fine-tune + zone/shift suppression | FR-M03-09/10 |
 | 5.10 | Re-ID trail (OSNet pretrained, rate-bounded 1 embedding/track/2 s) — **can start before GPU is available** | FR-M04-02 |
 
-> **Sequencing note.** 5.1 and 5.10 are not GPU work and should be pulled forward into Phase 3 or 4 if there is slack. Assembling and licence-checking the datasets in particular is pure legwork that would otherwise sit on the critical path once compute is available — do it early so training starts the day capacity opens.
+> **Sequencing note — 5.0a and 5.0b are not optional and not GPU work.** Both were scheduled as milestone 0.5 in `SCOPE_v2.md` §23 at **High** priority and neither has been written; until this revision the implementation plan did not mention them at all, which is how a High-priority blocking deliverable went eight months unnoticed. `EVAL_PLAN.md` in particular must be written **before** training, not after: an evaluation protocol chosen once the numbers are visible is not a protocol, and SC-1 is measured against it. Write both now — they are a day's work between them and they sit on the critical path.
+>
+> 5.1 and 5.10 are likewise not GPU work and should be pulled forward into Phase 3 or 4 if there is slack. Assembling and licence-checking the datasets in particular is pure legwork that would otherwise sit on the critical path once compute is available — do it early so training starts the day capacity opens.
 
 **Exit:** the four learned classes report per-class precision/recall/F1 on three held-out sets under event-level matching, with the ablation control published alongside.
 
@@ -1065,6 +1070,8 @@ Runs when GPU-backed training capacity is in the schedule. Nothing in Phases 1�
 | 6.6 | Admin panel — users, cameras, zones, AI config, audit browser, plain-language status page | M13 |
 | 6.7 | Nightly `pg_dump` + **restore drill actually executed once** | FR-M13-08 |
 | 6.8 | Structured JSON logging with correlation IDs end-to-end | NFR-OBS |
+| **6.9** | **Write `RUNBOOK.md`** — operational recovery procedures, written *from* the drills in 6.7 and plan 7.3 rather than imagined ahead of them | IDEA §19 row 13 |
+| **6.10** | **Write `SECURITY.md`** — threat model plus the consolidated security requirements currently scattered across NFR-SEC, M01-R2/R3 and BDR-005 | IDEA §19 row 14 |
 
 **Exit:** an operator asks *"how many incidents at the north gate last week?"* in Urdu and gets a table plus a sentence, with the executed template id recorded in `assistant_queries` and **no generated SQL anywhere in the system**.
 
@@ -1082,19 +1089,26 @@ Deliberate slack. Historically this is where multi-camera load testing, the CPU-
 | 7.2 | Full demo rehearsal, from clean clone, run by someone who did not build the feature |
 | 7.3 | Failure-path rehearsal — partition, consumer restart, camera drop, replayed transition |
 | 7.4 | Bug burn-down |
+| **7.5** | **Write `PILOT_PLAN.md`** — consent template, install checklist, shadow-mode protocol, demo runbook |
+| **7.6** | Final pass over `DEMO_SCRIPT.md`: every section rehearsed end to end from a clean clone by someone who did not build it |
 
 ---
 
 ## 6. The standing demo script
 
-`docs/DEMO_SCRIPT.md` is created in Phase 1 and gains a section per phase. **Only working steps go in.** Structure:
+`docs/DEMO_SCRIPT.md` gains a section per phase. **Only working steps go in.**
+
+> **It was missing.** This file was a Phase 1 deliverable and a Definition-of-Done item (§11), Phase 1 was declared complete, and it had never been written — so for three phases the rehearsal rule below governed a document that did not exist. **Created at v3.3** with sections 0 and 1, each step run and observed first. Writing it immediately found D34: the web client's API base path was missing `/api/v1`, so no browser request could ever have reached the backend.
+
+Structure:
 
 | Section | Available from | Length | The point it makes |
 |---|---|---|---|
-| 0 · One-command startup | Phase 1 | 1 min | It runs anywhere, from scratch |
-| 1 · Login and role routing | Phase 1 | 1 min | Five roles, five surfaces |
+| 0 · One-command startup | **Phase 1 ✅ written** | 1 min | It runs anywhere, from scratch |
+| 1 · Login, roles and the audited lifecycle | **Phase 1 ✅ written** | 3 min | Five roles; a state machine that refuses illegal moves **and records the refusal** |
 | 2 · Live alert arriving | Phase 2 | 2 min | The real-time spine works |
 | 3 · Consumer restart mid-flight | Phase 2 | 1 min | Durability, shown not claimed |
+| 3.5 · Five roles, five surfaces | Phase 2.5 | 2 min | The operator client against the real contract |
 | 4 · **Draw a zone, walk into it** | Phase 3 | 3 min | **Detection that works every time, no model** |
 | 5 · Gatekeeper funnel | Phase 3 | 1 min | The CPU-viability argument |
 | 6 · Verify → dispatch → guard → resolve | Phase 4 | 4 min | The complete operational loop |
@@ -1130,7 +1144,7 @@ Current layout is correct and needs only additions:
 
 ```
 nigraan/
-├── docs/                     # locked v2.1 chain + DEMO_SCRIPT.md [new]
+├── docs/                     # the locked chain + DEMO_SCRIPT.md
 ├── nigraan-ai/               # research + training only; emits .onnx
 │   ├── notebooks/  training/  weights/  tests/
 ├── nigraan-backend/
@@ -1206,6 +1220,51 @@ file. The two statements disagreed; the exit criterion won.
 | R8 | Zone editor UX proves fiddly (polygon drawing on video is harder than it looks) | M | M | Phase 3 budget assumes two iterations. Fallback: rectangle-only zones, which satisfy FR-M03-08 |
 | R9 | Dataset licences block a planned corpus | L | M | Phase 5.1 pulled forward; licences recorded before training, not after |
 
+### 10.1 The descope ladder
+
+`IDEA.md` §19 promised a `WBS.md` carrying "schedule with declared buffer and
+descope ladder". The schedule landed in `SCOPE_v2.md` §23 and §12 below, and the
+buffer is Phase 7 — **but the descope ladder was never written anywhere**, which
+left the most valuable third of that document missing.
+
+It belongs here, and it belongs *now*. A descope ladder decided under time
+pressure is not a plan, it is a panic: whoever is most tired argues for cutting
+whatever they personally find hardest. Deciding the order in advance, while
+nothing is on fire, is the entire point.
+
+**Cut in this order. Never out of order, and never below the floor.**
+
+| Rung | Cut | Costs us | Why it goes first |
+|---|---|---|---|
+| 1 | **M12 assistant** (6.1–6.3) | Nothing measured. It is a convenience surface | Already named the release valve in R7, and the most self-contained thing we own — removing it touches no other module |
+| 2 | **Urdu / RTL** (6.5) | BO-7 | Real accessibility loss, but the system is fully operable in English and the strings can land after the deadline |
+| 3 | **Analytics depth** (6.4) — heatmap and trends | Nothing measured | The counts are in the database; a panel can be shown a query. Only the visualisation goes |
+| 4 | **Re-ID trail** (5.10) | FR-M04-02 | Genuinely impressive and genuinely optional. Nothing else depends on it |
+| 5 | **Weapon sub-detector** (5.9) | FR-M03-09/10 | BDR-007 already demoted it from an alert source to a priority nudge, so cutting it changes a priority, not a decision |
+| 6 | **Tier-2 VideoMAE** (5.3) | **SC-1** | The last rung before the floor. We would ship Tier-1 screening plus zone rules, and report honestly that classification was descoped — *"here is the screener's operating curve; the four-class head was not trained in time"* |
+
+**The floor — never cut, at any cost:**
+
+- **Zone rules end-to-end (Phase 3).** This is the demo that works every time in
+  front of a panel because no model is in the loop. It is also the whole of
+  BDR-003. A Nigraan with no learned classes still detects intrusions.
+- **The incident lifecycle and dispatch loop (Phase 1 + 4).** Detection with
+  nowhere for the incident to go is not a product. SC-5, SC-6, SC-7.
+- **One-command startup and `DEMO_SCRIPT.md`.** If it cannot be shown, none of
+  the rest of this matters.
+- **Evidence capture with the privacy blur (4.4, 4.6).** The ethics position is
+  not a feature; cutting it changes what the project *is*.
+- **Event-level evaluation of whatever models do ship (5.7).** Fewer models is a
+  descope. Measuring the surviving ones loosely is a methodology failure, and
+  the panel will read it as one. **SC-10's ablation survives every rung above** —
+  it costs hours, not days, and it is the single most defensible thing in the
+  results chapter.
+
+**The rule:** descoping is a decision recorded in this table with a date and a
+reason, not something discovered afterwards in a status meeting. If a rung is
+taken, say so in the revision history and say so to the panel — a declared cut
+reads as judgement, an undeclared one reads as failure.
+
 ---
 
 ## 11. Definition of Done — per phase
@@ -1217,7 +1276,7 @@ A phase is done when **all** of these hold:
 - [ ] The new `DEMO_SCRIPT.md` section has been run by someone who did not build it
 - [ ] Test bar met for the touched surfaces (§9)
 - [ ] CI green
-- [ ] No new drift against the v2.1 chain — or the doc chain is updated *first* and the change recorded as a BDR
+- [ ] No new drift against the locked chain (`SRS_v2` v2.4 · `MODULES_v2` v2.3 · `WORKFLOW_v2` v2.4) — or the doc chain is updated *first* and the change recorded as a BDR
 - [ ] Effort actuals recorded against the estimate, so later phases get calibrated
 
 ---
@@ -1231,12 +1290,12 @@ A phase is done when **all** of these hold:
 | **2.5 · Operator client rebuild** | **A** | **26–34** | ❌ |
 | 3 · **Zone rules end-to-end** | H, A | 22–28 | ❌ |
 | 4 · Evidence, dispatch, guard-app rewire | S, A | 30–36 | ❌ |
-| 5 · Learned detection | H | 40–50 | ✅ |
-| 6 · Assistant, analytics, hardening | A, S | 30–38 | ❌ |
-| 7 · Integration + buffer | all | 20–26 | ❌ |
-| **Total** | | **248–316** | |
+| 5 · Learned detection **+ `DATA_PLAN` / `EVAL_PLAN`** | H | 40–50 **+ 6–8** | ✅ *(the two documents are not)* |
+| 6 · Assistant, analytics, hardening **+ `RUNBOOK` / `SECURITY`** | A, S | 30–38 **+ 4–6** | ❌ |
+| 7 · Integration + buffer **+ `PILOT_PLAN`** | all | 20–26 **+ 4–6** | ❌ |
+| **Total** | | **262–336** | |
 
-Roughly 83–105 h per person. **Only Phase 5 requires GPU**, and it is ~16 % of the total — the remaining 84 % can proceed in any order the schedule allows.
+Roughly 87–112 h per person. **Only Phase 5 requires GPU**, and it is ~17 % of the total — the remaining 84 % can proceed in any order the schedule allows.
 
 Up from 206–262. The increase is **+16–22 h** of incident-lifecycle work pulled
 into Phase 1 and **+26–34 h** for the operator client rebuild that no phase had
@@ -1248,6 +1307,8 @@ either scheduled too late, costed against the wrong client, or — in the case o
 the web client's absent data layer — never seen at all. The estimate rose because
 the review replaced an assumption with a measurement, which is the only honest
 direction for it to move.
+
+**v3.3 adds a further 14–20 h**, all of it documentation the chain had already promised: `DATA_PLAN.md` and `EVAL_PLAN.md` (a High-priority milestone in `SCOPE_v2.md` §23 that this plan had never carried), `RUNBOOK.md`, `SECURITY.md` and `PILOT_PLAN.md`. Again not new scope — five deliverables named in `IDEA.md` §19 that no phase had ever costed.
 
 ---
 
@@ -1276,6 +1337,8 @@ direction for it to move.
 
 | **3.2** | **2026-08-16** | **Phase 1 complete.** Tasks 1.11-1.17 done: one idempotent transitions endpoint replacing seven, the state machine corrected against the spec diagram, recall and a 24-hour reopen window, an audit row on every outcome including refusals, per-IP rate limiting ahead of account lockout with a console recovery path, and migration `004` making `actor_id` a real foreign key. **D25-D32 closed.** 470 tests, none skipped | Nine defects surfaced, all of one species — code never executed against a real dependency, database or request. Two were latent breaks rather than cosmetic: the enum placeholder for `actor_id` would have violated the new constraint the first time the Phase 2 triage consumer created an incident, and account lockout was itself the denial of service it was meant to prevent |
 
+| **3.3** | **2026-09-05** | **Document-chain audit — the last pass over `docs/` and `archive/` before Phase 2.** Duplicate FR ids eliminated (`FR-M07-11/12`, `FR-M12-09/10/11` renumbered); `FR-M13-12` resolved, which meant *"manual restart"* in the SRS and *"CI pipeline"* in MODULES; `FR-M06-12a` merged into `FR-M06-09b` as the same requirement under two ids; SRS gained `FR-M07-16/17`, which its own revision history claimed it already had. **Both documents now define an identical 183-requirement set with zero duplicates and zero dangling references.** The `ADR/` contradiction resolved — `IDEA.md` mandated a directory, `SCOPE_v2.md` §24 said the records stay in the SRS; the SRS appendices won and IDEA was corrected. Both lineage tables rewritten to agree, and the four H1 titles carrying a version that disagreed with their own version line six lines below had it removed, so the version is now stated exactly once per document. Supersession banners added to all five `archive/*.md`. **Five deliverables named in `IDEA.md` §19 were scheduled nowhere:** `DATA_PLAN.md` and `EVAL_PLAN.md` — a **High**-priority milestone in `SCOPE_v2.md` §23 — now Phase **5.0a/5.0b** and blocking; `RUNBOOK.md`/`SECURITY.md` now **6.9/6.10**; `PILOT_PLAN.md` now **7.5**. `DEMO_SCRIPT.md` was a Phase 1 deliverable and a §11 Definition-of-Done item that had never been written while Phase 1 was declared complete — **written**, sections 0 and 1, every step run first. Writing it found **D34**: the web client's API base path omitted `/api/v1`, so no browser request could ever have reached the backend, hidden because `VITE_USE_MOCKS` defaults to true. **§10.1 descope ladder added** — the one part of the promised `WBS.md` that existed nowhere. Effort 248–316 h → **262–336 h** | Final document review before Phase 2. Nothing here is new scope: every item is either a contradiction between two documents that both claimed authority, or a deliverable the chain had promised and no phase had costed |
+
 ---
 
-*End of IMPLEMENTATION_PLAN.md v3.2 — 2026-08-16.*
+*End of IMPLEMENTATION_PLAN.md v3.3 — 2026-09-05.*
