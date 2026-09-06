@@ -1,0 +1,103 @@
+"""Priority assignment and its routing consequences — FR-M06-02, FR-M06-02a.
+
+Pure functions, in their own module, because **priority is not a display
+field**. BDR-008 exists because it used to be: priority was computed carefully
+and then used only for the siren and the sort order, while a CRITICAL
+armed-robbery alert and a MEDIUM ambiguous-scuffle alert went through the same
+two people in the same queue.
+
+Everything here is a function of the event alone — no database, no clock, no
+I/O — so the rules can be tested exhaustively rather than inferred from what
+the consumer happened to do.
+"""
+
+from __future__ import annotations
+
+from app.models.incident import CrimeClass, IncidentPriority, IncidentSource
+from app.pipeline.events import DetectionEvent
+
+# FR-M06-02's thresholds, named rather than inlined.
+HIGH_CONFIDENCE = 0.90
+MEDIUM_CONFIDENCE = 0.60
+
+# Ordered low to high, so "raise by one level" is an index step.
+_LADDER: tuple[IncidentPriority, ...] = (
+    IncidentPriority.LOW,
+    IncidentPriority.MEDIUM,
+    IncidentPriority.HIGH,
+    IncidentPriority.CRITICAL,
+)
+
+
+def raise_one_level(priority: IncidentPriority) -> IncidentPriority:
+    """BDR-007. A weapon signal never raises an alert **alone**.
+
+    It raises an existing alert's priority by one step — so a weapon detected
+    with no underlying event produces nothing, and a weapon corroborating a HIGH
+    detection produces CRITICAL. Saturates at CRITICAL rather than wrapping.
+    """
+    index = _LADDER.index(priority)
+    return _LADDER[min(index + 1, len(_LADDER) - 1)]
+
+
+def base_priority(event: DetectionEvent) -> IncidentPriority:
+    """Priority before the weapon signal is applied."""
+    # A panic press is a person saying "I need help now". There is no confidence
+    # to threshold and nothing to classify; BDR-008 names it alongside a
+    # weapon-corroborated detection as the other unambiguous case.
+    if event.source is IncidentSource.PANIC:
+        return IncidentPriority.CRITICAL
+
+    # FR-M03-17. Tier-2 could not name a class, so there is a real anomaly with
+    # no label. It is routed at MEDIUM — an operator looks at it — rather than
+    # being dropped or given an invented class.
+    if event.crime_class is CrimeClass.UNCLASSIFIED:
+        return IncidentPriority.MEDIUM
+
+    # FR-M06-02: "Zone events default to HIGH, configurable per zone." The
+    # per-zone override lands with the zone rule engine in Phase 3; until the
+    # column exists, the documented default is the whole rule.
+    if event.source is IncidentSource.ZONE_RULE:
+        return IncidentPriority.HIGH
+
+    if event.confidence >= HIGH_CONFIDENCE:
+        return IncidentPriority.HIGH
+    if event.confidence >= MEDIUM_CONFIDENCE:
+        return IncidentPriority.MEDIUM
+    return IncidentPriority.LOW
+
+
+def assign_priority(event: DetectionEvent) -> IncidentPriority:
+    """FR-M06-02, complete: base priority, then the weapon bump."""
+    priority = base_priority(event)
+    if event.weapon_signal:
+        priority = raise_one_level(priority)
+    return priority
+
+
+# ── Routing (FR-M06-02a) ──────────────────────────────────────────────────────
+
+OPERATOR_ROOM = "role:OPERATOR"
+COMMAND_ROOM = "role:SECURITY_COMMAND"
+
+
+def rooms_for(priority: IncidentPriority) -> tuple[str, ...]:
+    """Which rooms an incident of this priority is announced to.
+
+    Straight from FR-M06-02a:
+
+    - **CRITICAL** — operator **and** command, simultaneously.
+    - **HIGH** — both queues at the same moment; either role may act.
+    - **MEDIUM** — operator only.
+    - **LOW** — *"silent log, no surface"*. No rooms at all.
+
+    LOW returning an empty tuple is the point, not an oversight. A LOW incident
+    is still written to the database, so it reaches analytics and the
+    active-learning export; it simply never interrupts anybody. Emitting it
+    "just in case" would reintroduce the alert fatigue SC-9 is measured on.
+    """
+    if priority in (IncidentPriority.CRITICAL, IncidentPriority.HIGH):
+        return (OPERATOR_ROOM, COMMAND_ROOM)
+    if priority is IncidentPriority.MEDIUM:
+        return (OPERATOR_ROOM,)
+    return ()
