@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -90,6 +91,11 @@ ZONES = [
 # ── Cameras ───────────────────────────────────────────────────────────────────
 # Islamabad sector coordinates. Two are unhealthy on purpose — the camera-health
 # surface and the coverage-gap record both need something to show.
+
+# Where the RTSP simulator is reachable from inside the compose network.
+# Overridable so a developer running the backend on the host can point the seed
+# at the published port instead.
+RTSP_HOST = os.environ.get("RTSP_HOST", "rtsp:8554")
 
 CAMERAS = [
     # key       name                   lat       lng       zone                 status                    substream
@@ -236,9 +242,18 @@ async def seed(reset: bool = False) -> None:
                 Camera(
                     camera_id=sid("camera", key),
                     name=name,
-                    # Encryption arrives with M02; a placeholder rather than a
-                    # real credential in seed data.
-                    rtsp_url_encrypted=f"enc::rtsp://demo/{key}",
+                    # Points at the RTSP simulator (task 2.6), so a seeded
+                    # camera is a camera something can actually read — `ffplay
+                    # rtsp://localhost:8554/cam-01` works from the host.
+                    #
+                    # `cam-08` is seeded OFFLINE and the simulator serves no
+                    # path for it, so its URL resolves to nothing. That is what
+                    # an offline camera *is*: a configured address that does not
+                    # answer, rather than a database flag with no fact behind it.
+                    #
+                    # Still `enc::`-prefixed — encryption arrives with M02, and
+                    # seed data carries a placeholder rather than a credential.
+                    rtsp_url_encrypted=f"enc::rtsp://{RTSP_HOST}/{key}",
                     gps_lat=lat,
                     gps_lng=lng,
                     zone_id=sid("zone", zone_key) if zone_key else None,
