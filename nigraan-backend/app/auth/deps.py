@@ -17,17 +17,34 @@ from app.db.session import get_db
 from app.models.user import User, UserRole
 from app.utils.redis_client import get_redis
 
-_bearer = HTTPBearer(auto_error=True)
+# `auto_error=False` so a **missing** credential is our 401 rather than
+# FastAPI's 403.
+#
+# RFC 7235 is explicit: 401 means "you have not authenticated", 403 means
+# "you have, and you still may not". FastAPI's `HTTPBearer` returns 403 for an
+# absent header, which inverts them — and the two are not interchangeable to a
+# client. The operator dashboard refreshes its token on 401 and routes to login
+# on a failed refresh; a 403 for "no session" would send somebody who is merely
+# signed out to a "you lack permission" screen, and would make a genuine
+# role refusal indistinguishable from an expired token.
+_bearer = HTTPBearer(auto_error=False)
 
 
 async def get_current_user(
-    credentials: Annotated[HTTPAuthorizationCredentials, Depends(_bearer)],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> User:
     """
     Extract and validate Bearer JWT.  Raises 401 on invalid token,
     403 if the user account is inactive.
     """
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     token = credentials.credentials
     try:
         payload = verify_access_token(token)
