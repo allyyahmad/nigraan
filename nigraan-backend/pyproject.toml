@@ -13,6 +13,12 @@ dependencies = [
   "asyncpg>=0.29,<1.0",
   "alembic>=1.13,<2.0",
   "redis>=5.0,<6.0",
+  # Real-time transport (FR-M01-08, BDR-004). The Redis-backed client manager
+  # is what lets the Triage consumer — a separate process — emit to sockets
+  # held by the API process. Without it, an emit from the consumer reaches
+  # nobody, which is the exact failure BDR-004 moved that work out of a web
+  # worker to avoid.
+  "python-socketio>=5.11,<6.0",
   "celery>=5.4,<6.0",
   "python-jose[cryptography]>=3.3,<4.0",
   # Imported directly by app/auth/keys.py to generate and load the RSA
@@ -31,6 +37,12 @@ dev = [
   "pytest-asyncio>=0.23,<1.0",
   "httpx>=0.27,<1.0",
   "ruff>=0.8,<1.0",
+  # A real Socket.IO client, so the socket tests exercise the wire rather than
+  # the server's own bookkeeping. M01-R4 asks specifically for a test proving a
+  # guard cannot receive another guard's events; asserting that against an
+  # in-process room dictionary would be asserting it against the same code that
+  # would be wrong.
+  "python-socketio[asyncio_client]>=5.11,<6.0",
 ]
 
 # The inference stack. Separated from the runtime dependencies because **no code
