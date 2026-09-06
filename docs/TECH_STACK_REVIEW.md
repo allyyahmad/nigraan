@@ -1,9 +1,10 @@
 # Nigraan — Tech Stack Review
 
-> **Version:** 1.1
-> **Date:** 2026-08-04
+> **Version:** 1.2
+> **Date:** 2026-09-05
+> **Status:** CURRENT — realigned to the v2.4 chain. Covers BDR-001 … BDR-009.
 > **Purpose:** A complete, defensible review of every technology in the v2 doc chain — why it was chosen, what alternatives exist, and why each alternative was rejected. Use this as the panel-defence reference and as the basis for any deliberate stack swap.
-> **Source-of-truth:** `IDEA.md` v1.1 · `SCOPE_v2.md` v2.1 §14 · `SRS_v2.md` v2.1 (per-module Stack lines, decisions BDR-001 … BDR-007) · `MODULES_v2.md` v2.1
+> **Source-of-truth:** `IDEA.md` v1.3 · `SCOPE_v2.md` v2.3 §14 · `SRS_v2.md` v2.5 (per-module Stack lines, decisions BDR-001 … BDR-009) · `MODULES_v2.md` v2.4
 > **Revision rationale:** §17.
 
 ---
@@ -591,7 +592,8 @@ Say which layer and to what. The response should confirm whether the swap respec
 | | | **§15 added** — Kaggle GPU, quotas, per-job costs, and the train-on-GPU / infer-on-CPU boundary | Retires the cloud-budget assumption; prevents "we have GPU" being misread as abandoning C1 |
 | | | **§6.3, §6.5, §7.6 added or revised** — Radix accessibility commitments, canvas/SVG zone editor, `i18n-js` for Urdu and RTL | New surfaces in v2.1 |
 | | | **§16 updated** — replaceable and load-bearing lists revised; verdict rewritten around the six corrections | Reflect the current stack |
+| **1.2** | 2026-09-05 | **Provenance corrected** — the source-of-truth line cited `MODULES_v2.md` v2.1 while MODULES stood at v2.3, and a **Status** line was added; the document had none, so nothing in it said whether it was current | A stack review whose own header points at a superseded specification cannot be used to defend the stack |
 
 ---
 
-*End of TECH_STACK_REVIEW.md — v1.1, 2026-08-04.*
+*End of TECH_STACK_REVIEW.md — v1.2, 2026-09-05.*

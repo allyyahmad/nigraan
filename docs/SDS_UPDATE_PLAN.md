@@ -1,9 +1,10 @@
 # SDS Update Plan — `Nigraan_SDS_v2_M13.docx` Compatibility Pass
 
-> **Version:** 1.3
-> **Date:** 2026-08-06
+> **Version:** 1.4
+> **Date:** 2026-09-05
+> **Status:** CURRENT — not yet applied to the `.docx`. The Word deliverable still reflects the v2.0 chain.
 > **Purpose:** Complete change list for updating the existing Word SDS to match the current locked document chain.
-> **Source-of-truth chain:** `IDEA.md` v1.2 → `SCOPE_v2.md` v2.2 → `SRS_v2.md` v2.4 → `MODULES_v2.md` v2.3 → `WORKFLOW_v2.md` v2.4 → `TECH_STACK_REVIEW.md` v1.1
+> **Source-of-truth chain:** `IDEA.md` v1.3 → `SCOPE_v2.md` v2.3 → `SRS_v2.md` v2.5 → `MODULES_v2.md` v2.4 → `WORKFLOW_v2.md` v2.5 → `TECH_STACK_REVIEW.md` v1.2
 > **Source docx:** `Nigraan_SDS_v2_M13.docx`
 > **Target filename:** `Nigraan_SDS_v3_M13.docx` (version bump so the old doc is preserved)
 
@@ -157,7 +158,7 @@ Rows added in v1.1 of this plan are marked **⚠ NEW**.
 | **⚠ v1.2** `30-second pre-incident clip` / keyframes at `T-30s, T-15s, T` | clip `onset ∓ 20 s`; keyframes at `onset − 10 s, onset, onset + 10 s` | FR-M05-01a — detection lags onset by 5–7 s |
 | **⚠ v1.2** any statement that only blurred evidence is stored | `blurred public copy + unblurred original in a restricted prefix, 30-day retention` | FR-M05-04a — otherwise the unmask endpoint has nothing to return |
 | **⚠ v1.2** `5 crime classes` *(post-correction)* | **7** — adds `UNCLASSIFIED` and `CAMERA_OFFLINE` | FR-M03-17, FR-M02-04a |
-| **⚠ v1.3** assistant described as using a cloud LLM when connected | `local model by default; cloud is off-by-default, admin-enabled and redacted` | FR-M12-09/10 — incident specifics do not leave the premises |
+| **⚠ v1.3** assistant described as using a cloud LLM when connected | `local model by default; cloud is off-by-default, admin-enabled and redacted` | FR-M12-12/13 — incident specifics do not leave the premises |
 | **⚠ v1.3** `deactivating a user` described without session impact | `tokens blacklisted and open Socket.IO connections force-closed within 5 s` | FR-M01-13 |
 | **⚠ v1.3** backup described as `pg_dump` alone | `pg_dump + config + evidence bucket, or a stated exclusion` | FR-M13-08a — otherwise a restore yields records whose clips are broken links |
 
@@ -535,10 +536,11 @@ If the schedule slips, these five carry the most weight with an evaluator:
 | Version | Date | Change | Reason |
 |---|---|---|---|
 | 1.0 | 2026-05-04 | Initial change list against the v2.0 chain | 40-hour SDS update push |
+| **1.4** | **2026-09-05** | **Re-run against the document-chain audit.** The find-and-replace table inherits the corrected requirement ids — `FR-M07-16/17`, `FR-M12-12/13/14`, `FR-M13-12` … `FR-M13-15` — and `FR-M06-12a` is gone, merged into `FR-M06-09b`. A **Status** line added recording that this plan has **not yet been applied**: the Word deliverable still reflects the v2.0 chain | Applying a change list built on duplicate requirement ids would carry the duplicates into the SDS, where they are far more expensive to find |
 | **1.3** | **2026-08-06** | **Third review pass folded in** — three find-and-replace rows added for assistant locality, session revocation and evidence backup; chain reference advanced to SRS v2.4 / MODULES v2.3 / WORKFLOW v2.4 | Auth, assistant, active-learning and ops review surfaced changes that alter SDS prose |
 | **1.2** | **2026-08-06** | **Re-run against BDR-008/009 and the second pipeline review.** Figure 3.18 (incident lifecycle) flagged as the most-changed figure in the document — CRITICAL fast path, two escalation loops, three DISMISSED routes, reopen edge. Figure 3.13 (dispatch) re-specified with LAN-primary delivery, transport ACK and an `UNDELIVERED` branch. Find-and-replace table extended by 7 rows covering dispatch authority, routing tiers, evidence anchoring, retained originals and the 7-value class enum | Role routing and the guard-notification channel both changed after v1.1 was written; anyone drawing from v1.1 would produce a state machine and a dispatch sequence that no longer match the system |
 | **1.1** | **2026-08-04** | **Re-run against the realigned v2.1 chain.** Figure inventory revised (11 decisions changed, 1 split, 9 new); find-and-replace table extended by 19 rows; Table 3.3 entity list corrected (3 added, 3 deleted); Table 3.4 gains 6 flows and loses 2; §5 grows from 14 to 17 sub-sections; effort re-estimated at 44–52 h; schedule de-anchored from the passed deadline; §0.1 flags `IMPLEMENTATION_PLAN.md` as stale | Six structural corrections to the source chain (BDR-002 … BDR-007) invalidated roughly a third of plan v1.0 |
 
 ---
 
-*End of SDS_UPDATE_PLAN.md v1.1 — 2026-08-04. Master change list for producing `Nigraan_SDS_v3_M13.docx`.*
+*End of SDS_UPDATE_PLAN.md v1.4 — 2026-09-05. Master change list for producing `Nigraan_SDS_v3_M13.docx`.*

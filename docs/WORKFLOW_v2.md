@@ -1,10 +1,10 @@
-# Nigraan — Workflow Specification (WORKFLOW v2.1)
+# Nigraan — Workflow Specification
 
 > **Document type:** Behavioural specification — sequence + activity + state diagrams **with detailed plain-English walkthroughs**
-> **Version:** 2.4
-> **Date:** 2026-08-04
+> **Version:** 2.5
+> **Date:** 2026-09-05
 > **Status:** CURRENT — supersedes WORKFLOW v2.0 (2026-05-04) and `WORKFLOW.md` v1.0
-> **Source-of-truth:** `IDEA.md` v1.1 + `SCOPE_v2.md` v2.1 + `SRS_v2.md` v2.1 + `MODULES_v2.md` v2.1 (decisions BDR-001 … BDR-007)
+> **Source-of-truth:** `IDEA.md` v1.3 + `SCOPE_v2.md` v2.3 + `SRS_v2.md` v2.5 + `MODULES_v2.md` v2.4 (decisions BDR-001 … BDR-009)
 > **Reading mode:** This is an internal team-understanding document. Diagrams are mermaid for source-control diffability; the prose around each explains the diagram step-by-step so anyone can read this file in a text editor and understand exactly what happens.
 > **Revision rationale:** §Revision History.
 
@@ -2372,7 +2372,8 @@ Per-workflow implementation effort is already counted in `MODULES_v2.md`. This d
 | **2.4** | 2026-08-06 | **A2 extended** — revocation reaches open sockets, not just tokens; `Revoked` state added; 5-minute socket re-authorisation | Deactivating an account left a live real-time connection open and a demoted user in their old room |
 | | | **F1 corrected** — result phrasing runs on the local model by default, connected or not | Incident specifics were being sent to a cloud LLM on every query, contradicting the data-sovereignty position the project sells on |
 | | | **F3 corrected** — export takes blurred copies; 180-day bounded retention | An unspecified exporter would have built an unexpiring unblurred archive defeating the 30-day original-retention policy |
+| **2.5** | 2026-09-05 | **Provenance corrected** — the source-of-truth line cited a chain that stopped at BDR-007, so a reader following it would have missed **BDR-008** (priority-tiered routing, operator may dispatch) and **BDR-009** (LAN-primary guard dispatch), both of which the implemented workflows depend on. Version removed from the H1, which said v2.1 while the version line said 2.4 | A stale provenance line sends the reader to the wrong version of the contract this document is meant to visualise |
 
 ---
 
-*End of WORKFLOW_v2.md — version 2.2, 2026-08-06. All workflows aligned to MODULES_v2.1 contracts and SRS v2.2. No contradictions, no cycles. Internal team-understanding document.*
+*End of WORKFLOW_v2.md — version 2.5, 2026-09-05. All workflows aligned to MODULES_v2.4 contracts and SRS v2.5. No contradictions, no orphan states.*
