@@ -232,6 +232,48 @@ services:
       start_period: 40s
     mem_limit: 512m
 
+  # The Triage Agent (FR-M06-01, BDR-004). Its own container because it must be
+  # its own process: inside uvicorn, four workers would each create an incident
+  # from one detection; on pub/sub, everything published during a restart would
+  # be lost. Exactly one replica — the consumer group would tolerate more, but
+  # nothing here needs the throughput and one is easier to reason about.
+  triage:
+    build:
+      context: ./nigraan-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      keys-init:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
+      REDIS_URL: redis://redis:6379/0
+      DEBUG: ${DEBUG:-false}
+    volumes:
+      - ./nigraan-backend/app:/srv/app
+      - jwtkeys:/run/secrets:ro
+    command: python -m app.incidents.triage_consumer
+    healthcheck:
+      # The consumer holds no port and answers no protocol, so the probe asks
+      # Redis whether this group has a live consumer rather than asking the
+      # process whether it is running. A process that is up but no longer
+      # reading is the failure that matters, and it is invisible to a pgrep.
+      test:
+        - CMD-SHELL
+        - >-
+          python -c "import redis,sys;
+          c=redis.Redis.from_url('redis://redis:6379/0');
+          g=[x for x in c.xinfo_groups('detection') if x['name']==b'triage'];
+          sys.exit(0 if g and g[0]['consumers']>0 else 1)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    mem_limit: 384m
+
 volumes:
   pgdata:
   redisdata:
