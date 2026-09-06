@@ -18,7 +18,13 @@ only place that knows about sockets, and it calls into here.
 **Rooms** are exactly what `MODULES_v2.md` §M01 specifies:
 
     role:{ROLE}          every authenticated socket
+    user:{user_id}       every authenticated socket — see below
     guard:{user_id}      additionally, for FIELD_GUARD only
+
+`user:{user_id}` carries no events. It exists so FR-M01-13 can find and close a
+specific person's connections in five seconds without walking every socket in
+the process, and so revocation works the same way for an operator as for a
+guard. Nothing emits to it.
 
 The guard room is the load-bearing one. FR-M01-08 requires that a guard receive
 incident events **only for incidents assigned to that guard** — so dispatches
@@ -117,6 +123,18 @@ async def authenticate(auth: Any, db: AsyncSession) -> SocketIdentity:
     except ValueError as err:
         raise HandshakeRejected("token subject is not a uuid") from err
 
+    # FR-M01-13. The HTTP path checks this in `deps.get_current_user`; the
+    # handshake has to check it too, or revocation closes the socket a user
+    # holds and lets them open a new one two seconds later with the same token.
+    # Imported here rather than at module scope: `revocation` reaches into
+    # `app.realtime` to close sockets, and importing it at the top would make
+    # this module — deliberately socket-free — pull the server in with it.
+    from app.auth.revocation import is_token_revoked
+    from app.utils.redis_client import get_redis
+
+    if await is_token_revoked(await get_redis(), payload):
+        raise HandshakeRejected("session has been revoked")
+
     user = (await db.execute(select(User).where(User.user_id == user_id))).scalar_one_or_none()
     if user is None:
         raise HandshakeRejected("user not found")
@@ -139,7 +157,7 @@ def rooms_for(identity: SocketIdentity) -> tuple[str, ...]:
     holds and reconciles both directions. A role change that only ever *added*
     rooms would leave a demoted user in their old one.
     """
-    rooms = [f"role:{identity.role.value}"]
+    rooms = [f"role:{identity.role.value}", f"user:{identity.user_id}"]
     if identity.is_guard:
         rooms.append(f"guard:{identity.user_id}")
     return tuple(rooms)

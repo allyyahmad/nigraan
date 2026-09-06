@@ -167,29 +167,109 @@ async def _reauth_sweep() -> None:
             log.exception("socket re-authorisation sweep failed; continuing")
 
 
+# ── FR-M01-13 — immediate revocation ──────────────────────────────────────────
+
+
+async def disconnect_user(user_id) -> int:
+    """Close every socket this process holds for one user. Returns how many.
+
+    Uses the `user:{id}` room rather than walking all sockets: at eight cameras
+    that difference is nothing, but the room also makes the operation the same
+    shape for every role, where a scan would have to know that guards are found
+    one way and operators another.
+
+    The participant list is snapshotted first — disconnecting mutates the
+    manager's room bookkeeping, and iterating it while it changes silently skips
+    connections. A revocation that closes three of four sockets is worse than
+    one that fails, because it reports success.
+    """
+    room = f"user:{user_id}"
+    sids = [sid for sid, _ in list(sio.manager.get_participants("/", room))]
+    for sid in sids:
+        await sio.disconnect(sid)
+    if sids:
+        log.warning("closed %d socket(s) for revoked user %s", len(sids), user_id)
+    return len(sids)
+
+
+async def _revocation_listener() -> None:
+    """Disconnect on a revocation published by any process.
+
+    Pub/sub, not a stream: the message is worthless if stale — a process that
+    was not running has no sockets to close — so "delivered to whoever is
+    listening now" is exactly the right semantics, and the same reasoning
+    BDR-004 uses to keep config hot-reload on pub/sub while detections went to a
+    stream.
+    """
+    import redis.asyncio as aioredis
+
+    from app.auth.revocation import REVOKE_CHANNEL
+
+    # Retry rather than die. A listener that exits on the first connection
+    # error takes FR-M01-13 with it for the life of the process, silently —
+    # revocation would still blacklist tokens and still look successful, while
+    # every open socket stayed open. The backoff is capped so a Redis outage
+    # does not become a busy loop.
+    backoff = 1.0
+    while True:
+        redis = aioredis.from_url(settings.REDIS_URL)
+        pubsub = redis.pubsub(ignore_subscribe_messages=True)
+        try:
+            # Inside the try: with Redis unreachable this raises, and it used to
+            # do so outside any handler — which broke `TestClient(app)` in an
+            # environment with no Redis, i.e. CI.
+            await pubsub.subscribe(REVOKE_CHANNEL)
+            log.info("listening for session revocations on %s", REVOKE_CHANNEL)
+            backoff = 1.0
+            async for message in pubsub.listen():
+                raw = message.get("data")
+                user_id = raw.decode() if isinstance(raw, bytes) else raw
+                if user_id:
+                    await disconnect_user(user_id)
+        except asyncio.CancelledError:
+            raise
+        except Exception as err:
+            log.warning("revocation listener lost Redis (%s); retrying in %.0fs", err, backoff)
+        finally:
+            try:
+                await pubsub.aclose()
+                await redis.aclose()
+            except Exception as close_err:  # noqa: BLE001 — already failing
+                log.debug("could not close the revocation pubsub: %s", close_err)
+
+        await asyncio.sleep(backoff)
+        backoff = min(backoff * 2, 30.0)
+
+
 _sweep_task: asyncio.Task[None] | None = None
+_revocation_task: asyncio.Task[None] | None = None
 
 
 def start_reauth_sweep() -> None:
-    global _sweep_task
+    global _sweep_task, _revocation_task
     if _sweep_task is None or _sweep_task.done():
         _sweep_task = asyncio.create_task(_reauth_sweep())
+    if _revocation_task is None or _revocation_task.done():
+        _revocation_task = asyncio.create_task(_revocation_listener())
 
 
 async def stop_reauth_sweep() -> None:
-    global _sweep_task
-    if _sweep_task is not None:
-        _sweep_task.cancel()
-        try:
-            await _sweep_task
-        except asyncio.CancelledError:
-            pass
-        _sweep_task = None
+    global _sweep_task, _revocation_task
+    for name in ("_sweep_task", "_revocation_task"):
+        task = globals()[name]
+        if task is not None:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+            globals()[name] = None
 
 
 __all__ = [
     "REAUTH_INTERVAL_SECONDS",
     "SocketIdentity",
+    "disconnect_user",
     "reauthorise",
     "sio",
     "socket_asgi_app",

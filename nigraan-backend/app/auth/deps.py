@@ -11,9 +11,11 @@ from jose import JWTError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.revocation import is_token_revoked
 from app.auth.service import verify_access_token
 from app.db.session import get_db
 from app.models.user import User, UserRole
+from app.utils.redis_client import get_redis
 
 _bearer = HTTPBearer(auto_error=True)
 
@@ -35,6 +37,16 @@ async def get_current_user(
             detail="Invalid or expired access token",
             headers={"WWW-Authenticate": "Bearer"},
         ) from err
+
+    # FR-M01-13. A valid signature is not enough: the account may have been
+    # deactivated, locked or re-roled since this token was minted, and the whole
+    # point of revocation is that it does not wait for expiry.
+    if await is_token_revoked(await get_redis(), payload):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session has been revoked",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     user_id_raw: str | None = payload.get("sub")
     if user_id_raw is None:
