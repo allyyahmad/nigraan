@@ -3,6 +3,7 @@ Incident endpoints — /incidents/*
 """
 
 import uuid
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -28,6 +29,10 @@ from app.schemas.incident import (
     PaginatedIncidents,
     TransitionRequest,
 )
+
+# FR-M06-13. A mis-click on a real crime must be recoverable well past the
+# 10-second undo, and the reopen record is itself a valuable training label.
+REOPEN_WINDOW = timedelta(hours=24)
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
 
@@ -176,6 +181,14 @@ async def transition_incident(
             return incident
 
     # ── Per-target requirements ───────────────────────────────────────────────
+    is_reopen = (
+        incident.status is IncidentStatus.DISMISSED
+        and body.to is IncidentStatus.PENDING_VERIFICATION
+    )
+    is_rejection = (
+        incident.status is IncidentStatus.DISPATCHED and body.to is IncidentStatus.VERIFIED
+    )
+
     if body.to is IncidentStatus.DISMISSED and body.reason is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -186,6 +199,35 @@ async def transition_incident(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="guard_id is required when dispatching",
         )
+    if is_rejection and body.rejection_reason is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="A bounded rejection_reason is required when declining (FR-M06-17)",
+        )
+    if is_reopen:
+        # FR-M06-13. Mandatory, and not bounded — the operator is explaining a
+        # judgement reversal, which does not reduce to a fixed list. The record
+        # is itself an active-learning label, so an empty one is worthless.
+        if not (body.notes or "").strip():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="A reason is required when reopening a dismissal (FR-M06-13)",
+            )
+        # The 24-hour window runs from the dismissal, which is the last thing
+        # that touched the row — `updated_at`, not `created_at`. Beyond it the
+        # dismissal is final and the answer is 409, because no retry and no
+        # other user can change the fact that the window closed.
+        dismissed_at = incident.updated_at
+        if dismissed_at.tzinfo is None:
+            dismissed_at = dismissed_at.replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) - dismissed_at > REOPEN_WINDOW:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"The {int(REOPEN_WINDOW.total_seconds() // 3600)}-hour reopen window "
+                    f"closed at {(dismissed_at + REOPEN_WINDOW).isoformat()}"
+                ),
+            )
 
     # A guard may only act on an incident that is actually theirs. The state
     # machine knows FIELD_GUARD is allowed to make the move; only this knows
@@ -221,16 +263,37 @@ async def transition_incident(
     # the incident is still real, only the assignment failed. Clearing guard_id
     # returns it to the dispatch queue rather than leaving it pinned to someone
     # who already said they cannot attend.
-    if body.to is IncidentStatus.VERIFIED and incident.status is IncidentStatus.DISPATCHED:
+    if is_rejection:
         incident.guard_id = None
+
+    if is_reopen:
+        # Marks the incident as having been recovered, so the operator queue can
+        # show that this one was dismissed and brought back rather than newly
+        # detected. The dismissal reason is cleared: it described a judgement
+        # that has now been reversed, and leaving it would misreport the
+        # incident to the active-learning export.
+        incident.reopened_at = datetime.now(timezone.utc)
+        incident.dismissal_reason = None
+
+    event_type = (
+        "INCIDENT_REOPENED"
+        if is_reopen
+        else "ASSIGNMENT_REJECTED"
+        if is_rejection
+        else body.to.value
+    )
+    # FR-M06-17 asks that the rejection be recorded in `incident_events`. There
+    # is no column for it on the incident, so the bounded value rides in `notes`;
+    # add a column if analytics later needs to group by it.
+    event_notes = body.rejection_reason.value if is_rejection else body.notes
 
     await apply_transition(
         db,
         incident,
         body.to,
         current_user,
-        event_type=body.to.value,
-        notes=body.notes,
+        event_type=event_type,
+        notes=event_notes,
         client_action_id=body.client_action_id,
     )
 

@@ -17,6 +17,7 @@ from app.models.incident import (
     IncidentPriority,
     IncidentSource,
     IncidentStatus,
+    RejectionReason,
 )
 
 # ── Create ─────────────────────────────────────────────────────────────────────
@@ -71,12 +72,23 @@ class TransitionRequest(BaseModel):
     # the field, and what M10 measures real precision against.
     guard_outcome: GuardOutcome | None = None
 
+    # Required when a guard declines an assignment (DISPATCHED -> VERIFIED),
+    # per FR-M06-17. A separate field from `reason` because the two answer
+    # different questions — "why is this not an incident" versus "why can you
+    # not attend" — and sharing one field would let a dismissal reason be
+    # recorded as a rejection.
+    rejection_reason: RejectionReason | None = None
+
     # One id per logical client action, reused across offline retries
     # (FR-M06-06). Supplying it makes the request idempotent: a replay returns
     # the original result instead of a 409. Optional, because a transition
     # originating in the control room has no offline queue behind it.
     client_action_id: str | None = Field(default=None, max_length=64)
 
+    # Free text. Also carries the **mandatory** reason when reopening a
+    # dismissal: FR-M06-13 requires a reason there but, unlike dismissal and
+    # rejection, does not bound it — the operator is explaining a judgement
+    # reversal, which does not reduce to a fixed list.
     notes: str | None = None
 
 

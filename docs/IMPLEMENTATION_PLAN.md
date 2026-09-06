@@ -282,7 +282,7 @@ Effort is in person-hours. Phases are ordered by dependency; where two phases ar
 | **1.11** | **Single `POST /incidents/{id}/transitions`** with `{to, reason?, client_action_id?}`, role-guarded per target, replacing all seven verb endpoints | **D25** · FR-M06-05 |
 | **1.12** | **Idempotent replay** — a repeated `(incident_id, to, client_action_id)` returns the **original result**, not 409. Completes the endpoint half of 1.3 | **D26** · FR-M06-06 |
 | **1.13** | State machine corrected: `DISMISSED` from `PENDING_VERIFICATION`/`VERIFIED`/`DISPATCHED`; **CRITICAL enters at `VERIFIED`**; `VERIFIED → DISPATCHED` permitted to **OPERATOR and SECURITY_COMMAND** | **D27** · FR-M06-03/03a |
-| **1.14** | Recall a CRITICAL auto-dispatch; reopen a dismissal within 24 h | **D28** · FR-M06-02b, FR-M06-13 |
+| **1.14** | Recall a CRITICAL auto-dispatch; reopen a dismissal within 24 h; bounded rejection reason | **D28** · FR-M06-02b, FR-M06-13, FR-M06-17 |
 | **1.15** | **Audit row on every state change**, and `guard_outcome` captured on resolve | **D29, D30** · NFR-SEC-11 |
 | **1.16** | Per-IP rate limit **before** account lockout; progressive delay for OPERATOR | **D31** · FR-M01-04/05, M01-R3 |
 | **1.17** | `actor_id` FK; the two unhandled `500`s return `4xx`; `language` on `UserOut`; the dead `UserCreate` schema either gets an endpoint or goes | **D32** |
@@ -640,7 +640,61 @@ level* and never reaches CRITICAL without corroboration. Two tests now hold the
 seed to both rules.
 
 
-**Still open in Phase 1:** 1.14, 1.15, 1.16, and the remainder of 1.17 —
+#### Task 1.14 — done
+
+**D28 closed.** Recall already worked once 1.13 added the edges; this added the
+reopen window, the mandatory reasons and the event types that make both
+legible afterwards.
+
+- **Reopen** — `DISMISSED → PENDING_VERIFICATION` within **24 hours**, by
+  OPERATOR, SECURITY_COMMAND **or ADMIN**, with a mandatory reason, an
+  `INCIDENT_REOPENED` event and `reopened_at` set. The dismissal reason is
+  cleared: it described a judgement that has been reversed, and leaving it would
+  misreport the incident to the active-learning export.
+- **Past the window is 409, not 403.** The window closing is a fact about the
+  incident, not about who is asking — no other user could succeed where this one
+  failed, and the distinction is what a client acts on.
+- **Rejection** now requires a bounded reason (FR-M06-17), recorded as an
+  `ASSIGNMENT_REJECTED` event.
+
+**Two document defects fixed on the way.**
+
+**Four requirements shared two numbers.** `FR-M06-13` and `FR-M06-14` were each
+defined twice — reopen/guard-outcome and stale-events/assignment-rejection — in
+**both** SRS_v2 and MODULES_v2, the same transcription error propagated across
+documents. The second pair is renumbered **FR-M06-16** and **FR-M06-17**; nothing
+cited them by number, and FR-M11-05's cross-reference was repointed. Every M06
+requirement is now defined exactly once in both files.
+
+Worth noting what the duplication hid: the second FR-M06-14 specified assignment
+rejection, which task 1.13 found through the state diagram and recorded as an
+*unscoped* edge. It had been specified all along, under a number that pointed
+somewhere else.
+
+**No document defines the bounded rejection reasons.** FR-M06-17 and FR-M11-05
+both require the reason to be bounded and neither enumerates the set.
+`RejectionReason` — `ALREADY_ENGAGED`, `TOO_FAR`, `OFF_DUTY`, `NEEDS_BACKUP`,
+`OTHER` — is therefore **proposed, not transcribed**, and is the only enum in the
+backend invented rather than copied from the chain. It wants team confirmation
+before the guard app builds a picker on it. It rides in `incident_events.notes`
+because the ERD has no column and FR-M06-17 asks only that the rejection be
+recorded there; a column and a migration are the answer if analytics later needs
+to group by it.
+
+**Testing.** The 24-hour boundary is asserted from both sides — 25 hours refused,
+23 hours accepted — by backdating the row in the database, since there is no
+endpoint for time travel and there should not be. Asserting only the closed case
+would pass just as happily if the window were accidentally zero.
+
+**The state-machine test earned its keep.** Adding ADMIN to the reopen edge broke
+`test_the_table_matches_the_specification`, and the *test* was wrong: `SPEC_EDGES`
+was transcribed from the diagram, which shows edges but not roles, so control-room
+had been inferred where FR-M06-13's prose names all three roles explicitly.
+Corrected, with a note on that edge that it is read from the requirement rather
+than the picture.
+
+
+**Still open in Phase 1:** 1.15, 1.16, and the remainder of 1.17 —
 the malformed-`camera_id` 500, the `actor_id` FK, `language` on `UserOut`, and
 the dead `UserCreate` schema.
 

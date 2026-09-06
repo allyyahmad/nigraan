@@ -301,7 +301,9 @@ def test_a_guard_rejecting_an_assignment_returns_it_for_reassignment(api, header
     said they cannot attend.
     """
     r = api.post(
-        f"/incidents/{dispatched}/transitions", json={"to": "VERIFIED"}, headers=headers["guard"]
+        f"/incidents/{dispatched}/transitions",
+        json={"to": "VERIFIED", "rejection_reason": "TOO_FAR"},
+        headers=headers["guard"],
     )
     assert r.status_code == 200
     assert r.json()["status"] == "VERIFIED"
@@ -353,3 +355,231 @@ def test_the_lifecycle_cannot_be_short_circuited(api, headers, dispatched):
             headers=headers["guard"],
         )
         assert r.status_code == 409, f"{target} should not be reachable from DISPATCHED"
+
+
+# ── 1.14: recall and reopen ───────────────────────────────────────────────────
+
+
+@live
+def test_a_dismissal_can_be_reopened_with_a_reason(api, headers):
+    """FR-M06-13. A mis-click on a real crime must be recoverable."""
+    inc = _create(api, headers, "HIGH")["incident_id"]
+    api.post(
+        f"/incidents/{inc}/transitions",
+        json={"to": "DISMISSED", "reason": "ANIMAL_VEHICLE"},
+        headers=headers["operator"],
+    )
+    r = api.post(
+        f"/incidents/{inc}/transitions",
+        json={"to": "PENDING_VERIFICATION", "notes": "second look — it was a person"},
+        headers=headers["operator"],
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["status"] == "PENDING_VERIFICATION"
+    assert body["reopened_at"] is not None
+    # The dismissal reason described a judgement that has been reversed; leaving
+    # it would misreport the incident to the active-learning export.
+    assert body["dismissal_reason"] is None
+
+    events = api.get(f"/incidents/{inc}/events", headers=headers["operator"]).json()
+    assert any(e["event_type"] == "INCIDENT_REOPENED" for e in events)
+
+
+@live
+def test_reopening_without_a_reason_is_refused(api, headers):
+    """The reopen record is itself a training label; an empty one is worthless."""
+    inc = _create(api, headers, "HIGH")["incident_id"]
+    api.post(
+        f"/incidents/{inc}/transitions",
+        json={"to": "DISMISSED", "reason": "OTHER"},
+        headers=headers["operator"],
+    )
+    for body in ({"to": "PENDING_VERIFICATION"}, {"to": "PENDING_VERIFICATION", "notes": "   "}):
+        r = api.post(f"/incidents/{inc}/transitions", json=body, headers=headers["operator"])
+        assert r.status_code == 422, f"{body} should be refused"
+
+
+@live
+def test_an_admin_may_reopen_but_may_not_verify(api, headers):
+    """FR-M06-13 names ADMIN for reopening only.
+
+    Recovery is not a judgement, so an administrator may undo a dismissal —
+    but must not enter the decision path with no video context.
+    """
+    inc = _create(api, headers, "HIGH")["incident_id"]
+    api.post(
+        f"/incidents/{inc}/transitions",
+        json={"to": "DISMISSED", "reason": "OTHER"},
+        headers=headers["operator"],
+    )
+    reopened = api.post(
+        f"/incidents/{inc}/transitions",
+        json={"to": "PENDING_VERIFICATION", "notes": "operator was unsure"},
+        headers=headers["admin"],
+    )
+    assert reopened.status_code == 200
+
+    r = api.post(f"/incidents/{inc}/transitions", json={"to": "VERIFIED"}, headers=headers["admin"])
+    assert r.status_code == 403
+
+
+@live
+def test_a_guard_may_not_reopen(api, headers):
+    inc = _create(api, headers, "HIGH")["incident_id"]
+    api.post(
+        f"/incidents/{inc}/transitions",
+        json={"to": "DISMISSED", "reason": "OTHER"},
+        headers=headers["operator"],
+    )
+    r = api.post(
+        f"/incidents/{inc}/transitions",
+        json={"to": "PENDING_VERIFICATION", "notes": "let me back in"},
+        headers=headers["guard"],
+    )
+    assert r.status_code == 403
+
+
+@live
+def test_a_reopened_incident_runs_the_lifecycle_again(api, headers):
+    """Reopening returns it to the queue, not to a dead end."""
+    inc = _create(api, headers, "HIGH")["incident_id"]
+    api.post(
+        f"/incidents/{inc}/transitions",
+        json={"to": "DISMISSED", "reason": "LOW_VIDEO_QUALITY"},
+        headers=headers["operator"],
+    )
+    api.post(
+        f"/incidents/{inc}/transitions",
+        json={"to": "PENDING_VERIFICATION", "notes": "clearer on the second camera"},
+        headers=headers["operator"],
+    )
+    r = api.post(
+        f"/incidents/{inc}/transitions", json={"to": "VERIFIED"}, headers=headers["operator"]
+    )
+    assert r.status_code == 200
+
+
+@live
+def test_declining_an_assignment_requires_a_bounded_reason(api, headers, dispatched):
+    """FR-M06-17. 'Why can you not attend' is a different question from
+    'why is this not an incident', so it takes its own field."""
+    bare = api.post(
+        f"/incidents/{dispatched}/transitions", json={"to": "VERIFIED"}, headers=headers["guard"]
+    )
+    assert bare.status_code == 422
+
+    invalid = api.post(
+        f"/incidents/{dispatched}/transitions",
+        json={"to": "VERIFIED", "rejection_reason": "cant be bothered"},
+        headers=headers["guard"],
+    )
+    assert invalid.status_code == 422
+
+    ok = api.post(
+        f"/incidents/{dispatched}/transitions",
+        json={"to": "VERIFIED", "rejection_reason": "ALREADY_ENGAGED"},
+        headers=headers["guard"],
+    )
+    assert ok.status_code == 200
+    assert ok.json()["guard_id"] is None
+
+    events = api.get(f"/incidents/{dispatched}/events", headers=headers["operator"]).json()
+    rejection = [e for e in events if e["event_type"] == "ASSIGNMENT_REJECTED"]
+    assert len(rejection) == 1
+    assert rejection[0]["notes"] == "ALREADY_ENGAGED"
+
+
+@live
+def test_a_recall_is_distinguishable_from_an_ordinary_dismissal(api, headers, dispatched):
+    """FR-M06-02b requires the recall to be recorded, and the event trail is
+    where a reviewer looks to see that a guard was stood down."""
+    r = api.post(
+        f"/incidents/{dispatched}/transitions",
+        json={"to": "DISMISSED", "reason": "CAMERA_ARTEFACT", "notes": "stand down"},
+        headers=headers["command"],
+    )
+    assert r.status_code == 200
+    events = api.get(f"/incidents/{dispatched}/events", headers=headers["operator"]).json()
+    dismissal = [e for e in events if e["new_status"] == "DISMISSED"][0]
+    assert dismissal["prev_status"] == "DISPATCHED"
+
+
+def _backdate_dismissal(incident_id: str, hours: float) -> None:
+    """Move an incident's `updated_at` into the past.
+
+    The 24-hour window cannot be tested by waiting, and a boundary that is never
+    exercised is a boundary nobody has checked. This reaches past the API to the
+    database on purpose — there is no endpoint for time travel, and there should
+    not be.
+    """
+    import asyncio
+
+    from sqlalchemy import text as sqltext
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.core.config import settings
+
+    async def run() -> None:
+        engine = create_async_engine(settings.DATABASE_URL)
+        async with engine.begin() as conn:
+            await conn.execute(
+                sqltext(
+                    "UPDATE incidents SET updated_at = now() - make_interval(mins => :m) "
+                    "WHERE incident_id = :i"
+                ),
+                {"m": int(hours * 60), "i": incident_id},
+            )
+        await engine.dispose()
+
+    asyncio.run(run())
+
+
+@live
+def test_the_reopen_window_closes_after_24_hours(api, headers):
+    """FR-M06-13. Past the window the dismissal is final.
+
+    409, not 403: the window closing is a fact about the incident, not about who
+    is asking, and no other user could succeed where this one failed.
+    """
+    inc = _create(api, headers, "HIGH")["incident_id"]
+    api.post(
+        f"/incidents/{inc}/transitions",
+        json={"to": "DISMISSED", "reason": "ANIMAL_VEHICLE"},
+        headers=headers["operator"],
+    )
+
+    _backdate_dismissal(inc, hours=25)
+
+    r = api.post(
+        f"/incidents/{inc}/transitions",
+        json={"to": "PENDING_VERIFICATION", "notes": "far too late"},
+        headers=headers["operator"],
+    )
+    assert r.status_code == 409
+    assert "window" in r.json()["detail"].lower()
+
+
+@live
+def test_the_reopen_window_is_still_open_just_inside_it(api, headers):
+    """The other side of the boundary — 23 hours must still work.
+
+    Asserting only the closed case would pass just as happily if the window were
+    accidentally zero.
+    """
+    inc = _create(api, headers, "HIGH")["incident_id"]
+    api.post(
+        f"/incidents/{inc}/transitions",
+        json={"to": "DISMISSED", "reason": "ANIMAL_VEHICLE"},
+        headers=headers["operator"],
+    )
+
+    _backdate_dismissal(inc, hours=23)
+
+    r = api.post(
+        f"/incidents/{inc}/transitions",
+        json={"to": "PENDING_VERIFICATION", "notes": "just in time"},
+        headers=headers["operator"],
+    )
+    assert r.status_code == 200
+    assert r.json()["reopened_at"] is not None

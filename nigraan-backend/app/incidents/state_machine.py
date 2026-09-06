@@ -65,10 +65,18 @@ TRANSITIONS: dict[tuple[IncidentStatus, IncidentStatus], set[UserRole]] = {
     (IncidentStatus.ACKNOWLEDGED, IncidentStatus.ON_SCENE): {UserRole.FIELD_GUARD},
     (IncidentStatus.ON_SCENE, IncidentStatus.RESOLVED): {UserRole.FIELD_GUARD},
     # ── Reopen ────────────────────────────────────────────────────────────────
-    # FR-M06-13: DISMISSED is not terminal for 24 hours. The window itself is
-    # enforced by the endpoint, which knows when the dismissal happened; this
-    # table only says the edge exists and who may take it.
-    (IncidentStatus.DISMISSED, IncidentStatus.PENDING_VERIFICATION): set(_CONTROL_ROOM),
+    # FR-M06-13: DISMISSED is not terminal for 24 hours. ADMIN is included here
+    # and nowhere else operational, because the requirement names all three
+    # roles explicitly — a mis-click on a real crime must be recoverable, and
+    # restricting who can undo it narrows the recovery path for no benefit.
+    #
+    # The window itself is enforced by the endpoint, which knows when the
+    # dismissal happened; this table only says the edge exists and who may
+    # take it.
+    (IncidentStatus.DISMISSED, IncidentStatus.PENDING_VERIFICATION): {
+        UserRole.ADMIN,
+        *_CONTROL_ROOM,
+    },
 }
 
 # Targets that require a bounded reason. Dismissal feeds the active-learning

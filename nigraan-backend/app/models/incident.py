@@ -99,6 +99,27 @@ class DismissalReason(str, enum.Enum):
     OTHER = "OTHER"
 
 
+class RejectionReason(str, enum.Enum):
+    """Why a guard declined an assignment (FR-M06-17, FR-M11-05).
+
+    **These values are a proposal, not a transcription.** Both requirements say
+    the reason must be "bounded", and no document in the chain enumerates the
+    set — so this is the one enum here invented rather than copied, and it wants
+    team confirmation before the guard app builds a picker on it.
+
+    It is stored on the `incident_events` row rather than on the incident: the
+    ERD has no column for it, and FR-M06-17 asks only that the rejection be
+    "recorded in `incident_events`". If analytics later needs to group by
+    reason, that is the point to add a column and a migration.
+    """
+
+    ALREADY_ENGAGED = "ALREADY_ENGAGED"
+    TOO_FAR = "TOO_FAR"
+    OFF_DUTY = "OFF_DUTY"
+    NEEDS_BACKUP = "NEEDS_BACKUP"
+    OTHER = "OTHER"
+
+
 class GuardOutcome(str, enum.Enum):
     """What the guard actually found.
 

@@ -53,7 +53,10 @@ SPEC_EDGES: dict[tuple[IncidentStatus, IncidentStatus], set[UserRole]] = {
     (S.DISPATCHED, S.DISMISSED): CONTROL,
     (S.ACKNOWLEDGED, S.ON_SCENE): {FG},
     (S.ON_SCENE, S.RESOLVED): {FG},
-    (S.DISMISSED, S.PENDING_VERIFICATION): CONTROL,
+    # FR-M06-13 names all three roles in prose. The diagram shows the edge but
+    # not who may take it, which is why this one is read from the requirement
+    # rather than the picture.
+    (S.DISMISSED, S.PENDING_VERIFICATION): {AD, OP, SC},
 }
 
 
@@ -142,8 +145,12 @@ def test_a_guard_may_reject_an_assignment_back_to_verified():
 
 
 def test_a_dismissal_can_be_reopened():
-    """FR-M06-13 — DISMISSED is not terminal for 24 hours."""
-    assert TRANSITIONS[(S.DISMISSED, S.PENDING_VERIFICATION)] == CONTROL
+    """FR-M06-13 — DISMISSED is not terminal for 24 hours.
+
+    The window itself is the endpoint's job; the table only says the edge exists
+    and that all three named roles may take it.
+    """
+    assert TRANSITIONS[(S.DISMISSED, S.PENDING_VERIFICATION)] == {AD, OP, SC}
 
 
 def test_resolved_is_the_only_terminal_state():
@@ -193,17 +200,24 @@ def test_a_guard_may_only_make_field_transitions():
     assert not [(f, t) for (f, t) in guard_edges if t is S.DISMISSED]
 
 
-def test_admin_holds_no_operational_authority():
-    """ADMIN appears only on the two system entry edges.
+def test_admin_holds_no_triage_or_dispatch_authority():
+    """ADMIN may create and may reopen — never verify, dismiss or dispatch.
 
-    An administrator manages users and cameras. Letting them verify or dispatch
-    would put someone with no video context in the decision path.
+    An administrator manages users and cameras; putting someone with no video
+    context into the decision path would be wrong. Reopening is the deliberate
+    exception, named by FR-M06-13: recovering a mis-click on a real crime is a
+    recovery action, not a judgement, and narrowing who can perform it narrows
+    the recovery path for no benefit.
     """
     admin_edges = {(f, t) for (f, t), roles in TRANSITIONS.items() if AD in roles}
     assert admin_edges == {
         (S.DETECTED, S.PENDING_VERIFICATION),
         (S.DETECTED, S.VERIFIED),
+        (S.DISMISSED, S.PENDING_VERIFICATION),
     }
+    for target in (S.VERIFIED, S.DISMISSED, S.DISPATCHED):
+        assert AD not in TRANSITIONS.get((S.PENDING_VERIFICATION, target), set())
+    assert AD not in TRANSITIONS[(S.VERIFIED, S.DISPATCHED)]
 
 
 # ── allowed_targets, which drives what a client renders ───────────────────────
