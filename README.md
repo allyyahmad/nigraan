@@ -59,9 +59,13 @@ git clone <repo> && cd nigraan
 make demo
 ```
 
-That builds the image, starts Postgres 15, Redis 7 (AOF on), MinIO, the API,
-the Celery worker and the Triage consumer, waits until **all six** report
-healthy, runs the migrations and prints the URLs. No `.env` needed — every value is already defaulted. Copy
+That builds the image, starts the whole stack — Postgres 15, Redis 7 (AOF on),
+MinIO, the API, the Celery worker, the Triage consumer, the escalation clock and
+the RTSP simulator — waits until **every service reports healthy**, runs the
+migrations and prints the URLs.
+
+*(The count is deliberately not written down here: it has changed twice in one
+phase, and a stale number is worse than none.)* No `.env` needed — every value is already defaulted. Copy
 `.env.example` to `.env` only to resolve a port collision.
 
 ```bash
@@ -163,8 +167,8 @@ Implementation is mid-flight: the backend has auth, incidents and cameras with t
 **`IMPLEMENTATION_PLAN.md` §1.2 holds the drift register (D1–D34)** — places where code disagrees with the documents.
 
 **Phase 1 is complete.** `git clone && make demo` reaches a migrated, seeded,
-healthy six-service stack with a working RS256 login — about two minutes cold,
-forty seconds warm. **470 tests pass in-container, none skipped.**
+healthy stack with a working RS256 login — about two minutes cold, forty
+seconds warm. **470 tests pass in-container, none skipped.**
 
 Closed: **D1–D11, D13–D19 and D25–D32** — every schema item, and every
 behavioural item the codebase review found. Still open, each scheduled to a

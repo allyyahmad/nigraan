@@ -1,10 +1,10 @@
 # Nigraan — Implementation Plan
 
-> **Version:** 3.7
+> **Version:** 3.8
 > **Date:** 2026-09-06
 > **Source-of-truth chain:** `IDEA.md` v1.3 → `SCOPE_v2.md` v2.3 → `SRS_v2.md` v2.5 → `MODULES_v2.md` v2.4 → `WORKFLOW_v2.md` v2.5 → `TECH_STACK_REVIEW.md` v1.2
 > **Supersedes:** v1.0 (2026-05-05), which planned the 30% milestone against the v2.0 document chain
-> **Status:** CURRENT — Phase 1 complete. **Phase 2 in progress: 2.0–2.5, 2.9, 2.10 done; 2.6 and 2.7 remain.**
+> **Status:** CURRENT — Phase 1 complete. **Phase 2 in progress: 2.0–2.6, 2.9, 2.10 done; only 2.7 remains.**
 
 ---
 
@@ -1232,6 +1232,55 @@ began refusing logins with a 429 that looks like a product bug. Resetting
 between tests keeps each test's traffic its own; `test_rate_limiting.py` still
 spends the budget inside one test and asserts the refusal.
 
+**Task 2.6 — the RTSP simulator.** MediaMTX serving seven camera paths, each
+publishing a generated scene through ffmpeg, and the seeded cameras now point at
+it: `enc::rtsp://rtsp:8554/cam-01` is an address something can actually read.
+
+- **`cam-08` is deliberately absent.** The seed marks it `OFFLINE`; serving it
+  anyway would make that status unfalsifiable, since every health check would
+  find a working stream behind it. Reading it returns `400`, which is what an
+  offline camera *is* — a configured address that does not answer.
+
+- **`runOnDemand`, not `runOnInit`.** ffmpeg starts when something reads the
+  path and stops ten seconds after the last reader leaves. Seven idle x264
+  encoders would be a strange standing cost for a fixture on a box whose CPU
+  budget SC-2 measures.
+
+- **A real clip wins if one is present.** Drop `rtsp/fixtures/cam-01.mp4` and it
+  is served instead of the synthetic scene, with no config change. That is the
+  route to demoing against real pilot footage (IDEA §R7). Nothing is committed —
+  `.gitignore` excludes the clips, because they are somebody's real CCTV and
+  carry both a licence and people who did not consent to being in this
+  repository.
+
+- **Only RTSP is enabled.** MediaMTX serves HLS, WebRTC, SRT and RTMP by
+  default; M02 speaks RTSP and the rest are ports for no benefit.
+
+> **The fixture set was silently useless, and measuring is the only reason we
+> know.** The first version drew the moving "person" with ffmpeg's `drawbox`.
+> It parses `x='mod(t*80,700)-60'` without complaint, draws the box, and then
+> evaluates the expression **once at initialisation** — so every stream was a
+> still frame with a rectangle in it. Scored through the real
+> `MotionStackBuilder`, busy cameras read **1.10** against **1.09** for quiet
+> ones: a simulator that satisfied "an RTSP endpoint exists" and exercised no
+> part of the gatekeeper, while looking entirely fine. `overlay` re-evaluates
+> per frame; busy cameras now read **3.69** against **1.09**.
+>
+> Nothing about "seven healthy RTSP streams" would have revealed this. The check
+> that did was scoring the streams with the code that has to consume them.
+
+**Verified for 2.6:** 11 tests, 7 of which need no simulator · `ffprobe` reports
+`h264 640x360 @ 10 fps` on a real path · `cam-08` returns 400 · a busy camera
+scores more than twice a quiet one through `MotionStackBuilder`, and
+`test_the_generator_uses_overlay_rather_than_drawbox` fails if anyone
+"simplifies" it back · `up --wait` exits 0 with every service healthy ·
+**616 pass in-container, 514 with nothing reachable** · ruff clean.
+
+**The service count is no longer written down in the README or
+`DEMO_SCRIPT.md`.** It changed twice in one phase — five, then six, now eight —
+and each time the two documents disagreed for a while. "Every service reports
+healthy" is both true and stable.
+
 ---
 
 ### Phase 2.5 — Operator client rebuild
@@ -1661,6 +1710,8 @@ direction for it to move.
 
 | **3.7** | **2026-09-06** | **Tasks 2.9 and 2.10 done — D20 closed.** Both escalation timers on a **separate `beat` container**, idempotent through the append-only event log rather than a new column, with the 90-second clock keyed on `updated_at` so FR-M06-04a's "the same rule applies after a guard declines" actually holds. `find_nearest_on_duty_guard()` is a deliberate stub: D33 means there is no duty state, so it returns `None` and routes to **FR-M06-04b**, which already covers "nobody could be assigned" — rather than guessing a guard, which would dispatch a real person on an ordering that means nothing while *looking* like it works. Session revocation replaces "revoked in fifteen minutes, live feed open indefinitely" with a revocation epoch, deleted refresh tokens, and sockets closed over pub/sub inside the five-second budget. **Two defects found by running rather than reading:** all 17 escalation tests passed while the deployed worker logged `Received unregistered task` — `up -d` had not recreated it, and unit tests calling the sweeps directly could never have seen it; and the first revocation epoch used `int(time.time())`, so **any token minted in the same second as a revocation survived its full fifteen minutes**, which for a lockout triggered by an attacker may be the attacker's own session. A third gap — the handshake honouring revocation, not just the HTTP path — was caught by a failing test. `tests/conftest.py` now resets the per-IP auth budget per test, since the suite is a denser client than the control room the 30/min limit was sized for | The escalation timers are the half of the lifecycle no human triggers, so nothing else would have noticed them not running. And "we revoked their access" has to be a verifiable claim rather than an assurance — which is why FR-M01-15 names the four fields and why the audit records the connection count |
 
+| **3.8** | **2026-09-06** | **Task 2.6 done — the RTSP simulator.** MediaMTX serving seven camera paths on demand, each generating a scene through ffmpeg, with the seeded cameras repointed at it so a seeded camera is one something can actually read. `cam-08` is deliberately unserved, so its `OFFLINE` status is a fact rather than an unfalsifiable flag. A real clip in `rtsp/fixtures/` takes precedence with no config change — the route to demoing against pilot footage (R7) — and nothing is committed, because the clips are somebody's CCTV. **The fixture set was silently useless at first**: `drawbox` accepts a moving-`x` expression, draws the box, and evaluates the expression once at initialisation, so every stream was a still frame with a rectangle in it. Scored through the real `MotionStackBuilder`, busy cameras read 1.10 against 1.09 for quiet ones; with `overlay` they read 3.69 against 1.09. **The service count is no longer written in the README or `DEMO_SCRIPT.md`** — it went five → six → eight inside one phase and the two documents disagreed each time | "Seven healthy RTSP streams" was true of the broken version. The only check that distinguished them was scoring the streams with the code that has to consume them — which is the same lesson as Phase 1's nine defects, arriving in a new place |
+
 ---
 
-*End of IMPLEMENTATION_PLAN.md v3.7 — 2026-09-06.*
+*End of IMPLEMENTATION_PLAN.md v3.8 — 2026-09-06.*

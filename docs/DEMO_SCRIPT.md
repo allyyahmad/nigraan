@@ -61,24 +61,25 @@ git clone <repo> && cd nigraan
 make demo
 ```
 
-That builds the image, starts Postgres 15, Redis 7 (AOF on), MinIO, the API,
-the Celery worker and the Triage consumer, waits until **all six report
-healthy**, runs the migrations, loads the seed data and prints the URLs.
+That builds the image, starts the whole stack — Postgres 15, Redis 7 (AOF on),
+MinIO, the API, the Celery worker, the Triage consumer, the escalation clock and
+the RTSP simulator — waits until **every service reports healthy**, runs the
+migrations, loads the seed data and prints the URLs.
 
 **Expected:** about two minutes cold, forty seconds warm.
 
 Then show the system is genuinely up rather than merely started:
 
 ```bash
-make ps        # six services, each (healthy) — not just "Up"
+make ps        # every service (healthy) — not just "Up"
 ```
 
 **What to say while it runs.** *"The health checks are per-service and real —
 Postgres answers `pg_isready`, Redis answers `PING`, the Celery worker answers
-an `inspect ping` addressed to its own hostname, and the Triage consumer is
-checked by asking **Redis** whether its consumer group still has a live reader
-— a process that is up but no longer reading is the failure that matters, and
-it is invisible to a `pgrep`. `make demo` does not
+an `inspect ping` addressed to its own hostname, MediaMTX answers its own API,
+and the Triage consumer is checked by asking **Redis** whether its consumer
+group still has a live reader — a process that is up but no longer reading is
+the failure that matters, and it is invisible to a `pgrep`. `make demo` does not
 return until every one of them passes. So if this command finishes, the stack
 works."*
 
