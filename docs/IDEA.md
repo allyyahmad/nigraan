@@ -2,8 +2,8 @@
 
 > **Tagline:** Edge-AI Surveillance for Bounded Premises
 > **Document type:** Idea Lock (Step 1 of project documentation)
-> **Version:** 1.2
-> **Date:** 2026-08-06
+> **Version:** 1.3
+> **Date:** 2026-09-05
 > **Status:** CURRENT — supersedes v1.0 (2026-05-04) following design review. Revision rationale in §20.
 
 ---
@@ -437,21 +437,21 @@ This `IDEA.md` is the **source-of-truth** for everything below it. No document i
 
 | Step | Document | Status |
 |---|---|---|
-| 1 | **`IDEA.md` v1.1** *(this doc)* | **CURRENT** |
-| 2 | `SCOPE_v2.md` | Realignment to v1.1 pending |
-| 3 | `SRS_v2.md` | Realignment to v1.1 pending |
-| 4 | `MODULES_v2.md` | Realignment to v1.1 pending |
-| 5 | `WORKFLOW_v2.md` | Realignment to v1.1 pending |
-| 6 | `TECH_STACK_REVIEW.md` | Realignment to v1.1 pending |
-| 7 | `IMPLEMENTATION_PLAN.md` | To be superseded by the next-phase plan |
-| 8 | `SDS_UPDATE_PLAN.md` | Re-run after the chain realigns |
-| 9 | **`DATA_PLAN.md`** *(new)* | Dataset roles, licences, access status, splitting discipline, self-collection protocol |
-| 10 | **`EVAL_PLAN.md`** *(new)* | Event-level matching rule, three-test-set protocol, false-alarm methodology, ablation design |
-| 11 | **`WBS.md`** *(new)* | Schedule with declared buffer and descope ladder |
-| 12 | **`PILOT_PLAN.md`** *(new)* | Consent template, install checklist, shadow-mode protocol, demo runbook |
-| 13 | **`RUNBOOK.md`** *(new)* | Operational recovery procedures |
-| 14 | **`SECURITY.md`** *(new)* | Threat model and consolidated security requirements |
-| 15 | **`ADR/`** *(new)* | Architecture decision records, including the backend decision (BDR-001) |
+| 1 | **`IDEA.md`** *(this doc)* | **CURRENT — source of truth** |
+| 2 | `SCOPE_v2.md` | **CURRENT** — realigned to IDEA v1.2 |
+| 3 | `SRS_v2.md` | **CURRENT** — realigned; holds the decision records |
+| 4 | `MODULES_v2.md` | **CURRENT** — realigned |
+| 5 | `WORKFLOW_v2.md` | **CURRENT** — realigned |
+| 6 | `TECH_STACK_REVIEW.md` | **CURRENT** — realigned |
+| 7 | `IMPLEMENTATION_PLAN.md` | **CURRENT** — the phased plan the team works from |
+| 8 | `SDS_UPDATE_PLAN.md` | **CURRENT** — change list for the Word SDS deliverable |
+| 9 | **`DATA_PLAN.md`** *(new)* | Dataset roles, licences, access status, splitting discipline, self-collection protocol. **Not yet written — blocks Phase 5** |
+| 10 | **`EVAL_PLAN.md`** *(new)* | Event-level matching rule, three-test-set protocol, false-alarm methodology, ablation design. **Not yet written — blocks Phase 5 and SC-1** |
+| 11 | **`WBS.md`** *(new)* | Schedule with declared buffer and descope ladder. **Largely absorbed:** the schedule lives in `SCOPE_v2.md` §23 and `IMPLEMENTATION_PLAN.md` §12, the buffer is Phase 7. **Only the descope ladder is still unwritten** |
+| 12 | **`PILOT_PLAN.md`** *(new)* | Consent template, install checklist, shadow-mode protocol, demo runbook. Not yet written |
+| 13 | **`RUNBOOK.md`** *(new)* | Operational recovery procedures. Not yet written |
+| 14 | **`SECURITY.md`** *(new)* | Threat model and consolidated security requirements. Not yet written |
+| 15 | *(Decision records)* | Held in `SRS_v2.md` **Appendix A** (BDR-001) and **Appendix B** (BDR-002 … BDR-009) — **not** a separate `ADR/` directory, so the chain stays at one file per artefact |
 
 ---
 
@@ -471,7 +471,8 @@ This `IDEA.md` is the **source-of-truth** for everything below it. No document i
 | | | **SC-1 revised** to event-level across three test sets; **SC-9 (false-alarm rate)** and **SC-10 (scene-bias ablation)** added; SC-2 capacity claim revised to a measured 8–12 cameras | Add the metric that determines deployability; make every claim falsifiable |
 | | | Closed active-learning loop (missed-detection reporting + guard outcomes); ownership rebalanced; operational tooling added to scope (§7, §12) | Dismissals alone bias the model toward precision; platform bottleneck removed from the critical path |
 | **1.2** | 2026-08-06 | **§5 rewritten as duties rather than surfaces**, with the operator/command relationship stated explicitly: the operator may dispatch directly, and Security Command is a coordination and oversight role rather than a mandatory relay (BDR-008) | The role table listed what each person *used* but not what they *do*, which let a two-gates-in-series reading stand — one that would have put a frequently off-site person on the critical path |
+| **1.3** | 2026-09-05 | **§19 document plan rewritten.** The `ADR/` directory this table mandated contradicted `SCOPE_v2.md` §24, which keeps the decision records inside the SRS; the SRS appendices win, so row 15 now points there and no `ADR/` is expected. Statuses corrected — six documents still marked "realignment pending" have been realigned. `WBS.md` recorded honestly: its schedule landed in `SCOPE_v2.md` §23 and the plan's §12, its buffer is plan Phase 7, and **only its descope ladder was outstanding** — now written as `IMPLEMENTATION_PLAN.md` §10.1. `DATA_PLAN.md` and `EVAL_PLAN.md` flagged as blocking Phase 5 | A source-of-truth document cannot leave the chain guessing which of two structures is authoritative, and eight of the fifteen rows were describing a state of the world eight months out of date |
 
 ---
 
-*End of IDEA.md — version 1.2, 2026-08-06.*
+*End of IDEA.md — version 1.3, 2026-09-05.*
