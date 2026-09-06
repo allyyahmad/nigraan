@@ -192,12 +192,18 @@ None were catchable by reading. Each was found within minutes of the relevant
 thing becoming easy to run — which is the case for having ranked the
 one-command startup the biggest risk in the repository.
 
-**Phase 2 is in progress.** The real-time spine is up: an authenticated
+**Phase 2 is complete.** The real-time spine is up: an authenticated
 Socket.IO server with role-gated rooms (2.1), the `detection` Redis Stream with
 a consumer group, and the Triage Agent running as its own process (2.2, 2.3).
 Publishing a detection creates a routed incident and lights up the operator
 socket, with no HTTP request in the path — and killing the consumer mid-flight
-loses nothing. **535 tests pass in-container.**
+loses nothing. The escalation timers run on Celery Beat, session revocation closes tokens
+and sockets inside five seconds, the GPU seam is in place behind two Protocols,
+and an RTSP simulator serves the seeded cameras so nothing needs a physical
+camera to develop against. **636 tests pass in-container.**
+
+The one piece deferred is the guard app holding a LAN socket through Android
+Doze (task 2.7b) — moved to 4.9, where it can be tested on a real handset.
 
 **The clients are the next problem.** The web client has no data layer beyond
 auth (plan §1.1a), and Phase 2.5 rebuilds the operator surface against the real

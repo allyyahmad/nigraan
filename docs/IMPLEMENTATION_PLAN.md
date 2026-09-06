@@ -1,10 +1,10 @@
 # Nigraan — Implementation Plan
 
-> **Version:** 3.8
+> **Version:** 3.9
 > **Date:** 2026-09-06
 > **Source-of-truth chain:** `IDEA.md` v1.3 → `SCOPE_v2.md` v2.3 → `SRS_v2.md` v2.5 → `MODULES_v2.md` v2.4 → `WORKFLOW_v2.md` v2.5 → `TECH_STACK_REVIEW.md` v1.2
 > **Supersedes:** v1.0 (2026-05-05), which planned the 30% milestone against the v2.0 document chain
-> **Status:** CURRENT — Phase 1 complete. **Phase 2 in progress: 2.0–2.6, 2.9, 2.10 done; only 2.7 remains.**
+> **Status:** CURRENT — Phase 1 complete. **Phase 2 complete** (2.7b moved to 4.9). Phase 2.5 next.
 
 ---
 
@@ -922,12 +922,18 @@ biggest risk in the repo, and it is now evidence rather than assertion.
 | 2.4 | `BinaryScreener` / `Tier2Classifier` Protocols + `HeuristicScreener` + `ScriptedClassifier` (§3.1) | The GPU seam exists |
 | 2.5 | `MotionStackBuilder` — 3-channel composite `[frame_t, abs(frame_t − frame_t−5), abs(frame_t − frame_t−10)]` | Feeds Tier-1 whichever impl is active |
 | 2.6 | **RTSP simulator** — MediaMTX + FFmpeg looping fixture clips as real RTSP endpoints | Development and demos need no cameras |
-| 2.7 ⚠ | **LAN service discovery for mobile** — mDNS or configured host, plus a foreground Socket.IO connection held by the guard app | BDR-009. **New work, not in the original estimate** — see the note below |
+| **2.7a** | **LAN discovery — the server half.** `/.well-known/nigraan.json` so a client can confirm what it found and learn the paths, plus an mDNS advertiser that refuses to announce an unreachable address | BDR-009, FR-M06-09a. **Done** |
+| **2.7b** → **4.9** | **LAN discovery — the client half.** Foreground Socket.IO connection held by the guard app through Android Doze and iOS background suspension | **Moved to 4.9**, where the guard app is rewired. See the note below |
 | 2.8 | **Priority-tiered routing** in the Triage consumer: CRITICAL auto-verify + auto-dispatch, HIGH to both queues, recall path | FR-M06-02a/02b |
 | 2.9 | **Two escalation timers** (60 s `PENDING_VERIFICATION`, 90 s `VERIFIED`) as Celery Beat sweeps, plus `UNASSIGNABLE` handling | FR-M06-04/04a/04b |
 | **2.10** | **Session revocation (D20)** — deactivate / lock / delete / role change blacklists the token in Redis **and force-closes the user's open sockets within 5 s**, with a `SESSION_REVOKED` audit row. The 5-minute socket re-authorisation of FR-M01-14 ships with 2.1, since it is the same handshake code; this task is the immediate half | FR-M01-13/14/15. **Was in no phase table at all** until v3.4, despite §1.3 claiming every open drift item had a home |
 
-> **⚠ Task 2.7 is new work with real unknowns.** BDR-009 makes the guard app hold a LAN Socket.IO connection to the edge server, which needs service discovery (mDNS, or a configured host as the fallback) and a foreground connection that survives Android Doze and iOS background suspension. This is the least predictable item in the plan: it depends on OS power-management behaviour that varies by device and vendor, and Expo's managed workflow constrains what can be done about it. **Budget 8–12 h and treat the estimate as soft.** If it proves intractable within Expo managed, the fallback is a short foreground-service ejection — decide that early rather than at the end.
+> **⚠ Task 2.7 was split, and the reason is that half of it cannot be verified here.**
+> BDR-009 needs two things: the server must be *findable*, and the guard app must *hold a connection*. The first is ordinary backend work with a testable failure mode — **2.7a, done**. The second depends on Android Doze and iOS background suspension, which vary by device and vendor and cannot be exercised from a container.
+>
+> Writing it now would mean shipping mobile code whose central claim — *it stays connected* — was untested, next to a guard app that is already scheduled for a rewire at **4.9**. So it moves there, where it can be run on a real handset against a real network. **Budget 8–12 h and treat the estimate as soft**; if it proves intractable inside Expo managed, the fallback is a short foreground-service ejection, and that call should be made early rather than at the end.
+>
+> **The configured-host path is complete without it.** A guard app given an address — typed once, or pushed by MDM — can already confirm the server and connect. mDNS only removes the typing.
 
 **Exit:** publishing a synthetic `DetectionEvent` to the stream creates an incident and lights up the operator dashboard in under a second. Killing and restarting the Triage consumer loses nothing (the group re-delivers unacked messages). **A guard device on the LAN receives a dispatch with the WAN interface disabled.**
 
@@ -1281,6 +1287,53 @@ scores more than twice a quiet one through `MotionStackBuilder`, and
 and each time the two documents disagreed for a while. "Every service reports
 healthy" is both true and stable.
 
+**Task 2.7a — LAN discovery, the server half. Phase 2 is complete.**
+
+BDR-009 exists because the one actor standing inside the perimeter had their
+notification path running through Google's cloud. On a partition the operator
+verified, command dispatched, and the guard was never told — E2's own fallback
+sentence gave it away: *"the sound in the control room is what reaches the
+on-site guard."* The contingency was shouting.
+
+A LAN socket only helps if the phone can find the server, and BDR-009 permits
+"mDNS **or** configured host". The two turned out to be very different jobs.
+
+- **`/.well-known/nigraan.json` is the load-bearing half**, and it works
+  everywhere. Given a host — typed once, pushed by MDM, or found by mDNS — the
+  app confirms it is talking to a Nigraan **edge** server rather than a captive
+  portal or the wrong site, and learns where the API and socket live. A
+  well-known URI rather than a path under `/api/v1`, because the client does not
+  yet know where the API is; unauthenticated, because it reads this *before* it
+  can log in.
+
+  It is therefore readable by anyone on the LAN, so it is deliberately dull: an
+  allow-list of eight fields, no counts, no internals, no names. A test asserts
+  the field set exactly, so anything added later has to be argued for.
+
+- **mDNS ships off by default, and that is not caution.** A container on
+  Docker's bridge network *can* join the multicast group — measured — but only
+  reaches the bridge, so it would advertise `172.18.0.x`. **A record pointing
+  somewhere unreachable is worse than no record**, because the client believes
+  it found the server and stops looking. So the advertiser refuses a loopback
+  address outright, warns loudly on Docker's `172.16/12` range, and requires an
+  explicit `LAN_HOST` — there is nothing sensible to guess, and the container's
+  own address is precisely the wrong answer.
+
+**2.7b — the client half — moved to task 4.9**, and the reasoning is recorded
+in the phase table. Holding a connection through Android Doze and iOS background
+suspension is device behaviour that cannot be exercised from a container.
+Writing it now would mean shipping mobile code whose central claim is untested,
+next to a guard app already scheduled for a rewire. The configured-host path is
+complete without it; mDNS only removes the typing.
+
+**Verified for 2.7a:** 20 tests, 18 of which need no stack · the endpoint
+answers unauthenticated · **the paths it advertises are followed and exercised**
+— a login through the returned `api_base` and an engine.io handshake through the
+returned `socket_path`, because a discovery document that is confidently wrong is
+worse than none · loopback and non-addresses are refused, Docker ranges warned ·
+a disabled advertiser registers nothing and stops cleanly · **636 pass
+in-container, 532 with nothing reachable** · ruff clean.
+
 ---
 
 ### Phase 2.5 — Operator client rebuild
@@ -1370,7 +1423,7 @@ That answers "show me your AI system" with something that works every single tim
 | 4.6 | Operator verify / dismiss at **equal interaction cost**, bounded dismissal reasons | FR-M07-06 |
 | 4.7 | **Missed-detection reporting** — operator flags something the pipeline missed, clip pulled from buffer | FR-M07-08 |
 | 4.8 | Command dashboard (M08) — Leaflet map, zone polygons, incident pins, dispatch to nearest guard. Builds on the restructured client from Phase 2.5 | FR-M08-01 |
-| 4.9 | **Rewire the guard app**: replace the mock `baseQuery`; align the three routes that never existed (`/incidents/my`, `/incidents/transition`, `/guards/panic`); rename `new_status → to` and `notes → reason`; move the id from body to path; **stop sending `actor_id`**; delete the client-side `GUARD_TRANSITIONS` copy of the state machine. The offline queue and `client_action_id` handling are already correct and reconcile against 1.12 | Workflow C4, FR-M11-08 |
+| 4.9 | **Rewire the guard app**: replace the mock `baseQuery`; align the three routes that never existed (`/incidents/my`, `/incidents/transition`, `/guards/panic`); rename `new_status → to` and `notes → reason`; move the id from body to path; **stop sending `actor_id`**; delete the client-side `GUARD_TRANSITIONS` copy of the state machine. The offline queue and `client_action_id` handling are already correct and reconcile against 1.12 | Workflow C4, FR-M11-08 · **plus 2.7b**: LAN discovery client and the foreground Socket.IO connection BDR-009 needs, moved here from Phase 2 so it can be tested on a real handset |
 
 > **On `actor_id`.** The mock contract puts the actor in the request body. The real
 > endpoint (1.11) takes it from the JWT and ignores any client-supplied value —
@@ -1712,6 +1765,8 @@ direction for it to move.
 
 | **3.8** | **2026-09-06** | **Task 2.6 done — the RTSP simulator.** MediaMTX serving seven camera paths on demand, each generating a scene through ffmpeg, with the seeded cameras repointed at it so a seeded camera is one something can actually read. `cam-08` is deliberately unserved, so its `OFFLINE` status is a fact rather than an unfalsifiable flag. A real clip in `rtsp/fixtures/` takes precedence with no config change — the route to demoing against pilot footage (R7) — and nothing is committed, because the clips are somebody's CCTV. **The fixture set was silently useless at first**: `drawbox` accepts a moving-`x` expression, draws the box, and evaluates the expression once at initialisation, so every stream was a still frame with a rectangle in it. Scored through the real `MotionStackBuilder`, busy cameras read 1.10 against 1.09 for quiet ones; with `overlay` they read 3.69 against 1.09. **The service count is no longer written in the README or `DEMO_SCRIPT.md`** — it went five → six → eight inside one phase and the two documents disagreed each time | "Seven healthy RTSP streams" was true of the broken version. The only check that distinguished them was scoring the streams with the code that has to consume them — which is the same lesson as Phase 1's nine defects, arriving in a new place |
 
+| **3.9** | **2026-09-06** | **Task 2.7a done — Phase 2 complete.** `/.well-known/nigraan.json` lets a guard's phone confirm it has found a Nigraan **edge** server and learn where the API and socket live, unauthenticated because it is read before login and therefore restricted to an eight-field allow-list a test enforces exactly. The mDNS advertiser ships **off**: a container on Docker's bridge network can join the multicast group — measured — but only reaches the bridge, so it would advertise `172.18.0.x`, and a record pointing somewhere unreachable is worse than none because the client stops looking. It refuses loopback, warns on Docker's `172.16/12`, and requires an explicit `LAN_HOST`. **Task 2.7 was split**: the client half — a foreground Socket.IO connection surviving Android Doze and iOS background suspension — **moves to 4.9**, where the guard app is rewired and it can be run on a real handset | Half of 2.7 had a testable failure mode and half did not. Shipping unverifiable mobile code next to a guard app already scheduled for a rewire would have meant a central claim — *it stays connected* — asserted rather than shown, which is the one habit this project has been trying to break. The configured-host path BDR-009 permits is complete without it |
+
 ---
 
-*End of IMPLEMENTATION_PLAN.md v3.8 — 2026-09-06.*
+*End of IMPLEMENTATION_PLAN.md v3.9 — 2026-09-06.*
