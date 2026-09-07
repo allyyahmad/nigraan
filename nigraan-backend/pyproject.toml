@@ -30,6 +30,15 @@ dependencies = [
   "cryptography>=42.0",
   "bcrypt>=4.1,<6.0",
   "python-multipart>=0.0.9,<1.0",
+  # Zone rule geometry (TECH_STACK_REVIEW §8.9). Intrusion is a
+  # point-in-polygon test against a camera-frame polygon (BDR-003,
+  # FR-M03-08), and Shapely does it correctly for concave rings and
+  # boundary cases that a hand-rolled ray cast gets subtly wrong.
+  #
+  # A runtime dependency, not part of the `pipeline` extra: the zone engine
+  # needs no model, which is the entire point of BDR-003 — the system raises
+  # genuine Intrusion alerts with no inference stack installed at all.
+  "shapely>=2.0,<3.0",
   "minio>=7.2,<8.0",
   "python-dotenv>=1.0,<2.0",
 ]

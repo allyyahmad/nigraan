@@ -47,6 +47,24 @@ class Settings(BaseSettings):
     # failures accumulated forever.
     FAILED_WINDOW_MINUTES: int = 10
 
+    # ── Zone rules (FR-M03-08, BDR-003) ───────────────────────────────────────
+    # **The timezone a zone schedule is written in.**
+    #
+    # "Restricted 22:00-06:00" means local wall-clock time — an operator setting
+    # an overnight window is thinking about when it is dark outside, not about
+    # UTC. Evaluating that window against UTC shifts it by five hours on a
+    # Karachi site: the zone would arm at 03:00 and disarm at 11:00, producing
+    # either constant false intrusions or none at all, and both look like a
+    # broken rule engine rather than a timezone bug.
+    #
+    # This is the same principle `celery_app` already states — times are stored
+    # and computed in UTC, and Asia/Karachi is the *schedule* timezone.
+    SITE_TIMEZONE: str = "Asia/Karachi"
+
+    # FR-M03-18's correlation window. A zone rule and the classifier firing for
+    # one real occurrence must produce one incident, not two.
+    ZONE_CORRELATION_WINDOW_SECONDS: int = 30
+
     # ── LAN discovery (BDR-009, FR-M06-09a) ───────────────────────────────────
     # How a guard's phone finds the edge server without a hard-coded address.
     # BDR-009 permits "mDNS **or** configured host", and the two have very
