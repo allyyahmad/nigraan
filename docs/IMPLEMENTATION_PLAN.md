@@ -1532,6 +1532,19 @@ fixture set still discriminates (busy 3.67 against quiet 1.08) and HLS serves ·
 the deployed Beat and worker escalated a planted incident with a null actor and
 `SYSTEM` role.
 
+**And a fourth, found by CI rather than locally.** The backend job installed
+`.[dev]` while the image installs `.[dev,pipeline]` — they diverged at task 2.0
+and nothing noticed, because every local run had numpy. In CI,
+`test_pipeline_seams.py` and `test_rtsp_simulator.py` failed to **collect**,
+taking 47 tests with them including the BDR-002/BDR-003 four-class boundary.
+
+Guarding the imports and skipping was the other option and it is worse: CI would
+have gone green while silently testing nothing, which is the same failure as the
+mock layer, the autouse fixture in `test_rate_limiting`, and a socket test that
+skipped every run. CI now installs what the image installs, and
+`tests/test_ci_parity.py` fails if the two lists diverge again — it runs in a
+checkout, so it runs in CI, which is exactly where the drift bites.
+
 **Still owed: a clean-slate run.** Every result above is against a stack whose
 volumes have accumulated for days. `make nuke && make demo` — migrations from an
 empty database, a fresh keypair, a consumer group created before anything is
