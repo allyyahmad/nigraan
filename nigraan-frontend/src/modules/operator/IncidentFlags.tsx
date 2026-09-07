@@ -1,4 +1,4 @@
-import { AlertTriangle, Clock, Crosshair, ShieldAlert, UserX } from "lucide-react";
+import { AlertTriangle, Clock, Crosshair, Layers, ShieldAlert, UserX } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import type { Incident } from "@/types";
@@ -20,6 +20,9 @@ import { canRecall, hasMeaningfulConfidence, isRuleRaised, sourceLabel } from ".
  *   already dispatched. The Recall action is required while it holds.
  * - **`unassignable`** (FR-M06-04b) — escalation found nobody. Not "dispatch
  *   pending": nobody is coming.
+ * - **`contributing_sources`** (FR-M03-18) — a zone rule and the classifier
+ *   both fired for one occurrence and the duplicate was suppressed. Two
+ *   independent mechanisms agreeing is stronger evidence than either alone.
  */
 
 const chip = "inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[10px] font-semibold";
@@ -37,6 +40,26 @@ export const IncidentFlags = ({ incident, className }: { incident: Incident; cla
     flags.push(
       <span key="src" className={cn(chip, "bg-muted text-muted-foreground")}>
         {sourceLabel(incident.source)}
+      </span>,
+    );
+  }
+
+  // FR-M03-18. A zone rule and the classifier both fired for one real
+  // occurrence, and M03 suppressed the duplicate rather than raising two
+  // incidents. Worth showing: two independent mechanisms agreeing is stronger
+  // evidence than either alone, and an operator triaging a queue should be able
+  // to see which rows have it.
+  const corroborating = (incident.contributing_sources ?? []).filter((s) => s !== incident.source);
+  if (corroborating.length > 0) {
+    flags.push(
+      <span
+        key="corroborated"
+        className={cn(chip, "bg-success/15 text-success")}
+        title={`One occurrence, confirmed by ${corroborating
+          .map(sourceLabel)
+          .join(" and ")} as well (FR-M03-18)`}
+      >
+        <Layers className="h-3 w-3" /> Corroborated
       </span>,
     );
   }
