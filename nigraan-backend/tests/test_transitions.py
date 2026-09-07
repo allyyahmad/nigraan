@@ -889,3 +889,56 @@ def test_the_dead_user_create_schema_is_gone():
     import app.schemas.auth as auth_schemas
 
     assert not hasattr(auth_schemas, "UserCreate")
+
+
+# ── The transition must be announced, not only recorded ───────────────────────
+
+
+@live
+async def test_a_transition_emits_incident_status_changed(api, headers):
+    """FR-M06-07 and `MODULES_v2.md` §M06.
+
+    **Found by an end-to-end probe, not by this suite.** `RealtimeEmitter`
+    had an `incident_status_changed` method and nothing in the codebase called
+    it: transitions were committed and audited, and no client was ever told. One
+    operator verifying an incident left every other screen stale until something
+    unrelated triggered a refetch — invisible to a single-client test, and
+    invisible to reading the router, because the absence of a call is not
+    something the eye catches.
+    """
+    import asyncio
+
+    import socketio
+
+    incident = _create(api, headers, "HIGH")
+    incident_id = incident["incident_id"]
+
+    client = socketio.AsyncClient(reconnection=False)
+    seen: list[dict] = []
+    client.on("incident:status_changed", lambda data: seen.append(data))
+    await client.connect(
+        E2E_URL.replace("/api/v1", ""),
+        auth={"token": headers["operator"]["Authorization"].removeprefix("Bearer ")},
+        socketio_path="/socket.io",
+        wait_timeout=10,
+    )
+
+    try:
+        r = api.post(
+            f"/incidents/{incident_id}/transitions",
+            json={"to": "VERIFIED"},
+            headers=headers["operator"],
+        )
+        assert r.status_code == 200, r.text
+
+        for _ in range(50):  # up to 5 s
+            if any(e["incident_id"] == incident_id for e in seen):
+                break
+            await asyncio.sleep(0.1)
+
+        mine = [e for e in seen if e["incident_id"] == incident_id]
+        assert mine, "the transition was committed but never announced"
+        assert mine[0]["status"] == "VERIFIED", mine[0]["status"]
+    finally:
+        if client.connected:
+            await client.disconnect()
