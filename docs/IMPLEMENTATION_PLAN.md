@@ -1,6 +1,6 @@
 # Nigraan — Implementation Plan
 
-> **Version:** 3.10
+> **Version:** 3.11
 > **Date:** 2026-09-06
 > **Source-of-truth chain:** `IDEA.md` v1.3 → `SCOPE_v2.md` v2.3 → `SRS_v2.md` v2.5 → `MODULES_v2.md` v2.4 → `WORKFLOW_v2.md` v2.5 → `TECH_STACK_REVIEW.md` v1.2
 > **Supersedes:** v1.0 (2026-05-05), which planned the 30% milestone against the v2.0 document chain
@@ -1476,6 +1476,68 @@ clean.
 - Notifications are **session-scoped**, fed by the socket. The `notifications`
   table and its fan-out are task 4.10.
 
+### End-to-end verification before Phase 3 — 2026-09-06
+
+Everything built through Phase 2.5, exercised by running it rather than reading
+it. Two probes walked the system as a client would: **45 REST checks** (auth for
+all five roles, the full lifecycle through every legal edge, every illegal one,
+idempotency, input validation) and **24 spine checks** (detection → triage →
+socket, priority routing, guard isolation, revocation, stream durability).
+
+**One real defect, and it was invisible to both reading and the test suite.**
+
+> **`incident:status_changed` was never emitted.** `RealtimeEmitter` had the
+> method; nothing in the codebase called it. Transitions were committed, audited
+> and returned correctly — and no client was ever told. One operator verifying
+> an incident left every other screen stale until something unrelated triggered
+> a refetch.
+>
+> It survived a 636-test suite because every test drove one client and checked
+> its own response. It survived reading because **the absence of a call is not
+> something the eye catches** — the emitter existed, was well-documented, and
+> looked wired. Only a probe holding a socket open while a *different* request
+> transitioned an incident could see it.
+>
+> Fixed in the transitions endpoint: emitted after the commit, never before, and
+> a failed emit does not fail the transition. Guarded by
+> `test_a_transition_emits_incident_status_changed`, **mutation-checked** —
+> removing the emit fails the test, restoring it passes.
+
+**Two defects of my own, found the same way:**
+
+- **`contributing_sources` was rendered nowhere.** Task 2.5.5 names six fields
+  and the plan recorded six as done; the surface had five. Found by grepping the
+  production bundle for each field rather than trusting the record. FR-M03-18
+  suppresses a duplicate when a zone rule and the classifier both fire, and two
+  independent mechanisms agreeing is stronger evidence than either alone — so it
+  now shows as **Corroborated**, naming the other source.
+
+- **A frontend test asserted a data distribution, not a property.** It required
+  six distinct statuses among the first hundred incidents, which held against a
+  fresh seed and stopped holding the moment the probes created incidents in
+  bulk. Rewritten to filter each of the eight statuses and assert the API accepts
+  them — the question it was actually asking.
+
+**One property confirmed by accident, and worth keeping.** The host restarted
+between sessions with Docker stopped. On restart **all eight services came back
+healthy unattended** — `restart: unless-stopped` doing its job, exercised for
+the first time. `alembic check` then reported no model drift, so the schema and
+the ORM still agree after four migrations.
+
+**Verified:** backend **637 pass** with the stack up, **532 pass / 105 skipped**
+with nothing reachable, ruff clean, no alembic drift · frontend **0 typecheck
+errors, 15 tests, build succeeds, 3 lint errors** (all pre-existing, all in
+files untouched since) · REST probe **45/45** · spine probe **24/24** · the RTSP
+fixture set still discriminates (busy 3.67 against quiet 1.08) and HLS serves ·
+the deployed Beat and worker escalated a planted incident with a null actor and
+`SYSTEM` role.
+
+**Still owed: a clean-slate run.** Every result above is against a stack whose
+volumes have accumulated for days. `make nuke && make demo` — migrations from an
+empty database, a fresh keypair, a consumer group created before anything is
+published — is the one path this verification did not cover, and it is the Phase
+1 exit criterion. It needs a deliberate destroy of the four named volumes.
+
 ---
 
 ### Phase 3 — Zone rules end-to-end ⭐
@@ -1868,6 +1930,8 @@ direction for it to move.
 
 | **3.10** | **2026-09-06** | **Phase 2.5 complete — the operator dashboard reads the API.** The mock layer is deleted rather than disabled; types are **generated** from the live OpenAPI document instead of hand-mirrored (the old file said "Do NOT diverge" and carried a `person_id` the API has never returned); login follows the real contract of tokens-then-`/auth/me`; the socket invalidates the RTK Query cache rather than feeding a parallel queue; and the six previously-unmodelled fields — `source`, `weapon_signal`, `is_stale`, `auto_verified`, `contributing_sources`, `unassignable` — finally have a surface. **Three client-side implementations of FR-M06-02 were found and deleted**, one of which invented CRITICAL at 0.95 confidence, which the server never does. Three fabrications removed: a synthesised incident timeline, six services at "99.98 % uptime" that nothing measured, and a four-camera Re-ID trail for a person and a capability that do not exist. **Two defects found by building against the real thing:** a Recall button offered where the state machine has no edge (it would have 409'd on every auto-verified incident, which today is all of them), and **`401`/`403` inverted** — FastAPI answers a *missing* credential with 403, so a signed-out operator would have been sent to a permission-denied screen. New drift item **D35**: `CameraOut` exposes no safe way to address a camera's video stream | The client had been built against a fixture that was easier to satisfy than the contract, and every disagreement between them was invisible because both sides type-checked. Generating the types removes the class of bug rather than the instances |
 
+| **3.11** | **2026-09-06** | **End-to-end verification before Phase 3.** Two probes walked the whole system as a client — 45 REST checks and 24 spine checks — and found what 636 tests and several readings had not: **`incident:status_changed` was never emitted.** The emitter had the method and nothing called it, so transitions committed correctly and no client was ever told; one operator verifying an incident left every other screen stale. It survived the suite because every test drove one client and checked its own response, and survived reading because the absence of a call is not something the eye catches. Fixed, and guarded by a **mutation-checked** regression test. Two further defects of my own: **`contributing_sources` was rendered nowhere** despite task 2.5.5 naming six fields and the plan recording six as done — found by grepping the production bundle for each field rather than trusting the record — and a frontend test that asserted a data distribution rather than a property, which passed on a fresh seed and failed once the probes created incidents in bulk. Also confirmed by accident: after a host restart with Docker stopped, **all eight services recovered unattended**, and `alembic check` reports no model drift | The one bug worth the whole exercise was cross-client: two processes, one holding a socket while the other made a request. No single-client test can see it, and no amount of reading the emitter reveals that nobody calls it. A clean-slate `make nuke && make demo` is still owed — every result here is against volumes that have accumulated for days |
+
 ---
 
-*End of IMPLEMENTATION_PLAN.md v3.10 — 2026-09-06.*
+*End of IMPLEMENTATION_PLAN.md v3.11 — 2026-09-06.*
