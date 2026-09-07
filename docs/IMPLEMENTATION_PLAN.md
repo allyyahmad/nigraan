@@ -4,7 +4,7 @@
 > **Date:** 2026-09-06
 > **Source-of-truth chain:** `IDEA.md` v1.3 → `SCOPE_v2.md` v2.3 → `SRS_v2.md` v2.5 → `MODULES_v2.md` v2.4 → `WORKFLOW_v2.md` v2.5 → `TECH_STACK_REVIEW.md` v1.2
 > **Supersedes:** v1.0 (2026-05-05), which planned the 30% milestone against the v2.0 document chain
-> **Status:** CURRENT — Phase 1 complete. **Phase 2 complete** (2.7b moved to 4.9). **Phase 2.5 complete.** Phase 3 next.
+> **Status:** CURRENT — Phase 1 complete. **Phase 2 complete** (2.7b moved to 4.9). **Phase 2.5 complete. Phase 3 in progress: 3.1, 3.2, 3.3, 3.7 done.**
 
 ---
 
@@ -1577,6 +1577,73 @@ This is the phase that makes the system real without any trained model.
 > *"I'll draw a restricted zone on this camera and set it active for the current hour. Now watch the feed — someone steps inside, and the alert fires in about a second. Note what did **not** happen: no model ran. Intrusion is a fact about a person, a place and a time, so we detect it with a rule. It's faster, it's explainable, and it's deterministic — which is exactly what you want in a live demo."*
 
 That answers "show me your AI system" with something that works every single time, which no trained classifier can promise.
+
+### Phase 3 progress
+
+**Tasks 3.1, 3.2, 3.3 and 3.7 done — Intrusion works, with no model in the
+path.** Publishing a zone match produces an incident carrying
+`source = ZONE_RULE`, `crime_class = Intrusion`, `confidence = 0.0` and the
+zone's own priority, through the deployed consumer.
+
+- **3.2 — `ScheduleMatcher`.** The whole difficulty is midnight and timezone.
+  `22:00-06:00` is the night shift, the window everyone will actually configure,
+  and it fails a naive `start <= now <= end`. Getting the *day* right matters
+  more: at Tuesday 03:00 the armed window is **Monday's**, so the matcher looks
+  back at yesterday's entry — asking whether Tuesday is listed silently disarms
+  every zone at midnight. And the window is wall-clock time at the site:
+  evaluating a Karachi zone against UTC arms it at 03:00 and disarms it at
+  11:00. `SITE_TIMEZONE` makes explicit what `celery_app` already assumed.
+
+- **3.1 — `ZoneRuleEngine`.** Shapely point-in-polygon against the **ground
+  point**, not the box centre. A standing person's box centre is their chest,
+  and on any camera not looking straight down it projects well inside a boundary
+  they are standing outside of — so a centre-based zone fires early on approach
+  and keeps firing after they leave, which reads as a jittery rule rather than a
+  wrong reference point. Prepared geometry, because the budget is 1 ms and the
+  engine runs per person per frame.
+
+- **3.3 — publishing, and mostly *not* publishing.** A person standing still is
+  matched at frame rate; without suppression that is six hundred incidents a
+  minute and the queue is destroyed by the feature working correctly. `SET NX EX`
+  claims the window atomically — a get-then-set would let two frames a
+  millisecond apart both publish. FR-M03-18's cross-source half is there too:
+  a classifier firing inside the window marks the incident **corroborated**,
+  which is what the operator surface renders.
+
+- **3.7 — CRUD and hot-reload.** Five routes, soft deletes so incidents keep a
+  resolvable `zone_id`, every mutation audited and announced on `config:pipeline`
+  inside the **5 seconds** FR-M07-09 and FR-M13-04 both demand. Pub/sub rather
+  than a stream, for BDR-004's own reason: a config change is worthless if stale,
+  and a process that was not running reads the database when it starts. The
+  message carries no configuration — the subscriber re-reads, so a missed
+  message cannot leave a stale polygon armed forever.
+
+- **FR-M06-02's per-zone priority override landed with it.** The stub note in
+  `priority.py` said it would arrive in Phase 3, and it has: the consumer reads
+  the zone's `default_priority`, falling back to HIGH when the zone has been
+  deleted — an intrusion whose zone is gone is still an intrusion, and dropping
+  it to LOW because the configuration moved is the wrong direction to fail in.
+
+**Verified:** 65 new tests · both mutation-checked — replacing the midnight
+lookback with "today" fails three tests, and using the box centre instead of the
+ground point fails three more · end-to-end through the **deployed** consumer,
+where a MEDIUM zone produces a MEDIUM incident rather than the HIGH default ·
+the 5-second budget measured with a real subscriber on the channel · **703 pass**
+in-container, ruff clean.
+
+> **The restart trap bit a second time, and is now fixed.** `make restart` was
+> `api worker` — written before the `triage` and `beat` services existed. The
+> API runs `--reload` and picks up edits; the others do not, and
+> `docker compose up -d` will not recreate a container whose *configuration* is
+> unchanged. That silently produced two wrong results: task 2.9's escalation
+> tasks were "unregistered" against a worker predating them, and a zone event
+> took the default priority against a consumer predating the per-zone lookup.
+> Both times the code was right and the running process was old.
+
+**Remaining in Phase 3:** 3.4 (Bouncer 3 optical-flow chaos), 3.5
+(`PipelineRunner`, which is where the config subscriber gets wired to an actual
+engine reload), 3.6 (the operator zone editor, which also needs
+`/cameras/{id}/snapshot`), 3.8 (gatekeeper metrics).
 
 ---
 

@@ -80,8 +80,18 @@ down:
 stop:
 	$(COMPOSE) stop
 
+# **Every service that runs application code**, not just the two that existed
+# when this target was written.
+#
+# The API runs uvicorn with `--reload` and picks up an edit on its own. The
+# worker, the triage consumer and Beat do not — and `docker compose up -d` will
+# not recreate a container whose *configuration* is unchanged, so editing
+# consumer code and running `up -d` leaves the old code running. That has
+# silently produced two wrong test results: task 2.9's escalation tasks were
+# "unregistered" against a worker that predated them, and a zone event took the
+# default priority against a consumer that predated the per-zone lookup.
 restart:
-	$(COMPOSE) restart api worker
+	$(COMPOSE) restart api worker triage beat
 
 ps:
 	$(COMPOSE) ps
