@@ -46,12 +46,14 @@ app.add_middleware(
 from app.auth.router import router as auth_router  # noqa: E402
 from app.cameras.router import router as cameras_router  # noqa: E402
 from app.incidents.router import router as incidents_router  # noqa: E402
+from app.zones.router import router as zones_router  # noqa: E402
 
 API_PREFIX = "/api/v1"
 
 app.include_router(auth_router, prefix=API_PREFIX)
 app.include_router(incidents_router, prefix=API_PREFIX)
 app.include_router(cameras_router, prefix=API_PREFIX)
+app.include_router(zones_router, prefix=API_PREFIX)
 
 # ── Real-time ──────────────────────────────────────────────────────────────────
 # Mounted rather than wrapped. `socketio.ASGIApp(sio, other_asgi_app=app)` is the
