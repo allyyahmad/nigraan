@@ -1,10 +1,10 @@
 # Nigraan — Implementation Plan
 
-> **Version:** 3.3
-> **Date:** 2026-09-05
+> **Version:** 3.11
+> **Date:** 2026-09-06
 > **Source-of-truth chain:** `IDEA.md` v1.3 → `SCOPE_v2.md` v2.3 → `SRS_v2.md` v2.5 → `MODULES_v2.md` v2.4 → `WORKFLOW_v2.md` v2.5 → `TECH_STACK_REVIEW.md` v1.2
 > **Supersedes:** v1.0 (2026-05-05), which planned the 30% milestone against the v2.0 document chain
-> **Status:** CURRENT — Phase 1 complete, Phase 2 next. Document-chain audit applied at v3.3.
+> **Status:** CURRENT — Phase 1 complete. **Phase 2 complete** (2.7b moved to 4.9). **Phase 2.5 complete.** Phase 3 next.
 
 ---
 
@@ -129,6 +129,7 @@ Every row is a defect against the locked chain. **These are Phase 1; nothing els
 | **D32** | `models/incident.py`, `cameras/router.py`, `schemas/auth.py` | `IncidentEvent.actor_id` is a bare UUID and takes a magic `UUID(int=0)` for system actions; two unhandled `500`s (malformed `camera_id` filter, dispatch to a non-existent guard); `UserOut` omits `language`; `UserCreate` exists with no endpoint | FK on `actor_id`; `4xx` for bad input; `language` exposed; user management or the dead schema removed | ERD §7.1; a 500 on user input is a defect in any case |
 | **D33** | `models/user.py`, ERD §7.1 | **No on-duty field on `USER`** | Duty state, and a position or zone assignment | FR-M06-02a dispatches CRITICAL "to the nearest **on-duty** guard"; FR-M06-04a auto-assigns "the nearest **on-duty** guard"; FR-M06-04b flags `UNASSIGNABLE` when none is found. **Three requirements depend on a roster the ERD never modelled** — and the guard app already has a duty toggle posting to `/guards/duty-status`, an endpoint that does not exist. Blocks auto-dispatch, which is why the CRITICAL fast path currently stops at `VERIFIED` |
 | **D34** | `nigraan-frontend/src/store/baseApi.ts`, `.env.example` | `baseUrl` is `http://localhost:8000` — the API serves every route under `/api/v1`, so **every** web request 404s | `http://localhost:8000/api/v1` | Backend `app/main.py`. Undetected because `VITE_USE_MOCKS` defaults to **true**, so no request had ever left the browser. **Fixed** while writing `DEMO_SCRIPT.md` §1; flipping the mocks default is Phase 2.5 |
+| **D35** | `schemas/camera.py`, `cameras/router.py` | `CameraOut` exposes no way to address a camera's video stream | A safe `stream_key` (or playback URL) the HLS gateway understands | M07-R1 puts HLS on the focused camera view and `TECH_STACK_REVIEW` §6.9 agrees; the simulator now serves HLS and `useHls` is wired. `rtsp_url_encrypted` carries credentials and must never reach a browser, and deriving a path from a naming convention would work against the simulator and break against real cameras. **Found at 2.5** |
 
 > **On D24 and D25-D32 — the register had a blind spot, twice.** It was built by
 > diffing the *existing models* against the documents. That method cannot see two
@@ -827,11 +828,23 @@ minutes cold, forty seconds warm. **470 tests pass in-container, none skipped.**
 **Closed:** D1–D11, D13–D19 and D25–D32 — every schema item, and every
 behavioural item the review found.
 
-**Deliberately open, each with a home:** **D12** Socket.IO (Phase 2) · **D20**
-session revocation · **D21–D23** assistant locality, export privacy, evidence
-backup (Phase 6) · **D24** six ERD tables, each scheduled to the phase that
-fills them · **D33** the duty roster, which blocks auto-dispatch and is why the
-CRITICAL fast path stops at `VERIFIED`.
+**Closed in Phase 2:** **D12** Socket.IO (task 2.1) · **D20** session revocation
+(task 2.10) · **D34** the web client's API base path.
+
+**Still open, each with a home — and as of v3.4 that claim is true.**
+**D21** assistant locality (**6.11**) · **D22** export privacy (**5.11**) ·
+**D23** evidence backup (Phase 6) · **D24** six ERD tables, each scheduled to
+the phase that fills them · **D33** the duty roster, which blocks auto-dispatch,
+is why the CRITICAL fast path stops at `VERIFIED`, and is why every 90-second
+escalation currently resolves to `UNASSIGNABLE`.
+
+> Three of those had no task row when Phase 2 opened. D20 appeared in no phase
+> table at all; D21 was assumed covered by 6.3, which answers a different
+> question; and D22 depended on an active-learning export that §9 asserted a
+> property of and no phase built. The sentence above had been true when it was
+> written and quietly stopped being true — the same failure as the five
+> `IDEA.md` §19 deliverables, found the same way: by checking rather than
+> re-reading.
 
 **Nine defects surfaced during this phase, and they were all one species: code
 that had never been executed against a real dependency, a real database or a
@@ -906,19 +919,421 @@ biggest risk in the repo, and it is now evidence rather than assertion.
 | 2.1 | Socket.IO server with **handshake JWT auth**; rooms derived from role; guards see only their own dispatches (D12) | FR-M01-08 |
 | 2.2 | Redis **Streams** `detection` + consumer group; **dedicated Triage consumer process** (not in a web worker) | FR-M06-01, BDR-004 |
 | 2.3 | Triage consumer: event → priority → `Incident` row → Socket.IO emit. Idempotent on stream-message id | Detection becomes an incident, live |
+| 2.0 ⚠ | **Add the `pipeline` extra to the Dockerfile's install** — `pip install -e ".[dev,pipeline]"` | onnxruntime and opencv were moved out of the default install in Phase 1 because nothing imported them; **2.4 and 2.5 below are the first code that imports them**, so this runs immediately before 2.4 — not at the top of the phase, where it would re-add ~190 MB to every rebuild during 2.1–2.3, which need none of it, or it will fail on `ModuleNotFoundError` |
 | 2.4 | `BinaryScreener` / `Tier2Classifier` Protocols + `HeuristicScreener` + `ScriptedClassifier` (§3.1) | The GPU seam exists |
-| 2.0 ⚠ | **Add the `pipeline` extra to the Dockerfile's install** — `pip install -e ".[dev,pipeline]"` | onnxruntime and opencv were moved out of the default install in Phase 1 because nothing imported them; the first task here that touches inference must turn them back on, or it will fail on `ModuleNotFoundError` |
 | 2.5 | `MotionStackBuilder` — 3-channel composite `[frame_t, abs(frame_t − frame_t−5), abs(frame_t − frame_t−10)]` | Feeds Tier-1 whichever impl is active |
 | 2.6 | **RTSP simulator** — MediaMTX + FFmpeg looping fixture clips as real RTSP endpoints | Development and demos need no cameras |
-| 2.7 ⚠ | **LAN service discovery for mobile** — mDNS or configured host, plus a foreground Socket.IO connection held by the guard app | BDR-009. **New work, not in the original estimate** — see the note below |
+| **2.7a** | **LAN discovery — the server half.** `/.well-known/nigraan.json` so a client can confirm what it found and learn the paths, plus an mDNS advertiser that refuses to announce an unreachable address | BDR-009, FR-M06-09a. **Done** |
+| **2.7b** → **4.9** | **LAN discovery — the client half.** Foreground Socket.IO connection held by the guard app through Android Doze and iOS background suspension | **Moved to 4.9**, where the guard app is rewired. See the note below |
 | 2.8 | **Priority-tiered routing** in the Triage consumer: CRITICAL auto-verify + auto-dispatch, HIGH to both queues, recall path | FR-M06-02a/02b |
 | 2.9 | **Two escalation timers** (60 s `PENDING_VERIFICATION`, 90 s `VERIFIED`) as Celery Beat sweeps, plus `UNASSIGNABLE` handling | FR-M06-04/04a/04b |
+| **2.10** | **Session revocation (D20)** — deactivate / lock / delete / role change blacklists the token in Redis **and force-closes the user's open sockets within 5 s**, with a `SESSION_REVOKED` audit row. The 5-minute socket re-authorisation of FR-M01-14 ships with 2.1, since it is the same handshake code; this task is the immediate half | FR-M01-13/14/15. **Was in no phase table at all** until v3.4, despite §1.3 claiming every open drift item had a home |
 
-> **⚠ Task 2.7 is new work with real unknowns.** BDR-009 makes the guard app hold a LAN Socket.IO connection to the edge server, which needs service discovery (mDNS, or a configured host as the fallback) and a foreground connection that survives Android Doze and iOS background suspension. This is the least predictable item in the plan: it depends on OS power-management behaviour that varies by device and vendor, and Expo's managed workflow constrains what can be done about it. **Budget 8–12 h and treat the estimate as soft.** If it proves intractable within Expo managed, the fallback is a short foreground-service ejection — decide that early rather than at the end.
+> **⚠ Task 2.7 was split, and the reason is that half of it cannot be verified here.**
+> BDR-009 needs two things: the server must be *findable*, and the guard app must *hold a connection*. The first is ordinary backend work with a testable failure mode — **2.7a, done**. The second depends on Android Doze and iOS background suspension, which vary by device and vendor and cannot be exercised from a container.
+>
+> Writing it now would mean shipping mobile code whose central claim — *it stays connected* — was untested, next to a guard app that is already scheduled for a rewire at **4.9**. So it moves there, where it can be run on a real handset against a real network. **Budget 8–12 h and treat the estimate as soft**; if it proves intractable inside Expo managed, the fallback is a short foreground-service ejection, and that call should be made early rather than at the end.
+>
+> **The configured-host path is complete without it.** A guard app given an address — typed once, or pushed by MDM — can already confirm the server and connect. mDNS only removes the typing.
 
 **Exit:** publishing a synthetic `DetectionEvent` to the stream creates an incident and lights up the operator dashboard in under a second. Killing and restarting the Triage consumer loses nothing (the group re-delivers unacked messages). **A guard device on the LAN receives a dispatch with the WAN interface disabled.**
 
 **Demo:** *"Watch — I publish a detection, and the alert appears on the operator screen, the guard's phone buzzes, and the audit trail records who saw it when. Now I kill the consumer mid-flight and restart it; nothing is lost."* The restart is worth rehearsing — durability is hard to assert and easy to show.
+
+### Phase 2 progress
+
+**Task 2.1 — the real-time spine is authenticated. D12 closed.** A Socket.IO
+server mounted at `/socket.io`, refusing any handshake that does not carry a
+valid token, and placing every accepted socket in exactly the rooms its identity
+earns: `role:{ROLE}`, plus `guard:{user_id}` for field guards.
+
+- **Three files, split along the module boundary.** `app/auth/socket_auth.py`
+  (M01) validates and derives rooms and imports no `socketio` at all, so that
+  logic is testable without a server, a loop or a client. `app/realtime/`
+  holds the server, and is the only place in the codebase that imports
+  `socketio`. The emitter lands with 2.3 in `app/incidents/`, per MODULES §M06.
+  `app/realtime/` is not named in MODULES — it is infrastructure both M01 and
+  M06 need and neither should own, and having M01 import M06's emitter to reach
+  the server would be worse.
+
+- **The client manager is `AsyncRedisManager`, and that is load-bearing.**
+  BDR-004 puts the Triage consumer in its own process. An in-process manager
+  would deliver its `incident:created` to the zero sockets that process holds —
+  and an emit to nobody raises nothing, so the system would look healthy and
+  never alert. `test_an_emit_from_another_process_reaches_a_connected_socket`
+  exists to make that failure loud.
+
+- **The role comes from the database row, not the token's role claim.** A token
+  minted before a demotion carries the old role for up to fifteen minutes. Read
+  the row and a demotion takes effect at the next handshake or the next sweep.
+
+- **FR-M01-14 shipped with it**, because it is the same handshake code: a
+  five-minute sweep re-validates every socket and reconciles rooms **in both
+  directions**. `reconcile_rooms()` is extracted and separately tested for one
+  reason — an implementation that only ever *joins* passes every test about
+  receiving events while leaving a demoted `SECURITY_COMMAND` in the command
+  room until they happen to reconnect. The remaining half of D20 (blacklisting
+  the token, force-closing sockets on deactivation) is task 2.10.
+
+- **Mounted, not wrapped.** `socketio.ASGIApp(sio, other_asgi_app=app)` is the
+  usual pattern and it replaces the exported `app` with something that is no
+  longer FastAPI — breaking `TestClient(app)` and every later `include_router`.
+
+- **The handshake accepts the auth payload only.** `MODULES_v2.md` §M01
+  specifies `io(url, {auth: {token}})`. No header path and no query parameter:
+  a query parameter puts the token in access logs, and a second undocumented
+  path is how a contract grows a version the documents do not describe. If the
+  guard app needs another shape at 2.7, the contract changes first.
+
+**Verified for 2.1:** 31 tests, 16 of which need no stack · the engine.io
+handshake answers on `/socket.io/` with a websocket upgrade offered ·
+`app.main` imports with Redis unreachable, so CI does not break on the new
+manager · a guard receives their own dispatch and **not** one addressed to
+another guard — and a mutation check confirms that test fails when the emit
+goes to `role:FIELD_GUARD` instead, so it is not vacuous · an operator does not
+receive guard-addressed traffic · a deactivated account cannot open a socket,
+with a positive control proving the same account connects while active · an
+`alg:none` forgery is refused · **501 pass in-container, 440 pass with no stack
+and no Redis reachable**, ruff clean.
+
+**Not covered:** the sweep *loop* is not exercised end to end — only
+`reauthorise()` and `reconcile_rooms()`, which is where the logic is. Proving
+the 300-second timer fires would mean either waiting five minutes or making the
+interval a setting purely for a test to shorten. Recorded rather than papered
+over.
+
+**Tasks 2.2 and 2.3 — detection becomes an incident, live.** The `detection`
+Redis Stream, a `triage` consumer group, and the Triage Agent running in its own
+container. Publishing an event now creates a routed incident and lights up the
+operator's socket with no HTTP request anywhere in the path.
+
+- **Exactly-once, enforced by the primary key.** A consumer group is
+  at-*least*-once: crash after the commit and before the `XACK` and the entry is
+  redelivered. So `incident_id = uuid5(NAMESPACE, stream_message_id)` and the
+  duplicate insert is refused by Postgres. **No `processed_ids` table and no
+  Redis set** — both are a second store that has to stay in step with the first,
+  and neither can be written atomically with the incident row. The primary key
+  already is. The seed has used deterministic ids since Phase 1, so this is the
+  established pattern rather than a new one.
+
+  *Stated rather than buried:* stream ids are unique and monotonic for the life
+  of the stream, so deleting and recreating it could in principle re-issue an id
+  and drop a genuinely new event as a duplicate. Nothing deletes the stream, and
+  `make nuke` clears Redis and Postgres together.
+
+- **Priority is a pure function, in its own module.** `app/incidents/priority.py`
+  has no database, no clock and no I/O, so FR-M06-02's table is tested
+  exhaustively at its boundaries rather than inferred from what the consumer
+  happened to do. That includes the two rules easiest to get subtly wrong: a
+  weapon signal **bumps one level and saturates** (BDR-007 — it never raises an
+  alert alone, so a weapon on a 0.10 detection is MEDIUM, not CRITICAL), and
+  `UNCLASSIFIED` is MEDIUM regardless of confidence (FR-M03-17 — that number is
+  an anomaly score with no class behind it).
+
+- **LOW returns an empty room tuple, and that is the requirement.** FR-M06-02a
+  says *"silent log, no surface"*. The incident is written — analytics and the
+  active-learning export read it — and interrupts nobody.
+
+- **Every path acknowledges.** An entry that is never acked is retried forever,
+  so one malformed message would wedge the group and stop every later detection.
+  Created, already-existed, and unusable all ack; the third is a deliberate
+  poison-message policy, because retrying a foreign key against a camera that
+  does not exist cannot ever succeed.
+
+- **`XAUTOCLAIM` reclaims what a dead consumer left pending**, or that detection
+  is never turned into an incident — the precise loss the durable stream was
+  chosen to prevent.
+
+- **The session factory is injected.** Production always passes `SessionLocal`,
+  but an asyncpg pool belongs to the loop that created it and pytest-asyncio
+  gives each test a fresh one. Reaching for the module global surfaced as
+  `InterfaceError: another operation is in progress`, a message that describes
+  the symptom and hides the cause.
+
+**Verified for 2.2/2.3:** 34 tests, 25 of which need no stack · `docker compose
+up --wait` exits 0 with **all six** services healthy in 43 s warm ·
+**535 pass in-container, 465 with no stack and no Redis reachable** · ruff clean.
+
+Two mutation checks, because both guarantees are the kind that pass vacuously:
+making `incident_id_for` random produces **two** emits from one message id, so
+the redelivery test genuinely fails on a broken key; and
+`test_two_different_detections_create_two_incidents` catches the opposite error,
+a dedup so broad it never creates a second incident at all.
+
+**The Phase 2 exit criterion, proven manually on 2026-09-06:** the consumer was
+stopped, a detection published (incident count: 0), and the consumer restarted —
+the incident appeared in about five seconds, `HIGH` / `PENDING_VERIFICATION`.
+Written up as `DEMO_SCRIPT.md` §3. Not automated: reproducing "no consumer is
+reading" in-process means stopping the deployed one, and a test that races it
+would be flaky rather than durable.
+
+**Still open in Phase 2:** 2.4–2.6 (the pipeline seams and the RTSP simulator,
+with 2.0 immediately before them), 2.7 (LAN discovery), 2.9 (escalation timers),
+2.10 (session revocation). **2.8's routing half landed here** — priority
+determines the rooms and CRITICAL is created `VERIFIED` — and its auto-dispatch
+half stays blocked on D33's duty roster, which is why the CRITICAL fast path
+stops short of `DISPATCHED`.
+
+**Tasks 2.0, 2.4 and 2.5 — the GPU seam exists, and the pipeline can be
+assembled without a single trained weight.**
+
+- **2.0.** The `pipeline` extra is back in the image. It went in immediately
+  before 2.5 rather than at the top of the phase, because 2.1–2.3 import none of
+  it and it costs **513 MB → 941 MB**. That is the price of the seam and it is
+  worth paying once, here, rather than on every rebuild since 2.1.
+
+  **It did not install cleanly, and the failure is worth recording.**
+  `opencv-python-headless==4.9.*` aborts on import under NumPy 2 —
+  `numpy.core.multiarray failed to import` — because wheels before 4.10 carry
+  the NumPy 1.x C ABI. The pin was the defect: `TECH_STACK_REVIEW` §8.1
+  specifies "OpenCV 4.x" and pins no minor, so `>= 4.10` stays inside the
+  contract while `== 4.9.*` had silently narrowed it. **NumPy is now declared
+  explicitly** too — three packages in that extra share its C ABI, so which
+  major resolves is a compatibility decision, not an implementation detail of
+  whichever dependency pip consults first. Left alone, this would have surfaced
+  in Phase 5 with a GPU booked and a deadline.
+
+- **2.4.** `BinaryScreener` and `Tier2Classifier` as `runtime_checkable`
+  Protocols, with `HeuristicScreener` and `ScriptedClassifier` behind them, and
+  `app/pipeline/factory.py` as **the only module that names a concrete
+  implementation**. Everything else takes the Protocol. That is the property the
+  GPU deferral rests on: Phase 5 is `TIER1_IMPL=onnx` plus a file, not a search
+  for call sites.
+
+- **`ModelCrimeClass` has four members and the tests enforce it.** BDR-003 is
+  the decision most easily undone by accident — adding `Intrusion` to the
+  classifier's output looks like a one-word improvement, and would set a learned
+  guess against a rule that is correct by construction. `UNCLASSIFIED` is
+  excluded for a different reason: it is what M06 records when Tier-2 *did not
+  answer* (FR-M03-17), and letting the model emit it would blur "I looked and
+  could not tell" into "I never ran".
+
+- **The stubs announce themselves at WARN on construction**, per risk R3 and
+  plan §9, and a missing weights file falls back rather than crashing — an edge
+  box that will not boot because a model is absent is worse than one running the
+  heuristic and saying so, since nothing in the alert path needs Tier-1 to exist
+  at all (BDR-003). A *typo* in the config falls back too, but at **ERROR**:
+  silently defaulting `TIER1_IMPL=onxn` to the stub is how a deployment believes
+  it is running a model.
+
+- **One deviation, deliberate.** Plan §3.1 describes the heuristic as
+  "optical-flow magnitude + **person-count** + motion-ratio", but the Protocol is
+  `score(motion_stack) -> float` and the trained EfficientNet-B0 consumes the
+  stack and nothing else. A required parameter the real implementation ignores
+  would corrupt the seam, so `person_count` is an **optional keyword** outside
+  the Protocol: Bouncer-2 has just counted people when it decides to run Tier-1
+  and passes the real number, while anything calling through the bare Protocol
+  omits it and a spatial-spread proxy stands in.
+
+- **2.5.** `MotionStackBuilder` produces
+  `[frame_t, |frame_t − frame_(t−5)|, |frame_t − frame_(t−10)|]` from a bounded
+  per-camera ring buffer. Two details carry real bugs: differences are computed
+  in `int16` because **uint8 subtraction wraps**, so 10 − 20 becomes 246 and a
+  small darkening reads as a huge change — a screener that fires on shadows; and
+  a cold builder returns `None` rather than a padded stack, because padding
+  hands Tier-1 a confident "nothing is happening" for the first ten frames after
+  every reconnect.
+
+**Verified for 2.0/2.4/2.5:** 36 tests, **all of which run with no stack at
+all** · `numpy 2.4.6 / cv2 4.14.0 / onnxruntime 1.29.0` all import ·
+`up --wait` still exits 0 with six healthy · **571 pass in-container, 501 with
+no stack and no Redis** · ruff clean.
+
+**Task 2.9 — the escalation timers.** Two deadlines, two different holes, both
+run by a **separate `beat` container**.
+
+- **60 s in `PENDING_VERIFICATION`** (FR-M06-04): nobody has looked. Siren,
+  command notified, `TIMEOUT_ESCALATED` recorded — and **no status change**,
+  because the incident still needs a human verdict and moving it would report
+  that one had been given.
+- **90 s in `VERIFIED`** (FR-M06-04a): somebody agreed it was real and then
+  nobody dispatched. BDR-008 is blunt about why this one exists — the original
+  design escalated operator inattention and left dispatcher inattention open,
+  with `SECURITY_COMMAND` characterised as *"often off-site"*.
+
+- **Idempotency comes from the event log, not a new column.** The sweep runs
+  every 15 s against a 60 s deadline, so without a marker one unattended
+  incident produces four sirens a minute. `incident_events` is append-only and
+  already authoritative, so the query asks it directly — no migration, and no
+  second store that could disagree with the first.
+
+- **The 90-second clock keys on `updated_at`, not `created_at`.** FR-M06-04a
+  applies again after a guard declines and hands the incident back;
+  `created_at` cannot express that, and would escalate a two-hour-old incident
+  the instant it was verified.
+
+- **`find_nearest_on_duty_guard()` is a stub that returns `None`, on purpose.**
+  D33 means `USER` has no duty state. The alternatives were both worse: guess a
+  guard — dispatching a real person on an ordering that means nothing, and
+  *looking* like it works — or skip the timer entirely and ship the escalation
+  path untested next to the roster it depends on. Instead the seam exists, the
+  timer runs through it, and `None` routes to **FR-M06-04b**, which already
+  covers exactly this: flagged `unassignable`, banner, ADMIN and
+  SECURITY_COMMAND told. The log says *which* reason produced the `None`.
+
+- **`UNASSIGNABLE` is a flag, not a status.** SRS §6 has eight statuses and this
+  is not one of them; the incident stays `VERIFIED`, waiting.
+
+- **Beat is its own container, not `worker -B`.** Embedded beat saves a
+  container and its failure mode is silent: a second worker would schedule the
+  same sweep and every escalation would notify twice.
+
+**Verified for 2.9:** 17 tests · the **deployed** beat+worker escalated a
+planted incident within ~3 polls, with a null actor and `SYSTEM` role · polled
+60 times across several sweep cycles and the escalation count stayed at **1**,
+so the deployed sweep is idempotent and not merely the unit test's copy of it.
+
+> **Caught by running it, not by testing it.** All 17 tests passed while the
+> deployed worker was logging `Received unregistered task`. `up -d` had not
+> recreated the worker — its own config had not changed — so the process
+> predated the task module. The unit tests called the sweeps directly and could
+> never have seen it. The e2e check is the only reason it was found.
+
+**Task 2.10 — session revocation. D20 closed.** Revocation now means revoked.
+
+- **Access tokens: a revocation epoch, not a token blacklist.** There is no
+  `jti` and no record of which tokens exist, so `revoked:{user_id}` holds a
+  timestamp and any token whose `iat` predates it is refused. One key, O(1),
+  and it expires by itself once every token it could refuse has expired anyway.
+- **Refresh tokens are deleted**, via a new reverse index — the forward mapping
+  is token → user, and scanning every key to find one user's tokens is O(all
+  sessions) at exactly the moment somebody is being locked out.
+- **Sockets close over pub/sub.** The FR-M01-14 sweep would notice in up to five
+  minutes; FR-M01-13 says five seconds. Same control-plane pattern BDR-004 keeps
+  for config hot-reload — a signal worthless if stale.
+- Every socket now joins `user:{user_id}`, which carries no events and exists
+  only so one person's connections can be found and closed.
+
+> **A real security bug, found by a failing test.** The first version used
+> `int(time.time())` for the epoch. JWT `iat` is whole seconds, so a token
+> minted at 10.7 s carries `iat = 10` — and `10 < 10` is false, so **any token
+> issued in the same second as the revocation survived for its full fifteen
+> minutes.** When the revocation is a lockout triggered by an attacker guessing
+> passwords, that surviving session may be theirs. Fixed by rounding the epoch
+> **up**: everything issued during the current second is revoked, at the cost of
+> a legitimate re-login inside that same second also being refused. Over-revoking
+> for under a second is the safe direction.
+
+> **And a second gap the tests caught:** the check was added to
+> `deps.get_current_user` but not to the socket handshake, so a revoked user
+> could have their socket closed and open a new one two seconds later with the
+> same token. `test_a_socket_cannot_be_reopened_with_the_revoked_token` failed
+> until the handshake checked too.
+
+**Verified for 2.10:** 16 tests · a token that worked a moment earlier returns
+**401** immediately after revocation · an open socket closes within the
+five-second budget · a new socket with the same token is refused · the account
+can sign in again a second later · revoking one user leaves another's session
+untouched · `SESSION_REVOKED` carries all four fields FR-M01-15 names · and the
+**lockout path** — the one trigger that exists today — revokes in-process.
+
+> **`connections_closed` is the count closed by the revoking process.** With one
+> API process holding every socket, and revocation always triggered inside it,
+> that is the total. A test revoking from pytest sees 0 while the API does the
+> closing over pub/sub, which is why there is a separate in-process test.
+
+**`tests/conftest.py` now clears the per-IP auth budget before each test.** The
+limiter is 30/minute and correct — a control room shares one address (M01-R3) —
+but the suite is a far denser client than any control room, and past thirty it
+began refusing logins with a 429 that looks like a product bug. Resetting
+between tests keeps each test's traffic its own; `test_rate_limiting.py` still
+spends the budget inside one test and asserts the refusal.
+
+**Task 2.6 — the RTSP simulator.** MediaMTX serving seven camera paths, each
+publishing a generated scene through ffmpeg, and the seeded cameras now point at
+it: `enc::rtsp://rtsp:8554/cam-01` is an address something can actually read.
+
+- **`cam-08` is deliberately absent.** The seed marks it `OFFLINE`; serving it
+  anyway would make that status unfalsifiable, since every health check would
+  find a working stream behind it. Reading it returns `400`, which is what an
+  offline camera *is* — a configured address that does not answer.
+
+- **`runOnDemand`, not `runOnInit`.** ffmpeg starts when something reads the
+  path and stops ten seconds after the last reader leaves. Seven idle x264
+  encoders would be a strange standing cost for a fixture on a box whose CPU
+  budget SC-2 measures.
+
+- **A real clip wins if one is present.** Drop `rtsp/fixtures/cam-01.mp4` and it
+  is served instead of the synthetic scene, with no config change. That is the
+  route to demoing against real pilot footage (IDEA §R7). Nothing is committed —
+  `.gitignore` excludes the clips, because they are somebody's real CCTV and
+  carry both a licence and people who did not consent to being in this
+  repository.
+
+- **Only RTSP is enabled.** MediaMTX serves HLS, WebRTC, SRT and RTMP by
+  default; M02 speaks RTSP and the rest are ports for no benefit.
+
+> **The fixture set was silently useless, and measuring is the only reason we
+> know.** The first version drew the moving "person" with ffmpeg's `drawbox`.
+> It parses `x='mod(t*80,700)-60'` without complaint, draws the box, and then
+> evaluates the expression **once at initialisation** — so every stream was a
+> still frame with a rectangle in it. Scored through the real
+> `MotionStackBuilder`, busy cameras read **1.10** against **1.09** for quiet
+> ones: a simulator that satisfied "an RTSP endpoint exists" and exercised no
+> part of the gatekeeper, while looking entirely fine. `overlay` re-evaluates
+> per frame; busy cameras now read **3.69** against **1.09**.
+>
+> Nothing about "seven healthy RTSP streams" would have revealed this. The check
+> that did was scoring the streams with the code that has to consume them.
+
+**Verified for 2.6:** 11 tests, 7 of which need no simulator · `ffprobe` reports
+`h264 640x360 @ 10 fps` on a real path · `cam-08` returns 400 · a busy camera
+scores more than twice a quiet one through `MotionStackBuilder`, and
+`test_the_generator_uses_overlay_rather_than_drawbox` fails if anyone
+"simplifies" it back · `up --wait` exits 0 with every service healthy ·
+**616 pass in-container, 514 with nothing reachable** · ruff clean.
+
+**The service count is no longer written down in the README or
+`DEMO_SCRIPT.md`.** It changed twice in one phase — five, then six, now eight —
+and each time the two documents disagreed for a while. "Every service reports
+healthy" is both true and stable.
+
+**Task 2.7a — LAN discovery, the server half. Phase 2 is complete.**
+
+BDR-009 exists because the one actor standing inside the perimeter had their
+notification path running through Google's cloud. On a partition the operator
+verified, command dispatched, and the guard was never told — E2's own fallback
+sentence gave it away: *"the sound in the control room is what reaches the
+on-site guard."* The contingency was shouting.
+
+A LAN socket only helps if the phone can find the server, and BDR-009 permits
+"mDNS **or** configured host". The two turned out to be very different jobs.
+
+- **`/.well-known/nigraan.json` is the load-bearing half**, and it works
+  everywhere. Given a host — typed once, pushed by MDM, or found by mDNS — the
+  app confirms it is talking to a Nigraan **edge** server rather than a captive
+  portal or the wrong site, and learns where the API and socket live. A
+  well-known URI rather than a path under `/api/v1`, because the client does not
+  yet know where the API is; unauthenticated, because it reads this *before* it
+  can log in.
+
+  It is therefore readable by anyone on the LAN, so it is deliberately dull: an
+  allow-list of eight fields, no counts, no internals, no names. A test asserts
+  the field set exactly, so anything added later has to be argued for.
+
+- **mDNS ships off by default, and that is not caution.** A container on
+  Docker's bridge network *can* join the multicast group — measured — but only
+  reaches the bridge, so it would advertise `172.18.0.x`. **A record pointing
+  somewhere unreachable is worse than no record**, because the client believes
+  it found the server and stops looking. So the advertiser refuses a loopback
+  address outright, warns loudly on Docker's `172.16/12` range, and requires an
+  explicit `LAN_HOST` — there is nothing sensible to guess, and the container's
+  own address is precisely the wrong answer.
+
+**2.7b — the client half — moved to task 4.9**, and the reasoning is recorded
+in the phase table. Holding a connection through Android Doze and iOS background
+suspension is device behaviour that cannot be exercised from a container.
+Writing it now would mean shipping mobile code whose central claim is untested,
+next to a guard app already scheduled for a rewire. The configured-host path is
+complete without it; mDNS only removes the typing.
+
+**Verified for 2.7a:** 20 tests, 18 of which need no stack · the endpoint
+answers unauthenticated · **the paths it advertises are followed and exercised**
+— a login through the returned `api_base` and an engine.io handshake through the
+returned `socket_path`, because a discovery document that is confidently wrong is
+worse than none · loopback and non-addresses are refused, Docker ranges warned ·
+a disabled advertiser registers nothing and stops cleanly · **636 pass
+in-container, 532 with nothing reachable** · ruff clean.
 
 ---
 
@@ -962,6 +1377,179 @@ you just watched migrate, and this alert appeared without a refresh."*
 > already calls the single-transitions route FR-M06-05 mandates. It needs rewiring,
 > not rewriting, and it needs dispatch and notifications to exist first — so it
 > stays at 4.9.
+
+### Phase 2.5 progress
+
+**Tasks 2.5.1 – 2.5.7 done. The operator dashboard reads the API.**
+
+- **2.5.1 — the mock layer is gone.** `src/data/mock.ts`, `src/mocks/` and
+  `VITE_USE_MOCKS` deleted, not disabled. The flag defaulted to *fixtures*, so
+  the API path was the untested one — which is how the base URL sat without
+  `/api/v1` for months (D34).
+
+- **2.5.2 — types are generated, not mirrored.** `pnpm types:api` emits
+  `src/types/api.ts` from the live OpenAPI document, and `types/index.ts` is now
+  aliases over it plus the domain notes a generator cannot produce. The old file
+  said *"SOURCE OF TRUTH … Do NOT diverge"* and had already diverged: a
+  `person_id` the API has never returned, no `event_onset_time`, `created_at` or
+  `updated_at`, and a required `correlation_id` the API returns nullable. A
+  hand-written mirror of a contract drifts silently — the compiler agrees with
+  you the whole time.
+
+- **2.5.3 — real auth.** Login returns **tokens only**; the client follows with
+  `/auth/me`. The mock returned `{user, access_token, refresh_token}` and the
+  client read `result.user.role`, against a response the API has never produced.
+  `401 → refresh → retry once`, with a **single shared in-flight refresh**:
+  refresh tokens rotate, so six queries hitting 401 together would send six
+  refreshes and five would lose, logging the user out during routine renewal.
+
+- **2.5.4 — the socket drives the cache.** Events invalidate RTK Query rather
+  than feeding a parallel state tree, and a reconnect refetches, because the
+  stream is not replayed to a client that was away.
+
+- **2.5.5 / 2.5.6 — the fields and the states.** `IncidentFlags` surfaces
+  `source`, `weapon_signal`, `is_stale`, `auto_verified` and `unassignable`;
+  confidence renders as "Deterministic" for a rule-raised incident, because 0 %
+  next to a correct zone-rule finding reads as a failed detection. All eight
+  statuses, and `HEALTHY/DEGRADED/OFFLINE` rather than `online/offline/degraded`.
+
+- **2.5.7 — tests against a running API.** Ten of them, plus the five type
+  pins. They assert what the contract actually answers: login carries no `user`,
+  the row carries all six previously-unmodelled fields, camera statuses use the
+  backend's vocabulary, a malformed filter is 422.
+
+> **Three client-side implementations of FR-M06-02, all disagreeing.**
+> `useLiveAlerts` had a `PRIORITY_FLOOR` table mapping crime class straight to
+> priority. `utils.ts` had `priorityForConfidence`, with a *third* set of
+> thresholds that invented **CRITICAL at 0.95 confidence** — which the server
+> never does, because CRITICAL requires a corroborating weapon signal or a panic
+> press (BDR-008). The Triage consumer derives priority from
+> `(crime_class, confidence, weapon_signal)`. Both client copies are deleted:
+> priority is a server decision and the client displays it.
+
+> **What was fabricated, and is now absent.** `deriveEvents` synthesised an
+> incident timeline from its current status — `VERIFIED at +22s by OP-204`,
+> `ACKNOWLEDGED at +41s by GUARD-09` — for incidents nobody had touched, and
+> rendered it on the evidence panel beside real data. It is replaced by
+> `toTimeline(events)` over the append-only `incident_events` rows, which also
+> carry the distinction a synthesised log cannot make: `actor_role = SYSTEM`
+> with a null actor for automatic transitions. `SystemStatus` listed six
+> services at "99.98 % uptime" that nothing measured. `PersonTrailView` and
+> `TrailPolylineMap` drew a four-camera Re-ID trail for `PERSON-0047`, a person
+> and a capability that do not exist (D24). Each is now an empty state that
+> names what is missing and which phase supplies it.
+
+**Two defects found by building against the real thing:**
+
+- **A Recall button with no legal transition.** FR-M06-02b requires recall while
+  `auto_verified` holds, so the first version offered it at `VERIFIED` and
+  `DISPATCHED`. The state machine has twelve edges and
+  `VERIFIED → PENDING_VERIFICATION` is not one: what BDR-008 makes reversible is
+  the auto-*dispatch*, not the auto-verification. At `VERIFIED` the button would
+  have posted a 409 every time. Today **every** auto-verified incident sits in
+  exactly that state, because D33 has no duty roster — so the queue now shows
+  that group with no action and says why.
+
+- **`401` and `403` were inverted.** FastAPI's `HTTPBearer(auto_error=True)`
+  answers a *missing* credential with **403**, which RFC 7235 reserves for
+  "authenticated and still not permitted". The client refreshes on 401 and
+  routes to login when that fails, so a signed-out operator would have been sent
+  to a permission-denied screen, and a genuine role refusal was
+  indistinguishable from an expired token. Now 401 with `WWW-Authenticate` for
+  absent credentials, 403 kept for role refusals.
+
+**Verified for 2.5:** typecheck clean across both packages · **15 frontend
+tests, 10 of them against the running API** · production build succeeds · **5
+lint errors, all pre-existing and documented in the README** — the three added
+during the rebuild were fixed, including replacing a `setState`-in-effect with
+`useSyncExternalStore` for socket connection state · backend **636 pass**, ruff
+clean.
+
+**Not done here, and recorded rather than assumed:**
+
+- **D35 — no playback key on `CameraOut`.** M07-R1 puts HLS on the focused
+  camera view, MediaMTX now serves HLS, and `useHls` is wired — but the contract
+  exposes no safe way to *address* a camera's stream. `rtsp_url_encrypted`
+  carries credentials and must never reach a browser, and deriving a path from a
+  naming convention would work against the simulator and break against real
+  cameras. The fix is a `stream_key` on `CameraOut`.
+- Notifications are **session-scoped**, fed by the socket. The `notifications`
+  table and its fan-out are task 4.10.
+
+### End-to-end verification before Phase 3 — 2026-09-06
+
+Everything built through Phase 2.5, exercised by running it rather than reading
+it. Two probes walked the system as a client would: **45 REST checks** (auth for
+all five roles, the full lifecycle through every legal edge, every illegal one,
+idempotency, input validation) and **24 spine checks** (detection → triage →
+socket, priority routing, guard isolation, revocation, stream durability).
+
+**One real defect, and it was invisible to both reading and the test suite.**
+
+> **`incident:status_changed` was never emitted.** `RealtimeEmitter` had the
+> method; nothing in the codebase called it. Transitions were committed, audited
+> and returned correctly — and no client was ever told. One operator verifying
+> an incident left every other screen stale until something unrelated triggered
+> a refetch.
+>
+> It survived a 636-test suite because every test drove one client and checked
+> its own response. It survived reading because **the absence of a call is not
+> something the eye catches** — the emitter existed, was well-documented, and
+> looked wired. Only a probe holding a socket open while a *different* request
+> transitioned an incident could see it.
+>
+> Fixed in the transitions endpoint: emitted after the commit, never before, and
+> a failed emit does not fail the transition. Guarded by
+> `test_a_transition_emits_incident_status_changed`, **mutation-checked** —
+> removing the emit fails the test, restoring it passes.
+
+**Two defects of my own, found the same way:**
+
+- **`contributing_sources` was rendered nowhere.** Task 2.5.5 names six fields
+  and the plan recorded six as done; the surface had five. Found by grepping the
+  production bundle for each field rather than trusting the record. FR-M03-18
+  suppresses a duplicate when a zone rule and the classifier both fire, and two
+  independent mechanisms agreeing is stronger evidence than either alone — so it
+  now shows as **Corroborated**, naming the other source.
+
+- **A frontend test asserted a data distribution, not a property.** It required
+  six distinct statuses among the first hundred incidents, which held against a
+  fresh seed and stopped holding the moment the probes created incidents in
+  bulk. Rewritten to filter each of the eight statuses and assert the API accepts
+  them — the question it was actually asking.
+
+**One property confirmed by accident, and worth keeping.** The host restarted
+between sessions with Docker stopped. On restart **all eight services came back
+healthy unattended** — `restart: unless-stopped` doing its job, exercised for
+the first time. `alembic check` then reported no model drift, so the schema and
+the ORM still agree after four migrations.
+
+**Verified:** backend **637 pass** with the stack up, **532 pass / 105 skipped**
+with nothing reachable, ruff clean, no alembic drift · frontend **0 typecheck
+errors, 15 tests, build succeeds, 3 lint errors** (all pre-existing, all in
+files untouched since) · REST probe **45/45** · spine probe **24/24** · the RTSP
+fixture set still discriminates (busy 3.67 against quiet 1.08) and HLS serves ·
+the deployed Beat and worker escalated a planted incident with a null actor and
+`SYSTEM` role.
+
+**And a fourth, found by CI rather than locally.** The backend job installed
+`.[dev]` while the image installs `.[dev,pipeline]` — they diverged at task 2.0
+and nothing noticed, because every local run had numpy. In CI,
+`test_pipeline_seams.py` and `test_rtsp_simulator.py` failed to **collect**,
+taking 47 tests with them including the BDR-002/BDR-003 four-class boundary.
+
+Guarding the imports and skipping was the other option and it is worse: CI would
+have gone green while silently testing nothing, which is the same failure as the
+mock layer, the autouse fixture in `test_rate_limiting`, and a socket test that
+skipped every run. CI now installs what the image installs, and
+`tests/test_ci_parity.py` fails if the two lists diverge again — it runs in a
+checkout, so it runs in CI, which is exactly where the drift bites.
+
+**Still owed: a clean-slate run.** Every result above is against a stack whose
+volumes have accumulated for days. `make nuke && make demo` — migrations from an
+empty database, a fresh keypair, a consumer group created before anything is
+published — is the one path this verification did not cover, and it is the Phase
+1 exit criterion. It needs a deliberate destroy of the four named volumes.
 
 ---
 
@@ -1009,7 +1597,7 @@ That answers "show me your AI system" with something that works every single tim
 | 4.6 | Operator verify / dismiss at **equal interaction cost**, bounded dismissal reasons | FR-M07-06 |
 | 4.7 | **Missed-detection reporting** — operator flags something the pipeline missed, clip pulled from buffer | FR-M07-08 |
 | 4.8 | Command dashboard (M08) — Leaflet map, zone polygons, incident pins, dispatch to nearest guard. Builds on the restructured client from Phase 2.5 | FR-M08-01 |
-| 4.9 | **Rewire the guard app**: replace the mock `baseQuery`; align the three routes that never existed (`/incidents/my`, `/incidents/transition`, `/guards/panic`); rename `new_status → to` and `notes → reason`; move the id from body to path; **stop sending `actor_id`**; delete the client-side `GUARD_TRANSITIONS` copy of the state machine. The offline queue and `client_action_id` handling are already correct and reconcile against 1.12 | Workflow C4, FR-M11-08 |
+| 4.9 | **Rewire the guard app**: replace the mock `baseQuery`; align the three routes that never existed (`/incidents/my`, `/incidents/transition`, `/guards/panic`); rename `new_status → to` and `notes → reason`; move the id from body to path; **stop sending `actor_id`**; delete the client-side `GUARD_TRANSITIONS` copy of the state machine. The offline queue and `client_action_id` handling are already correct and reconcile against 1.12 | Workflow C4, FR-M11-08 · **plus 2.7b**: LAN discovery client and the foreground Socket.IO connection BDR-009 needs, moved here from Phase 2 so it can be tested on a real handset |
 
 > **On `actor_id`.** The mock contract puts the actor in the request body. The real
 > endpoint (1.11) takes it from the JWT and ignores any client-supplied value —
@@ -1044,6 +1632,7 @@ Runs when GPU-backed training capacity is in the schedule. Nothing in Phases 1�
 | 5.7 | **Event-level matching** (±5 s, one-to-one, greedy by start) + three-test-set report | SRS Ch. 9 |
 | 5.8 | **Shadow mode** — decisions logged, alerting suppressed → alerts per camera-hour | SC-9, workflow E5 |
 | 5.9 | Weapon sub-detector fine-tune + zone/shift suppression | FR-M03-09/10 |
+| **5.11** | **Active-learning export (D22)** — built from the three dismissal/outcome sources, reading the **blurred public copies and never the retained originals**, with 180-day retention and its size on the M13 status page | FR-M10-09/09a/09b. §9 already asserts "every exported clip is a blurred copy" — of an export no task had ever scheduled |
 | 5.10 | Re-ID trail (OSNet pretrained, rate-bounded 1 embedding/track/2 s) — **can start before GPU is available** | FR-M04-02 |
 
 > **Sequencing note — 5.0a and 5.0b are not optional and not GPU work.** Both were scheduled as milestone 0.5 in `SCOPE_v2.md` §23 at **High** priority and neither has been written; until this revision the implementation plan did not mention them at all, which is how a High-priority blocking deliverable went eight months unnoticed. `EVAL_PLAN.md` in particular must be written **before** training, not after: an evaluation protocol chosen once the numbers are visible is not a protocol, and SC-1 is measured against it. Write both now — they are a day's work between them and they sit on the critical path.
@@ -1070,6 +1659,7 @@ Runs when GPU-backed training capacity is in the schedule. Nothing in Phases 1�
 | 6.6 | Admin panel — users, cameras, zones, AI config, audit browser, plain-language status page | M13 |
 | 6.7 | Nightly `pg_dump` + **restore drill actually executed once** | FR-M13-08 |
 | 6.8 | Structured JSON logging with correlation IDs end-to-end | NFR-OBS |
+| **6.11** | **Assistant stays on the premises (D21)** — the local model is the default for phrasing, narration and briefing **in connected mode too**; cloud generation is an off-by-default admin setting that redacts camera names, zone names and incident ids | FR-M12-12/13. 6.3 covers the *partitioned* fallback, which is a different requirement: it says what happens when the cloud is unreachable, not that the cloud is off by default when it is |
 | **6.9** | **Write `RUNBOOK.md`** — operational recovery procedures, written *from* the drills in 6.7 and plan 7.3 rather than imagined ahead of them | IDEA §19 row 13 |
 | **6.10** | **Write `SECURITY.md`** — threat model plus the consolidated security requirements currently scattered across NFR-SEC, M01-R2/R3 and BDR-005 | IDEA §19 row 14 |
 
@@ -1132,7 +1722,7 @@ Defined in Phase 1–2, frozen thereafter. Changing one requires updating the do
 | Tier-2 | `Tier2Classifier.classify() -> (ModelCrimeClass, float)` | pipeline → classifier impl |
 | Zone rules | `ZoneRuleEngine.evaluate(point, ts) -> Zone \| None` | M03 → M03 |
 | API ↔ web/mobile | OpenAPI → `openapi-typescript` generated types, checked against `types/index.ts` in CI | backend → clients |
-| Real-time | Socket.IO events `incident:detected`, `incident:updated`, `connectivity:status` | M06 → clients |
+| Real-time | Socket.IO events `incident:created`, `incident:status_changed`, `incident:escalated`, `incident:notification_failed`, `camera:health_changed`, `guard:location_updated` — **the names in `MODULES_v2.md` §M06/§M07**. Rooms are `role:{ROLE}` plus `guard:{user_id}` | M06 → clients |
 | Model artefacts | `nigraan-ai/` emits `.onnx`; `nigraan-backend/app/pipeline/` consumes by path convention. **Notebooks are never imported into production** | AI research → production |
 | Idempotency | `client_action_id` on every client-originated transition | mobile/web → M06 |
 
@@ -1339,6 +1929,22 @@ direction for it to move.
 
 | **3.3** | **2026-09-05** | **Document-chain audit — the last pass over `docs/` and `archive/` before Phase 2.** Duplicate FR ids eliminated (`FR-M07-11/12`, `FR-M12-09/10/11` renumbered); `FR-M13-12` resolved, which meant *"manual restart"* in the SRS and *"CI pipeline"* in MODULES; `FR-M06-12a` merged into `FR-M06-09b` as the same requirement under two ids; SRS gained `FR-M07-16/17`, which its own revision history claimed it already had. **Both documents now define an identical 183-requirement set with zero duplicates and zero dangling references.** The `ADR/` contradiction resolved — `IDEA.md` mandated a directory, `SCOPE_v2.md` §24 said the records stay in the SRS; the SRS appendices won and IDEA was corrected. Both lineage tables rewritten to agree, and the four H1 titles carrying a version that disagreed with their own version line six lines below had it removed, so the version is now stated exactly once per document. Supersession banners added to all five `archive/*.md`. **Five deliverables named in `IDEA.md` §19 were scheduled nowhere:** `DATA_PLAN.md` and `EVAL_PLAN.md` — a **High**-priority milestone in `SCOPE_v2.md` §23 — now Phase **5.0a/5.0b** and blocking; `RUNBOOK.md`/`SECURITY.md` now **6.9/6.10**; `PILOT_PLAN.md` now **7.5**. `DEMO_SCRIPT.md` was a Phase 1 deliverable and a §11 Definition-of-Done item that had never been written while Phase 1 was declared complete — **written**, sections 0 and 1, every step run first. Writing it found **D34**: the web client's API base path omitted `/api/v1`, so no browser request could ever have reached the backend, hidden because `VITE_USE_MOCKS` defaults to true. **§10.1 descope ladder added** — the one part of the promised `WBS.md` that existed nowhere. Effort 248–316 h → **262–336 h** | Final document review before Phase 2. Nothing here is new scope: every item is either a contradiction between two documents that both claimed authority, or a deliverable the chain had promised and no phase had costed |
 
+| **3.4** | **2026-09-05** | **Phase 2 opens; task 2.1 done — D12 closed.** Authenticated Socket.IO with role-derived rooms, `guard:{user_id}` isolation and the FR-M01-14 five-minute re-authorisation sweep. **Three drift items had no phase table row**, contradicting §1.3's claim that every open item had a home: **D20** appeared nowhere at all and is now **2.10**; **D21** was assumed covered by 6.3, which answers a different question, and is now **6.11**; **D22** depended on an active-learning export that §9 asserted a property of and no phase built, now **5.11**. **§7's real-time seam contradicted `MODULES_v2.md`** — it listed `incident:detected` / `incident:updated` / `connectivity:status`, which are the *stale web client's* names; corrected to the six events M06 and M07 actually specify. Task **2.0** moved from mid-table to immediately before 2.4, where it belongs — at the top of the phase it would re-add ~190 MB to every rebuild during 2.1–2.3, which import none of it | The same failure as the five `IDEA.md` §19 deliverables, found the same way: by grepping the task tables rather than re-reading the sentence that claimed coverage. And a seam that names the wrong events is worse than one that names none, because both sides implement it confidently |
+
+| **3.5** | **2026-09-06** | **Tasks 2.2 and 2.3 done — the detection spine is live.** The `detection` Redis Stream, a `triage` consumer group, and the Triage Agent as its own compose service. **Exactly-once is enforced by the primary key**: the incident id is `uuid5(namespace, stream_message_id)`, so a redelivered entry is refused by Postgres rather than by a bookkeeping table that could drift out of step with it. Priority extracted to `app/incidents/priority.py` as pure functions and tested at its boundaries — the weapon bump saturates and never fires alone (BDR-007), `UNCLASSIFIED` is MEDIUM regardless of confidence (FR-M03-17), and **LOW returns an empty room tuple**, which is FR-M06-02a's "silent log, no surface" rather than an oversight. **2.8's routing half landed with it** (priority decides the rooms; CRITICAL is created `VERIFIED`); the auto-dispatch half stays blocked on D33. `DEMO_SCRIPT.md` gains **sections 2 and 3**, and the Phase 2 exit criterion — kill the consumer, publish, restart, lose nothing — was **run and observed** before being written down. The stack is now **six** services; the README's own count was already wrong in one place and right in another, and both now say six | The durability claim is the one a panel will probe, and it is invisible when it works. The exactly-once claim is the one that fails silently in production — an operator seeing the same alert twice after every restart — so both got mutation checks rather than assertions that pass whether or not the mechanism exists |
+
+| **3.6** | **2026-09-06** | **Tasks 2.0, 2.4 and 2.5 done — the GPU seam exists.** Two `runtime_checkable` Protocols with `HeuristicScreener` and `ScriptedClassifier` behind them, `app/pipeline/factory.py` as the only module naming a concrete implementation, and `MotionStackBuilder` producing the 3-channel composite BDR-002 specifies. Phase 5 is now a config value plus a file drop. **`ModelCrimeClass` is four members and the tests enforce it** — `Intrusion` excluded per BDR-003, `UNCLASSIFIED` excluded because it is what M06 records when Tier-2 did not answer, not something a model says. Restoring the `pipeline` extra (2.0) exposed a **real dependency defect**: `opencv-python-headless==4.9.*` aborts under NumPy 2 with `numpy.core.multiarray failed to import`, because wheels before 4.10 carry the NumPy 1.x C ABI. Relaxed to `>= 4.10` — `TECH_STACK_REVIEW` §8.1 says "OpenCV 4.x" and pins no minor, so the `4.9` pin had silently narrowed the contract — and NumPy is now declared explicitly, since three packages in that extra share its ABI. Image 513 MB → 941 MB. **One deliberate deviation from §3.1:** the heuristic takes `person_count` as an *optional keyword* outside the Protocol, because the Protocol is `score(motion_stack)` and the trained EfficientNet-B0 consumes the stack alone; a required parameter the real implementation ignores would corrupt the seam it exists to protect | Left alone, the opencv pin would have surfaced in Phase 5 with a GPU booked and a deadline. The seam is the whole reason Phases 2–4 and 6 can proceed without training capacity, so the thing worth testing is not that the stubs work but that **swapping them changes no call site** |
+
+| **3.7** | **2026-09-06** | **Tasks 2.9 and 2.10 done — D20 closed.** Both escalation timers on a **separate `beat` container**, idempotent through the append-only event log rather than a new column, with the 90-second clock keyed on `updated_at` so FR-M06-04a's "the same rule applies after a guard declines" actually holds. `find_nearest_on_duty_guard()` is a deliberate stub: D33 means there is no duty state, so it returns `None` and routes to **FR-M06-04b**, which already covers "nobody could be assigned" — rather than guessing a guard, which would dispatch a real person on an ordering that means nothing while *looking* like it works. Session revocation replaces "revoked in fifteen minutes, live feed open indefinitely" with a revocation epoch, deleted refresh tokens, and sockets closed over pub/sub inside the five-second budget. **Two defects found by running rather than reading:** all 17 escalation tests passed while the deployed worker logged `Received unregistered task` — `up -d` had not recreated it, and unit tests calling the sweeps directly could never have seen it; and the first revocation epoch used `int(time.time())`, so **any token minted in the same second as a revocation survived its full fifteen minutes**, which for a lockout triggered by an attacker may be the attacker's own session. A third gap — the handshake honouring revocation, not just the HTTP path — was caught by a failing test. `tests/conftest.py` now resets the per-IP auth budget per test, since the suite is a denser client than the control room the 30/min limit was sized for | The escalation timers are the half of the lifecycle no human triggers, so nothing else would have noticed them not running. And "we revoked their access" has to be a verifiable claim rather than an assurance — which is why FR-M01-15 names the four fields and why the audit records the connection count |
+
+| **3.8** | **2026-09-06** | **Task 2.6 done — the RTSP simulator.** MediaMTX serving seven camera paths on demand, each generating a scene through ffmpeg, with the seeded cameras repointed at it so a seeded camera is one something can actually read. `cam-08` is deliberately unserved, so its `OFFLINE` status is a fact rather than an unfalsifiable flag. A real clip in `rtsp/fixtures/` takes precedence with no config change — the route to demoing against pilot footage (R7) — and nothing is committed, because the clips are somebody's CCTV. **The fixture set was silently useless at first**: `drawbox` accepts a moving-`x` expression, draws the box, and evaluates the expression once at initialisation, so every stream was a still frame with a rectangle in it. Scored through the real `MotionStackBuilder`, busy cameras read 1.10 against 1.09 for quiet ones; with `overlay` they read 3.69 against 1.09. **The service count is no longer written in the README or `DEMO_SCRIPT.md`** — it went five → six → eight inside one phase and the two documents disagreed each time | "Seven healthy RTSP streams" was true of the broken version. The only check that distinguished them was scoring the streams with the code that has to consume them — which is the same lesson as Phase 1's nine defects, arriving in a new place |
+
+| **3.9** | **2026-09-06** | **Task 2.7a done — Phase 2 complete.** `/.well-known/nigraan.json` lets a guard's phone confirm it has found a Nigraan **edge** server and learn where the API and socket live, unauthenticated because it is read before login and therefore restricted to an eight-field allow-list a test enforces exactly. The mDNS advertiser ships **off**: a container on Docker's bridge network can join the multicast group — measured — but only reaches the bridge, so it would advertise `172.18.0.x`, and a record pointing somewhere unreachable is worse than none because the client stops looking. It refuses loopback, warns on Docker's `172.16/12`, and requires an explicit `LAN_HOST`. **Task 2.7 was split**: the client half — a foreground Socket.IO connection surviving Android Doze and iOS background suspension — **moves to 4.9**, where the guard app is rewired and it can be run on a real handset | Half of 2.7 had a testable failure mode and half did not. Shipping unverifiable mobile code next to a guard app already scheduled for a rewire would have meant a central claim — *it stays connected* — asserted rather than shown, which is the one habit this project has been trying to break. The configured-host path BDR-009 permits is complete without it |
+
+| **3.10** | **2026-09-06** | **Phase 2.5 complete — the operator dashboard reads the API.** The mock layer is deleted rather than disabled; types are **generated** from the live OpenAPI document instead of hand-mirrored (the old file said "Do NOT diverge" and carried a `person_id` the API has never returned); login follows the real contract of tokens-then-`/auth/me`; the socket invalidates the RTK Query cache rather than feeding a parallel queue; and the six previously-unmodelled fields — `source`, `weapon_signal`, `is_stale`, `auto_verified`, `contributing_sources`, `unassignable` — finally have a surface. **Three client-side implementations of FR-M06-02 were found and deleted**, one of which invented CRITICAL at 0.95 confidence, which the server never does. Three fabrications removed: a synthesised incident timeline, six services at "99.98 % uptime" that nothing measured, and a four-camera Re-ID trail for a person and a capability that do not exist. **Two defects found by building against the real thing:** a Recall button offered where the state machine has no edge (it would have 409'd on every auto-verified incident, which today is all of them), and **`401`/`403` inverted** — FastAPI answers a *missing* credential with 403, so a signed-out operator would have been sent to a permission-denied screen. New drift item **D35**: `CameraOut` exposes no safe way to address a camera's video stream | The client had been built against a fixture that was easier to satisfy than the contract, and every disagreement between them was invisible because both sides type-checked. Generating the types removes the class of bug rather than the instances |
+
+| **3.11** | **2026-09-06** | **End-to-end verification before Phase 3.** Two probes walked the whole system as a client — 45 REST checks and 24 spine checks — and found what 636 tests and several readings had not: **`incident:status_changed` was never emitted.** The emitter had the method and nothing called it, so transitions committed correctly and no client was ever told; one operator verifying an incident left every other screen stale. It survived the suite because every test drove one client and checked its own response, and survived reading because the absence of a call is not something the eye catches. Fixed, and guarded by a **mutation-checked** regression test. Two further defects of my own: **`contributing_sources` was rendered nowhere** despite task 2.5.5 naming six fields and the plan recording six as done — found by grepping the production bundle for each field rather than trusting the record — and a frontend test that asserted a data distribution rather than a property, which passed on a fresh seed and failed once the probes created incidents in bulk. Also confirmed by accident: after a host restart with Docker stopped, **all eight services recovered unattended**, and `alembic check` reports no model drift | The one bug worth the whole exercise was cross-client: two processes, one holding a socket while the other made a request. No single-client test can see it, and no amount of reading the emitter reveals that nobody calls it. A clean-slate `make nuke && make demo` is still owed — every result here is against volumes that have accumulated for days |
+
 ---
 
-*End of IMPLEMENTATION_PLAN.md v3.3 — 2026-09-05.*
+*End of IMPLEMENTATION_PLAN.md v3.11 — 2026-09-06.*

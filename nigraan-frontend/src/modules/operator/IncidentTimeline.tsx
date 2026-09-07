@@ -145,34 +145,3 @@ export const IncidentTimeline = ({ events, className }: Props) => {
     </div>
   );
 };
-
-/** Derive a plausible event log for a mock alert based on its current status. */
-export function deriveEvents(args: {
-  status: "PENDING_VERIFICATION" | "VERIFIED" | "DISMISSED";
-  createdAt: string;
-}): TimelineEvent[] {
-  const t0 = new Date(args.createdAt).getTime();
-  const at = (offsetSec: number) => new Date(t0 + offsetSec * 1000).toISOString();
-
-  if (args.status === "DISMISSED") {
-    return [
-      { state: "DETECTED", at: at(0) },
-      { state: "PENDING_VERIFICATION", at: at(2) },
-      { state: "DISMISSED", at: at(18), by: "OP-204" },
-    ];
-  }
-
-  const events: TimelineEvent[] = [
-    { state: "DETECTED", at: at(0) },
-    { state: "PENDING_VERIFICATION", at: at(2) },
-  ];
-  if (args.status === "VERIFIED") {
-    events.push(
-      { state: "VERIFIED", at: at(22), by: "OP-204" },
-      { state: "DISPATCHED", at: at(24) },
-      { state: "ACKNOWLEDGED", at: at(41), by: "GUARD-09" },
-    );
-    // future states left empty
-  }
-  return events;
-}

@@ -13,6 +13,15 @@ dependencies = [
   "asyncpg>=0.29,<1.0",
   "alembic>=1.13,<2.0",
   "redis>=5.0,<6.0",
+  # Real-time transport (FR-M01-08, BDR-004). The Redis-backed client manager
+  # is what lets the Triage consumer — a separate process — emit to sockets
+  # held by the API process. Without it, an emit from the consumer reaches
+  # nobody, which is the exact failure BDR-004 moved that work out of a web
+  # worker to avoid.
+  "python-socketio>=5.11,<6.0",
+  # LAN service discovery (BDR-009). Pure Python, no system daemon — the
+  # edge box should not need Avahi installed and configured to be findable.
+  "zeroconf>=0.132,<1.0",
   "celery>=5.4,<6.0",
   "python-jose[cryptography]>=3.3,<4.0",
   # Imported directly by app/auth/keys.py to generate and load the RSA
@@ -31,6 +40,12 @@ dev = [
   "pytest-asyncio>=0.23,<1.0",
   "httpx>=0.27,<1.0",
   "ruff>=0.8,<1.0",
+  # A real Socket.IO client, so the socket tests exercise the wire rather than
+  # the server's own bookkeeping. M01-R4 asks specifically for a test proving a
+  # guard cannot receive another guard's events; asserting that against an
+  # in-process room dictionary would be asserting it against the same code that
+  # would be wrong.
+  "python-socketio[asyncio_client]>=5.11,<6.0",
 ]
 
 # The inference stack. Separated from the runtime dependencies because **no code
@@ -48,7 +63,17 @@ dev = [
 # system packages the Dockerfile installs are already there waiting.
 pipeline = [
   "onnxruntime>=1.17,<2.0",
-  "opencv-python-headless==4.9.*",
+  # **>= 4.10, not 4.9.** opencv wheels before 4.10 were compiled against the
+  # NumPy 1.x C ABI and abort on import under NumPy 2 with
+  # `numpy.core.multiarray failed to import` — which is what happened the first
+  # time this extra was installed, at plan task 2.0. `TECH_STACK_REVIEW` §8.1
+  # specifies "OpenCV 4.x" and pins no minor, so this stays inside the contract.
+  "opencv-python-headless>=4.10,<5.0",
+  # Declared rather than inherited. Three packages in this extra share NumPy's
+  # C ABI, so which major version gets resolved is a real compatibility
+  # decision — not an implementation detail of whichever dependency pip
+  # happens to consult first.
+  "numpy>=2.0,<3.0",
 ]
 
 [build-system]

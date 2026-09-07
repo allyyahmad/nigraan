@@ -2,6 +2,7 @@
 Incident endpoints — /incidents/*
 """
 
+import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
@@ -19,6 +20,7 @@ from app.incidents.service import (
     get_incident_with_events,
     get_incidents_paginated,
 )
+from app.incidents.socketio_emitter import RealtimeEmitter
 from app.models.incident import IncidentPriority, IncidentStatus
 from app.models.user import User, UserRole
 from app.schemas.incident import (
@@ -34,6 +36,24 @@ from app.utils.audit import audit_log, client_ip
 # FR-M06-13. A mis-click on a real crime must be recoverable well past the
 # 10-second undo, and the reopen record is itself a valuable training label.
 REOPEN_WINDOW = timedelta(hours=24)
+
+log = logging.getLogger(__name__)
+
+_realtime: RealtimeEmitter | None = None
+
+
+def _emitter() -> RealtimeEmitter:
+    """Built on first use rather than at import.
+
+    Constructing it eagerly would open a Redis manager in every process that
+    merely imports the router — including a test collecting this module with no
+    Redis reachable.
+    """
+    global _realtime
+    if _realtime is None:
+        _realtime = RealtimeEmitter()
+    return _realtime
+
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
 
@@ -409,6 +429,29 @@ async def transition_incident(
         raise
 
     await db.refresh(incident)
+
+    # **Announce the change — after the commit, never before.**
+    #
+    # FR-M06-07 and `MODULES_v2.md` §M06 list `incident:status_changed` among
+    # the events M06 emits, and `useLiveIncidents` in the operator client
+    # listens for it to invalidate its cache. Without this the emitter existed
+    # and nothing called it: one operator verifying an incident left every other
+    # screen stale until something else happened to trigger a refetch.
+    #
+    # After the commit for the same reason the triage consumer emits late —
+    # announcing a transition that then fails to persist puts a status on the
+    # operator's screen that the database does not agree with. And a failed emit
+    # must not fail the transition: the change is committed, and a client that
+    # missed the event refetches on reconnect.
+    try:
+        await _emitter().incident_status_changed(incident)
+    except Exception:
+        log.exception(
+            "incident %s transitioned to %s but was not announced",
+            incident.incident_id,
+            incident.status.value,
+        )
+
     return incident
 
 

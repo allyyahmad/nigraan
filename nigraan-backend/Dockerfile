@@ -56,9 +56,15 @@ COPY app/__init__.py ./app/__init__.py
 #
 # This matters more than it looks. Any edit to pyproject.toml invalidates this
 # layer, and a cold re-download on a slow link is measured in tens of minutes.
+# **`pipeline` is installed from plan task 2.0.** It was left out through Phase 1
+# because nothing imported it — opencv, onnxruntime and the numpy they pull in
+# are ~190 MB, and every rebuild was downloading all of it to support seven empty
+# `__init__.py` files. Task 2.5 (`MotionStackBuilder`) is the first code that
+# actually needs numpy, so it goes back in here rather than at the top of the
+# phase. The libGL and glib packages installed above were always waiting for it.
 RUN --mount=type=cache,target=/root/.cache/pip \
     python -m pip install --upgrade pip \
- && python -m pip install -e ".[dev]"
+ && python -m pip install -e ".[dev,pipeline]"
 
 # ── Application layer ─────────────────────────────────────────────────────────
 COPY alembic.ini ./

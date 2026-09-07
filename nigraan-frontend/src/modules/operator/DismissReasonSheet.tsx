@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { AlertTriangle } from "lucide-react";
-import type { Alert } from "@/data/mock";
+import type { IncidentView } from "./view";
 import { crimeLabel } from "./utils";
 
 /**
@@ -26,7 +26,7 @@ export type DismissReason =
   "friends_playful" | "camera_artefact" | "animal_or_vehicle" | "low_video_quality" | "other";
 
 interface Props {
-  alert: Alert | null;
+  alert: IncidentView | null;
   onCancel: () => void;
   onSubmit: (reason: DismissReason, note?: string) => void;
 }
@@ -59,13 +59,14 @@ export function DismissReasonSheet({ alert, onCancel, onSubmit }: Props) {
   const [reason, setReason] = useState<DismissReason | null>(null);
   const [note, setNote] = useState("");
 
-  // Reset whenever a new alert opens the sheet.
-  useEffect(() => {
-    if (alert) {
-      setReason(null);
-      setNote("");
-    }
-  }, [alert?.id]);
+  // **The reset is a `key` at the call site, not an effect here.**
+  //
+  // Clearing the form by calling `setReason(null)` inside `useEffect` renders
+  // once with the previous incident's reason still selected, then again with it
+  // cleared — a cascading render React 19 flags, and a real hazard on a form
+  // whose whole job is attributing a bounded reason to the right incident.
+  // Remounting on `incident_id` gives fresh state before the first paint.
+  // See `OperatorPage`.
 
   const submit = () => {
     if (!reason) return;
@@ -87,8 +88,9 @@ export function DismissReasonSheet({ alert, onCancel, onSubmit }: Props) {
               <DialogDescription className="mt-0.5 text-[12px] leading-relaxed text-muted-foreground">
                 {alert ? (
                   <>
-                    Logging the reason for <span className="font-mono text-foreground/85">{alert.id}</span> (
-                    {crimeLabel(alert.crimeType)}) helps the next model release.
+                    Logging the reason for{" "}
+                    <span className="font-mono text-foreground/85">{alert.incident_id}</span> (
+                    {crimeLabel(alert.crime_class)}) helps the next model release.
                   </>
                 ) : (
                   "Help the model learn from false positives."

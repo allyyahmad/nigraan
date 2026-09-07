@@ -115,10 +115,19 @@ def generate_refresh_token() -> str:
 
 
 async def store_refresh_token(redis_client, user_id: uuid.UUID, token: str) -> None:
-    """Persist refresh_token → user_id in Redis with 7-day TTL."""
+    """Persist refresh_token → user_id in Redis with 7-day TTL.
+
+    Also records the reverse mapping. Revoking a *user* (FR-M01-13) needs to
+    find that user's tokens, and the forward key alone would require scanning
+    every refresh key in Redis to do it.
+    """
     key = f"refresh:{token}"
     ttl_seconds = settings.REFRESH_TOKEN_EXPIRE_DAYS * 86_400
     await redis_client.setex(key, ttl_seconds, str(user_id))
+
+    from app.auth.revocation import index_refresh_token
+
+    await index_refresh_token(redis_client, user_id, token)
 
 
 async def validate_refresh_token(redis_client, token: str) -> uuid.UUID | None:
@@ -135,5 +144,15 @@ async def validate_refresh_token(redis_client, token: str) -> uuid.UUID | None:
 
 
 async def revoke_refresh_token(redis_client, token: str) -> None:
-    """Delete refresh token from Redis (logout / rotation)."""
+    """Delete refresh token from Redis (logout / rotation).
+
+    Clears the reverse index too, so a user's token set does not accumulate
+    names of tokens that no longer exist — a rotating client would otherwise
+    leave one dead entry behind per refresh, forever.
+    """
+    user_id = await validate_refresh_token(redis_client, token)
     await redis_client.delete(f"refresh:{token}")
+    if user_id is not None:
+        from app.auth.revocation import unindex_refresh_token
+
+        await unindex_refresh_token(redis_client, user_id, token)

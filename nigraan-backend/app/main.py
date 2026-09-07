@@ -4,6 +4,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
+from app.realtime import socket_asgi_app, start_reauth_sweep, stop_reauth_sweep
+from app.realtime.discovery import advertiser, discovery_document
 from app.utils.redis_client import close_redis, init_redis
 
 
@@ -11,8 +13,17 @@ from app.utils.redis_client import close_redis, init_redis
 async def lifespan(app: FastAPI):
     # Startup
     await init_redis()
+    # FR-M01-14. Started here rather than at import so it belongs to the running
+    # loop and is cancelled cleanly on shutdown.
+    start_reauth_sweep()
+    # BDR-009. A no-op unless MDNS_ENABLED, and it never raises — a network that
+    # blocks multicast must not stop the API from serving, because the
+    # configured-host path does not depend on it.
+    advertiser.start()
     yield
     # Shutdown
+    advertiser.stop()
+    await stop_reauth_sweep()
     await close_redis()
 
 
@@ -42,6 +53,14 @@ app.include_router(auth_router, prefix=API_PREFIX)
 app.include_router(incidents_router, prefix=API_PREFIX)
 app.include_router(cameras_router, prefix=API_PREFIX)
 
+# ── Real-time ──────────────────────────────────────────────────────────────────
+# Mounted rather than wrapped. `socketio.ASGIApp(sio, other_asgi_app=app)` is the
+# more commonly shown pattern, but it replaces the exported `app` with something
+# that is no longer a FastAPI instance — which breaks `TestClient(app)` and every
+# `app.include_router` after it. Mounting keeps `app` a FastAPI application and
+# puts the socket transport exactly where clients already look for it.
+app.mount("/socket.io", socket_asgi_app)
+
 
 # ── Health ─────────────────────────────────────────────────────────────────────
 
@@ -49,3 +68,19 @@ app.include_router(cameras_router, prefix=API_PREFIX)
 @app.get("/health", tags=["meta"])
 async def health():
     return {"status": "ok", "version": app.version}
+
+
+@app.get("/.well-known/nigraan.json", tags=["meta"])
+async def discovery():
+    """How a guard's phone confirms what it has found — BDR-009, FR-M06-09a.
+
+    **Unauthenticated by necessity**: the app reads this *before* it can log in.
+    A well-known URI rather than a path under `/api/v1` for the same reason —
+    the client does not yet know where the API lives, which is one of the things
+    this tells it.
+
+    Without this, "configured host" means typing an address and hoping: a
+    captive portal, the wrong site's server, or a router's admin page all answer
+    on port 8000 and none of them say so.
+    """
+    return discovery_document()

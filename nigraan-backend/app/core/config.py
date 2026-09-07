@@ -47,6 +47,53 @@ class Settings(BaseSettings):
     # failures accumulated forever.
     FAILED_WINDOW_MINUTES: int = 10
 
+    # ── LAN discovery (BDR-009, FR-M06-09a) ───────────────────────────────────
+    # How a guard's phone finds the edge server without a hard-coded address.
+    # BDR-009 permits "mDNS **or** configured host", and the two have very
+    # different operational costs — see `app/realtime/discovery.py`.
+    #
+    # **Off by default, and not out of caution.** A container on Docker's bridge
+    # network can join the mDNS group but only reaches the bridge: it would
+    # advertise 172.18.0.x, which no phone on the real LAN can route to. Turning
+    # this on without host networking produces a service record that resolves to
+    # an unreachable address — worse than no record, because the client stops
+    # looking.
+    MDNS_ENABLED: bool = False
+    # The address to advertise: the **host's** LAN address, not the container's.
+    # Required when MDNS_ENABLED is true; there is no sane default to guess.
+    LAN_HOST: str = ""
+    LAN_PORT: int = 8000
+    # Shown to a guard so they can tell they are on the right system. Deliberately
+    # not the society's legal name by default — this is readable by anyone on the
+    # LAN.
+    SITE_NAME: str = "Nigraan edge server"
+
+    # ── Escalation timers (FR-M06-04, FR-M06-04a, FR-M06-04b) ─────────────────
+    # "A system whose premise is that humans miss things SHALL NOT rely solely
+    # on a human noticing." Both thresholds are configurable because they are
+    # operational tuning, not design: a busy society may want a shorter fuse.
+    ESCALATION_PENDING_SECONDS: int = 60
+    ESCALATION_VERIFIED_SECONDS: int = 90
+    # How often the sweeps run. Finer than the thresholds, so an incident is
+    # escalated close to its deadline rather than up to a full period late.
+    ESCALATION_SWEEP_SECONDS: int = 15
+
+    # ── Pipeline implementation selection (plan §3.1) ─────────────────────────
+    # Which Tier-1 and Tier-2 implementation the pipeline builds at start-up.
+    # `heuristic` / `scripted` are the stubs that let every non-GPU phase
+    # proceed; `onnx` / `videomae` arrive with the trained weights in Phase 5.
+    #
+    # **Swapping the real model in is this setting plus a file drop.** No call
+    # site anywhere names a concrete implementation, which is the property that
+    # makes the GPU deferral in plan §3 work at all.
+    TIER1_IMPL: str = "heuristic"
+    TIER2_IMPL: str = "scripted"
+    # Where Phase 5 drops the exported models. Read only by the ONNX
+    # implementations; a missing file falls back to the stub rather than
+    # crashing the pipeline, and says so at WARN.
+    TIER1_MODEL_PATH: str = "/srv/models/tier1_screener.onnx"
+    TIER2_MODEL_PATH: str = "/srv/models/tier2_videomae.onnx"
+
     MINIO_ENDPOINT: str = "localhost:9000"
     MINIO_ACCESS_KEY: str = "minioadmin"
     # MinIO's own well-known dev default. Overridden by docker-compose secrets

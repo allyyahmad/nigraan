@@ -6,33 +6,47 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
-import { mockNotifications, type MockNotification } from "@/mocks/notifications";
 
 /**
- * Notifications popover.
+ * What arrived on the socket **this session**.
  *
- * 30%-milestone: backed by `mocks/notifications.ts` in-memory list.
- * Milestone-2: replace `mockNotifications` calls with RTK Query endpoints
- * + Socket.IO event handlers that invalidate the `Notification` cache tag.
+ * Deliberately not persisted, and deliberately not pretending to be. The
+ * `notifications` table and its fan-out are M06's, and they land with dispatch
+ * at plan task **4.10**; until then there is no history to read on login and no
+ * read/unread state that survives a refresh.
+ *
+ * The alternative was the in-memory fixture this replaced, which produced a
+ * populated, plausible notification history for an account that had never
+ * received anything.
  */
-export const NotificationsMenu = ({ pendingCount }: { pendingCount: number }) => {
-  const { user } = useAuth();
-  const [items, setItems] = useState<MockNotification[]>(() => mockNotifications.list());
-  const [open, setOpen] = useState(false);
+export interface LiveNotification {
+  id: string;
+  title: string;
+  body: string;
+  at: string;
+  read: boolean;
+}
 
-  const refresh = () => setItems(mockNotifications.list());
+interface Props {
+  pendingCount: number;
+  items: LiveNotification[];
+  onMarkAllRead: () => void;
+  onClear: () => void;
+}
+
+export const NotificationsMenu = ({ pendingCount, items, onMarkAllRead, onClear }: Props) => {
+  const { user } = useAuth();
+  const [open, setOpen] = useState(false);
 
   const unread = items.filter((i) => !i.read).length + pendingCount;
 
   const markAll = () => {
-    mockNotifications.markAllRead();
+    onMarkAllRead();
     toast.success("All notifications marked as read");
-    refresh();
   };
   const clearAll = () => {
-    mockNotifications.clear();
+    onClear();
     toast.info("Notifications cleared");
-    refresh();
   };
 
   if (!user) return null;
@@ -83,7 +97,7 @@ export const NotificationsMenu = ({ pendingCount }: { pendingCount: number }) =>
                 <div className="flex items-center justify-between">
                   <p className="font-semibold">{n.title}</p>
                   <span className="font-mono text-[10px] text-muted-foreground">
-                    {formatDistanceToNow(new Date(n.created_at), { addSuffix: true })}
+                    {formatDistanceToNow(new Date(n.at), { addSuffix: true })}
                   </span>
                 </div>
                 {n.body && <p className="mt-0.5 text-muted-foreground">{n.body}</p>}

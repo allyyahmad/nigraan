@@ -13,27 +13,34 @@ import { Settings } from "@/modules/operator/Settings";
 import { OfflineBanner } from "@/modules/operator/OfflineBanner";
 import { DismissalRateBanner } from "@/modules/operator/DismissalRateBanner";
 import { DismissReasonSheet, type DismissReason } from "@/modules/operator/DismissReasonSheet";
-import { initialAlerts, cameras, type Alert, type Camera } from "@/data/mock";
+
 import { toast } from "sonner";
 import { usePreferences } from "@/contexts/PreferencesContext";
 import { useAlertSound } from "@/hooks/useAlertSound";
 import { CommandPalette } from "@/modules/operator/CommandPalette";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
-import { useLiveAlerts } from "@/hooks/useLiveAlerts";
+import { useLiveIncidents } from "@/hooks/useLiveIncidents";
+import { useCamerasQuery } from "@/store/api/camerasApi";
+import { useIncidentsQuery, useTransitionMutation } from "@/store/api/incidentsApi";
+import { toCameraViews, toViews } from "@/modules/operator/view";
+import type { CameraView as Camera, IncidentView as Alert } from "@/modules/operator/view";
+import type { LiveNotification } from "@/modules/operator/NotificationsMenu";
 
 /**
  * Operator Surveillance Dashboard (M07).
  *
- * Verify flow: single click → optimistic VERIFIED state + 5-second undo
- * toast. After 5s the dispatch finalises (real backend will commit the
- * notification fan-out at this point — currently a mock log).
+ * **Reads the API, not a fixture.** Incidents and cameras come from RTK Query;
+ * the socket invalidates the cache so the queue updates without a refresh. There
+ * is no local `alerts` array any more — a second copy of the queue is a second
+ * thing to drift.
  *
- * Dismiss flow: bounded reason sheet (FR-M07-06). No silent dismissals —
- * every false positive is labelled for the active-learning loop.
- *
- * Connectivity: mock-driven `online` state until M06's Socket.IO
- * `connectivity:status` event ships in milestone-2.
+ * **Verify has no undo, because the state machine has no edge for one.** The
+ * previous version flipped local state and offered a five-second undo that
+ * reverted it; against a real server `VERIFIED → PENDING_VERIFICATION` is not
+ * one of the twelve legal transitions and the request would come back 409. What
+ * *is* reversible is a dismissal — `DISMISSED → PENDING_VERIFICATION` within
+ * 24 hours (FR-M06-13) — so the undo lives there, where it works.
  */
 export default function OperatorPage() {
   const { sound, popup } = usePreferences();
@@ -43,7 +50,6 @@ export default function OperatorPage() {
   const navigate = useNavigate();
 
   const [view, setView] = useState<View>("grid");
-  const [alerts, setAlerts] = useState<Alert[]>(initialAlerts);
   const [popupAlert, setPopupAlert] = useState<Alert | null>(null);
   const [evidenceAlert, setEvidenceAlert] = useState<Alert | null>(null);
   const [dismissAlert, setDismissAlert] = useState<Alert | null>(null);
@@ -53,30 +59,43 @@ export default function OperatorPage() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [queueOpen, setQueueOpen] = useState(true);
 
-  // Pending undo timers, keyed by alert id, so we can cancel on undo.
-  const pendingDispatch = useRef<Map<string, number>>(new Map());
+  const [notifications, setNotifications] = useState<LiveNotification[]>([]);
 
-  // M06 Socket.IO consumption — prepend new incidents into local state.
-  const handleIncoming = useCallback((a: Alert) => {
-    setAlerts((prev) => (prev.some((x) => x.id === a.id) ? prev : [a, ...prev]));
+  const { data: page } = useIncidentsQuery({ page_size: 100 });
+  const { data: cameraRows } = useCamerasQuery();
+  const [transition] = useTransitionMutation();
+
+  const cameras = useMemo(() => toCameraViews(cameraRows, page?.items), [cameraRows, page?.items]);
+  const alerts = useMemo(() => toViews(page?.items, cameraRows), [page?.items, cameraRows]);
+
+  // The socket invalidates the cache; this callback only drives the toast and
+  // the session notification list.
+  const handleIncoming = useCallback((payload: { incident_id: string; crime_class: string }) => {
+    setNotifications((prev) =>
+      [
+        {
+          id: payload.incident_id,
+          title: payload.crime_class,
+          body: "New detection",
+          at: new Date().toISOString(),
+          read: false,
+        },
+        ...prev,
+      ].slice(0, 50),
+    );
   }, []);
-  const handleIncidentUpdate = useCallback((id: string, patch: Partial<Alert>) => {
-    setAlerts((prev) => prev.map((x) => (x.id === id ? { ...x, ...patch } : x)));
-  }, []);
-  const { simulate } = useLiveAlerts({
-    onIncident: handleIncoming,
-    onIncidentUpdate: handleIncidentUpdate,
-  });
+
+  const { connected } = useLiveIncidents({ onIncident: handleIncoming });
 
   const pending = useMemo(() => alerts.filter((a) => a.status === "PENDING_VERIFICATION"), [alerts]);
-  const activeCameras = cameras.filter((c) => c.status === "online").length;
+  const activeCameras = cameras.filter((c) => c.status === "HEALTHY").length;
 
   // Auto-show popup on a fresh HIGH alert (FR-M07-03)
   useEffect(() => {
     const high = pending.find((a) => a.priority === "HIGH");
     if (!high) return;
-    if (sound && !playedFor.current.has(high.id)) {
-      playedFor.current.add(high.id);
+    if (sound && !playedFor.current.has(high.incident_id)) {
+      playedFor.current.add(high.incident_id);
       playAlert();
     }
     if (popup && !popupAlert && !dismissAlert && view === "grid") {
@@ -85,60 +104,102 @@ export default function OperatorPage() {
     }
   }, [pending, popupAlert, dismissAlert, view, sound, popup, playAlert]);
 
-  /* Single-click verify + 5-second undo ─────────────────────────────────── */
-  const handleVerify = (a: Alert) => {
-    // Optimistic flip
-    setAlerts((prev) => prev.map((x) => (x.id === a.id ? { ...x, status: "VERIFIED" } : x)));
-    if (popupAlert?.id === a.id) setPopupAlert(null);
+  /* Transitions — every one through the single endpoint (FR-M06-05) ────── */
 
-    const tid = window.setTimeout(() => {
-      pendingDispatch.current.delete(a.id);
-      // Real fan-out commit would happen here.
-    }, 5000);
-    pendingDispatch.current.set(a.id, tid);
+  /**
+   * One id per logical action, reused if the request is retried (FR-M06-06).
+   * A flaky control-room link double-submitting a verify would otherwise apply
+   * the transition twice; with the key, the replay returns the original result.
+   */
+  const actionId = () => crypto.randomUUID();
 
-    toast.success(`Dispatched · ${a.crimeType}`, {
-      description: online
-        ? "Security Command notified via WhatsApp, SMS, email, FCM."
-        : "Queued — will flush when internet returns.",
-      duration: 5000,
-      action: {
-        label: "Undo",
-        onClick: () => {
-          // Cancel finalisation and revert.
-          const handle = pendingDispatch.current.get(a.id);
-          if (handle) {
-            clearTimeout(handle);
-            pendingDispatch.current.delete(a.id);
-          }
-          setAlerts((prev) =>
-            prev.map((x) => (x.id === a.id ? { ...x, status: "PENDING_VERIFICATION" } : x)),
-          );
-          toast.info("Verification undone");
+  const handleVerify = async (a: Alert) => {
+    if (popupAlert?.incident_id === a.incident_id) setPopupAlert(null);
+    try {
+      await transition({
+        id: a.incident_id,
+        body: { to: "VERIFIED", client_action_id: actionId() },
+      }).unwrap();
+      toast.success(`Verified · ${a.crime_class}`);
+    } catch {
+      // The server refused. Nothing was flipped locally, so there is nothing to
+      // roll back — which is the advantage of not guessing the outcome first.
+      toast.error("Could not verify", {
+        description: "The server refused the transition. The queue is unchanged.",
+      });
+    }
+  };
+
+  /**
+   * FR-M06-02b. Recall an auto-dispatched incident: `DISPATCHED → VERIFIED`,
+   * the one edge BDR-008 makes reversible in a single action.
+   */
+  const handleRecall = async (a: Alert) => {
+    try {
+      await transition({
+        id: a.incident_id,
+        body: {
+          to: "VERIFIED",
+          client_action_id: actionId(),
+          notes: "Recalled by operator before review",
         },
-      },
-    });
+      }).unwrap();
+      toast.success("Dispatch recalled");
+    } catch {
+      toast.error("Could not recall this dispatch");
+    }
   };
 
   /* Dismiss → bounded reason sheet ──────────────────────────────────────── */
   const handleDismissOpen = (a: Alert) => {
     setDismissAlert(a);
-    // Close the popup if dismissing the alert that's currently shown
-    if (popupAlert?.id === a.id) setPopupAlert(null);
+    if (popupAlert?.incident_id === a.incident_id) setPopupAlert(null);
   };
 
-  const handleDismissSubmit = (reason: DismissReason, note?: string) => {
+  const handleDismissSubmit = async (reason: DismissReason, note?: string) => {
     if (!dismissAlert) return;
-    const id = dismissAlert.id;
-    setAlerts((prev) => prev.map((x) => (x.id === id ? { ...x, status: "DISMISSED" } : x)));
-    // In milestone-2 this maps to POST /incidents/{id}/dismiss with body
-    // { reason, note }. The active-learning exporter consumes the reason.
-    console.info("[active-learning]", { id, reason, note });
-    toast.info("Logged for retraining", {
-      description: `Reason: ${reasonLabel(reason)}.`,
-      duration: 4000,
-    });
+    const target = dismissAlert;
     setDismissAlert(null);
+
+    try {
+      await transition({
+        id: target.incident_id,
+        body: {
+          to: "DISMISSED",
+          reason: reason as never,
+          notes: note,
+          client_action_id: actionId(),
+        },
+      }).unwrap();
+
+      // **The undo that actually exists.** `DISMISSED → PENDING_VERIFICATION`
+      // is a legal edge within 24 hours (FR-M06-13), so this button posts a real
+      // transition rather than reverting a local guess.
+      toast.info("Logged for retraining", {
+        description: `Reason: ${reasonLabel(reason)}.`,
+        duration: 6000,
+        action: {
+          label: "Undo",
+          onClick: async () => {
+            try {
+              await transition({
+                id: target.incident_id,
+                body: {
+                  to: "PENDING_VERIFICATION",
+                  notes: "Dismissal reversed by operator",
+                  client_action_id: actionId(),
+                },
+              }).unwrap();
+              toast.success("Dismissal reversed");
+            } catch {
+              toast.error("Could not reopen — the 24-hour window may have closed");
+            }
+          },
+        },
+      });
+    } catch {
+      toast.error("Could not dismiss this incident");
+    }
   };
 
   const handleViewEvidence = (a: Alert) => {
@@ -150,7 +211,10 @@ export default function OperatorPage() {
     <div className="flex h-screen flex-col bg-background">
       <Header
         pendingCount={pending.length}
-        systemOnline={online}
+        notifications={notifications}
+        onMarkAllRead={() => setNotifications((n) => n.map((x) => ({ ...x, read: true })))}
+        onClearNotifications={() => setNotifications([])}
+        systemOnline={connected}
         onNavigate={(v) => setView(v)}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen((o) => !o)}
@@ -175,14 +239,19 @@ export default function OperatorPage() {
         <main className="flex min-w-0 flex-1 overflow-hidden">
           <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
             {view === "grid" && (
-              <CameraGrid alerts={alerts} focused={focusedCamera} onFocusChange={setFocusedCamera} />
+              <CameraGrid
+                cameras={cameras}
+                alerts={alerts}
+                focused={focusedCamera}
+                onFocusChange={setFocusedCamera}
+              />
             )}
-            {view === "alerts" && <AlertsOverview alerts={alerts} />}
+            {view === "alerts" && <AlertsOverview incidents={alerts} cameras={cameras} />}
             {view === "evidence" && (
               <EvidencePanel alert={evidenceAlert ?? pending[0] ?? null} onBack={() => setView("grid")} />
             )}
             {view === "trail" && <PersonTrailView />}
-            {view === "system" && <SystemStatus />}
+            {view === "system" && <SystemStatus cameras={cameras} />}
             {view === "settings" && <Settings />}
 
             <StatusBar
@@ -196,7 +265,8 @@ export default function OperatorPage() {
 
           {(view === "grid" || view === "evidence" || view === "alerts") && queueOpen && (
             <AlertQueue
-              alerts={alerts}
+              incidents={alerts}
+              onRecall={handleRecall}
               onVerify={handleVerify}
               onDismiss={handleDismissOpen}
               onView={handleViewEvidence}
@@ -212,7 +282,10 @@ export default function OperatorPage() {
         onDismiss={() => popupAlert && handleDismissOpen(popupAlert)}
       />
 
+      {/* Keyed on the incident so the sheet remounts with clean state for each
+          one, rather than clearing itself in an effect after the first paint. */}
       <DismissReasonSheet
+        key={dismissAlert?.incident_id ?? "none"}
         alert={dismissAlert}
         onCancel={() => setDismissAlert(null)}
         onSubmit={handleDismissSubmit}
@@ -238,7 +311,6 @@ export default function OperatorPage() {
           toast.success("Signed out");
           navigate("/login", { replace: true });
         }}
-        onSimulate={simulate}
       />
     </div>
   );

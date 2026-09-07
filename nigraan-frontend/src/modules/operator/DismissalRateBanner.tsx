@@ -2,10 +2,10 @@ import { useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { TrendingDown, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { Alert } from "@/data/mock";
+import type { IncidentView } from "./view";
 
 interface Props {
-  alerts: Alert[];
+  alerts: IncidentView[];
   threshold?: number; // 0–1, default 0.30
   windowSize?: number; // sample at least this many decisions before warning
   onDismiss?: () => void;

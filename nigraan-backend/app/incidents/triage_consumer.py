@@ -1,0 +1,306 @@
+"""The Triage Agent — FR-M06-01, FR-M06-02, BDR-004, NFR-REL-7.
+
+Runs as its **own process**. Not a Celery task, not a FastAPI startup hook, not
+a thread in a uvicorn worker. FR-M06-01 gives both reasons and they are
+different failures:
+
+- with four uvicorn workers each subscribed, **four** incidents get created from
+  one detection;
+- with pub/sub, everything published during a restart is **lost**, silently,
+  with nothing recording that a detection ever happened.
+
+A stream plus a consumer group fixes both: exactly one member of the group is
+handed each entry, and an entry stays pending until someone acknowledges it.
+
+**Exactly-once, and how.** A consumer group guarantees at-*least*-once: crash
+after writing the incident but before `XACK` and the entry is redelivered. The
+duplicate has to be stopped by the database, because nothing else in the system
+can be authoritative about what was already written. So the incident id is
+**derived from the stream message id** — `uuid5(NAMESPACE, message_id)` — and
+the primary key does the work. A redelivered entry tries to insert a row that
+is already there, Postgres refuses, and the consumer acknowledges and moves on.
+
+That is why this needs no `processed_ids` table and no Redis set: both would be
+a second store to keep in step with the first, and neither can be written
+atomically with the incident row. The primary key already is.
+
+*The one caveat, stated rather than buried:* stream ids are unique per stream
+and monotonic, so this holds for the life of the stream. Deleting and recreating
+the stream could in principle re-issue an id within the same millisecond and a
+genuinely new event would then be dropped as a duplicate. Nothing in the system
+deletes the stream, and `make nuke` clears Redis and Postgres together, so the
+incidents that would collide are gone too.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import signal
+import uuid
+from collections.abc import Callable
+
+import redis.asyncio as aioredis
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.db.session import SessionLocal
+from app.incidents.priority import assign_priority
+from app.incidents.service import create_incident
+from app.incidents.socketio_emitter import RealtimeEmitter
+from app.pipeline.events import GROUP, STREAM, DetectionEvent
+
+log = logging.getLogger(__name__)
+
+# Stable for the life of the deployment. Changing it would make every already
+# processed message look new, so it is a constant and not a setting.
+INCIDENT_NAMESPACE = uuid.UUID("6f3c8f52-9a1d-4f6e-9b0b-2b6a0f9d1c77")
+
+# How long to wait on XREADGROUP before looping. Bounded so shutdown is prompt
+# and the reclaim pass below runs on a predictable cadence.
+BLOCK_MS = 5_000
+
+# An entry pending this long belongs to a consumer that died holding it.
+RECLAIM_AFTER_MS = 60_000
+
+
+def incident_id_for(message_id: str) -> uuid.UUID:
+    """The incident a given stream entry creates — the same one, every time.
+
+    This is the idempotency key. See the module docstring.
+    """
+    return uuid.uuid5(INCIDENT_NAMESPACE, message_id)
+
+
+class TriageConsumer:
+    """Reads `detection`, writes incidents, announces them."""
+
+    def __init__(
+        self,
+        redis: aioredis.Redis,
+        emitter: RealtimeEmitter | None = None,
+        consumer_name: str | None = None,
+        session_factory: Callable[[], AsyncSession] | None = None,
+    ) -> None:
+        self._redis = redis
+        self._emitter = emitter or RealtimeEmitter()
+        # Distinct per process, so two consumers in the same group do not claim
+        # each other's pending entries as their own.
+        self._name = consumer_name or f"triage-{os.getpid()}"
+        # Injected rather than reached for. In this process it is always
+        # `SessionLocal`, but an asyncpg pool belongs to the event loop that
+        # created it, and a test that runs each case on a fresh loop would
+        # otherwise reuse connections bound to a loop that has closed.
+        self._session_factory = session_factory or SessionLocal
+        self._stopping = asyncio.Event()
+
+    # ── lifecycle ─────────────────────────────────────────────────────────────
+
+    async def ensure_group(self) -> None:
+        """Create the group, and the stream with it if it does not exist yet.
+
+        `MKSTREAM` matters: the consumer usually starts before anything has ever
+        been published, and without it the group creation fails and the process
+        dies on an empty system.
+
+        `id="0"` rather than `"$"` so a group created after events already exist
+        reads them rather than skipping to the end. Skipping is how a
+        redeployment loses the backlog it was supposed to be durable against.
+        """
+        try:
+            await self._redis.xgroup_create(STREAM, GROUP, id="0", mkstream=True)
+            log.info("created consumer group %s on %s", GROUP, STREAM)
+        except aioredis.ResponseError as err:
+            if "BUSYGROUP" not in str(err):
+                raise
+
+    def stop(self) -> None:
+        self._stopping.set()
+
+    async def run(self) -> None:
+        await self.ensure_group()
+        log.info("triage consumer %s reading %s", self._name, STREAM)
+
+        while not self._stopping.is_set():
+            try:
+                await self._reclaim_abandoned()
+                await self._read_batch()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                # A consumer that exits on a transient Redis blip stops the
+                # entire alert path. Log, pause, continue — the entries stay
+                # pending and nothing is lost.
+                log.exception("triage loop error; retrying")
+                await asyncio.sleep(1.0)
+
+        log.info("triage consumer %s stopped", self._name)
+
+    # ── reading ───────────────────────────────────────────────────────────────
+
+    async def _read_batch(self) -> int:
+        response = await self._redis.xreadgroup(
+            GROUP, self._name, {STREAM: ">"}, count=32, block=BLOCK_MS
+        )
+        handled = 0
+        for _stream, entries in response or []:
+            for message_id, fields in entries:
+                await self.handle(_as_str(message_id), fields)
+                handled += 1
+        return handled
+
+    async def _reclaim_abandoned(self) -> int:
+        """Take over entries a dead consumer left pending.
+
+        Without this, an entry held by a process that crashed stays pending
+        forever and that detection is never turned into an incident — the exact
+        loss the durable stream was chosen to prevent.
+        """
+        cursor = "0-0"
+        reclaimed = 0
+        while True:
+            result = await self._redis.xautoclaim(
+                STREAM, GROUP, self._name, min_idle_time=RECLAIM_AFTER_MS, start_id=cursor, count=32
+            )
+            # redis-py returns (next_cursor, entries) or (next, entries, deleted).
+            next_cursor, entries = _as_str(result[0]), result[1]
+            for message_id, fields in entries:
+                log.warning("reclaiming abandoned detection %s", _as_str(message_id))
+                await self.handle(_as_str(message_id), fields)
+                reclaimed += 1
+            if next_cursor in ("0-0", "") or not entries:
+                break
+            cursor = next_cursor
+        return reclaimed
+
+    # ── the work ──────────────────────────────────────────────────────────────
+
+    async def handle(self, message_id: str, fields: dict) -> None:
+        """Turn one stream entry into (at most) one incident, then acknowledge.
+
+        **Every path acknowledges.** An entry that is never acked stays pending
+        and is retried forever, so a single malformed message would block the
+        group and stop every later detection. The three outcomes:
+
+        - created → ack;
+        - already existed (redelivery) → ack, having changed nothing;
+        - unusable (bad schema, unknown camera) → ack, logged at ERROR.
+
+        The third is a deliberate poison-message policy. Retrying a foreign key
+        violation against a camera that does not exist cannot ever succeed, and
+        the cost of that retry is the whole alert path.
+        """
+        try:
+            event = DetectionEvent.from_fields(fields)
+        except Exception:
+            log.exception("undecodable detection %s; acknowledging to unblock", message_id)
+            await self._ack(message_id)
+            return
+
+        priority = assign_priority(event)
+        incident_id = incident_id_for(message_id)
+
+        try:
+            async with self._session_factory() as db:
+                incident = await create_incident(
+                    db,
+                    {
+                        "incident_id": incident_id,
+                        "camera_id": event.camera_id,
+                        "zone_id": event.zone_id,
+                        "source": event.source,
+                        "crime_class": event.crime_class,
+                        "confidence": event.confidence,
+                        "weapon_signal": event.weapon_signal,
+                        "detection_time": event.detection_time,
+                        "event_onset_time": event.event_onset_time,
+                        "priority": priority,
+                        "correlation_id": event.correlation_id,
+                        "contributing_sources": event.contributing_sources or None,
+                    },
+                )
+                await db.commit()
+                # Read what the emitter needs before the session closes, so a
+                # lazy load cannot fire on a detached instance. This is the
+                # `MissingGreenlet` that turned a refused transition into a 500
+                # in Phase 1; the shape of the bug is the same here.
+                await db.refresh(incident)
+                snapshot = incident
+
+        except IntegrityError as err:
+            if _is_duplicate_incident(err):
+                # The redelivery path. The incident already exists, which means
+                # a previous attempt committed and died before acknowledging.
+                log.info("detection %s already produced an incident; acknowledging", message_id)
+            else:
+                log.exception("detection %s violates a constraint; dropping", message_id)
+            await self._ack(message_id)
+            return
+
+        # Emitting after the commit, deliberately. Announcing an incident that
+        # then fails to persist is worse than announcing it late: the operator
+        # would click a row that does not exist.
+        try:
+            rooms = await self._emitter.incident_created(snapshot)
+            log.info(
+                "detection %s -> incident %s (%s) announced to %s",
+                message_id,
+                snapshot.incident_id,
+                priority.value,
+                list(rooms) or "nobody (LOW)",
+            )
+        except Exception:
+            # The incident is committed; a failed emit must not cause a redelivery
+            # that would try to write it again. The operator's client refetches
+            # on reconnect, which is the recovery path for a missed event.
+            log.exception("incident %s created but not announced", snapshot.incident_id)
+
+        await self._ack(message_id)
+
+    async def _ack(self, message_id: str) -> None:
+        await self._redis.xack(STREAM, GROUP, message_id)
+
+
+def _as_str(value: bytes | str) -> str:
+    return value.decode() if isinstance(value, bytes) else value
+
+
+def _is_duplicate_incident(err: IntegrityError) -> bool:
+    """Distinguish "already processed" from "the data is wrong".
+
+    Postgres reports a primary-key violation as SQLSTATE 23505. Since the
+    incident id is derived from the message id, a collision on that key means
+    this exact stream entry has been handled before — not that two different
+    events clashed.
+    """
+    code = getattr(getattr(err, "orig", None), "sqlstate", None) or getattr(
+        getattr(err, "orig", None), "pgcode", None
+    )
+    return code == "23505"
+
+
+# ── entrypoint ────────────────────────────────────────────────────────────────
+
+
+async def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    redis = aioredis.from_url(settings.REDIS_URL)
+    consumer = TriageConsumer(redis)
+
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(sig, consumer.stop)
+        except NotImplementedError:
+            pass  # Windows
+
+    try:
+        await consumer.run()
+    finally:
+        await redis.aclose()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

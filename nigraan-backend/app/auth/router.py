@@ -16,6 +16,7 @@ from app.auth.ratelimit import (
     progressive_delay_seconds,
     record_failed_login,
 )
+from app.auth.revocation import revoke_sessions
 from app.auth.service import (
     create_access_token,
     generate_refresh_token,
@@ -129,6 +130,18 @@ async def login(
                     minutes=settings.LOCKOUT_MINUTES
                 )
                 penalty = "lockout"
+                # FR-M01-13 lists "locked" alongside deactivated and deleted.
+                # A lock that leaves the account's existing token working for
+                # another fifteen minutes, and its live feed open indefinitely,
+                # is not a lock — and if the lock was triggered by an attacker
+                # guessing passwords, the session it leaves open may be theirs.
+                await revoke_sessions(
+                    db,
+                    redis,
+                    target_user_id=user.user_id,
+                    reason="account_locked_after_failed_attempts",
+                    ip_address=ip,
+                )
 
         await audit_log(
             db,

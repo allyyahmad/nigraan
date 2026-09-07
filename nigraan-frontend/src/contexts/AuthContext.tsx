@@ -33,7 +33,7 @@ export const useAuth = () => {
       ? {
           id: user.user_id,
           full_name: user.full_name,
-          badge: user.badge ?? null,
+          badge: user.badge_number,
           role_title:
             user.role === "OPERATOR"
               ? "Surveillance Operator"

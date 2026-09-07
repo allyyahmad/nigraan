@@ -1,8 +1,8 @@
 # Nigraan — Standing Demo Script
 
-> **Version:** 1.0
-> **Date:** 2026-09-05
-> **Status:** CURRENT — sections 0 and 1 are runnable today. Everything below them is scheduled, not available.
+> **Version:** 1.1
+> **Date:** 2026-09-06
+> **Status:** CURRENT — sections 0 to 3 are runnable today. Everything below them is scheduled, not available.
 > **Source-of-truth chain:** `IDEA.md` → `SCOPE_v2.md` → `SRS_v2.md` → `MODULES_v2.md` → `WORKFLOW_v2.md`
 > **Governed by:** `IMPLEMENTATION_PLAN.md` §2.1 (demo-always) and §6 (this document's structure)
 
@@ -32,8 +32,8 @@ the feature being shown. This is a phase exit criterion, not a courtesy
 |---|---|---|---|---|
 | 0 | One-command startup | **Phase 1 ✅** | 1 min | It runs anywhere, from scratch |
 | 1 | Login, roles and the audited lifecycle | **Phase 1 ✅** | 3 min | Five roles; a state machine that refuses illegal moves and records who tried |
-| 2 | Live alert arriving | Phase 2 | 2 min | The real-time spine works |
-| 3 | Consumer restart mid-flight | Phase 2 | 1 min | Durability, shown not claimed |
+| 2 | Live alert arriving | **Phase 2 ✅** | 2 min | The real-time spine works, and priority decides the path |
+| 3 | Consumer restart mid-flight | **Phase 2 ✅** | 1 min | Durability, shown not claimed |
 | 3.5 | Five roles, five surfaces | Phase 2.5 | 2 min | The operator client against the real contract |
 | 4 | **Draw a zone, walk into it** | Phase 3 | 3 min | **Detection that works every time, no model** |
 | 5 | Gatekeeper funnel | Phase 3 | 1 min | The CPU-viability argument |
@@ -43,8 +43,8 @@ the feature being shown. This is a phase exit criterion, not a courtesy
 | 9 | Three-set results + ablation | Phase 5 | 3 min | Methodological seriousness |
 | 10 | Assistant in Urdu | Phase 6 | 2 min | Accessibility + the no-SQL security model |
 
-Sections 2 onward are **deliberately absent below**. Each gets written when it
-runs, one section per phase, by the person who built it.
+Sections 3.5 onward are **deliberately absent below**. Each gets written when
+it runs, one section per phase, by the person who built it.
 
 ---
 
@@ -61,21 +61,25 @@ git clone <repo> && cd nigraan
 make demo
 ```
 
-That builds the image, starts Postgres 15, Redis 7 (AOF on), MinIO, the API and
-the Celery worker, waits until **all five report healthy**, runs the migrations,
-loads the seed data and prints the URLs.
+That builds the image, starts the whole stack — Postgres 15, Redis 7 (AOF on),
+MinIO, the API, the Celery worker, the Triage consumer, the escalation clock and
+the RTSP simulator — waits until **every service reports healthy**, runs the
+migrations, loads the seed data and prints the URLs.
 
 **Expected:** about two minutes cold, forty seconds warm.
 
 Then show the system is genuinely up rather than merely started:
 
 ```bash
-make ps        # five services, each (healthy) — not just "Up"
+make ps        # every service (healthy) — not just "Up"
 ```
 
 **What to say while it runs.** *"The health checks are per-service and real —
-Postgres answers `pg_isready`, Redis answers `PING`, and the Celery worker
-answers an `inspect ping` addressed to its own hostname. `make demo` does not
+Postgres answers `pg_isready`, Redis answers `PING`, the Celery worker answers
+an `inspect ping` addressed to its own hostname, MediaMTX answers its own API,
+and the Triage consumer is checked by asking **Redis** whether its consumer
+group still has a live reader — a process that is up but no longer reading is
+the failure that matters, and it is invisible to a `pgrep`. `make demo` does not
 return until every one of them passes. So if this command finishes, the stack
 works."*
 
@@ -232,7 +236,119 @@ definition of done rather than a separate activity."*
 
 ---
 
-## Sections 2 onward
+# Section 2 — A live alert arriving
+
+**Time:** 2 minutes · **Available since:** Phase 2 (task 2.3)
+
+**The claim:** a detection published to the stream becomes an incident, routed
+by priority, on the right screens, in under a second — with no HTTP request
+anywhere in the path.
+
+Open a socket as the operator first, so the alert has somewhere to land. Then
+publish a detection:
+
+```bash
+docker compose exec api python -c "
+import asyncio, uuid, redis.asyncio as aioredis
+from datetime import datetime, timezone
+from app.core.config import settings
+from app.models.incident import CrimeClass, IncidentSource
+from app.pipeline.events import DetectionEvent, publish
+async def go():
+    r = aioredis.from_url(settings.REDIS_URL)
+    print(await publish(r, DetectionEvent(
+        camera_id=uuid.UUID('<any seeded camera id>'),
+        source=IncidentSource.MODEL, crime_class=CrimeClass.ROBBERY,
+        confidence=0.93, detection_time=datetime.now(timezone.utc))))
+    await r.aclose()
+asyncio.run(go())"
+```
+
+```bash
+docker compose logs -f triage
+```
+
+**Expected**, within about a second:
+
+```
+detection 1788665452850-0 -> incident d52d9875-… (HIGH) announced to
+['role:OPERATOR', 'role:SECURITY_COMMAND']
+```
+
+**What to say.** *"Nothing called an API. A detector published to a Redis stream
+and a separate process turned it into an incident. Note who it went to: HIGH
+lands in the operator queue **and** the Security Command queue at the same
+moment, because priority decides routing, not just the sort order. That is
+BDR-008, and it exists because the previous design sent a CRITICAL armed-robbery
+alert and a MEDIUM ambiguous-scuffle alert through the same two people in the
+same queue."*
+
+### 2b — Priority actually changes the path
+
+Publish three detections varying only `confidence` and `weapon_signal`:
+
+| Published | Priority | Announced to |
+|---|---|---|
+| `confidence=0.93` | HIGH | operator **and** command |
+| `confidence=0.75` | MEDIUM | operator only |
+| `confidence=0.20` | LOW | **nobody** |
+| `confidence=0.93, weapon_signal=True` | CRITICAL | both, and created already `VERIFIED` |
+
+**What to say about the LOW one — this is the interesting one.** *"It is in the
+database. Query it, it is there, and the analytics and the active-learning
+export both read it. It simply never interrupted anybody. FR-M06-02a calls that
+'silent log, no surface', and it is a deliberate answer to alert fatigue — the
+thing SC-9 measures us on."*
+
+**And the CRITICAL one.** *"It was created already verified. A weapon signal
+corroborating a high-confidence detection is BDR-008's definition of
+unambiguous, so human review moves to after dispatch instead of in front of it.
+It is reversible in one action."*
+
+---
+
+# Section 3 — Consumer restart mid-flight
+
+**Time:** 1 minute · **Available since:** Phase 2 (task 2.2)
+
+**The claim:** killing the Triage consumer loses nothing. This is the Phase 2
+exit criterion, and it is worth showing rather than asserting because durability
+is invisible when it works.
+
+```bash
+docker compose stop triage                    # 1. kill the consumer
+# 2. publish a detection, exactly as in section 2
+docker compose exec postgres psql -U nigraan -d nigraan \
+  -c "select count(*) from incidents where correlation_id='<yours>';"
+```
+
+**Expected: 0.** Nothing consumed it — there is no consumer.
+
+```bash
+docker compose start triage                   # 3. bring it back
+```
+
+**Expected: the incident appears, in about five seconds.** Verified on
+2026-09-06: published while stopped, recovered on restart, `HIGH` /
+`PENDING_VERIFICATION`.
+
+**What to say.** *"That is why this is a Redis **stream** with a consumer group
+and not pub/sub. Pub/sub drops anything published while nobody is listening — so
+every detection during a restart or a deploy would be gone, silently, with
+nothing anywhere recording that it happened. A stream keeps the entry until a
+consumer acknowledges it. BDR-004 is the decision record; NFR-REL-7 is the
+requirement."*
+
+**If someone asks about duplicates** — the good question, because at-least-once
+delivery is the price of that durability. *"The incident id is derived from the
+stream message id, so a redelivered entry tries to insert a row that is already
+there and the primary key refuses it. The database is the only thing that can be
+authoritative about what was already written, so the guarantee lives there
+rather than in a bookkeeping table that could drift out of step with it."*
+
+---
+
+## Sections 3.5 onward
 
 Not written, because they do not run yet. Each is added by whoever completes the
 phase that unlocks it, using the same discipline: run it, watch it work, then

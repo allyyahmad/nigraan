@@ -1,21 +1,28 @@
-import { cameras, type Alert, type CrimeType } from "@/data/mock";
-import { crimeLabel, formatRelative } from "./utils";
+import type { CameraView, IncidentView } from "./view";
+import { crimeLabel, formatRelative, sortIncidents } from "./view";
 import { PriorityBadge } from "./PriorityBadge";
 import { AlertTriangle, CheckCircle2, ShieldAlert, Activity } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export const AlertsOverview = ({ alerts }: { alerts: Alert[] }) => {
+export const AlertsOverview = ({
+  incidents,
+  cameras,
+}: {
+  incidents: IncidentView[];
+  cameras: CameraView[];
+}) => {
+  const alerts = incidents;
   const pending = alerts.filter((a) => a.status === "PENDING_VERIFICATION");
   const verified = alerts.filter((a) => a.status === "VERIFIED");
   const dismissed = alerts.filter((a) => a.status === "DISMISSED");
   const high = pending.filter((a) => a.priority === "HIGH").length;
   const medium = pending.filter((a) => a.priority === "MEDIUM").length;
   const low = pending.filter((a) => a.priority === "LOW").length;
-  const recent = [...alerts].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)).slice(0, 8);
+  const recent = sortIncidents(alerts).slice(0, 8);
 
   // crime-type breakdown of pending
   const byType = pending.reduce<Record<string, number>>((acc, a) => {
-    acc[a.crimeType] = (acc[a.crimeType] ?? 0) + 1;
+    acc[a.crime_class] = (acc[a.crime_class] ?? 0) + 1;
     return acc;
   }, {});
 
@@ -29,7 +36,7 @@ export const AlertsOverview = ({ alerts }: { alerts: Alert[] }) => {
           <p className="text-lg font-bold">Alert Centre — Live AI Detections</p>
         </div>
         <span className="font-mono text-[11px] text-muted-foreground">
-          Monitoring {cameras.filter((c) => c.status === "online").length}/{cameras.length} feeds
+          Monitoring {cameras.filter((c) => c.status === "HEALTHY").length}/{cameras.length} feeds
         </span>
       </div>
 
@@ -78,7 +85,7 @@ export const AlertsOverview = ({ alerts }: { alerts: Alert[] }) => {
             <p className="text-xs text-muted-foreground">No pending detections.</p>
           ) : (
             <ul className="space-y-1.5">
-              {(Object.entries(byType) as [CrimeType, number][])
+              {(Object.entries(byType) as [string, number][])
                 .sort((a, b) => b[1] - a[1])
                 .map(([k, v]) => (
                   <li
@@ -115,21 +122,21 @@ export const AlertsOverview = ({ alerts }: { alerts: Alert[] }) => {
               </thead>
               <tbody className="divide-y divide-border">
                 {recent.map((a) => (
-                  <tr key={a.id} className="hover:bg-surface-muted/60">
+                  <tr key={a.incident_id} className="hover:bg-surface-muted/60">
                     <td className="px-3 py-2">
                       <PriorityBadge priority={a.priority} />
                     </td>
                     <td className="px-3 py-2">
-                      <div className="font-semibold">{crimeLabel(a.crimeType)}</div>
-                      <div className="font-mono text-[10px] text-muted-foreground">{a.id}</div>
+                      <div className="font-semibold">{crimeLabel(a.crime_class)}</div>
+                      <div className="font-mono text-[10px] text-muted-foreground">{a.incident_id}</div>
                     </td>
                     <td className="px-3 py-2">
-                      <span className="font-mono">{a.cameraId}</span>
+                      <span className="font-mono">{a.camera_id}</span>
                       <div className="text-muted-foreground">{a.cameraName}</div>
                     </td>
                     <td className="px-3 py-2 font-mono">{Math.round(a.confidence * 100)}%</td>
                     <td className="px-3 py-2 font-mono text-muted-foreground">
-                      {formatRelative(a.createdAt)}
+                      {formatRelative(a.detection_time)}
                     </td>
                     <td className="px-3 py-2">
                       <StatusPill status={a.status} />

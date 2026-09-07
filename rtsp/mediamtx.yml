@@ -1,0 +1,62 @@
+# MediaMTX — the RTSP simulator (plan task 2.6, SW-10, NFR-MAI-7).
+#
+# **A development fixture, not a demo-day fallback.** TECH_STACK_REVIEW §14.1
+# calls promoting it to a first-class fixture "the single largest" change of its
+# kind, and the reason is R7: if the pilot site is unavailable on defence day,
+# the backup path is one the team has been using every day rather than one
+# nobody has run.
+#
+# Seven paths, one per healthy or degraded seeded camera. **`cam-08` is absent
+# on purpose** — the seed marks it OFFLINE, and a simulator that served it
+# anyway would make "offline" a database flag rather than a fact the system can
+# observe.
+
+logLevel: info
+logDestinations: [stdout]
+
+# RTSP only. The HLS, WebRTC and SRT servers MediaMTX enables by default are
+# ports and attack surface this project has no use for; M02 speaks RTSP.
+rtsp: yes
+rtspAddress: :8554
+rtspTransports: [tcp]
+
+# **HLS is on, and only HLS.** Browsers cannot play RTSP, and M07-R1's
+# mitigation for the stream-grid connection limit is *"HLS upgrade for the
+# focused view"* — so the operator's focused camera needs exactly this.
+# `TECH_STACK_REVIEW` §6.9 says the same. The grid does not stream.
+#
+# WebRTC, SRT and RTMP stay off: nothing in the system speaks them, and each is
+# a listening port for no benefit.
+hls: yes
+hlsAddress: :8888
+hlsAlwaysRemux: no
+# The dashboard is served from another origin in development.
+hlsAllowOrigin: "*"
+
+webrtc: no
+srt: no
+rtmp: no
+
+# The API is what makes `docker compose ps` able to say something true about
+# this container — see the healthcheck in docker-compose.yml.
+api: yes
+apiAddress: :9997
+
+pathDefaults:
+  # `runOnDemand`, not `runOnInit`: ffmpeg starts when a client actually reads
+  # the path and stops ten seconds after the last one leaves. Seven idle x264
+  # encoders would be a strange standing cost for a fixture, and the edge box
+  # has a 4-8 vCPU budget that SC-2 measures.
+  runOnDemand: /publish.sh $MTX_PATH
+  runOnDemandRestart: yes
+  runOnDemandStartTimeout: 20s
+  runOnDemandCloseAfter: 10s
+
+paths:
+  cam-01:
+  cam-02:
+  cam-03:
+  cam-04:
+  cam-05:
+  cam-06:
+  cam-07:

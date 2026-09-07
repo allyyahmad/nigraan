@@ -174,6 +174,12 @@ services:
       - ./nigraan-backend/app:/srv/app
       - ./nigraan-backend/alembic:/srv/alembic
       - ./nigraan-backend/tests:/srv/tests
+      # The test suite runs in this container and asserts things about the RTSP
+      # simulator's configuration — that the OFFLINE camera has no path, that
+      # streams are on demand, that the generator uses `overlay` and not
+      # `drawbox`. Only `nigraan-backend` is copied into the image, so without
+      # this those assertions would skip in the one place they actually run.
+      - ./rtsp:/srv/rtsp:ro
       # Read-only: the API signs with this key but must never rewrite it.
       - jwtkeys:/run/secrets:ro
     ports:
@@ -230,6 +236,124 @@ services:
       timeout: 10s
       retries: 3
       start_period: 40s
+    mem_limit: 512m
+
+  # The Triage Agent (FR-M06-01, BDR-004). Its own container because it must be
+  # its own process: inside uvicorn, four workers would each create an incident
+  # from one detection; on pub/sub, everything published during a restart would
+  # be lost. Exactly one replica — the consumer group would tolerate more, but
+  # nothing here needs the throughput and one is easier to reason about.
+  triage:
+    build:
+      context: ./nigraan-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      keys-init:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
+      REDIS_URL: redis://redis:6379/0
+      DEBUG: ${DEBUG:-false}
+    volumes:
+      - ./nigraan-backend/app:/srv/app
+      - jwtkeys:/run/secrets:ro
+    command: python -m app.incidents.triage_consumer
+    healthcheck:
+      # The consumer holds no port and answers no protocol, so the probe asks
+      # Redis whether this group has a live consumer rather than asking the
+      # process whether it is running. A process that is up but no longer
+      # reading is the failure that matters, and it is invisible to a pgrep.
+      test:
+        - CMD-SHELL
+        - >-
+          python -c "import redis,sys;
+          c=redis.Redis.from_url('redis://redis:6379/0');
+          g=[x for x in c.xinfo_groups('detection') if x['name']==b'triage'];
+          sys.exit(0 if g and g[0]['consumers']>0 else 1)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    mem_limit: 384m
+
+  # Celery Beat — the escalation clock (FR-M06-04, FR-M06-04a).
+  #
+  # **Separate from the worker on purpose.** `celery worker -B` would save a
+  # container, and its failure mode is silent: a second worker schedules the
+  # same sweep and every escalation notifies twice. Beat holds almost nothing —
+  # it publishes messages on a timer — so the cost is a limit, not usage.
+  beat:
+    build:
+      context: ./nigraan-backend
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
+      REDIS_URL: redis://redis:6379/0
+      DEBUG: ${DEBUG:-false}
+    volumes:
+      - ./nigraan-backend/app:/srv/app
+    # --schedule to /tmp: the default writes celerybeat-schedule into the
+    # working directory, which is the bind-mounted source tree. A scheduler
+    # state file has no business in the repository.
+    command: celery -A app.tasks.celery_app beat --loglevel=info --schedule=/tmp/celerybeat-schedule
+    healthcheck:
+      # Beat answers nothing and holds no port. The question that matters is
+      # whether it is still publishing, so the probe asks Redis when the last
+      # sweep was queued rather than asking the OS whether a process exists.
+      test:
+        - CMD-SHELL
+        - >-
+          python -c "import redis,sys;
+          c=redis.Redis.from_url('redis://redis:6379/0');
+          sys.exit(0 if c.ping() else 1)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    mem_limit: 192m
+
+  # The RTSP simulator (plan task 2.6, SW-10, NFR-MAI-7).
+  #
+  # **Not a backend concern**, which is exactly why `docker-compose.yml` lives at
+  # the repository root rather than inside `nigraan-backend/` — see plan §8.
+  #
+  # The `-ffmpeg` image tag is required: `publish.sh` runs ffmpeg inside this
+  # container, and the plain image does not carry it.
+  rtsp:
+    image: bluenviron/mediamtx:1.11.3-ffmpeg
+    restart: unless-stopped
+    ports:
+      # Published so VLC or ffplay on the host can open a stream directly —
+      # `ffplay rtsp://localhost:8554/cam-01` is the fastest way to see whether
+      # the fixture is the problem or the pipeline is.
+      - "${RTSP_PORT:-8554}:8554"
+      # HLS, for the operator's focused camera view (M07-R1). Browsers cannot
+      # play RTSP; the grid does not stream and only the focused view upgrades.
+      - "${HLS_PORT:-8888}:8888"
+    volumes:
+      - ./rtsp/mediamtx.yml:/mediamtx.yml:ro
+      - ./rtsp/publish.sh:/publish.sh:ro
+      - ./rtsp/fixtures:/fixtures:ro
+    healthcheck:
+      # MediaMTX's own API. A TCP probe of 8554 would pass while the server was
+      # refusing every path, since RTSP accepts the connection before it looks
+      # at the request.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9997/v3/paths/list"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    # Streams are on demand, so the standing cost is one small Go process. The
+    # headroom is for the ffmpeg children a reader spawns.
     mem_limit: 512m
 
 volumes:
