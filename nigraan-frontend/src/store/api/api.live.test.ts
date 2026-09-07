@@ -135,14 +135,39 @@ describe("incidents", () => {
     }
   });
 
-  live()("all eight statuses are representable, not three", async () => {
-    const page = (await fetch(`${API}/incidents?page_size=100`, { headers: auth() }).then((r) =>
-      r.json(),
-    )) as PaginatedIncidents;
+  live()("all eight statuses are filterable, not three", async () => {
+    /**
+     * Asserted by **filtering**, not by counting what happens to be on page one.
+     *
+     * The first version required six distinct statuses among the first hundred
+     * rows. That held against a fresh seed and stopped holding the moment
+     * anything created incidents in bulk — the spread got pushed off the page
+     * and the test failed for a reason that had nothing to do with the property
+     * it was defending. Filtering each status asks the real question: does the
+     * API accept all eight as legitimate values, where the fixture's union had
+     * three?
+     */
+    const statuses = [
+      "DETECTED",
+      "PENDING_VERIFICATION",
+      "VERIFIED",
+      "DISPATCHED",
+      "ACKNOWLEDGED",
+      "ON_SCENE",
+      "RESOLVED",
+      "DISMISSED",
+    ];
 
-    const seen = new Set(page.items.map((i) => i.status));
-    // The seed covers every status on purpose. The fixture's union had three.
-    expect(seen.size).toBeGreaterThanOrEqual(6);
+    for (const status of statuses) {
+      const res = await fetch(`${API}/incidents?status=${status}&page_size=1`, {
+        headers: auth(),
+      });
+      expect(res.status, `status=${status} was refused`).toBe(200);
+    }
+
+    // And a value outside the union is refused rather than ignored.
+    const bogus = await fetch(`${API}/incidents?status=ARCHIVED`, { headers: auth() });
+    expect(bogus.status).toBe(422);
   });
 
   live()("a malformed filter is refused rather than 500ing", async () => {
