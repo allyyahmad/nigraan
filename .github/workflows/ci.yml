@@ -82,10 +82,22 @@ jobs:
           python-version: "3.11"
           cache: pip
 
+      # **The extras here must match `nigraan-backend/Dockerfile`.**
+      #
+      # They drifted at plan task 2.0: the image started installing
+      # `[dev,pipeline]` and this job kept installing `[dev]`, so every test that
+      # imports numpy — `test_pipeline_seams.py` and `test_rtsp_simulator.py`,
+      # 47 of them, including the BDR-002/BDR-003 four-class boundary — failed to
+      # collect in CI while passing locally.
+      #
+      # Skipping them when numpy is absent was the other option and it is worse:
+      # a test that quietly stops testing is how the mock layer went unexamined
+      # for months. `test_ci_parity.py` now fails if these two lists diverge
+      # again.
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          pip install -e ".[dev,pipeline]"
         working-directory: nigraan-backend
 
       - name: Lint
