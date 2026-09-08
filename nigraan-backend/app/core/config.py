@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     # generated development pair and a real production secret unchanged.
     JWT_PRIVATE_KEY_PATH: str = "/run/secrets/jwt_private_key.pem"
     JWT_PUBLIC_KEY_PATH: str = "/run/secrets/jwt_public_key.pem"
+    # FR-M02-05. Same mount, same bootstrap, separate key: a camera
+    # credential and a token signing key have different blast radii and
+    # rotating one must not invalidate the other.
+    CAMERA_KEY_PATH: str = "/run/secrets/camera_key"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
@@ -46,6 +50,20 @@ class Settings(BaseSettings):
     # TTL — a column cannot expire, which is why this setting sat unused while
     # failures accumulated forever.
     FAILED_WINDOW_MINUTES: int = 10
+
+    # ── Gatekeeper (FR-M03-02) ────────────────────────────────────────────────
+    # The band, carried verbatim from the research script so the two cannot
+    # disagree about what a passing frame is.
+    MOTION_MIN_RATIO: float = 0.02
+    MOTION_MAX_RATIO: float = 0.60
+    PERSON_CONF_THRESHOLD: float = 0.25
+    CHAOS_THRESHOLD: float = 0.08
+
+    # Bouncer 2's exported YOLOv8n. **Not committed** — `.gitignore` excludes
+    # `*.onnx`, and a 12 MB binary in git is a binary in every clone forever.
+    # Absent, the detector reports no people and no Intrusion can fire, which
+    # is stated rather than silently degraded.
+    PERSON_MODEL_PATH: str = "/srv/models/yolov8n.onnx"
 
     # ── Zone rules (FR-M03-08, BDR-003) ───────────────────────────────────────
     # **The timezone a zone schedule is written in.**
@@ -106,6 +124,10 @@ class Settings(BaseSettings):
     # makes the GPU deferral in plan §3 work at all.
     TIER1_IMPL: str = "heuristic"
     TIER2_IMPL: str = "scripted"
+    # FR-M03-17 / FR-M10-07. Runs the full cascade and the zone rules and
+    # publishes nothing, so a candidate configuration can be measured on
+    # live footage without putting a single alert on an operator's screen.
+    PIPELINE_SHADOW_MODE: bool = False
     # Where Phase 5 drops the exported models. Read only by the ONNX
     # implementations; a missing file falls back to the stub rather than
     # crashing the pipeline, and says so at WARN.
