@@ -137,7 +137,11 @@ services:
       context: ./nigraan-backend
     volumes:
       - jwtkeys:/run/secrets
-    command: python -m app.auth.keys ensure
+      # Bind-mounted like every other backend service. Without it this one-shot
+      # runs whatever was baked into the image, which is how it came to invoke
+      # a module that existed on disk and not in the container.
+      - ./nigraan-backend/app:/srv/app
+    command: sh -c "python -m app.auth.keys ensure && python -m app.core.crypto ensure"
     restart: "no"
 
   # ── FastAPI ─────────────────────────────────────────────────────────────────
@@ -355,6 +359,66 @@ services:
     # Streams are on demand, so the standing cost is one small Go process. The
     # headroom is for the ffmpeg children a reader spawns.
     mem_limit: 512m
+
+  # ── M03 — the detection pipeline (task 3.5) ─────────────────────────────────
+  #
+  # One RTSP reader and one gatekeeper cascade per active camera, publishing
+  # Intrusion events onto the same `detection` stream the triage consumer reads.
+  #
+  # **Its own container, like `triage` and `beat`.** It is the only CPU-bound
+  # process here — MOG2, optical flow and (once weights exist) YOLOv8n on every
+  # passing frame — and running it inside the API would make request latency a
+  # function of how much is happening on camera.
+  pipeline:
+    build:
+      context: ./nigraan-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      keys-init:
+        condition: service_completed_successfully
+      rtsp:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
+      REDIS_URL: redis://redis:6379/0
+      DEBUG: ${DEBUG:-false}
+      # FR-M03-17: run everything, publish nothing. Off by default; the point of
+      # the flag is that turning it on needs no code change.
+      PIPELINE_SHADOW_MODE: ${PIPELINE_SHADOW_MODE:-false}
+    volumes:
+      - ./nigraan-backend/app:/srv/app
+      - jwtkeys:/run/secrets:ro
+      # Where `yolov8n.onnx` goes. Bind-mounted rather than baked in: the
+      # weights are .gitignore'd, so an image that expected them would fail to
+      # build for anyone who had not fetched them first.
+      - ./models:/srv/models:ro
+    command: python -m app.pipeline.runner
+    healthcheck:
+      # **Asks whether frames are arriving, not whether the process exists.**
+      # A runner whose readers have all lost their streams is up, healthy to
+      # any pgrep, and surveilling nothing.
+      test:
+        - CMD-SHELL
+        - >-
+          python -c "import redis,json,sys;
+          c=redis.Redis.from_url('redis://redis:6379/0');
+          h=c.get('pipeline:health');
+          sys.exit(0 if h and json.loads(h)['connected']>0 else 1)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      # Long: eight RTSP connections opening at once against a MediaMTX that
+      # spawns an ffmpeg per path takes appreciably longer than a web server
+      # binding a socket.
+      start_period: 60s
+    # The heaviest process in the stack. OpenCV holds decode buffers per camera
+    # and ONNX Runtime holds an arena; 1 GB is headroom for eight cameras at
+    # 640x360, which is the SC-2 configuration.
+    mem_limit: 1g
 
 volumes:
   pgdata:

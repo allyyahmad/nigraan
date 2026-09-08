@@ -1,0 +1,480 @@
+"""M03 as a running service — task 3.5.
+
+    RTSP -> StreamReader -> Gatekeeper -> ZoneRuleEngine -> detection stream
+
+This is the module that turns every Phase 3 component from a tested function
+into something that fires on its own. It is also where FR-M13-04's claim
+finally becomes testable end to end: a zone saved in the dashboard reaches a
+running pipeline in under five seconds **without a restart**.
+
+**Scope stops at the zone rules, deliberately.** The learned path —
+Tier-1 score, the K-of-N sliding window, Tier-2 — is task **5.5**, alongside
+the models it needs. Running the stub screener here and publishing on a single
+frame's score would bypass FR-M03-05 entirely and flood the operator, while
+looking from the outside exactly like a working detector. The frames reach the
+seam and stop there.
+
+**One asyncio task per camera, one thread per camera under it.** Decode blocks
+in C (`StreamReader`), and the gatekeeper is 20-40 ms of OpenCV per frame, so
+it runs through `asyncio.to_thread` rather than on the loop. Eight cameras
+holding the loop for 30 ms each in turn would give the socket server a quarter
+of a second of latency per frame cycle, which is the entire alert budget.
+
+**Frames are consumed by sequence, not by clock.** The reader publishes the
+newest frame and overwrites; a pipeline polling faster than the camera delivers
+would otherwise re-process one frame many times, which is not merely wasted
+work — it teaches MOG2 that the scene is static and makes optical flow read
+exactly zero. Both gates would go quiet on a busy camera.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import logging
+import time
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+
+import cv2
+import redis.asyncio as aioredis
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.core.crypto import decrypt_url
+from app.core.log_filter import install as install_log_filter
+from app.db.session import SessionLocal
+from app.models.camera import Camera
+from app.models.zone import Zone
+from app.pipeline.config_channel import watch_config
+from app.pipeline.gatekeeper.bouncer2_person import PersonDetector, build_person_detector
+from app.pipeline.gatekeeper.cascade import Gatekeeper
+from app.pipeline.gatekeeper.metrics import BUCKET_MINUTES, GatekeeperCounters
+from app.pipeline.snapshots import SNAPSHOT_QUALITY, SNAPSHOT_TTL, snapshot_key
+from app.pipeline.stream_reader import StreamConfig, StreamReader
+from app.pipeline.zones.publisher import publish_zone_event
+from app.pipeline.zones.rule_engine import ZoneRuleEngine
+
+log = logging.getLogger(__name__)
+
+#: How often stream health is written to Redis. FR-M02-04 evaluates every 30 s;
+#: publishing at a third of that means a status is never more than a third of an
+#: evaluation period stale, and the key's TTL outlives one missed beat.
+HEARTBEAT_INTERVAL = 10
+HEARTBEAT_TTL = 35
+HEARTBEAT_KEY = "pipeline:health"
+
+
+#: How often a camera task looks for a new frame. Comfortably faster than any
+#: camera delivers, so the pipeline is never the reason a frame is late; the
+#: sequence check makes polling cheap when nothing has arrived.
+POLL_INTERVAL = 0.01
+
+
+@dataclass(slots=True)
+class ZoneBinding:
+    """The compiled zone set, and which zones belong to which camera.
+
+    Held together and swapped as one object. A reload that replaced the engine
+    and the mapping in two steps would leave a window where a camera's zone ids
+    name polygons the engine no longer holds — briefly evaluating nothing,
+    silently.
+    """
+
+    engine: ZoneRuleEngine
+    by_camera: dict[uuid.UUID, set[uuid.UUID]] = field(default_factory=dict)
+
+    def for_camera(self, camera_id: uuid.UUID) -> set[uuid.UUID]:
+        return self.by_camera.get(camera_id, set())
+
+
+async def load_zones(session: AsyncSession) -> ZoneBinding:
+    """Read every armed zone and group it by the camera whose frame it is in.
+
+    Zones without a `camera_id` are skipped rather than evaluated against every
+    camera: a polygon in normalised frame coordinates describes one camera's
+    view, and testing it against another's would fire on coordinates that mean
+    nothing there.
+    """
+    rows = (
+        (
+            await session.execute(
+                select(Zone).where(Zone.is_active.is_(True), Zone.camera_id.is_not(None))
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    by_camera: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for row in rows:
+        by_camera.setdefault(row.camera_id, set()).add(row.zone_id)
+
+    orphans = (
+        (
+            await session.execute(
+                select(Zone.zone_id).where(Zone.is_active.is_(True), Zone.camera_id.is_(None))
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if orphans:
+        log.warning(
+            "%d active zones have no camera and will never be evaluated; "
+            "set zones.camera_id to arm them",
+            len(orphans),
+        )
+
+    return ZoneBinding(engine=ZoneRuleEngine(rows), by_camera=by_camera)
+
+
+async def load_cameras(session: AsyncSession) -> list[Camera]:
+    return list(
+        (await session.execute(select(Camera).where(Camera.is_active.is_(True)))).scalars().all()
+    )
+
+
+class CameraPipeline:
+    """One camera, from RTSP to published Intrusion."""
+
+    def __init__(
+        self,
+        camera: Camera,
+        *,
+        redis: aioredis.Redis,
+        person_detector: PersonDetector,
+        binding: ZoneBinding,
+        shadow_mode: bool = False,
+    ) -> None:
+        self.camera_id = camera.camera_id
+        self.name = camera.name
+        self._redis = redis
+        self._binding = binding
+        self._shadow = shadow_mode
+
+        self._reader = StreamReader(
+            camera.camera_id, decrypt_url(camera.rtsp_url_encrypted), StreamConfig()
+        )
+        # The detector is shared across cameras: an ONNX session is thread-safe
+        # for inference and holds ~12 MB of weights, so one per camera would
+        # cost eight copies of the same model for nothing. The gatekeeper's
+        # other two stages are per-camera because they hold scene state.
+        self._gatekeeper = Gatekeeper(person_detector, frame_skip=camera.frame_skip)
+        self.counters = GatekeeperCounters(camera.camera_id, shadow_mode=shadow_mode)
+
+        self._last_sequence = 0
+        self._task: asyncio.Task | None = None
+
+    def rebind(self, binding: ZoneBinding) -> None:
+        """Adopt a reloaded zone set. Atomic — one reference assignment."""
+        self._binding = binding
+
+    async def start(self) -> None:
+        self._reader.start()
+        self._task = asyncio.create_task(self._loop(), name=f"pipeline-{self.camera_id}")
+
+    async def stop(self) -> None:
+        if self._task is not None:
+            self._task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._task
+            self._task = None
+        # After the task, so a frame in flight is never read from a released
+        # capture.
+        self._reader.stop()
+
+    @property
+    def stats(self):
+        return self._reader.stats()
+
+    def latest_frame(self):
+        return self._reader.latest()
+
+    async def _loop(self) -> None:
+        log.info("pipeline started for camera %s (%s)", self.camera_id, self.name)
+        while True:
+            frame = self._reader.latest()
+            if frame is None or frame.sequence == self._last_sequence:
+                await asyncio.sleep(POLL_INTERVAL)
+                continue
+            self._last_sequence = frame.sequence
+
+            try:
+                await self._process(frame)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                # One bad frame must not end the camera. A pipeline that dies
+                # on an unexpected shape stops surveilling a place and says so
+                # only in a log line nobody is reading at 3 a.m.
+                log.exception("camera %s: frame processing failed", self.camera_id)
+
+    async def _process(self, frame) -> None:
+        result = await asyncio.to_thread(self._gatekeeper.process, frame.image)
+        self.counters.record(result)
+
+        if not result.people:
+            return
+
+        # **Wall-clock time of the frame, not of this moment.** The event is
+        # about when the person was there; FR-M03-07's 2-second budget is
+        # measured from that, and anchoring to now would quietly consume the
+        # budget it is supposed to prove.
+        captured_utc = datetime.now(timezone.utc) - timedelta(
+            seconds=time.monotonic() - frame.captured_at
+        )
+
+        zone_ids = self._binding.for_camera(self.camera_id)
+        if not zone_ids:
+            return
+
+        for person in result.people:
+            match = self._binding.engine.evaluate(person.box, now=captured_utc, zone_ids=zone_ids)
+            if match is None:
+                continue
+            if self._shadow:
+                # FR-M03-17: run everything, publish nothing. The counters
+                # still record the frame, flagged, so a candidate config can be
+                # compared against the live one on the same footage.
+                log.info(
+                    "[shadow] camera %s would raise Intrusion in zone %s",
+                    self.camera_id,
+                    match.zone_name,
+                )
+                continue
+            await publish_zone_event(
+                self._redis,
+                camera_id=self.camera_id,
+                match=match,
+                detected_at=captured_utc,
+            )
+
+
+class PipelineRunner:
+    """Every active camera, the shared zone set, and the config watcher."""
+
+    def __init__(
+        self,
+        redis: aioredis.Redis,
+        *,
+        session_factory: Callable[[], AsyncSession] | None = None,
+        shadow_mode: bool = False,
+    ) -> None:
+        self._redis = redis
+        # Injected for the same reason `TriageConsumer` takes one: a factory
+        # bound at import time belongs to whichever event loop imported it, and
+        # under pytest-asyncio that loop is closed by the time a test runs.
+        self._session_factory = session_factory or SessionLocal
+        self._shadow = shadow_mode
+        self._pipelines: dict[uuid.UUID, CameraPipeline] = {}
+        self._binding = ZoneBinding(engine=ZoneRuleEngine([]))
+        self._detector: PersonDetector | None = None
+        self._tasks: list[asyncio.Task] = []
+
+    @property
+    def cameras(self) -> list[uuid.UUID]:
+        return list(self._pipelines)
+
+    async def start(self) -> None:
+        install_log_filter()
+        self._detector = build_person_detector()
+
+        async with self._session_factory() as session:
+            self._binding = await load_zones(session)
+            cameras = await load_cameras(session)
+
+        for camera in cameras:
+            await self._add(camera)
+
+        log.info(
+            "pipeline runner up: %d cameras, %d armed zones, person detector IMPL=%s%s",
+            len(self._pipelines),
+            len(self._binding.engine),
+            getattr(self._detector, "impl_name", "?"),
+            " [SHADOW MODE — nothing will be published]" if self._shadow else "",
+        )
+
+        self._tasks = [
+            asyncio.create_task(self._watch_config(), name="pipeline-config-watch"),
+            asyncio.create_task(self._flush_metrics(), name="pipeline-metrics-flush"),
+            asyncio.create_task(self._heartbeat(), name="pipeline-heartbeat"),
+        ]
+
+    async def stop(self) -> None:
+        for task in self._tasks:
+            task.cancel()
+        for task in self._tasks:
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+        self._tasks = []
+
+        await asyncio.gather(*(p.stop() for p in self._pipelines.values()))
+        # One last drain, so the final bucket is not lost to a clean shutdown —
+        # which is exactly the window a demo ends in.
+        await self._write_metrics()
+        self._pipelines.clear()
+
+    async def _add(self, camera: Camera) -> None:
+        pipeline = CameraPipeline(
+            camera,
+            redis=self._redis,
+            person_detector=self._detector,
+            binding=self._binding,
+            shadow_mode=self._shadow,
+        )
+        self._pipelines[camera.camera_id] = pipeline
+        await pipeline.start()
+
+    # -- hot reload -----------------------------------------------------------
+
+    async def _watch_config(self) -> None:
+        """FR-M13-04/M03-16: apply a config change within 5 s, no restart."""
+
+        async def on_change(topic: str) -> None:
+            log.info("config change on %r", topic)
+            if topic in ("zones", "pipeline"):
+                await self.reload_zones()
+            if topic in ("cameras", "pipeline"):
+                await self.reconcile_cameras()
+
+        await watch_config(self._redis, on_change)
+
+    async def reload_zones(self) -> None:
+        """Re-read zones and hand the new set to every running camera.
+
+        Re-read rather than take the payload: the channel carries only *what*
+        changed (see `config_channel`), so a subscriber that missed a message
+        still converges instead of holding a stale polygon forever.
+        """
+        async with self._session_factory() as session:
+            self._binding = await load_zones(session)
+        for pipeline in self._pipelines.values():
+            pipeline.rebind(self._binding)
+        log.info("zones reloaded: %d armed", len(self._binding.engine))
+
+    async def reconcile_cameras(self) -> None:
+        """Start pipelines for new cameras, stop them for removed ones.
+
+        Cameras that merely changed are left running: a restart drops the MOG2
+        background model and the optical-flow reference, so the camera is blind
+        to the band for its whole warm-up. Nothing an edit changes today —
+        name, GPS, zone label — affects a running pipeline.
+        """
+        async with self._session_factory() as session:
+            cameras = await load_cameras(session)
+
+        wanted = {c.camera_id: c for c in cameras}
+        for camera_id in set(self._pipelines) - set(wanted):
+            log.info("camera %s deactivated; stopping its pipeline", camera_id)
+            await self._pipelines.pop(camera_id).stop()
+        for camera_id in set(wanted) - set(self._pipelines):
+            log.info("camera %s activated; starting its pipeline", camera_id)
+            await self._add(wanted[camera_id])
+
+    # -- liveness -------------------------------------------------------------
+
+    async def health(self) -> dict[str, object]:
+        """Per-camera stream state, for the container probe and FR-M02-04.
+
+        **Connected cameras, not running tasks.** A runner whose readers have
+        all lost their streams is a process that is up and surveilling nothing,
+        which is precisely the failure a `pgrep` cannot see and the one that
+        matters at 3 a.m.
+        """
+        cameras = {}
+        connected = 0
+        for camera_id, pipeline in self._pipelines.items():
+            stats = pipeline.stats
+            cameras[str(camera_id)] = {
+                "status": stats.status.value,
+                "fps": round(stats.fps, 1) if stats.fps is not None else None,
+                "nominal_fps": stats.nominal_fps,
+                "frames": stats.frames_decoded,
+                "reconnects": stats.reconnects,
+            }
+            connected += bool(stats.connected)
+        return {"cameras": cameras, "connected": connected, "total": len(self._pipelines)}
+
+    async def _heartbeat(self) -> None:
+        while True:
+            try:
+                snapshot = await self.health()
+                await self._redis.set(HEARTBEAT_KEY, json.dumps(snapshot), ex=HEARTBEAT_TTL)
+                await self._publish_snapshots()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("could not publish pipeline health")
+            await asyncio.sleep(HEARTBEAT_INTERVAL)
+
+    async def _publish_snapshots(self) -> None:
+        """A JPEG per camera, for the zone editor to draw on.
+
+        Encoded off the event loop: JPEG is a few milliseconds per frame and
+        eight of them in a row is long enough to be felt by the socket server.
+        A camera with no frame publishes nothing rather than a placeholder —
+        the editor must be able to tell "this camera is down" from "this is
+        what the camera sees".
+        """
+        for camera_id, pipeline in self._pipelines.items():
+            frame = pipeline.latest_frame()
+            if frame is None:
+                continue
+            encoded = await asyncio.to_thread(_encode_jpeg, frame.image)
+            if encoded is None:
+                continue
+            await self._redis.set(snapshot_key(camera_id), encoded, ex=SNAPSHOT_TTL)
+
+    # -- the funnel -----------------------------------------------------------
+
+    async def _flush_metrics(self) -> None:
+        """Write one bucket of counters per camera, per stage (FR-M10-03)."""
+        while True:
+            await asyncio.sleep(BUCKET_MINUTES * 60)
+            try:
+                await self._write_metrics()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                # A failed write loses one bucket of a chart. Ending the task
+                # would lose every bucket after it, silently, while detection
+                # carried on working.
+                log.exception("could not flush gatekeeper metrics")
+
+    async def _write_metrics(self) -> None:
+        rows = [row for p in self._pipelines.values() for row in p.counters.drain()]
+        if not rows:
+            return
+        async with self._session_factory() as session:
+            session.add_all(rows)
+            await session.commit()
+        log.debug("flushed %d gatekeeper metric rows", len(rows))
+
+
+def _encode_jpeg(image, quality: int = SNAPSHOT_QUALITY) -> bytes | None:
+    ok, buffer = cv2.imencode(".jpg", image, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
+    return buffer.tobytes() if ok else None
+
+
+async def main() -> None:
+    """Entry point for the `pipeline` compose service."""
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    install_log_filter()
+
+    redis = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
+    runner = PipelineRunner(redis, shadow_mode=settings.PIPELINE_SHADOW_MODE)
+    await runner.start()
+    try:
+        await asyncio.Event().wait()
+    finally:
+        await runner.stop()
+        await redis.aclose()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

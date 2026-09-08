@@ -90,8 +90,13 @@ stop:
 # silently produced two wrong test results: task 2.9's escalation tasks were
 # "unregistered" against a worker that predated them, and a zone event took the
 # default priority against a consumer that predated the per-zone lookup.
+# Every service that bind-mounts the backend source, so a code change is live
+# everywhere it runs. **This list has been wrong before**: it said `api worker`
+# long after `triage` and `beat` existed, so a fix was verified against a
+# process still executing the previous version, twice. `test_compose_parity.py`
+# now fails if a bind-mounting service is missing from it.
 restart:
-	$(COMPOSE) restart api worker triage beat
+	$(COMPOSE) restart api worker triage beat pipeline
 
 ps:
 	$(COMPOSE) ps
