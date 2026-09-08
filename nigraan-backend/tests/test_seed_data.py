@@ -73,7 +73,7 @@ def test_seeded_zone_geometry_and_hours_pass_their_own_validators():
 
     Otherwise the demo contains a zone the zone editor would refuse to save.
     """
-    for key, name, polygon, (start, end), priority, is_guard in ZONES:
+    for key, name, _camera, polygon, (start, end), priority, is_guard in ZONES:
         try:
             ZoneCreate(
                 name=name,

@@ -102,6 +102,16 @@ class ZoneSchedule(BaseModel):
 class ZoneBase(BaseModel):
     name: str = Field(min_length=1, max_length=255)
 
+    # **The camera whose frame the polygon was drawn on.**
+    #
+    # Optional so a zone can be drafted before it is aimed, but a zone without
+    # one is never evaluated: the polygon is in normalised *frame* coordinates,
+    # which describe a region of one camera's view and mean nothing without it.
+    # `PipelineRunner` logs a warning naming how many zones are in this state,
+    # rather than silently testing them against every camera — which would fire
+    # on coordinates that mean nothing there.
+    camera_id: uuid.UUID | None = None
+
     # [[x, y], ...] in normalised frame coordinates, each in [0, 1].
     polygon: Polygon = Field(min_length=3)
 
@@ -129,6 +139,7 @@ class ZoneUpdate(BaseModel):
     """
 
     name: str | None = Field(default=None, min_length=1, max_length=255)
+    camera_id: uuid.UUID | None = None
     polygon: Polygon | None = Field(default=None, min_length=3)
     active_schedule: list[ZoneSchedule] | None = None
     default_priority: IncidentPriority | None = None

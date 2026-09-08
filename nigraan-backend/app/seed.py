@@ -33,9 +33,10 @@ import os
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 
 from app.auth.service import hash_password
+from app.core.crypto import encrypt_url
 from app.db.session import SessionLocal
 from app.models.camera import Camera, CameraStatus
 from app.models.coverage import CoverageGap, GapCause
@@ -81,11 +82,16 @@ def ago(**kw) -> datetime:
 # a registered shift (FR-M03-10), so a guard's own sidearm does not escalate
 # every alert on their patrol route.
 
+# A zone's polygon is in **normalised coordinates of one camera's frame**, so
+# each names the camera it was drawn on. Two cameras pointing at the same stretch
+# of wall see different parts of it; one polygon cannot be right in both frames,
+# which is why `cameras.zone_id` — an estate-area label two cameras legitimately
+# share — is a different thing from `zones.camera_id`. See drift item D36.
 ZONES = [
-    # key                name                            polygon                                                         schedule                                       priority                   guard
-    ("perimeter-north",  "Perimeter — north wall",       [[.05, .55], [.95, .50], [.95, .95], [.05, .95]],               ("22:00", "06:00"),                            IncidentPriority.HIGH,     False),
-    ("main-gate-post",   "Guard post — main gate",       [[.30, .40], [.70, .40], [.70, .85], [.30, .85]],               ("00:00", "23:59"),                            IncidentPriority.LOW,      True),
-    ("park-after-hours", "Children's park — after hours",[[.20, .30], [.80, .35], [.75, .90], [.15, .85]],               ("23:00", "05:00"),                            IncidentPriority.MEDIUM,   False),
+    # key                name                            camera    polygon                                                         schedule             priority                   guard
+    ("perimeter-north",  "Perimeter — north wall",       "cam-03", [[.05, .55], [.95, .50], [.95, .95], [.05, .95]],               ("22:00", "06:00"),  IncidentPriority.HIGH,     False),
+    ("main-gate-post",   "Guard post — main gate",       "cam-01", [[.30, .40], [.70, .40], [.70, .85], [.30, .85]],               ("00:00", "23:59"),  IncidentPriority.LOW,      True),
+    ("park-after-hours", "Children's park — after hours","cam-05", [[.20, .30], [.80, .35], [.75, .90], [.15, .85]],               ("23:00", "05:00"),  IncidentPriority.MEDIUM,   False),
 ]
 
 # ── Cameras ───────────────────────────────────────────────────────────────────
@@ -219,11 +225,12 @@ async def seed(reset: bool = False) -> None:
             print("Wiping existing data ...")
             await _wipe(session)
 
-        for key, name, polygon, (start, end), priority, is_guard in ZONES:
+        for key, name, _camera, polygon, (start, end), priority, is_guard in ZONES:
             session.add(
                 Zone(
                     zone_id=sid("zone", key),
                     name=name,
+                    # Set after the cameras exist — see the note below.
                     polygon=polygon,
                     active_schedule=[{"days": ALL_DAYS, "start_time": start, "end_time": end}],
                     default_priority=priority,
@@ -251,9 +258,12 @@ async def seed(reset: bool = False) -> None:
                     # an offline camera *is*: a configured address that does not
                     # answer, rather than a database flag with no fact behind it.
                     #
-                    # Still `enc::`-prefixed — encryption arrives with M02, and
-                    # seed data carries a placeholder rather than a credential.
-                    rtsp_url_encrypted=f"enc::rtsp://{RTSP_HOST}/{key}",
+                    # Real Fernet ciphertext (FR-M02-05). The simulator needs
+                    # no credentials, but seeding the encrypted form is what
+                    # makes the decrypt path the one the demo actually runs —
+                    # a plaintext placeholder would leave it untested until an
+                    # estate with real cameras hit it first.
+                    rtsp_url_encrypted=encrypt_url(f"rtsp://{RTSP_HOST}/{key}"),
                     gps_lat=lat,
                     gps_lng=lng,
                     zone_id=sid("zone", zone_key) if zone_key else None,
@@ -263,6 +273,20 @@ async def seed(reset: bool = False) -> None:
                 )
             )
 
+        await session.flush()
+
+        # **Bind each zone to the camera whose frame its polygon is drawn in.**
+        # A second pass because `zones.camera_id` and `cameras.zone_id` point at
+        # each other (drift item D36): neither table can be written first with
+        # both columns populated, so the zones go in bare and are bound once the
+        # cameras exist. Postgres enforces the constraint at statement time, so
+        # a single-pass insert fails whichever order it is attempted in.
+        for key, _name, zone_camera, *_rest in ZONES:
+            await session.execute(
+                update(Zone)
+                .where(Zone.zone_id == sid("zone", key))
+                .values(camera_id=sid("camera", zone_camera))
+            )
         await session.flush()
 
         # One bcrypt hash reused across the five accounts. At cost 12 each hash
