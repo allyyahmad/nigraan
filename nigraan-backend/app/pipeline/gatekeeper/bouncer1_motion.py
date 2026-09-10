@@ -14,8 +14,10 @@ camera being repositioned floods the pipeline with frames that are entirely
 
 **Ported from `nigraan-ai/training/run_two_stage_gatekeeper.py`, not imported.**
 The research package produces `.onnx` and runs nothing in production (README,
-plan §7). The thresholds are carried across verbatim so the two cannot disagree
-about what a passing frame is.
+plan §7). The thresholds *and the mask processing* are carried across verbatim,
+because the two must not disagree about what a passing frame is — and the first
+version of this port did disagree: it dropped the morphological open-and-dilate,
+which measures MOG2's speckle rather than the subject and shrinks every ratio.
 """
 
 from __future__ import annotations
@@ -60,6 +62,18 @@ class MotionGateConfig:
     var_threshold: float = 16.0
     detect_shadows: bool = True
 
+    # **Morphological cleanup, and it is not cosmetic.** MOG2's raw mask is
+    # speckled and fragmented: a person comes back as a scatter of blobs
+    # separated by pixels the model happened to match. `MORPH_OPEN` deletes the
+    # isolated speckle, then `MORPH_DILATE` grows what remains so the fragments
+    # of one subject merge into one region.
+    #
+    # Omitting it — which the first version of this port did — measures the
+    # scatter instead of the subject and produces a systematically smaller
+    # ratio, so frames that should clear the floor do not. Carried from
+    # `run_two_stage_gatekeeper.py`, kernel size included.
+    morph_kernel: int = 5
+
 
 def motion_ratio(changed_pixels: int, total_pixels: int) -> float:
     """Fraction of the frame that changed, clamped to [0, 1]."""
@@ -80,7 +94,7 @@ def classify_motion(ratio: float, config: MotionGateConfig) -> MotionVerdict:
 class MOG2Bouncer:
     """One background model per camera. Not thread-safe, and not shared."""
 
-    __slots__ = ("_config", "_subtractor", "_seen")
+    __slots__ = ("_config", "_subtractor", "_kernel", "_seen")
 
     def __init__(self, config: MotionGateConfig | None = None) -> None:
         self._config = config or MotionGateConfig()
@@ -89,6 +103,8 @@ class MOG2Bouncer:
             varThreshold=self._config.var_threshold,
             detectShadows=self._config.detect_shadows,
         )
+        size = self._config.morph_kernel
+        self._kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
         self._seen = 0
 
     @property
@@ -122,7 +138,11 @@ class MOG2Bouncer:
         # keeps only real foreground — otherwise a shadow moving across a wall
         # at dusk reads as a person.
         _, binary = cv2.threshold(mask, 200, 255, cv2.THRESH_BINARY)
-        changed = int(np.count_nonzero(binary))
+        # Open then dilate: drop the speckle, then merge what is left into
+        # whole regions. See the note on `morph_kernel`.
+        cleaned = cv2.morphologyEx(binary, cv2.MORPH_OPEN, self._kernel)
+        cleaned = cv2.morphologyEx(cleaned, cv2.MORPH_DILATE, self._kernel)
+        changed = int(np.count_nonzero(cleaned))
         ratio = motion_ratio(changed, self._config.width * self._config.height)
 
         if not self.is_warm:

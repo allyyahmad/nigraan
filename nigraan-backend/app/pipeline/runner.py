@@ -195,6 +195,13 @@ class CameraPipeline:
     def latest_frame(self):
         return self._reader.latest()
 
+    @property
+    def gates_warm(self) -> bool:
+        """False while Bouncer 1 is still learning the scene and passing
+        everything. Reported on the health surface because a funnel taken then
+        shows no filtering and looks like a broken cascade."""
+        return self._gatekeeper.is_warm
+
     async def _loop(self) -> None:
         log.info("pipeline started for camera %s (%s)", self.camera_id, self.name)
         while True:
@@ -392,6 +399,7 @@ class PipelineRunner:
             stats = pipeline.stats
             cameras[str(camera_id)] = {
                 "status": stats.status.value,
+                "gates_warm": pipeline.gates_warm,
                 "fps": round(stats.fps, 1) if stats.fps is not None else None,
                 "nominal_fps": stats.nominal_fps,
                 "frames": stats.frames_decoded,

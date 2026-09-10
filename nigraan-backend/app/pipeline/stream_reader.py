@@ -87,6 +87,14 @@ class StreamConfig:
     # on one slow frame, short enough to notice inside an evaluation period.
     fps_window: int = 50
 
+    # **A rate needs time to be a rate.** FFmpeg flushes its buffer on connect,
+    # so the first frames arrive far faster than the camera sends them — a
+    # 10 fps stream measured 429 fps in the first instant after connecting.
+    # That never produced a wrong verdict (too fast reads HEALTHY, which is
+    # correct) but it would put "429 fps" on M13's health surface, and SC-2's
+    # published throughput figure must not be measured during the burst.
+    min_measure_span: float = 1.0
+
 
 def backoff_delay(attempt: int, config: StreamConfig) -> float:
     """Seconds to wait before retry number `attempt` (0-based).
@@ -272,7 +280,8 @@ class StreamReader:
         if len(self._arrivals) < 2:
             return None
         span = self._arrivals[-1] - self._arrivals[0]
-        if span <= 0:
+        # Below the minimum span this is a decoder flush, not a frame rate.
+        if span < self._config.min_measure_span:
             return None
         return (len(self._arrivals) - 1) / span
 

@@ -342,7 +342,11 @@ def test_the_measured_rate_reflects_real_arrivals():
             time.sleep(0.01)  # ~100 fps, comfortably above clock resolution
             return super().read()
 
-    config = StreamConfig(nominal_fps=25.0, fps_window=10)
+    # `min_measure_span` lowered so this test is about the arithmetic and not
+    # about the burst guard, which has its own test above. At the production
+    # default a 100 fps fake fills its window inside a tenth of a second and
+    # would correctly report "not measurable yet".
+    config = StreamConfig(nominal_fps=25.0, fps_window=10, min_measure_span=0.05)
     capture = PacedCapture([(True, a_frame())] * 60)
     reader = StreamReader(CAMERA, "rtsp://x", config, capture_factory=lambda url: capture)
     with reader:
@@ -351,6 +355,26 @@ def test_the_measured_rate_reflects_real_arrivals():
 
     assert stats.fps > 20, f"paced at ~100 fps but measured {stats.fps}"
     assert stats.status is CameraStatus.HEALTHY
+
+
+def test_a_decoder_flush_is_not_reported_as_a_frame_rate():
+    """**Measured in production: a 10 fps stream read 429 fps.**
+
+    FFmpeg buffers ahead and dumps what it has the moment a reader attaches, so
+    the opening frames arrive as fast as the CPU can decode them. It never
+    produced a wrong health verdict — too fast reads HEALTHY, which is correct
+    for a connected stream — but it would show an operator "429 fps", and
+    SC-2's published throughput figure must not be taken during the burst.
+    """
+    config = StreamConfig(min_measure_span=1.0, fps_window=50)
+    capture = FakeCapture([(True, a_frame())] * 40)  # returns instantly
+    reader = StreamReader(CAMERA, "rtsp://x", config, capture_factory=lambda url: capture)
+    with reader:
+        assert wait_for(lambda: reader.stats().frames_decoded >= 30)
+        stats = reader.stats()
+
+    assert stats.fps is None, f"a sub-second burst reported {stats.fps} fps"
+    assert stats.status is CameraStatus.HEALTHY, "and it must still read as connected"
 
 
 def test_a_freshly_connected_camera_is_not_reported_degraded():

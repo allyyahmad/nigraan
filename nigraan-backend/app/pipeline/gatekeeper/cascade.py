@@ -78,6 +78,19 @@ class Gatekeeper:
         self._frame_skip = max(1, frame_skip)
         self._index = -1
 
+    @property
+    def is_warm(self) -> bool:
+        """Whether Bouncer 1's background model is trusted yet.
+
+        **A cold gate passes every frame**, by design: MOG2 calls the whole
+        frame foreground until it has seen the scene, and passing is the
+        recall-biased choice (FR-M03-13). But it means the funnel is not
+        measuring filtering during warm-up, and a latency taken then is not a
+        steady-state latency — which is how a probe of this pipeline produced
+        `MOTION (8, 8)` and read it as a result.
+        """
+        return self._motion.is_warm
+
     def reset(self) -> None:
         """On reconnect. Both stateful gates compare against a previous frame,
         and the frame before a gap is not adjacent to the frame after it."""
