@@ -66,9 +66,70 @@ def headers():
     }
 
 
+#: Every zone this module creates carries it, so the teardown can find them
+#: without touching a seeded zone or one an operator drew by hand.
+PROBE_PREFIX = "probe-"
+
+
+def run_db(coro_factory):
+    """Run one async database block on its own loop, then release the pool.
+
+    **`asyncio.run` twice against the module-level engine does not work.** The
+    asyncpg pool binds each connection to whichever loop first used it, so the
+    second call fails with "attached to a different loop" — which is how this
+    module's teardown broke a test that passed in isolation, and the same fault
+    that made `TriageConsumer` take an injected session factory.
+
+    Disposing inside the loop that created the connections is what makes the
+    next call safe. These are sync tests driving an async engine; anything that
+    keeps a pooled connection across loops is a latent version of this bug.
+    """
+    import asyncio
+
+    from app.db.session import engine
+
+    async def scoped():
+        try:
+            return await coro_factory()
+        finally:
+            await engine.dispose()
+
+    return asyncio.run(scoped())
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _remove_probe_zones():
+    """Hard-delete this module's zones when it finishes.
+
+    **Deletes are soft in the API and that is correct** — an incident carrying a
+    `zone_id` must keep resolving it. But it means a suite run left ten
+    disarmed, camera-less zones behind, every run, forever: 24 of them had
+    accumulated, and the pipeline logs "N active zones have no camera and will
+    never be evaluated" on every reload, so a real misconfiguration would have
+    been buried in noise from the test suite.
+
+    Straight to the database rather than through the API, because the API has
+    no hard delete and should not have one.
+    """
+    yield
+
+    from sqlalchemy import delete
+
+    from app.db.session import SessionLocal
+    from app.models.zone import Zone
+
+    async def purge() -> None:
+        async with SessionLocal() as db:
+            await db.execute(delete(Zone).where(Zone.name.like(f"{PROBE_PREFIX}%")))
+            await db.commit()
+
+    if STACK_UP:
+        run_db(purge)
+
+
 def _create(api, headers, **overrides):
     body = {
-        "name": f"probe-{uuid.uuid4().hex[:8]}",
+        "name": f"{PROBE_PREFIX}{uuid.uuid4().hex[:8]}",
         "polygon": SQUARE,
         "active_schedule": NIGHTLY,
         "default_priority": "MEDIUM",
@@ -300,3 +361,99 @@ def test_editing_a_zone_is_audited(api, headers):
     assert found, "creating a zone wrote no audit row"
     assert found[0][0] == "ZONE_CREATED"
     assert found[0][1]["vertices"] == len(SQUARE)
+
+
+@live
+def test_a_window_covering_no_time_is_refused(api, headers):
+    """**Found by cross-checking the editor's validators against this API.**
+
+    `08:00-08:00` used to be accepted, and `Window.covers` evaluates
+    `start <= minute < end` — false for every minute of the week, measured. The
+    zone then sat in the operator's list reading "Sun-Sat 08:00 to 08:00",
+    looking armed, raising nothing. Risk M03-R6 in its quietest form, and not
+    caught by the wrap check: `end < start` is false when they are equal.
+    """
+    r = _create(
+        api,
+        headers,
+        active_schedule=[
+            {"days": [0, 1, 2, 3, 4, 5, 6], "start_time": "08:00", "end_time": "08:00"}
+        ],
+    )
+    assert r.status_code == 422, r.text
+    assert "covers no time" in r.text
+
+
+@live
+def test_an_all_day_window_is_still_accepted(api, headers):
+    """The zero-length check must not catch `00:00-23:59`, which is what the
+    editor suggests for all day and what the seeded guard post uses."""
+    r = _create(
+        api,
+        headers,
+        active_schedule=[
+            {"days": [0, 1, 2, 3, 4, 5, 6], "start_time": "00:00", "end_time": "23:59"}
+        ],
+    )
+    assert r.status_code == 201, r.text
+
+
+@live
+def test_a_midnight_wrapping_window_is_still_accepted(api, headers):
+    """`end < start` is the overnight shift, not an error — the single most
+    likely thing anyone configures."""
+    r = _create(
+        api,
+        headers,
+        active_schedule=[
+            {"days": [0, 1, 2, 3, 4, 5, 6], "start_time": "22:00", "end_time": "06:00"}
+        ],
+    )
+    assert r.status_code == 201, r.text
+
+
+@live
+def test_a_legacy_zero_length_window_still_lists(api, headers):
+    """**The read path must never fail on data already stored.**
+
+    The zero-length check first went on `ZoneSchedule`, which `ZoneOut`
+    inherits — and Pydantic validates on the way out too, so a single row
+    written before the rule existed made `GET /zones?include_inactive=true`
+    return **500** for the whole list. Validate what arrives; serialise what is
+    already there.
+
+    The row is written straight to the database, which is now the only way to
+    create one. Insert, read and delete share one loop via `run_db`, which also
+    releases the pool afterwards so this module's teardown can open its own.
+    """
+    from sqlalchemy import delete
+
+    from app.db.session import SessionLocal
+    from app.models.zone import Zone
+
+    zone_id = uuid.uuid4()
+
+    async def scenario() -> None:
+        async with SessionLocal() as db:
+            db.add(
+                Zone(
+                    zone_id=zone_id,
+                    name=f"legacy-{zone_id.hex[:8]}",
+                    polygon=SQUARE,
+                    active_schedule=[
+                        {"days": [0, 1, 2], "start_time": "08:00", "end_time": "08:00"}
+                    ],
+                    is_active=False,
+                )
+            )
+            await db.commit()
+        try:
+            r = api.get("/zones", params={"include_inactive": True}, headers=headers["operator"])
+            assert r.status_code == 200, r.text
+            assert str(zone_id) in {z["zone_id"] for z in r.json()}
+        finally:
+            async with SessionLocal() as db:
+                await db.execute(delete(Zone).where(Zone.zone_id == zone_id))
+                await db.commit()
+
+    run_db(scenario)
