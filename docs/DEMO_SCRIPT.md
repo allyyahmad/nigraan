@@ -1,7 +1,7 @@
 # Nigraan — Standing Demo Script
 
-> **Version:** 1.2
-> **Date:** 2026-09-07
+> **Version:** 1.3
+> **Date:** 2026-09-09
 > **Status:** CURRENT — sections 0 to 4 are runnable today. Everything below them is scheduled, not available.
 > **Source-of-truth chain:** `IDEA.md` → `SCOPE_v2.md` → `SRS_v2.md` → `MODULES_v2.md` → `WORKFLOW_v2.md`
 > **Governed by:** `IMPLEMENTATION_PLAN.md` §2.1 (demo-always) and §6 (this document's structure)
@@ -350,7 +350,7 @@ rather than in a bookkeeping table that could drift out of step with it."*
 
 ## Section 4 — the pipeline is running (Phase 3)
 
-Every step below was run on 2026-09-07 against the deployed stack and its output
+Every step below was run on 2026-09-09 against the deployed stack and its output
 is what is quoted. **The last step — an Intrusion firing — is deliberately not
 here**, because it needs two artefacts a checkout does not contain; see
 *What section 4 cannot yet show* at the end.
@@ -363,9 +363,10 @@ docker compose exec redis redis-cli GET pipeline:health
 
 ```
 connected 7 of 8
-  c23517a6  HEALTHY   fps=10.0 nominal=10.0 frames=188
+  c23517a6  HEALTHY   fps=10.0  nominal=10.0  warm=True
+  45e88c84  HEALTHY   fps=9.9   nominal=10.0  warm=True
   ...
-  e91acd6a  OFFLINE   fps=None nominal=25.0 frames=0
+  e91acd6a  OFFLINE   fps=None  nominal=25.0  warm=False
 ```
 
 > *"Seven cameras connected, one offline. The offline one is offline because
@@ -392,17 +393,32 @@ curl -s "$API/analytics/gatekeeper-funnel?hours=1" -H "Authorization: Bearer $TO
 ```
 
 ```
-frames_in 20196 · reaching_tier1 0
-  FRAME_SKIP  20196 in →  6735 passed  (33.3 %)
-  MOTION       6735 in →  1111 passed  (16.5 %)
-  PERSON       1111 in →     0 passed  ( 0.0 %)
+frames_in 18683 · reaching_tier1 0
+  FRAME_SKIP  18683 in →  6229 passed  (33.3 %)
+  MOTION       6229 in →  2339 passed  (37.6 %)
+  PERSON       2339 in →     0 passed  ( 0.0 %)
 ```
 
-> *"That is the whole viability argument in four rows. Frame skip passes one in
-> three, which is the stride. The motion gate drops five out of six of what
-> reaches it. Nothing survives the person stage, because there is no person
-> model loaded — and the funnel says so rather than the system quietly appearing
-> to work."*
+> *"That is the whole viability argument in three rows. Frame skip passes one
+> in three, which is the stride. The motion gate drops nearly two thirds of
+> what reaches it — and on the quiet cameras it drops everything. Nothing
+> survives the person stage, because there is no person model loaded, and the
+> funnel says so rather than the system quietly appearing to work."*
+
+**An earlier version of this section quoted 16.5 % at the motion gate, and it
+was wrong** — not mistyped, measured wrongly. That window was almost entirely
+MOG2's warm-up, during which a cold background model calls the whole frame
+foreground and the gate passes everything by design. Once warm it passed
+**0 of 171 frames** even on a busy camera: the fixture's subject was 0.72 % of
+the frame against a 2 % floor, and it retraced the same path every 8.75 s while
+MOG2 holds 500 frames and absorbs a periodic subject as background. The subject
+is now 56x140 with a drift, and the numbers above are steady-state.
+
+**If someone asks why the motion rate differs per camera** — the right
+question. *"Three of the eight have something walking through them and five are
+still. A still camera passes nothing at all once its model is warm, which is the
+entire premise: the expensive stages only ever see frames where something
+actually changed."*
 
 **Note the `CHAOS` row is absent, not zero.** A stage showing 0 in and 0 out
 reads exactly like a stage that is broken; absent reads as "no frames got this
