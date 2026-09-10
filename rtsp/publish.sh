@@ -54,7 +54,27 @@ BG="color=c=#1e2126:s=${SIZE}:r=${FPS}"
 # still frame. A perfectly static scene makes any motion detector look flawless.
 NOISE="noise=alls=6:allf=t"
 # The "person": a pale rectangle composited over the background.
-SUBJECT="color=c=#d8d8d0:s=26x64"
+#
+# **44x112, not 26x64, and it cost a measurement to find out why.** FR-M03-02's
+# motion gate has a 2 % floor, which at the 640x360 ingest resolution is 4,608
+# pixels. The old subject was 1,664 — 0.72 % of the frame — so once MOG2's
+# background model warmed up it cleared the floor on **0 of 171 frames**,
+# measured on both a busy and a quiet camera. The pipeline decoded frames all
+# day and discarded every one at Bouncer 1.
+#
+# Task 2.6 validated this fixture set with `MotionStackBuilder` and found busy
+# cameras separable from quiet ones — but that is Tier-1's input, not the gate
+# that decides. Validating against a proxy instead of the consumer is the same
+# mistake as the `drawbox` bug documented below, in a new place.
+#
+# **56x140, because 44x112 was merely marginal.** At 44x112 the measured ratio
+# was median 1.64 % against a 2 % floor, so the subject cleared it on about a
+# third of frames and time-to-alert measured [0.01, 0.30, 2.90] seconds — one
+# trial in three outside the two-second exit criterion, purely from waiting for
+# the next frame that happened to qualify. MOG2 reports roughly 75 % of the
+# subject's area, so the raw rectangle has to be comfortably above the floor
+# rather than at it: 56x140 is 3.40 % raw for about 2.6 % measured.
+SUBJECT="color=c=#d8d8d0:s=56x140"
 
 # **`overlay`, not `drawbox`** — and this cost an hour, so it is written down.
 # `drawbox` accepts an expression for `x`, parses it without complaint, draws
@@ -64,14 +84,24 @@ SUBJECT="color=c=#d8d8d0:s=26x64"
 # a fixture set that looked plausible and exercised nothing. `overlay`
 # re-evaluates per frame, which is the whole requirement here.
 
+# **The path must not repeat inside MOG2's history**, which is the second half
+# of the same measurement. The old subject crossed on an exact 8.75-second loop
+# while the background model holds 500 frames — 50 seconds at 10 fps. MOG2 is a
+# Gaussian *mixture*: a subject that retraces the same pixels on a timer is
+# exactly the multi-modal background it is built to absorb, so it learned the
+# walk and stopped reporting it. A real person does not retrace the same pixels
+# every nine seconds.
+#
+# Adding a slow sinusoidal drift makes the combined period several minutes,
+# well beyond the history window, so the subject stays foreground.
 case "$CAMERA" in
   cam-01|cam-05)
-    # Busy: someone crossing left to right, about nine seconds per pass.
-    FILTER="${BG},${NOISE}[bg];${SUBJECT}[p];[bg][p]overlay=x='mod(t*80\,700)-60':y=210"
+    # Busy: someone crossing left to right, drifting up and down as they go.
+    FILTER="${BG},${NOISE}[bg];${SUBJECT}[p];[bg][p]overlay=x='mod(t*80\,700)-60':y='150+60*sin(t/7)'"
     ;;
   cam-03)
     # Slower, and vertically — a wall camera looking along a perimeter.
-    FILTER="${BG},${NOISE}[bg];${SUBJECT}[p];[bg][p]overlay=x=300:y='mod(t*30\,420)-64'"
+    FILTER="${BG},${NOISE}[bg];${SUBJECT}[p];[bg][p]overlay=x='250+80*sin(t/5)':y='mod(t*30\,420)-112'"
     ;;
   cam-07)
     # Degraded in the seed data, so make it look degraded: heavy noise, no
