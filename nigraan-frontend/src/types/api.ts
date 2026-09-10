@@ -191,6 +191,115 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/cameras/{camera_id}/snapshot": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Camera Snapshot
+     * @description A still frame to draw zone polygons on — FR-M07-09, closes **D35**.
+     *
+     *     **Served from what the pipeline already decoded**, not from a connection
+     *     this handler opens. Opening RTSP here would double the stream load on the
+     *     camera and put a blocking decode inside a request handler; M03 holds a
+     *     current frame for every camera and republishes it on its heartbeat.
+     *
+     *     **404 rather than a placeholder when there is no frame.** The zone editor
+     *     must be able to tell "this camera is down" from "this is what the camera
+     *     sees" — drawing a polygon on a grey rectangle produces a zone aimed at
+     *     nothing, and nothing about the result would look wrong.
+     */
+    get: operations["camera_snapshot_api_v1_cameras__camera_id__snapshot_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/zones": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Zones
+     * @description Every zone. Inactive ones are excluded unless asked for — the editor
+     *     wants them, the rule engine never does.
+     */
+    get: operations["list_zones_api_v1_zones_get"];
+    put?: never;
+    /**
+     * Create Zone
+     * @description Geometry and hours are validated by `ZoneCreate` before reaching here.
+     *
+     *     That validation is the only cheap place to catch a malformed zone: after
+     *     this point a wrong polygon is a stream of false intrusions that nothing
+     *     downstream can distinguish from real ones.
+     */
+    post: operations["create_zone_api_v1_zones_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/zones/{zone_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Zone */
+    get: operations["get_zone_api_v1_zones__zone_id__get"];
+    put?: never;
+    post?: never;
+    /**
+     * Deactivate Zone
+     * @description Soft delete: the zone stops arming, and history keeps its reference.
+     *
+     *     Returns the zone rather than 204 so the client can show it as disarmed
+     *     without a second request.
+     */
+    delete: operations["deactivate_zone_api_v1_zones__zone_id__delete"];
+    options?: never;
+    head?: never;
+    /** Update Zone */
+    patch: operations["update_zone_api_v1_zones__zone_id__patch"];
+    trace?: never;
+  };
+  "/api/v1/analytics/gatekeeper-funnel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Gatekeeper Funnel
+     * @description Frames in and out of every stage over a window.
+     *
+     *     `shadow_mode` selects **either** the live funnel or a candidate's, never
+     *     both: FR-M10-07 runs a candidate alongside the live pipeline, and mixing
+     *     the two would produce a chart that is a weighted average of two different
+     *     configurations and looks like neither.
+     */
+    get: operations["gatekeeper_funnel_api_v1_analytics_gatekeeper_funnel_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/health": {
     parameters: {
       query?: never;
@@ -317,6 +426,51 @@ export interface components {
      * @enum {string}
      */
     DismissalReason: "FRIENDS_PLAYFUL" | "CAMERA_ARTEFACT" | "ANIMAL_VEHICLE" | "LOW_VIDEO_QUALITY" | "OTHER";
+    /** FunnelResponse */
+    FunnelResponse: {
+      /** Window Hours */
+      window_hours: number;
+      /** Camera Id */
+      camera_id: string | null;
+      /** Shadow Mode */
+      shadow_mode: boolean;
+      /** Frames In */
+      frames_in: number;
+      /** Reaching Tier1 */
+      reaching_tier1: number;
+      /** Reaching Tier1 Ratio */
+      reaching_tier1_ratio: number;
+      /** Stages */
+      stages: components["schemas"]["FunnelStage"][];
+    };
+    /**
+     * FunnelStage
+     * @description One stage of the cascade over the requested window.
+     */
+    FunnelStage: {
+      stage: components["schemas"]["GatekeeperStage"];
+      /** Frames In */
+      frames_in: number;
+      /** Frames Passed */
+      frames_passed: number;
+      /** Pass Rate */
+      pass_rate: number;
+    };
+    /**
+     * GatekeeperStage
+     * @description The stages of the cascade, in the order frames meet them.
+     *
+     *     The three Bouncers are the cascade proper (SRS_v2 §3.2). TIER1 and TIER2
+     *     are included because the funnel is only readable end to end — knowing that
+     *     Bouncer 2 passed 10% of frames says nothing useful without knowing what
+     *     Tier-1 did with them.
+     *
+     *     Deliberately absent: the weapon detector, the zone rule engine and Re-ID.
+     *     Those are **parallel branches, not cascade stages** (FR-M03-08/09), and
+     *     recording them here would imply a funnel position they do not occupy.
+     * @enum {string}
+     */
+    GatekeeperStage: "FRAME_SKIP" | "MOTION" | "PERSON" | "CHAOS" | "TIER1" | "TIER2";
     /**
      * GuardOutcome
      * @description What the guard actually found.
@@ -671,6 +825,92 @@ export interface components {
       /** Error Type */
       type: string;
     };
+    /** ZoneCreate */
+    ZoneCreate: {
+      /** Name */
+      name: string;
+      /** Camera Id */
+      camera_id?: string | null;
+      /** Polygon */
+      polygon: [number, number][];
+      /** Active Schedule */
+      active_schedule?: components["schemas"]["ZoneSchedule"][];
+      /** @default MEDIUM */
+      default_priority: components["schemas"]["IncidentPriority"];
+      /**
+       * Is Guard Zone
+       * @default false
+       */
+      is_guard_zone: boolean;
+    };
+    /** ZoneOut */
+    ZoneOut: {
+      /** Name */
+      name: string;
+      /** Camera Id */
+      camera_id?: string | null;
+      /** Polygon */
+      polygon: [number, number][];
+      /** Active Schedule */
+      active_schedule?: components["schemas"]["ZoneSchedule"][];
+      /** @default MEDIUM */
+      default_priority: components["schemas"]["IncidentPriority"];
+      /**
+       * Is Guard Zone
+       * @default false
+       */
+      is_guard_zone: boolean;
+      /**
+       * Zone Id
+       * Format: uuid
+       */
+      zone_id: string;
+      /** Is Active */
+      is_active: boolean;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /**
+     * ZoneSchedule
+     * @description One active window: a set of weekdays plus a start and end time.
+     *
+     *     A zone's `active_schedule` is a list of these, and the zone is active when
+     *     *any* window matches. That is what makes "weeknights and all weekend"
+     *     expressible as two entries rather than one awkward one.
+     */
+    ZoneSchedule: {
+      /** Days */
+      days: number[];
+      /** Start Time */
+      start_time: string;
+      /** End Time */
+      end_time: string;
+    };
+    /**
+     * ZoneUpdate
+     * @description Every field optional — the editor saves whatever the user touched.
+     *
+     *     `is_active` is settable here but not on create: a zone is born active, and
+     *     deactivating is a later decision.
+     */
+    ZoneUpdate: {
+      /** Name */
+      name?: string | null;
+      /** Camera Id */
+      camera_id?: string | null;
+      /** Polygon */
+      polygon?: [number, number][] | null;
+      /** Active Schedule */
+      active_schedule?: components["schemas"]["ZoneSchedule"][] | null;
+      default_priority?: components["schemas"]["IncidentPriority"] | null;
+      /** Is Guard Zone */
+      is_guard_zone?: boolean | null;
+      /** Is Active */
+      is_active?: boolean | null;
+    };
   };
   responses: never;
   parameters: never;
@@ -1011,6 +1251,238 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CameraOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  camera_snapshot_api_v1_cameras__camera_id__snapshot_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        camera_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The camera's most recent frame */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "image/jpeg": unknown;
+        };
+      };
+      /** @description No camera, or no recent frame from it */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_zones_api_v1_zones_get: {
+    parameters: {
+      query?: {
+        include_inactive?: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ZoneOut"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_zone_api_v1_zones_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ZoneCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ZoneOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_zone_api_v1_zones__zone_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        zone_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ZoneOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  deactivate_zone_api_v1_zones__zone_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        zone_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ZoneOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  update_zone_api_v1_zones__zone_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        zone_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ZoneUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ZoneOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  gatekeeper_funnel_api_v1_analytics_gatekeeper_funnel_get: {
+    parameters: {
+      query?: {
+        hours?: number;
+        camera_id?: string | null;
+        shadow_mode?: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FunnelResponse"];
         };
       };
       /** @description Validation Error */
