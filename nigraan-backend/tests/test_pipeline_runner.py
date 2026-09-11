@@ -15,6 +15,7 @@ integration proof is the pipeline container publishing a real Intrusion, which
 from __future__ import annotations
 
 import asyncio
+import itertools
 import uuid
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
@@ -278,7 +279,13 @@ async def test_a_failing_frame_does_not_end_the_camera(caplog):
         raise ValueError("bad frame")
 
     pipeline._gatekeeper = SimpleNamespace(process=explode)
-    counter = iter(range(1, 100))
+    # **`count`, not `iter(range(...))`.** The loop under test is unbounded, so
+    # a bounded source of frames is a race against the host's speed: a fast CI
+    # runner drained all 99 inside the sleep below, and `next()` then raised
+    # `StopIteration` *inside a coroutine* — which Python re-raises as
+    # `RuntimeError: coroutine raised StopIteration`. It passed on a slower
+    # machine, which is the worst way for a test to be wrong.
+    counter = itertools.count(1)
     pipeline._reader = SimpleNamespace(
         latest=lambda: a_frame(next(counter)), start=lambda: None, stop=lambda *a: None
     )
