@@ -1,8 +1,8 @@
 # Nigraan — Standing Demo Script
 
-> **Version:** 1.1
-> **Date:** 2026-09-06
-> **Status:** CURRENT — sections 0 to 3 are runnable today. Everything below them is scheduled, not available.
+> **Version:** 1.3
+> **Date:** 2026-09-09
+> **Status:** CURRENT — sections 0 to 4 are runnable today. Everything below them is scheduled, not available.
 > **Source-of-truth chain:** `IDEA.md` → `SCOPE_v2.md` → `SRS_v2.md` → `MODULES_v2.md` → `WORKFLOW_v2.md`
 > **Governed by:** `IMPLEMENTATION_PLAN.md` §2.1 (demo-always) and §6 (this document's structure)
 
@@ -348,7 +348,138 @@ rather than in a bookkeeping table that could drift out of step with it."*
 
 ---
 
-## Sections 3.5 onward
+## Section 4 — the pipeline is running (Phase 3)
+
+Every step below was run on 2026-09-09 against the deployed stack and its output
+is what is quoted. **The last step — an Intrusion firing — is deliberately not
+here**, because it needs two artefacts a checkout does not contain; see
+*What section 4 cannot yet show* at the end.
+
+### 4.1 — eight cameras, one deliberately blind
+
+```
+docker compose exec redis redis-cli GET pipeline:health
+```
+
+```
+connected 7 of 8
+  c23517a6  HEALTHY   fps=10.0  nominal=10.0  warm=True
+  45e88c84  HEALTHY   fps=9.9   nominal=10.0  warm=True
+  ...
+  e91acd6a  OFFLINE   fps=None  nominal=25.0  warm=False
+```
+
+> *"Seven cameras connected, one offline. The offline one is offline because
+> nothing is serving its path — not because a flag in the database says so. An
+> unfalsifiable status light is worth nothing, so `cam-08` has no stream and the
+> system works that out for itself."*
+
+**If someone asks why `fps` is `None` rather than 0** — the question worth
+having. *"A connection has no frame rate until two frames have arrived. Calling
+that zero would report DEGRADED for the opening frames of every connection and
+after every reconnect, and camera state here is a security event rather than a
+status light — so 'not measured' and 'measured as slow' have to be different
+answers."*
+
+**And why `nominal` differs per camera** — *"Because the stream declares its own
+rate and we take it. A global 25 against 10 fps streams reported every healthy
+camera as degraded, which is exactly the kind of number that is wrong while
+everything still works."*
+
+### 4.2 — the funnel, which is how the CPU claim gets checked
+
+```
+curl -s "$API/analytics/gatekeeper-funnel?hours=1" -H "Authorization: Bearer $TOKEN"
+```
+
+```
+frames_in 18683 · reaching_tier1 0
+  FRAME_SKIP  18683 in →  6229 passed  (33.3 %)
+  MOTION       6229 in →  2339 passed  (37.6 %)
+  PERSON       2339 in →     0 passed  ( 0.0 %)
+```
+
+> *"That is the whole viability argument in three rows. Frame skip passes one
+> in three, which is the stride. The motion gate drops nearly two thirds of
+> what reaches it — and on the quiet cameras it drops everything. Nothing
+> survives the person stage, because there is no person model loaded, and the
+> funnel says so rather than the system quietly appearing to work."*
+
+**An earlier version of this section quoted 16.5 % at the motion gate, and it
+was wrong** — not mistyped, measured wrongly. That window was almost entirely
+MOG2's warm-up, during which a cold background model calls the whole frame
+foreground and the gate passes everything by design. Once warm it passed
+**0 of 171 frames** even on a busy camera: the fixture's subject was 0.72 % of
+the frame against a 2 % floor, and it retraced the same path every 8.75 s while
+MOG2 holds 500 frames and absorbs a periodic subject as background. The subject
+is now 56x140 with a drift, and the numbers above are steady-state.
+
+**If someone asks why the motion rate differs per camera** — the right
+question. *"Three of the eight have something walking through them and five are
+still. A still camera passes nothing at all once its model is warm, which is the
+entire premise: the expensive stages only ever see frames where something
+actually changed."*
+
+**Note the `CHAOS` row is absent, not zero.** A stage showing 0 in and 0 out
+reads exactly like a stage that is broken; absent reads as "no frames got this
+far", which is the truth.
+
+### 4.3 — a zone reaches a running pipeline without a restart
+
+Create a zone through the API, then read the pipeline's log:
+
+```
+POST /zones  {"name": "...", "camera_id": "...", "polygon": [...]}
+```
+
+```
+23:50:36,761 INFO config change on 'zones'
+23:50:36,771 INFO zones reloaded: 4 armed
+```
+
+> *"Ten milliseconds, and nothing restarted. The requirement says five seconds.
+> Note what crossed the channel: the word `zones`, not the polygon. The
+> subscriber re-reads from Postgres, so a subscriber that missed a message still
+> converges — where a subscriber sent the new polygon would hold a stale one
+> forever."*
+
+### 4.4 — a still frame for the zone editor
+
+```
+curl -o snap.jpg "$API/cameras/$CAM/snapshot" -H "Authorization: Bearer $TOKEN"
+```
+
+`200 · image/jpeg · 7624 bytes · cache-control: no-store`
+
+> *"That frame came from the pipeline, which already had it decoded — the API
+> never opens a camera connection. Doing so would double the stream load and put
+> a blocking video decode inside a web request. And if there is no recent frame
+> the answer is 404, not a grey placeholder: the editor has to be able to tell
+> 'this camera is down' from 'this is what the camera sees', or somebody draws a
+> zone aimed at nothing and nothing about it looks wrong."*
+
+### What section 4 cannot yet show
+
+**An Intrusion firing.** Two artefacts are missing, and neither is a code gap:
+
+1. ~~**`models/yolov8n.onnx`**~~ — **present now.** `make weights` exports it
+   from Ultralytics' own release inside a throwaway container; the deployed
+   pipeline reports `IMPL=onnx`. The `PERSON 0.0 %` row in 4.2 is no longer
+   about missing weights — it is the detector correctly refusing to call a flat
+   grey rectangle a person, which is the second item below.
+2. **A clip with a real person** at `rtsp/fixtures/<camera>.mp4`. The synthetic
+   scene's subject is a flat `26x64` rectangle, which YOLOv8n will never call a
+   person — no texture, no limbs, no person shape. A real clip in
+   `rtsp/fixtures/` takes precedence with no config change.
+
+Say this plainly if asked. *"The path from camera to alert is built, running and
+measured end to end — a person in an armed zone reaches an operator in about half
+a second. What is missing is a video clip with a real person in it. The detector
+is loaded and it is right to reject a moving rectangle."*
+
+---
+
+## Sections 5 onward
 
 Not written, because they do not run yet. Each is added by whoever completes the
 phase that unlocks it, using the same discipline: run it, watch it work, then

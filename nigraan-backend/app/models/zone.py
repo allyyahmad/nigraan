@@ -16,7 +16,7 @@ the only reliable way to tell it apart from a model detection.
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, Enum, String, text
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, String, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -34,6 +34,31 @@ class Zone(Base):
         server_default=text("gen_random_uuid()"),
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
+
+    # **The camera whose frame this polygon is drawn in.**
+    #
+    # A polygon is stored in normalised frame coordinates, which describe a
+    # region of one camera's view and mean nothing without it. Until this
+    # column existed the only link was `cameras.zone_id`, pointing the other
+    # way and allowing exactly one zone per camera — so an operator could draw
+    # the gate or the flower bed but not both, which is the normal case
+    # (IDEA.md 102: "configurable per camera", 235: "draws zone polygons").
+    # `ZoneRuleEngine.evaluate()` had always taken a *set* of zone ids for
+    # "the zones covering this camera"; the schema could not supply one.
+    #
+    # CASCADE: the polygon is meaningless once its camera is gone. Incidents
+    # keep their own `zone_id` and are unaffected.
+    camera_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        # `use_alter` because `cameras.zone_id` points back here (D36). Without
+        # it SQLAlchemy cannot topologically sort the two tables and warns that
+        # it may refuse outright in a later release. Emitting this constraint as
+        # a separate ALTER breaks the cycle; migrations are ordered explicitly
+        # and nothing here uses `create_all`, so nothing else changes.
+        ForeignKey("cameras.camera_id", ondelete="CASCADE", use_alter=True),
+        nullable=True,
+        index=True,
+    )
 
     # Polygon vertices as [[x, y], ...] in **normalised** frame coordinates,
     # each in [0, 1].

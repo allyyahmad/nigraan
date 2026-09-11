@@ -9,6 +9,7 @@ import { AlertPopup } from "@/modules/operator/AlertPopup";
 import { EvidencePanel } from "@/modules/operator/EvidencePanel";
 import { PersonTrailView } from "@/modules/operator/PersonTrailView";
 import { SystemStatus } from "@/modules/operator/SystemStatus";
+import { ZoneEditor } from "@/modules/operator/zones/ZoneEditor";
 import { Settings } from "@/modules/operator/Settings";
 import { OfflineBanner } from "@/modules/operator/OfflineBanner";
 import { DismissalRateBanner } from "@/modules/operator/DismissalRateBanner";
@@ -251,6 +252,7 @@ export default function OperatorPage() {
               <EvidencePanel alert={evidenceAlert ?? pending[0] ?? null} onBack={() => setView("grid")} />
             )}
             {view === "trail" && <PersonTrailView />}
+            {view === "zones" && <ZoneEditor />}
             {view === "system" && <SystemStatus cameras={cameras} />}
             {view === "settings" && <Settings />}
 

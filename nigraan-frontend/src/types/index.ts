@@ -137,6 +137,60 @@ export type TokenPair = S["TokenPair"];
  * rotates separately. */
 export type AccessTokenResponse = S["AccessTokenResponse"];
 
+// ─── Zones (M03/M13) ──────────────────────────────────────────────────────
+
+/**
+ * A restricted area, as a polygon in **one camera's normalised frame**.
+ *
+ * `polygon` is `[[x, y], ...]` with every value in [0, 1] — not pixels.
+ * FR-M02-03 lets ingestion switch to a camera's sub-stream at a different
+ * resolution, and a polygon stored in pixels would silently describe a
+ * different region of the scene the moment it did.
+ *
+ * `camera_id` is what makes those coordinates mean anything, and it is
+ * nullable: a zone can be drafted before it is aimed, and one without a camera
+ * is **never evaluated** rather than being tested against every camera. The
+ * editor must therefore make aiming part of saving, not an optional extra.
+ */
+export type Zone = S["ZoneOut"];
+export type ZoneCreate = S["ZoneCreate"];
+export type ZoneUpdate = S["ZoneUpdate"];
+
+/**
+ * One armed window: weekdays plus a start and an end time. A zone is active
+ * when **any** of its windows matches, which is what makes "weeknights and all
+ * weekend" two entries rather than one awkward one.
+ *
+ * **`days` is `0 = Sunday`**, matching JavaScript's `Date.getDay()` — the
+ * backend converts Python's `weekday()` specifically so the two cannot
+ * disagree about which day a stored number means. Use `getDay()` directly and
+ * never subtract.
+ *
+ * And `days` refers to **the day the window starts**. `22:00–06:00` listed for
+ * Monday is armed from Monday 22:00 until Tuesday 06:00; it is *not* armed on
+ * Tuesday evening. The editor has to say this, because "the overnight shift"
+ * is the single most likely thing anyone configures and the wrong reading arms
+ * the wrong night.
+ */
+export type ZoneSchedule = S["ZoneSchedule"];
+
+// ─── Analytics (M10) ──────────────────────────────────────────────────────
+
+/**
+ * The gatekeeper funnel — FR-M10-03, and how SC-2/SC-3 get checked rather than
+ * asserted.
+ *
+ * `stages` carries only the stages that have data. A stage absent from the list
+ * was never reached; a stage present with `frames_passed: 0` dropped everything
+ * it saw. Rendering the first as a zero-height bar makes it indistinguishable
+ * from the second, which is why the API omits rather than zeroes.
+ */
+export type GatekeeperFunnel = S["FunnelResponse"];
+export type GatekeeperFunnelStage = S["FunnelStage"];
+
+/** The cascade stages, in the order frames meet them. */
+export type GatekeeperStage = S["GatekeeperStage"];
+
 // ─── Helpers the UI needs and the contract does not carry ─────────────────
 
 /** Statuses an incident can no longer move on from by itself. */
@@ -156,3 +210,15 @@ export const LIFECYCLE_ORDER = [
   "ON_SCENE",
   "RESOLVED",
 ] as const satisfies readonly IncidentStatus[];
+
+/** The cascade in funnel order, for laying out the chart. `TIER1`/`TIER2` are
+ * members of the enum but no stage reports them yet — the learned path is task
+ * 5.5 — so they are listed and will simply be absent from the response. */
+export const CASCADE_ORDER = [
+  "FRAME_SKIP",
+  "MOTION",
+  "PERSON",
+  "CHAOS",
+  "TIER1",
+  "TIER2",
+] as const satisfies readonly GatekeeperStage[];

@@ -1,10 +1,10 @@
 # Nigraan — Implementation Plan
 
-> **Version:** 3.11
-> **Date:** 2026-09-06
+> **Version:** 3.15
+> **Date:** 2026-09-10
 > **Source-of-truth chain:** `IDEA.md` v1.3 → `SCOPE_v2.md` v2.3 → `SRS_v2.md` v2.5 → `MODULES_v2.md` v2.4 → `WORKFLOW_v2.md` v2.5 → `TECH_STACK_REVIEW.md` v1.2
 > **Supersedes:** v1.0 (2026-05-05), which planned the 30% milestone against the v2.0 document chain
-> **Status:** CURRENT — Phase 1 complete. **Phase 2 complete** (2.7b moved to 4.9). **Phase 2.5 complete.** Phase 3 next.
+> **Status:** CURRENT — Phase 1 complete. **Phase 2 complete** (2.7b moved to 4.9). **Phase 2.5 complete. Phase 3 complete** — 3.1-3.9 plus the new 3.4a. Next: Phase 4.
 
 ---
 
@@ -130,6 +130,15 @@ Every row is a defect against the locked chain. **These are Phase 1; nothing els
 | **D33** | `models/user.py`, ERD §7.1 | **No on-duty field on `USER`** | Duty state, and a position or zone assignment | FR-M06-02a dispatches CRITICAL "to the nearest **on-duty** guard"; FR-M06-04a auto-assigns "the nearest **on-duty** guard"; FR-M06-04b flags `UNASSIGNABLE` when none is found. **Three requirements depend on a roster the ERD never modelled** — and the guard app already has a duty toggle posting to `/guards/duty-status`, an endpoint that does not exist. Blocks auto-dispatch, which is why the CRITICAL fast path currently stops at `VERIFIED` |
 | **D34** | `nigraan-frontend/src/store/baseApi.ts`, `.env.example` | `baseUrl` is `http://localhost:8000` — the API serves every route under `/api/v1`, so **every** web request 404s | `http://localhost:8000/api/v1` | Backend `app/main.py`. Undetected because `VITE_USE_MOCKS` defaults to **true**, so no request had ever left the browser. **Fixed** while writing `DEMO_SCRIPT.md` §1; flipping the mocks default is Phase 2.5 |
 | **D35** | `schemas/camera.py`, `cameras/router.py` | `CameraOut` exposes no way to address a camera's video stream | A safe `stream_key` (or playback URL) the HLS gateway understands | M07-R1 puts HLS on the focused camera view and `TECH_STACK_REVIEW` §6.9 agrees; the simulator now serves HLS and `useHls` is wired. `rtsp_url_encrypted` carries credentials and must never reach a browser, and deriving a path from a naming convention would work against the simulator and break against real cameras. **Found at 2.5** |
+| **D36** | `models/camera.py`, `models/zone.py` | **Two foreign keys between the same two tables, in opposite directions**: `cameras.zone_id` (an estate-area label five frontend components render) and `zones.camera_id` (whose frame the polygon is drawn in, added at 3.9) | One relationship, or two names that say which is which | The pair is a genuine cycle: SQLAlchemy cannot topologically sort the tables (`use_alter` silences it), and the seed needs a **two-phase insert** because neither table can be written first with both columns populated. `cameras.zone_id` also lets two cameras share one zone, which is right for an area label and wrong for a polygon — the seed had `cam-03` and `cam-04` both pointing at one north-wall polygon that cannot be correct in both frames. **Found at 3.9** |
+| **D37** | `pipeline/stream_reader.py` | `StreamReader` measures HEALTHY / DEGRADED / OFFLINE per camera and publishes it on the pipeline heartbeat; **nothing acts on it** | On OFFLINE: raise a `CAMERA_OFFLINE` incident and open a `coverage_gaps` row; persist `cameras.status`; evaluate every 30 s | FR-M02-04/04a/04b. The models exist (D11, D16 closed) and the measurement exists; the wiring between them had no task. **"Camera loss is a security event, not a maintenance ticket"** is unimplemented until it does — today an estate can go blind on one camera and the only trace is a Redis key with a 35-second TTL. **Found at 3.4a** |
+| **D38** | `nigraan-frontend/src/modules/operator/zones/` | The zone editor is typechecked, linted, unit-tested and its validators cross-checked against the live API; **its UI has never been opened in a browser** | One pass through the real surface: draw, save, watch the pipeline reload, confirm the polygon lands where it was drawn | The coordinate conversion is covered by a measured-click test with a stubbed 640x360 frame, and seven mutations of it are caught — but jsdom is not a browser. Pointer capture during a drag, the `<img>` and SVG overlay staying aligned at real viewport widths, and `preserveAspectRatio` behaviour are exactly the things a render test cannot see. **This is the same shape as every defect this project has found by running**, so it is recorded rather than assumed away. Closed by the `make nuke && make demo` rehearsal, which is a phase exit criterion anyway. **Found at 3.6** |
+| **D39** | `pipeline/gatekeeper/cascade.py` | Gatekeeper thresholds are read from `settings` when a `Gatekeeper` is constructed, so changing one needs a process restart | A config store the pipeline re-reads on `config:pipeline`, as zones already do | **FR-M13-05 has no task row in this plan at all** — it appears only in `MODULES_v2.md`, and 6.6 schedules the admin *UI* for "AI config" without the mechanism under it. FR-M13-04's zone reload (task 3.7) proves the channel works and is measured at **10 ms**; thresholds differ only in having nowhere to be stored — they are process environment, not rows. Same species as M02 and the five `IDEA.md` §19 deliverables, found the same way. **Found at 3.10** |
+| **D40** | `rtsp/publish.sh` (fixed at 3.10) · SC-2 | The gatekeeper's cost was never measured, because until 3.10 nothing passed Bouncer 1 in steady state | A published figure from target hardware, per FR-M02-07 and SC-2 | Measured on this host once frames actually reached the later stages: the pipeline container uses **2.54 cores for 8 cameras** at 640x360/10 fps with frame-skip 3 and **no person model** — about 0.32 cores per camera. SC-2's target is **12 sub-streams on 4 vCPU**, which is a budget of 0.33 cores per camera for *everything* including Bouncer 2, Tier-1 and Tier-2. This host is WSL2 on Windows and the 2.7 cores of `rtsp` are the simulator rather than the product, so the number is indicative and not the published one — but it points the wrong way and the measurement now exists. **Found at 3.10** |
+| **D41** | `rtsp/publish.sh` | Each of the eight paths runs a live `lavfi` filter graph — per-pixel noise plus an overlay — and an x264 encode, in real time, for as long as a reader is attached | Generate each scene to an MP4 **once**, then serve it with `-stream_loop -1 -c copy` | Measured: **2.69 cores for 8 streams** — 0.34 cores per camera to *fake* a camera, more than the 2.54 the pipeline spends consuming them. On this 8-core host that saturation starves Docker Desktop's port forwarder: host to `/health` **timed out at 10 s and then 48 s** under load, and answered in **53–126 ms** with the simulator idle. The frontend's live API tests skipped for the same reason. `-preset ultrafast -tune zerolatency` is already the cheapest x264 setting, so the cost is the generation, not the encode — and task 2.6 already built the fixture-precedence path this would use. **Not a product defect**, but it is the difference between a demo that works on a laptop and a dashboard that times out (plan §2.1). **Found at 3.10** |
+| **D42** | `tests/test_escalation.py`, `tests/_probe_phase3.py` | The integration suite shares mutable state with live background processes — the `worker` sweeping incidents every 15 s, and `gatekeeper_metrics` which any probe run can write to | Either state the suite owns, or assertions that tolerate a concurrent actor | Two instances, both found by running rather than reading. `test_an_undispatched_incident_is_flagged_unassignable` **flaked once in a 17-minute run**: the deployed worker escalated the planted incident first, so the test's own sweep correctly did nothing (they are idempotent, guarded by the event log) and its emitter was empty while `unassignable` and the event were both true. And a probe with a scripted detector wrote synthetic detections into the funnel the operator reads, making the deployed pipeline appear to pass 11 frames at Bouncer 2 — impossible for it, since it has no person model. Caught by the narrowing invariant: *"PERSON took in 9607 but MOTION only passed 9618"*. Both fixed at the test end; the underlying overlap remains. A third, **unreproduced**: `test_the_advertiser_builds_a_record_for_a_real_address` failed once in a full-suite run and then passed in isolation, in its module, and in four consecutive full runs. `build_service_info` does no I/O — `inet_aton` is parsing and `ServiceInfo` construction is local — so there is no obvious transient, and it is recorded rather than "fixed", because hardening code that cannot be shown broken adds noise and hides the next real one. **Found at 3.14** |
+| **D43** | `models/yolov8n.onnx`, SC-2 | Bouncer 2's real cost was unmeasurable until the weights existed. With them the pipeline uses **~4.25 cores for 8 cameras** at 640x360/10 fps, frame-skip 3 — about **0.53 cores per camera** | A published figure from target hardware (FR-M02-07), and a decision on how to close the gap | SC-2 claims **12 sub-streams on 4 vCPU** — a budget of 0.33 cores per camera for *everything*, including the Tier-1 and Tier-2 models that do not exist yet. So the gatekeeper alone is over by ~1.6x before the learned path is added. YOLOv8n dominates: **443 ms per inference** single-threaded at 640x640, and the pipeline's cost jumped from 2.54 to 4.25 cores the moment it loaded. `PERSON_INTRA_OP_THREADS = 1` is already a **measured** choice — one thread is 5-8x more CPU-efficient per inference than ONNX Runtime's default of one thread per core, and 4 or 8 threads are worse than 2 in *both* latency and efficiency (`tests/_bench_person.py` reproduces the table). Three options remain, all measurable and none chosen: a **320px export** (~4x cheaper), a larger frame-skip stride, or running the detector on the **motion region** rather than the whole frame. This host is WSL2 on Windows, so the figure is indicative rather than published. **Found at 3.15** |
+| **D44** | `rtsp/publish.sh`, `PERSON_CONF_THRESHOLD` | With real weights loaded, YOLOv8n calls the simulator's grey rectangle a person on **108 of 51 681** frames reaching Bouncer 2 (0.2 %) | A fixture with a real person in it, and a decision on whether 0.25 is the right confidence floor for a stage feeding a deterministic rule | Not a product defect — a pale vertical rectangle on a dark ground is not unlike a distant silhouette, and this is what a crude stand-in costs. But it means **the demo can raise a spurious Intrusion**, and Intrusion is deterministic (BDR-003) so there is no confidence score to filter it afterwards: risk M03-R6. No false alert was observed in a two-hour window — the only two `ZONE_RULE` incidents were the probes' own — so this is a measured possibility rather than an observed failure. `PERSON_CONF_THRESHOLD = 0.25` matches ultralytics' predict default; whether that is right for a stage with no downstream filter is a real tension with FR-M03-13's recall bias and is **not** something to retune on fixture noise. Closed by real footage. **Found at 3.15** |
 
 > **On D24 and D25-D32 — the register had a blind spot, twice.** It was built by
 > diffing the *existing models* against the documents. That method cannot see two
@@ -1564,19 +1573,314 @@ This is the phase that makes the system real without any trained model.
 | 3.1 | `ZoneRuleEngine` — Shapely point-in-polygon against `zones.polygon`, ground-point of each Bouncer-2 person box | FR-M03-08 |
 | 3.2 | `ScheduleMatcher` — day + time-window predicate, correctly handling windows that wrap midnight | FR-M03-08 |
 | 3.3 | `ZoneEvent` → same Redis Stream, `source=ZONE_RULE`, `crime_class=Intrusion`, priority from the zone's default | BDR-003 |
-| 3.4 | Bouncer 3 (Farneback optical-flow chaos) completing the gatekeeper | FR-M03-02 |
+| 3.4 | Bouncers 1-3 (MOG2 motion · YOLOv8n person · Farneback chaos) — **the whole gatekeeper**, ported from `nigraan-ai` | FR-M03-02 |
+| **3.4a** | **`StreamReader` — M02 ingestion.** Persistent RTSP per camera, reconnect with capped backoff, downscale at ingest, thread-safe latest-frame accessor. **Plus FR-M02-05**: Fernet at rest and a credential log filter | FR-M02-01/03/04/05/09 · *M02 had no task in any phase* |
 | 3.5 | `PipelineRunner` — asyncio orchestrator per camera, consuming M02 frames | M03 becomes a running service |
-| 3.6 | **Operator zone editor** — draw/edit polygons on a still frame, set schedule, priority, guard-zone flag | FR-M07-09 |
+| 3.6 | **Operator zone editor** — draw/edit polygons on a still frame, set schedule, priority, guard-zone flag. **Plus the funnel chart**, which existed as a hardcoded fabrication and is now wired to 3.8's endpoint | FR-M07-09, FR-M10-03 |
 | 3.7 | Zone CRUD + config publish to `config:pipeline`; M03 hot-reloads within 5 s **without restart** | FR-M13-04 |
 | 3.8 | `gatekeeper_metrics` per-stage counters → funnel chart | FR-M10-03 |
+| **3.9** | **`zones.camera_id`** + `/cameras/{id}/snapshot` (a JPEG the pipeline publishes, not a stream the API opens), so a polygon knows whose frame it is drawn in and the editor has something to draw on | FR-M03-08, FR-M07-09 · **D35** narrowed to live HLS playback only |
 
 **Exit:** an operator draws a zone on a live camera, sets it active, walks into frame, and an Intrusion alert fires within 2 seconds — with no model in the path and no service restart.
+
+**The exit criterion needs two artefacts that are not in the repository**, and
+neither is a code gap:
+
+1. ~~**`models/yolov8n.onnx`**~~ — **done at 3.15.** Exported from Ultralytics'
+   own release inside a throwaway container (`make weights`), so torch never
+   touches the host and only the 12 MB graph remains; checksums and provenance
+   are in `models/README.md`. No fine-tuning was needed — YOLOv8n is
+   COCO-pretrained and class 0 is `person`, which is why this stage is not GPU
+   work. The deployed pipeline now reports `IMPL=onnx`.
+
+   Exporting it exposed two things. The graph carries **no NMS**, so one subject
+   arrived as a cluster: **37 detections for a photo of four people**, the top
+   four differing in the third decimal. And it is **expensive** — see **D43**.
+2. **A fixture containing an actual person** at `rtsp/fixtures/<camera>.mp4`.
+   The synthetic scene's "person" is a flat `26x64` `#d8d8d0` rectangle, which
+   YOLOv8n will never classify as a person — it has no texture, no limbs and no
+   person shape. Task 2.6 already built the precedence path for exactly this: a
+   real clip in `rtsp/fixtures/` wins with no config change.
+
+Everything between the camera and the alert is built, tested and running. What
+remains is a 12 MB file and a video clip.
 
 **Demo — this becomes the centrepiece:**
 
 > *"I'll draw a restricted zone on this camera and set it active for the current hour. Now watch the feed — someone steps inside, and the alert fires in about a second. Note what did **not** happen: no model ran. Intrusion is a fact about a person, a place and a time, so we detect it with a rule. It's faster, it's explainable, and it's deterministic — which is exactly what you want in a live demo."*
 
 That answers "show me your AI system" with something that works every single time, which no trained classifier can promise.
+
+### Phase 3 progress
+
+**Tasks 3.1, 3.2, 3.3 and 3.7 done — Intrusion works, with no model in the
+path.** Publishing a zone match produces an incident carrying
+`source = ZONE_RULE`, `crime_class = Intrusion`, `confidence = 0.0` and the
+zone's own priority, through the deployed consumer.
+
+- **3.2 — `ScheduleMatcher`.** The whole difficulty is midnight and timezone.
+  `22:00-06:00` is the night shift, the window everyone will actually configure,
+  and it fails a naive `start <= now <= end`. Getting the *day* right matters
+  more: at Tuesday 03:00 the armed window is **Monday's**, so the matcher looks
+  back at yesterday's entry — asking whether Tuesday is listed silently disarms
+  every zone at midnight. And the window is wall-clock time at the site:
+  evaluating a Karachi zone against UTC arms it at 03:00 and disarms it at
+  11:00. `SITE_TIMEZONE` makes explicit what `celery_app` already assumed.
+
+- **3.1 — `ZoneRuleEngine`.** Shapely point-in-polygon against the **ground
+  point**, not the box centre. A standing person's box centre is their chest,
+  and on any camera not looking straight down it projects well inside a boundary
+  they are standing outside of — so a centre-based zone fires early on approach
+  and keeps firing after they leave, which reads as a jittery rule rather than a
+  wrong reference point. Prepared geometry, because the budget is 1 ms and the
+  engine runs per person per frame.
+
+- **3.3 — publishing, and mostly *not* publishing.** A person standing still is
+  matched at frame rate; without suppression that is six hundred incidents a
+  minute and the queue is destroyed by the feature working correctly. `SET NX EX`
+  claims the window atomically — a get-then-set would let two frames a
+  millisecond apart both publish. FR-M03-18's cross-source half is there too:
+  a classifier firing inside the window marks the incident **corroborated**,
+  which is what the operator surface renders.
+
+- **3.7 — CRUD and hot-reload.** Five routes, soft deletes so incidents keep a
+  resolvable `zone_id`, every mutation audited and announced on `config:pipeline`
+  inside the **5 seconds** FR-M07-09 and FR-M13-04 both demand. Pub/sub rather
+  than a stream, for BDR-004's own reason: a config change is worthless if stale,
+  and a process that was not running reads the database when it starts. The
+  message carries no configuration — the subscriber re-reads, so a missed
+  message cannot leave a stale polygon armed forever.
+
+- **FR-M06-02's per-zone priority override landed with it.** The stub note in
+  `priority.py` said it would arrive in Phase 3, and it has: the consumer reads
+  the zone's `default_priority`, falling back to HIGH when the zone has been
+  deleted — an intrusion whose zone is gone is still an intrusion, and dropping
+  it to LOW because the configuration moved is the wrong direction to fail in.
+
+**Verified:** 65 new tests · both mutation-checked — replacing the midnight
+lookback with "today" fails three tests, and using the box centre instead of the
+ground point fails three more · end-to-end through the **deployed** consumer,
+where a MEDIUM zone produces a MEDIUM incident rather than the HIGH default ·
+the 5-second budget measured with a real subscriber on the channel · **703 pass**
+in-container, ruff clean.
+
+> **The restart trap bit a second time, and is now fixed.** `make restart` was
+> `api worker` — written before the `triage` and `beat` services existed. The
+> API runs `--reload` and picks up edits; the others do not, and
+> `docker compose up -d` will not recreate a container whose *configuration* is
+> unchanged. That silently produced two wrong results: task 2.9's escalation
+> tasks were "unregistered" against a worker predating them, and a zone event
+> took the default priority against a consumer predating the per-zone lookup.
+> Both times the code was right and the running process was old.
+
+**Tasks 3.4, 3.4a, 3.5, 3.8 and 3.9 done — M03 is a running service.** Eight
+`StreamReader` threads on real RTSP, a three-stage gatekeeper per camera, the
+zone engine on every person detection, and a funnel that measures itself. The
+deployed pipeline reports **7 of 8 cameras HEALTHY** — `cam-08` is deliberately
+unserved and reads OFFLINE — and the live funnel reads
+**20 196 frames in → 6 735 past frame skip (33.3 %) → 1 111 past motion
+(16.5 %) → 0 past person**. **801 pass** in-container, ruff clean.
+
+- **3.4 was scoped as "Bouncer 3, completing the gatekeeper". There was no
+  gatekeeper.** Bouncers 1 and 2 existed only in
+  `nigraan-ai/training/run_two_stage_gatekeeper.py` — the research package that
+  by its own README "produces `.onnx`; runs nothing in production" — while
+  `MODULES_v2.md` marked them `[implemented]`. All three stages are now backend
+  code. Bouncer 2 runs the *exported* `.onnx` through ONNX Runtime rather than
+  ultralytics, which pulls torch: multiple gigabytes on an 8 GB box with no GPU,
+  and the thing CI already refuses `requirements.txt` for.
+
+- **The motion gate is a band, not a floor.** Above 60 % it is the *camera* that
+  moved — someone knocked it, the exposure jumped, the stream glitched. That
+  half is the one people leave out, and without it a camera being repositioned
+  floods the pipeline with frames that are entirely "motion".
+
+- **Chaos is speed × disagreement, and neither term works alone.** A mean
+  magnitude calls a bus driving past the most violent thing on camera; direction
+  alone calls windblown foliage a brawl. Directions are averaged as **unit
+  vectors**, because 359° and 1° average arithmetically to 180° — the exact
+  opposite of the truth.
+
+- **`people` is carried on every result from Bouncer 2 onward, including frames
+  Bouncer 3 drops.** Bouncer 3 gates *Tier-1*, not the zone rules: Intrusion is
+  a fact about a person, a place and a time (BDR-003), and gating it behind a
+  chaos score would mean somebody walking calmly into a restricted area raises
+  nothing — the single likeliest intrusion there is.
+
+- **3.4a exists because M02 did not.** Task 3.5 orchestrates "M02 frames" and
+  4.4 buffers them; `cv2.VideoCapture` appeared in **zero** production modules,
+  so the gatekeeper, the motion stack and the zone engine all took an
+  `np.ndarray` nothing could supply. Ten requirements, seven of them MUST,
+  scheduled nowhere — found the same way as the five `IDEA.md` §19 deliverables,
+  by grepping the task tables rather than trusting the sentence that claimed
+  coverage.
+
+- **FR-M02-05 was unimplemented and the column was named as though it were
+  not.** `rtsp_url_encrypted` held `enc::rtsp://…` — a literal prefix — with
+  `Fernet` appearing only in a comment; the seed's own note said "encryption
+  arrives with M02". There was also no credential log filter, which protects the
+  likelier leak: an RTSP URL is `rtsp://admin:pw@…`, on an estate the same
+  password is usually on every camera, and a connection error gets pasted into a
+  chat far more casually than a database gets dumped. Both now exist, keyed off
+  the same `/run/secrets` bootstrap as the JWT pair.
+
+> **Four defects found by running, none of them findable by reading.**
+>
+> 1. **A camera that accepts TCP and sends no video was reopened in a hot
+>    loop** — 97 reconnects in 1.4 seconds, measured. Backoff applied only to a
+>    *refused* connection, and a rebooting camera or a wrong path is neither
+>    refused nor delivering.
+> 2. **A stream that dropped and reopened immediately counted zero
+>    reconnects**, because the counter only incremented after a failed connect.
+>    That is the commonest fault on an estate, and `reconnects` is the one
+>    number an operator would use to find it.
+> 3. **Every healthy camera reported DEGRADED.** `nominal_fps` was a global
+>    default of 25 while the streams run at 10. Nominal is a property of the
+>    *stream* and the stream declares it, so the reader now takes
+>    `CAP_PROP_FPS` on connect. Under FR-M02-04a camera state is a security
+>    event, so this would have been continuous noise about eight cameras that
+>    were fine.
+> 4. **`fps` returned `0.0` both for "slow" and for "not measurable yet"**, and
+>    0.0 classifies as DEGRADED — so every camera flapped for the opening frames
+>    of every connection and after every reconnect.
+>
+> **And the restart trap struck a third time, in a new place.** `keys-init` was
+> the one backend service with no source bind-mount, so it ran
+> `python -m app.core.crypto` from an image built before the module existed.
+> `test_compose_parity.py` now fails if a bind-mounting service is missing from
+> `make restart`, **or** if a service built from the backend image does not
+> mount the source at all. Both mutations were checked; the first names
+> `['beat', 'pipeline', 'triage']`.
+
+**Task 3.6 done — Phase 3 is complete.** The operator draws a polygon on a live
+camera still, sets its hours, priority and guard-zone flag, and a running
+pipeline picks it up in **10 ms** against a five-second budget.
+
+- **Coordinates are normalised because the SVG does the conversion.** The
+  overlay is `viewBox="0 0 1 1"`, so a point in user space *is* a normalised
+  coordinate — there is no pixel arithmetic to get wrong and no dependence on
+  the rendered size, which matters because FR-M02-03 lets ingestion switch to a
+  sub-stream at a different resolution. The vertex handles are HTML rather than
+  SVG: in a unit viewBox an `r` big enough to grab is a sixth of the frame, and
+  scaling it back reintroduces exactly the arithmetic the viewBox removed.
+
+- **Saving requires a camera, and that is not a form nicety.** A zone with no
+  `camera_id` is *skipped* by the rule engine, not tested against every camera.
+  Allowing the save would produce a zone that looks right in the editor,
+  appears in the list, and silently never fires.
+
+- **The schedule editor states the two things this schema gets wrong.** `days`
+  is `0 = Sunday` (the backend converts Python's `weekday()` specifically so
+  the two agree), and `days` is *the day the window starts* — so a `22:00–06:00`
+  window listed for Monday is spelled out in words as "Mon 22:00 until Tue
+  06:00". The overnight shift is the single most likely thing anyone
+  configures, and the other reading arms the wrong night.
+
+- **`GatekeeperFunnel.tsx` was a fabrication and is now measured.** It shipped
+  six literal stages with invented percentages — 38.4 %, 11.6 %, 5.7 %,
+  0.82 %, 0.11 % — on the operator dashboard behind a green **PASS** badge and
+  a "99.89 % reduction" figure derived from those constants, plus an "Eval set:
+  UCF-Crime + CRxK · dual held-out" claim for a model that does not exist and
+  an `EVAL_PLAN.md` that is unwritten Phase 5 work. It also contradicted the
+  requirements it cited: `ingest` as a stage where the first stage is frame
+  skip, Bouncer 3 as "sustained motion ≥ 0.4 s" when it scores speed against
+  direction incoherence, and Tier-1 as "per-frame crime probs" where FR-M03-04
+  says Tier-1 is binary and **shall not assign a crime class**. Same species as
+  the "99.98 % uptime" removed at 2.5, and it survived that sweep because
+  nobody grepped for hardcoded arrays behind a chart.
+
+> **The editor's validators were cross-checked against the live API rather than
+> reasoned about**, because a client mirror that permits more than the server
+> hands the operator a 422 they cannot interpret. Eighteen cases — polygons and
+> schedules, accept and reject — put through the real endpoint: **17 agreed,
+> one did not.**
+>
+> The one was `08:00–08:00`. The API accepted it, and `Window.covers` evaluates
+> `start <= minute < end` — false for **every minute of the week**, measured.
+> The zone then sat in the operator's list reading "Sun–Sat 08:00 to 08:00",
+> looked armed, and raised nothing. Risk **M03-R6** in its quietest form, and
+> the wrap check cannot catch it because `end < start` is false when they are
+> equal.
+>
+> **Fixing it produced a worse bug, which is the part worth writing down.** The
+> check first went on `ZoneSchedule` — which `ZoneOut` inherits, and Pydantic
+> validates on the way *out* too. One row stored before the rule existed made
+> `GET /zones?include_inactive=true` return **500 for the whole list**. Any
+> estate that had saved such a window before upgrading would have lost the
+> endpoint, not the zone. The check is now input-only, on `ZoneCreate` and
+> `ZoneUpdate`: **validate what arrives, serialise what is already there.** A
+> read path must never fail on data the database already holds. Both halves
+> have regression tests, and the cross-check now reports **0 mismatches of
+> 18**.
+>
+> Also fixed: the suite left ten disarmed, camera-less `probe-*` zones behind
+> on every run — 24 had accumulated — so the pipeline's "N active zones have no
+> camera and will never be evaluated" warning fired constantly and a real
+> misconfiguration would have been buried in test noise.
+
+---
+
+> **Phase 3 verified by running, before Phase 4.** Three probes drove the real
+> stack — real RTSP, the real cascade, the deployed triage container — with a
+> scripted person detector standing in for the weights nobody has yet. **The
+> exit criterion has now been observed rather than asserted**: a person inside
+> an armed polygon produced an `Intrusion` with `source = ZONE_RULE`,
+> `confidence = 0.0` and the zone's own `HIGH` priority, on an operator's socket
+> **0.36 s** after the detection. 16 checks on the happy path, 21 on the
+> negative cases: outside the schedule raises nothing, a zone with no camera is
+> skipped rather than applied everywhere, `LOW` reaches zero rooms, a zone saved
+> through the API arms a running pipeline in **0.2 s** and disarming it stops
+> the same person firing, no stored URL is readable and a logged credential is
+> redacted while its address survives.
+>
+> **The most valuable single result:** the chaos gate dropped **17 of 21 frames**
+> and the Intrusion fired anyway. That is the cascade's load-bearing exception
+> (BDR-003) confirmed in production, not in a unit test with a fake either side.
+>
+> **Five defects found, and none of them were findable by reading.**
+>
+> 1. **Bouncer 1 was passing nothing at all.** Every funnel measured before this
+>    showed the gate passing 16-33 %, but those windows were all warm-up — a
+>    cold MOG2 model calls the whole frame foreground and passes everything by
+>    design. Once warm: **0 of 171 frames** cleared the floor, on the *busy*
+>    camera. The pipeline decoded all day and discarded everything at stage one.
+> 2. **The port had dropped MOG2's morphological cleanup** — `MORPH_OPEN` then
+>    `MORPH_DILATE`, which the research script does and this one did not. So it
+>    measured speckle instead of subjects, and `bouncer1_motion.py`'s own
+>    docstring claimed the two "cannot disagree about what a passing frame is".
+>    They did.
+> 3. **The fixture could not clear the floor, for two independent reasons.** Its
+>    subject was 0.72 % of a frame against a 2 % floor; and it retraced the same
+>    pixels every 8.75 s while MOG2 holds 500 frames — a Gaussian *mixture*
+>    absorbs a periodic subject as background. Now 56x140 with a sinusoidal
+>    drift: **median 2.21 %, 98 of 171 frames pass on a busy camera, 0 of 171 on
+>    a quiet one.** Task 2.6 had validated this set with `MotionStackBuilder`,
+>    which is Tier-1's input rather than the gate that decides — validating
+>    against a proxy instead of the consumer, the same mistake as the `drawbox`
+>    bug it documents.
+> 4. **A 10 fps stream reported 429 fps.** FFmpeg flushes its buffer on connect,
+>    so a rate measured across the first instant is a decoder artefact. It never
+>    produced a wrong verdict, but SC-2's published throughput must not be taken
+>    during the burst.
+> 5. **The restart trap, a fourth time.** The deployed pipeline ran 21-hour-old
+>    code for this entire session, so every funnel read from it was stale. And
+>    `pathlib.write_text` on Windows silently rewrites LF as CRLF: it put a
+>    `` on `publish.sh`'s shebang and Linux reported `no such file or
+>    directory`. `.gitattributes` pins `*.sh eol=lf`, so **git would have
+>    normalised it on commit and a fresh clone would have worked** — the break
+>    existed only in the working tree the containers bind-mount, which is the
+>    worse kind.
+>
+> **What the measurements say, including the unflattering parts.** Detection to
+> incident row is **0.067-0.24 s** on a host with headroom and **1.4-2.6 s**
+> with the eight-camera rig running — so the two-second budget is met with room
+> to spare, and marginal when this laptop is saturated. The saturation is the
+> *simulator's*: **2.69 cores to fake eight cameras against 2.54 to consume
+> them** (D41), enough that host-to-API `/health` timed out at 10 s under load
+> and answered in 53 ms without it. `_probe_latency.py` is left **failing** on
+> this host rather than retuned until it passes, because the number is the
+> finding. New drift items **D39-D42**; **D38** (the editor's UI in a browser)
+> stands.
 
 ---
 
@@ -1593,6 +1897,7 @@ That answers "show me your AI system" with something that works every single tim
 | ~~4.2~~ | **Moved to Phase 1 (1.11, 1.12).** Same reason, and task 1.3 had already promised it | — |
 | 4.3 | Escalation timer — unacknowledged dispatch re-notifies and escalates | FR-M06-04 |
 | 4.4 | Evidence capture — bounded ring buffer (**≤ 150 MB/camera**) → clip + keyframes → MinIO | FR-M02-02, FR-M05-01 |
+| **4.4a** | **Camera loss is a security event.** Persist `cameras.status` from the reader's measurement; on OFFLINE raise a `CAMERA_OFFLINE` incident and open a `coverage_gaps` row; expose the gap query | FR-M02-04/04a/04b · closes **D37**. Depends on 3.4a, which measures it |
 | 4.5 | **Face auto-blur** (MediaPipe) on the public copy; original behind audit-logged unmask | FR-M05-03, FR-M05-05 |
 | 4.6 | Operator verify / dismiss at **equal interaction cost**, bounded dismissal reasons | FR-M07-06 |
 | 4.7 | **Missed-detection reporting** — operator flags something the pipeline missed, clip pulled from buffer | FR-M07-08 |
@@ -1656,7 +1961,8 @@ Runs when GPU-backed training capacity is in the schedule. Nothing in Phases 1�
 | 6.3 | On-device model fallback so briefings generate while partitioned | FR-M12-05 |
 | 6.4 | Analytics — heatmap, temporal trends, **patrol-planning view from counts and recency** (no composite risk score) | FR-M09-03 |
 | 6.5 | **Urdu / RTL** across web and mobile | BO-7 |
-| 6.6 | Admin panel — users, cameras, zones, AI config, audit browser, plain-language status page | M13 |
+| **6.6a** | **AI configuration store + hot reload.** Gatekeeper thresholds, frame-skip stride and the rest of FR-M13-05's list persisted and re-read on `config:pipeline` within 5 s, no restart | FR-M13-05 · closes **D39**. The channel and the subscriber already exist from 3.7 |
+| 6.6 | Admin panel — users, cameras, zones, AI config, audit browser, plain-language status page | M13 · the UI over 6.6a |
 | 6.7 | Nightly `pg_dump` + **restore drill actually executed once** | FR-M13-08 |
 | 6.8 | Structured JSON logging with correlation IDs end-to-end | NFR-OBS |
 | **6.11** | **Assistant stays on the premises (D21)** — the local model is the default for phrasing, narration and briefing **in connected mode too**; cloud generation is an off-by-default admin setting that redacts camera names, zone names and incident ids | FR-M12-12/13. 6.3 covers the *partitioned* fallback, which is a different requirement: it says what happens when the cloud is unreachable, not that the cloud is off by default when it is |
@@ -1944,7 +2250,11 @@ direction for it to move.
 | **3.10** | **2026-09-06** | **Phase 2.5 complete — the operator dashboard reads the API.** The mock layer is deleted rather than disabled; types are **generated** from the live OpenAPI document instead of hand-mirrored (the old file said "Do NOT diverge" and carried a `person_id` the API has never returned); login follows the real contract of tokens-then-`/auth/me`; the socket invalidates the RTK Query cache rather than feeding a parallel queue; and the six previously-unmodelled fields — `source`, `weapon_signal`, `is_stale`, `auto_verified`, `contributing_sources`, `unassignable` — finally have a surface. **Three client-side implementations of FR-M06-02 were found and deleted**, one of which invented CRITICAL at 0.95 confidence, which the server never does. Three fabrications removed: a synthesised incident timeline, six services at "99.98 % uptime" that nothing measured, and a four-camera Re-ID trail for a person and a capability that do not exist. **Two defects found by building against the real thing:** a Recall button offered where the state machine has no edge (it would have 409'd on every auto-verified incident, which today is all of them), and **`401`/`403` inverted** — FastAPI answers a *missing* credential with 403, so a signed-out operator would have been sent to a permission-denied screen. New drift item **D35**: `CameraOut` exposes no safe way to address a camera's video stream | The client had been built against a fixture that was easier to satisfy than the contract, and every disagreement between them was invisible because both sides type-checked. Generating the types removes the class of bug rather than the instances |
 
 | **3.11** | **2026-09-06** | **End-to-end verification before Phase 3.** Two probes walked the whole system as a client — 45 REST checks and 24 spine checks — and found what 636 tests and several readings had not: **`incident:status_changed` was never emitted.** The emitter had the method and nothing called it, so transitions committed correctly and no client was ever told; one operator verifying an incident left every other screen stale. It survived the suite because every test drove one client and checked its own response, and survived reading because the absence of a call is not something the eye catches. Fixed, and guarded by a **mutation-checked** regression test. Two further defects of my own: **`contributing_sources` was rendered nowhere** despite task 2.5.5 naming six fields and the plan recording six as done — found by grepping the production bundle for each field rather than trusting the record — and a frontend test that asserted a data distribution rather than a property, which passed on a fresh seed and failed once the probes created incidents in bulk. Also confirmed by accident: after a host restart with Docker stopped, **all eight services recovered unattended**, and `alembic check` reports no model drift | The one bug worth the whole exercise was cross-client: two processes, one holding a socket while the other made a request. No single-client test can see it, and no amount of reading the emitter reveals that nobody calls it. A clean-slate `make nuke && make demo` is still owed — every result here is against volumes that have accumulated for days |
+| **3.12** | **2026-09-07** | **M03 is a running service — tasks 3.4, 3.5, 3.8 done, plus two the plan did not have.** **Task 3.4 said "Bouncer 3, completing the gatekeeper"; there was no gatekeeper** — Bouncers 1 and 2 lived only in `nigraan-ai`, the package that by its own README runs nothing in production, while `MODULES_v2.md` marked them `[implemented]`. All three ported, Bouncer 2 on ONNX Runtime rather than ultralytics. **And M02 had no task in any phase**: 3.5 orchestrates "M02 frames", 4.4 buffers them, and `cv2.VideoCapture` appeared in zero production modules — ten requirements, seven MUST, scheduled nowhere. New task **3.4a** builds the reader, and with it **FR-M02-05**, which was unimplemented behind a column named `rtsp_url_encrypted` that held `enc::rtsp://…` with `Fernet` only in a comment. New task **3.9** adds `zones.camera_id` — a polygon is stored in normalised *frame* coordinates and had no camera to be normalised against; the only link ran the other way and allowed one zone per camera, so an operator could draw the gate or the flower bed but not both — and `/cameras/{id}/snapshot`, a JPEG the pipeline publishes rather than a stream the API opens. **Four defects found by running:** a camera accepting TCP and sending no video was reopened **97 times in 1.4 s** because backoff covered only *refused* connections; a stream that dropped and reopened counted **zero reconnects**, which is the commonest estate fault and the number an operator would search on; **every healthy camera read DEGRADED** because `nominal_fps` was a global 25 against 10 fps streams, now taken from the stream's own `CAP_PROP_FPS`; and `fps` returned `0.0` for both "slow" and "not measured yet", so every camera flapped after every reconnect. **The restart trap struck a third time**: `keys-init` was the one backend service with no source mount and ran a module that existed only on disk. `test_compose_parity.py` now fails on either half of that. New drift items **D36** (two FKs between cameras and zones in opposite directions — a real cycle needing `use_alter` and a two-phase seed) and **D37** (the reader measures HEALTHY/DEGRADED/OFFLINE and nothing acts on it; "camera loss is a security event" is unimplemented until 4.4a). **801 pass** in-container, ruff clean; the live funnel reads 20 196 → 6 735 → 1 111 → 0 | The two scoping gaps are the same species and were found the same way — by grepping the task tables instead of trusting a sentence that claimed coverage. The four runtime defects share a shape too: each one is a *number that was wrong while everything still worked*, so no test asserting success could see them and no amount of reading the code would either. Only watching eight real cameras for ten minutes did |
+| **3.13** | **2026-09-08** | **Task 3.6 done — Phase 3 complete.** The operator zone editor: draw a polygon on a live camera still, set hours, priority and guard-zone flag, save, and a running pipeline picks it up in **10 ms** against a five-second budget. Coordinates are normalised because the SVG overlay is `viewBox="0 0 1 1"`, so a click *is* a normalised coordinate — no pixel arithmetic and no dependence on rendered size, which matters because FR-M02-03 permits a sub-stream at a different resolution. The schedule editor spells out the two things this schema gets wrong: `days` is `0 = Sunday`, and it names the day a window *starts*, so `22:00–06:00` on Monday is written out as "Mon 22:00 until Tue 06:00". **`GatekeeperFunnel.tsx` was a fabrication on a live surface** — six literal stages with invented percentages behind a green **PASS** badge and a "99.89 % reduction" derived from those constants, plus an "Eval set: UCF-Crime + CRxK" claim for a model that does not exist. It also contradicted the requirements it cited, calling Tier-1 "per-frame crime probs" where FR-M03-04 says Tier-1 is binary and shall not assign a class. Now driven by 3.8's endpoint; the production bundle was grepped to confirm each fabricated string is gone and each real one present. **The editor's validators were cross-checked against the live API rather than reasoned about** — 18 cases through the real endpoint, **17 agreed and one did not**: `08:00–08:00` was accepted and `Window.covers` matches **zero minutes of the week**, measured, so the zone read as armed and raised nothing (risk M03-R6, and the wrap check cannot catch it because `end < start` is false when equal). **Fixing it produced a worse bug**: the check first went on `ZoneSchedule`, which `ZoneOut` inherits, and Pydantic validates on the way *out* — one legacy row made `GET /zones?include_inactive=true` return **500 for the whole list**. Now input-only. Also: the suite left ten camera-less `probe-*` zones behind per run (24 had accumulated), burying the pipeline's "zones have no camera" warning in its own noise; and my own snapshot query leaked an object URL on every refetch, now a data URL with no lifetime to manage. New drift item **D38**. **825 backend · 44 frontend pass**, ruff and eslint clean, `tsc -b` and `vite build` clean | The cross-check is the lesson: a client-side mirror of server validation that permits *more* than the server hands the operator a 422 they cannot interpret, and no amount of reading either file reveals the disagreement — 18 requests did, in nine seconds. And the fix for it demonstrates the rule it violated: **validate what arrives, serialise what is already there.** A read path that fails on data the database already holds turns one bad row into a dead endpoint |
+| **3.14** | **2026-09-09** | **Phase 3 verified by running, before Phase 4.** Three probes drove the real stack with a scripted person detector standing in for the absent weights; everything else was production. **The exit criterion is now observed rather than asserted** — an `Intrusion` on an operator's socket **0.36 s** after the detection, with `source = ZONE_RULE`, `confidence = 0.0` and the zone's own priority. 16 checks on the happy path, 21 on the negative cases. The single most valuable result: **the chaos gate dropped 17 of 21 frames and the Intrusion fired anyway** — BDR-003's load-bearing exception confirmed in production rather than in a unit test with a fake on either side. **Five defects, none findable by reading.** Bouncer 1 was passing **0 of 171** frames once warm, and every earlier funnel reading had been warm-up; the port had silently dropped MOG2's `MORPH_OPEN`/`MORPH_DILATE`, falsifying its own docstring's claim that it could not disagree with the research script; the fixture could not clear the 2 % floor for two independent reasons — a subject at 0.72 % of frame, and a path that retraced itself every 8.75 s while MOG2 holds 500 frames and absorbs periodic subjects as background; a 10 fps stream read **429 fps** from a decoder flush; and the restart trap struck a fourth time, with `pathlib.write_text` rewriting `publish.sh` as CRLF so Linux reported its shebang as `no such file or directory` — invisible to git, which normalises `*.sh` on commit, so a fresh clone would have worked and only the bind-mounted working tree was broken. **Task 2.6 had validated that fixture with `MotionStackBuilder`** — Tier-1's input, not the gate that decides — which is the `drawbox` mistake in a new place. Measured and reported unflattering: detection to row is **0.067–0.24 s** with headroom and **1.4–2.6 s** with the eight-camera rig up, because the *simulator* costs **2.69 cores against the pipeline's 2.54** and saturates the host. New drift items **D39** (FR-M13-05 has no task anywhere), **D40** (SC-2's budget looks tight), **D41** (pre-encode the fixtures), **D42** (the suite shares mutable state with live workers). **826 backend · 44 frontend pass** | Every one of the five came from watching numbers that were *wrong while everything still worked* — a funnel that narrowed plausibly, a frame rate that classified correctly, a fixture that separated busy from quiet under the wrong measurement. None of them fails a test, throws, or logs an error. `_probe_latency.py` is left **failing** on this host instead of retuned until it passes, because the number is the finding |
+| **3.15** | **2026-09-10** | **Bouncer 2 has weights — the last Phase 3 blocker that was ours to remove.** No fine-tuning: YOLOv8n is COCO-pretrained and class 0 is `person`, which is all this stage asks (plan §3). Exported from **Ultralytics' own release** inside a throwaway container (`make weights`, `scripts/export_person_weights.sh`) so torch never touches the host and only the 12 MB graph remains; both checksums and the graph's shape are recorded in `models/README.md`. The deployed pipeline reports `IMPL=onnx`. **Exporting it exposed a defect the stub could never have shown.** The graph carries **no NMS** — `export(format="onnx")` adds none and neither does `nigraan-ai`'s `export_onnx` — so one subject arrives as a cluster: **37 detections for a photo of four people**, the top four differing in the third decimal. Nothing would have crashed, because the zone rule's `SET NX EX` claim still makes one incident per occurrence, but every consumer would have been wrong about how many people it saw and both the weapon sub-detector and Re-ID run per person. Suppression added, decode extracted to a free function so it is testable without weights (`.onnx` is git-ignored, so a test needing a session would fail on a fresh clone), and the channels-vs-anchors axis test made explicit with a guard instead of a silent heuristic. **Six mutations checked, all caught** — including two the first version of those tests missed: nothing verified that the decode *applies* suppression, and the overlap test passed its own threshold so the default constant was never exercised. **And it made the cost measurable for the first time.** The pipeline went from 2.54 to **4.25 cores for 8 cameras** — 0.53 per camera against SC-2's implied 0.33 for everything including the two-tier models. `PERSON_INTRA_OP_THREADS = 1` is now a measured choice rather than an argued one: one thread is **5-8x more CPU-efficient** than ONNX Runtime's default of one thread per core, and 4 or 8 are worse than 2 in *both* latency and efficiency. New drift items **D43** (SC-2's gap, with three named options and none chosen) and **D44** (the detector calls the simulator's rectangle a person 0.2 % of the time, so the demo can raise a spurious Intrusion until real footage exists). **838 backend · 44 frontend pass**, ruff and eslint clean. | The stub had been honest about what it could not do — `NoPersonDetector` said so at WARN on every start — but it could not be wrong in the way a real model is wrong. The missing NMS was invisible to every test that used a scripted detector, and only appeared when a photograph of four people came back as 37. The CPU figure is the same shape: not a bug, but a number nobody could have quoted before today, and it does not flatter SC-2 |
 
 ---
 
-*End of IMPLEMENTATION_PLAN.md v3.11 — 2026-09-06.*
+*End of IMPLEMENTATION_PLAN.md v3.15 — 2026-09-10.*

@@ -50,6 +50,7 @@ from app.db.session import SessionLocal
 from app.incidents.priority import assign_priority
 from app.incidents.service import create_incident
 from app.incidents.socketio_emitter import RealtimeEmitter
+from app.models.incident import IncidentSource
 from app.pipeline.events import GROUP, STREAM, DetectionEvent
 
 log = logging.getLogger(__name__)
@@ -199,7 +200,13 @@ class TriageConsumer:
             await self._ack(message_id)
             return
 
-        priority = assign_priority(event)
+        # FR-M06-02's per-zone override. One indexed lookup, and only for the
+        # events that need it — a model detection never touches the table.
+        zone_priority = None
+        if event.source is IncidentSource.ZONE_RULE and event.zone_id:
+            zone_priority = await self._zone_priority(event.zone_id)
+
+        priority = assign_priority(event, zone_priority)
         incident_id = incident_id_for(message_id)
 
         try:
@@ -258,6 +265,27 @@ class TriageConsumer:
             log.exception("incident %s created but not announced", snapshot.incident_id)
 
         await self._ack(message_id)
+
+    async def _zone_priority(self, zone_id: uuid.UUID):
+        """The zone's configured priority, or `None` if it has gone.
+
+        A missing zone is not an error: zones are soft-deleted and an incident
+        may outlive an edit. `base_priority` falls back to HIGH, which is the
+        documented default and the safe direction.
+        """
+        from sqlalchemy import select
+
+        from app.models.zone import Zone
+
+        try:
+            async with self._session_factory() as db:
+                result = await db.execute(
+                    select(Zone.default_priority).where(Zone.zone_id == zone_id)
+                )
+                return result.scalar_one_or_none()
+        except Exception:
+            log.exception("could not read zone %s; falling back to the default", zone_id)
+            return None
 
     async def _ack(self, message_id: str) -> None:
         await self._redis.xack(STREAM, GROUP, message_id)

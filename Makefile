@@ -80,8 +80,34 @@ down:
 stop:
 	$(COMPOSE) stop
 
+# **Every service that runs application code**, not just the two that existed
+# when this target was written.
+#
+# The API runs uvicorn with `--reload` and picks up an edit on its own. The
+# worker, the triage consumer and Beat do not — and `docker compose up -d` will
+# not recreate a container whose *configuration* is unchanged, so editing
+# consumer code and running `up -d` leaves the old code running. That has
+# silently produced two wrong test results: task 2.9's escalation tasks were
+# "unregistered" against a worker that predated them, and a zone event took the
+# default priority against a consumer that predated the per-zone lookup.
+# Every service that bind-mounts the backend source, so a code change is live
+# everywhere it runs. **This list has been wrong before**: it said `api worker`
+# long after `triage` and `beat` existed, so a fix was verified against a
+# process still executing the previous version, twice. `test_compose_parity.py`
+# now fails if a bind-mounting service is missing from it.
+# Export Bouncer 2's weights. FR-M03-08 needs a ground point from a person
+# detection, so without this no Intrusion can fire — and the funnel says so,
+# reporting `PERSON` passing 0 of N.
+#
+# The work is in `scripts/export_person_weights.sh`, run inside a throwaway
+# container so torch never touches the host. Checksums in `models/README.md`.
+weights:
+	docker run --rm -v "$(CURDIR)/models:/out" -v "$(CURDIR)/scripts:/scripts:ro" python:3.11-slim sh /scripts/export_person_weights.sh
+	@echo
+	@echo "Compare the checksums above against models/README.md before trusting the file."
+
 restart:
-	$(COMPOSE) restart api worker
+	$(COMPOSE) restart api worker triage beat pipeline
 
 ps:
 	$(COMPOSE) ps

@@ -99,8 +99,44 @@ class ZoneSchedule(BaseModel):
         return self.end_time < self.start_time
 
 
+def _validate_schedule(v: list["ZoneSchedule"]) -> list["ZoneSchedule"]:
+    """Reject windows that are armed for zero minutes. **Input only.**
+
+    `08:00-08:00` used to be accepted, and `Window.covers` then evaluates
+    `start <= minute < end` — false for every minute of the week, measured. The
+    zone sat in the operator's list reading "Sun-Sat 08:00 to 08:00", looked
+    armed, and raised nothing: risk **M03-R6** in its quietest form. The wrap
+    check does not catch it either, because `end < start` is false when they
+    are equal. "All day" is `00:00-23:59`.
+
+    **Attached to `ZoneCreate` and `ZoneUpdate`, deliberately not to
+    `ZoneSchedule` or `ZoneOut`.** Putting it on the shared model made
+    `GET /zones?include_inactive=true` return **500** — Pydantic validates on
+    the way out too, so one row stored before the rule existed took the whole
+    list endpoint down. Validate what arrives; serialise what is already
+    there. A read path must never fail on data the database already holds.
+    """
+    for window in v:
+        if window.start_time == window.end_time:
+            raise ValueError(
+                "start_time and end_time are identical, so this window covers no time; "
+                "use 00:00-23:59 for all day"
+            )
+    return v
+
+
 class ZoneBase(BaseModel):
     name: str = Field(min_length=1, max_length=255)
+
+    # **The camera whose frame the polygon was drawn on.**
+    #
+    # Optional so a zone can be drafted before it is aimed, but a zone without
+    # one is never evaluated: the polygon is in normalised *frame* coordinates,
+    # which describe a region of one camera's view and mean nothing without it.
+    # `PipelineRunner` logs a warning naming how many zones are in this state,
+    # rather than silently testing them against every camera — which would fire
+    # on coordinates that mean nothing there.
+    camera_id: uuid.UUID | None = None
 
     # [[x, y], ...] in normalised frame coordinates, each in [0, 1].
     polygon: Polygon = Field(min_length=3)
@@ -118,7 +154,10 @@ class ZoneBase(BaseModel):
 
 
 class ZoneCreate(ZoneBase):
-    pass
+    @field_validator("active_schedule")
+    @classmethod
+    def _check_schedule(cls, v: list[ZoneSchedule]) -> list[ZoneSchedule]:
+        return _validate_schedule(v)
 
 
 class ZoneUpdate(BaseModel):
@@ -129,6 +168,7 @@ class ZoneUpdate(BaseModel):
     """
 
     name: str | None = Field(default=None, min_length=1, max_length=255)
+    camera_id: uuid.UUID | None = None
     polygon: Polygon | None = Field(default=None, min_length=3)
     active_schedule: list[ZoneSchedule] | None = None
     default_priority: IncidentPriority | None = None
@@ -139,6 +179,11 @@ class ZoneUpdate(BaseModel):
     @classmethod
     def _check_polygon(cls, v: Polygon | None) -> Polygon | None:
         return v if v is None else _validate_polygon(v)
+
+    @field_validator("active_schedule")
+    @classmethod
+    def _check_schedule(cls, v: list[ZoneSchedule] | None) -> list[ZoneSchedule] | None:
+        return v if v is None else _validate_schedule(v)
 
 
 class ZoneOut(ZoneBase):

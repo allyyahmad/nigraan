@@ -1,16 +1,20 @@
 import { cn } from "@/lib/utils";
-import { LayoutGrid, Bell, FileVideo, Footprints, Activity, Settings, LogOut } from "lucide-react";
+import { Activity, Bell, FileVideo, Footprints, LayoutGrid, LogOut, Settings, Shapes } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
-export type View = "grid" | "alerts" | "evidence" | "trail" | "system" | "settings";
+export type View = "grid" | "alerts" | "evidence" | "trail" | "zones" | "system" | "settings";
 
 const items: { id: View; label: string; icon: React.ElementType }[] = [
   { id: "grid", label: "Camera Grid", icon: LayoutGrid },
   { id: "alerts", label: "Alert Queue", icon: Bell },
   { id: "evidence", label: "Evidence", icon: FileVideo },
   { id: "trail", label: "Person Trail", icon: Footprints },
+  // FR-M07-09 puts the zone editor in the operator's hands, not an admin
+  // panel: the person who watches the cameras is the one who knows which
+  // corner of the car park needs arming after dark.
+  { id: "zones", label: "Zones", icon: Shapes },
   { id: "system", label: "System Status", icon: Activity },
   { id: "settings", label: "Settings", icon: Settings },
 ];

@@ -152,6 +152,36 @@ async def _make(
     return incident
 
 
+async def _sweep_that_acts(db: AsyncSession, camera_id, sweep, event_type: str, **kwargs):
+    """Run `sweep` on an incident **this** sweep is the one to escalate.
+
+    **The deployed worker is sweeping the same database every 15 seconds.** If
+    it reaches a planted incident first it escalates it, and this process's
+    sweep then correctly does nothing — the sweeps are idempotent, guarded by
+    the event log. So an assertion that *our* emitter saw the escalation is a
+    race, and it lost once in a 17-minute suite run: `unassignable` was true and
+    the event existed, both written by the worker, while our emitter was empty.
+
+    Retrying with a fresh incident is enough. Losing the race twice inside a few
+    milliseconds does not happen, and if it did the test would fail honestly
+    rather than flake. Planting an incident the deployed sweep cannot see is not
+    possible — it selects on exactly the status and age that make one eligible.
+    """
+    for _ in range(3):
+        incident = await _make(db, camera_id, **kwargs)
+        if await _events(db, incident.incident_id, event_type):
+            continue  # the worker got there first; try another
+        emitter = _RecordingEmitter()
+        await sweep(db, emitter=emitter)
+        await db.refresh(incident)
+        if incident.incident_id in emitter.escalated:
+            return incident, emitter
+    raise AssertionError(
+        "the deployed worker escalated every planted incident before this sweep could; "
+        "stop the `worker` service to run this test deterministically"
+    )
+
+
 async def _events(db: AsyncSession, incident_id, event_type: str) -> list[IncidentEvent]:
     result = await db.execute(
         select(IncidentEvent).where(
@@ -234,11 +264,14 @@ async def test_a_verified_incident_is_not_caught_by_the_unattended_sweep(db, cam
 async def test_an_undispatched_incident_is_flagged_unassignable(db, camera_id):
     """With no duty roster (D33), auto-assignment finds nobody — which is
     FR-M06-04b, not an error. It must be visible rather than silent."""
-    incident = await _make(db, camera_id, IncidentStatus.VERIFIED, age_seconds=300)
-    emitter = _RecordingEmitter()
-
-    await sweep_undispatched(db, emitter=emitter)
-    await db.refresh(incident)
+    incident, emitter = await _sweep_that_acts(
+        db,
+        camera_id,
+        sweep_undispatched,
+        DISPATCH_TIMEOUT_ESCALATED,
+        status=IncidentStatus.VERIFIED,
+        age_seconds=300,
+    )
 
     assert incident.unassignable is True
     assert await _events(db, incident.incident_id, DISPATCH_TIMEOUT_ESCALATED)

@@ -1,0 +1,153 @@
+"""The three-stage gatekeeper, in order — FR-M03-02, tasks 3.4 and 3.8.
+
+    frame skip → MOG2 motion → YOLOv8n person → optical-flow chaos → Tier-1
+
+**Order is the whole design.** Each stage is more expensive than the one before
+and sees fewer frames because of it. Reordering them — running person detection
+before the motion gate, say — would put the costly stage on every frame and
+destroy the CPU budget SC-2 is measured against, while producing identical
+answers.
+
+**A frame that fails any stage does not proceed** (FR-M03-02), with one
+deliberate exception: **the zone rule engine reads Bouncer 2's output directly,
+before the chaos gate.** Intrusion is a fact about a person standing somewhere
+at a time (BDR-003) — it has nothing to do with whether the motion looks
+chaotic. Gating it behind Bouncer 3 would mean somebody walking calmly into a
+restricted area raises nothing, which is the single most likely intrusion there
+is. Bouncer 3 gates *Tier-1*, not the zone rules.
+
+**Every stage's counters are recorded** (FR-M10-03), including the ones that
+drop everything. A funnel is only readable end to end: "Bouncer 2 passed 10 %"
+means nothing without knowing what reached it.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from app.core.config import settings
+from app.models.metrics import GatekeeperStage
+from app.pipeline.gatekeeper.bouncer1_motion import (
+    MOG2Bouncer,
+    MotionGateConfig,
+    MotionVerdict,
+)
+from app.pipeline.gatekeeper.bouncer2_person import PersonDetection, PersonDetector
+from app.pipeline.gatekeeper.bouncer3_chaos import ChaosGateConfig, OpticalFlowChaosBouncer
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(slots=True)
+class CascadeResult:
+    """What the gatekeeper decided about one frame."""
+
+    #: The stage that stopped it, or `None` if it reached Tier-1.
+    stopped_at: GatekeeperStage | None
+    #: People found by Bouncer 2. **Populated even when a later stage drops the
+    #: frame**, because the zone rule engine runs off these and does not care
+    #: what Bouncer 3 thought.
+    people: list[PersonDetection] = field(default_factory=list)
+    motion_ratio: float = 0.0
+    chaos_score: float = 0.0
+
+    @property
+    def reached_tier1(self) -> bool:
+        return self.stopped_at is None
+
+
+class Gatekeeper:
+    """One cascade per camera. Holds per-camera state; never shared."""
+
+    __slots__ = ("_motion", "_person", "_chaos", "_frame_skip", "_index")
+
+    def __init__(
+        self,
+        person_detector: PersonDetector,
+        *,
+        frame_skip: int = 3,
+        motion_config: MotionGateConfig | None = None,
+        chaos_config: ChaosGateConfig | None = None,
+    ) -> None:
+        self._motion = MOG2Bouncer(motion_config or _motion_config())
+        self._person = person_detector
+        self._chaos = OpticalFlowChaosBouncer(chaos_config or _chaos_config())
+        self._frame_skip = max(1, frame_skip)
+        self._index = -1
+
+    @property
+    def is_warm(self) -> bool:
+        """Whether Bouncer 1's background model is trusted yet.
+
+        **A cold gate passes every frame**, by design: MOG2 calls the whole
+        frame foreground until it has seen the scene, and passing is the
+        recall-biased choice (FR-M03-13). But it means the funnel is not
+        measuring filtering during warm-up, and a latency taken then is not a
+        steady-state latency — which is how a probe of this pipeline produced
+        `MOTION (8, 8)` and read it as a result.
+        """
+        return self._motion.is_warm
+
+    def reset(self) -> None:
+        """On reconnect. Both stateful gates compare against a previous frame,
+        and the frame before a gap is not adjacent to the frame after it."""
+        self._motion.reset()
+        self._chaos.reset()
+        self._index = -1
+
+    def process(self, frame: np.ndarray) -> CascadeResult:
+        self._index += 1
+
+        # Stage 0 — frame skip. Not a judgement about the frame; a decision not
+        # to look at it. At 25 fps with a stride of 3 the pipeline sees ~8 fps,
+        # which is ample for events lasting seconds.
+        if self._index % self._frame_skip != 0:
+            return CascadeResult(stopped_at=GatekeeperStage.FRAME_SKIP)
+
+        # Stage 1 — motion.
+        verdict, ratio = self._motion.evaluate(frame)
+        if verdict is not MotionVerdict.MOTION:
+            return CascadeResult(stopped_at=GatekeeperStage.MOTION, motion_ratio=ratio)
+
+        # Stage 2 — person. Its output is the zone engine's input, so it is
+        # carried on every result from here on regardless of what follows.
+        people = self._person.detect(frame)
+        if not people:
+            return CascadeResult(stopped_at=GatekeeperStage.PERSON, motion_ratio=ratio)
+
+        # Stage 3 — chaos. Gates **Tier-1 only**: see the module note. A calm
+        # person in a restricted zone still raises an Intrusion, because the
+        # caller reads `people` from this result either way.
+        passes, score = self._chaos.evaluate(frame)
+        if not passes:
+            return CascadeResult(
+                stopped_at=GatekeeperStage.CHAOS,
+                people=people,
+                motion_ratio=ratio,
+                chaos_score=score,
+            )
+
+        return CascadeResult(stopped_at=None, people=people, motion_ratio=ratio, chaos_score=score)
+
+
+def _motion_config() -> MotionGateConfig:
+    return MotionGateConfig(
+        min_ratio=settings.MOTION_MIN_RATIO, max_ratio=settings.MOTION_MAX_RATIO
+    )
+
+
+def _chaos_config() -> ChaosGateConfig:
+    return ChaosGateConfig(threshold=settings.CHAOS_THRESHOLD)
+
+
+#: The cascade in order, for reporting a funnel. `TIER1`/`TIER2` are appended by
+#: whatever runs them — the gatekeeper does not.
+CASCADE_ORDER: tuple[GatekeeperStage, ...] = (
+    GatekeeperStage.FRAME_SKIP,
+    GatekeeperStage.MOTION,
+    GatekeeperStage.PERSON,
+    GatekeeperStage.CHAOS,
+)

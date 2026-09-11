@@ -25,8 +25,9 @@ class Camera(Base):
         server_default=text("gen_random_uuid()"),
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
-    # AES-256 Fernet encrypted RTSP URL
-    rtsp_url_encrypted: Mapped[str] = mapped_column(String(1024), nullable=False)
+    # AES-256 Fernet ciphertext (FR-M02-05, `app.core.crypto`). 2048 because
+    # Fernet output is base64 and runs ~1.4x the plaintext plus an envelope.
+    rtsp_url_encrypted: Mapped[str] = mapped_column(String(2048), nullable=False)
     gps_lat: Mapped[float] = mapped_column(Float, nullable=False)
     gps_lng: Mapped[float] = mapped_column(Float, nullable=False)
     zone_id: Mapped[uuid.UUID | None] = mapped_column(

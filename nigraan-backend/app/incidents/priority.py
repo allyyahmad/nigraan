@@ -40,8 +40,17 @@ def raise_one_level(priority: IncidentPriority) -> IncidentPriority:
     return _LADDER[min(index + 1, len(_LADDER) - 1)]
 
 
-def base_priority(event: DetectionEvent) -> IncidentPriority:
-    """Priority before the weapon signal is applied."""
+def base_priority(
+    event: DetectionEvent, zone_priority: IncidentPriority | None = None
+) -> IncidentPriority:
+    """Priority before the weapon signal is applied.
+
+    `zone_priority` is the zone's own `default_priority`, looked up by the
+    caller when the event came from the rule engine. **The decision stays
+    here**, in M06, rather than being carried on the event: FR-M06-02 is an M06
+    requirement, and putting a priority into what M03 publishes would move it
+    across a module boundary the whole design turns on.
+    """
     # A panic press is a person saying "I need help now". There is no confidence
     # to threshold and nothing to classify; BDR-008 names it alongside a
     # weapon-corroborated detection as the other unambiguous case.
@@ -54,11 +63,14 @@ def base_priority(event: DetectionEvent) -> IncidentPriority:
     if event.crime_class is CrimeClass.UNCLASSIFIED:
         return IncidentPriority.MEDIUM
 
-    # FR-M06-02: "Zone events default to HIGH, configurable per zone." The
-    # per-zone override lands with the zone rule engine in Phase 3; until the
-    # column exists, the documented default is the whole rule.
+    # FR-M06-02: "Zone events default to HIGH, configurable per zone."
+    #
+    # The override arrived with the rule engine in Phase 3. HIGH remains the
+    # fallback for a zone that has since been deleted — an incident whose zone
+    # is gone is still an intrusion, and dropping it to LOW because the
+    # configuration moved would be the wrong direction to fail in.
     if event.source is IncidentSource.ZONE_RULE:
-        return IncidentPriority.HIGH
+        return zone_priority or IncidentPriority.HIGH
 
     if event.confidence >= HIGH_CONFIDENCE:
         return IncidentPriority.HIGH
@@ -67,9 +79,11 @@ def base_priority(event: DetectionEvent) -> IncidentPriority:
     return IncidentPriority.LOW
 
 
-def assign_priority(event: DetectionEvent) -> IncidentPriority:
+def assign_priority(
+    event: DetectionEvent, zone_priority: IncidentPriority | None = None
+) -> IncidentPriority:
     """FR-M06-02, complete: base priority, then the weapon bump."""
-    priority = base_priority(event)
+    priority = base_priority(event, zone_priority)
     if event.weapon_signal:
         priority = raise_one_level(priority)
     return priority
