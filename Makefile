@@ -95,6 +95,17 @@ stop:
 # long after `triage` and `beat` existed, so a fix was verified against a
 # process still executing the previous version, twice. `test_compose_parity.py`
 # now fails if a bind-mounting service is missing from it.
+# Export Bouncer 2's weights. FR-M03-08 needs a ground point from a person
+# detection, so without this no Intrusion can fire — and the funnel says so,
+# reporting `PERSON` passing 0 of N.
+#
+# The work is in `scripts/export_person_weights.sh`, run inside a throwaway
+# container so torch never touches the host. Checksums in `models/README.md`.
+weights:
+	docker run --rm -v "$(CURDIR)/models:/out" -v "$(CURDIR)/scripts:/scripts:ro" python:3.11-slim sh /scripts/export_person_weights.sh
+	@echo
+	@echo "Compare the checksums above against models/README.md before trusting the file."
+
 restart:
 	$(COMPOSE) restart api worker triage beat pipeline
 
