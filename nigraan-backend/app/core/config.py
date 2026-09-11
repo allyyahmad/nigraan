@@ -57,6 +57,15 @@ class Settings(BaseSettings):
     MOTION_MIN_RATIO: float = 0.02
     MOTION_MAX_RATIO: float = 0.60
     PERSON_CONF_THRESHOLD: float = 0.25
+    # **One thread per inference, not one per core.** ONNX Runtime defaults to
+    # `intra_op_num_threads = 0`, which means it spawns a thread per core for
+    # *each* `session.run` — and this pipeline runs one camera task per camera,
+    # all calling into the same session. On an 8-core host with 8 cameras that
+    # is up to 64 threads contending for 8 cores.
+    #
+    # Parallelism here belongs across cameras, where it is already expressed.
+    # Set to 0 to restore the library default.
+    PERSON_INTRA_OP_THREADS: int = 1
     CHAOS_THRESHOLD: float = 0.08
 
     # Bouncer 2's exported YOLOv8n. **Not committed** — `.gitignore` excludes

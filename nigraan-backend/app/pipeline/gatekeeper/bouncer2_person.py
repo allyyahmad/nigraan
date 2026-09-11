@@ -41,6 +41,17 @@ log = logging.getLogger(__name__)
 # (plan §3), which is why Bouncer 2 is not GPU work.
 PERSON_CLASS_ID = 0
 
+#: Boxes overlapping more than this are treated as one detection.
+#:
+#: **0.7, matching ultralytics' own predict default**, rather than the 0.45
+#: common elsewhere. A lower threshold merges people who genuinely overlap —
+#: two guards walking together become one — and losing a person here is
+#: unrecoverable: the zone rule engine reads these boxes and has no later
+#: stage to catch what they miss (FR-M03-13, risk R11). Keeping a
+#: near-duplicate costs one extra point-in-polygon test; dropping a real
+#: person costs an alert.
+NMS_IOU_THRESHOLD = 0.7
+
 
 @dataclass(frozen=True, slots=True)
 class PersonDetection:
@@ -77,6 +88,108 @@ def person_decision(confidences: list[float], threshold: float) -> tuple[bool, f
     return highest >= threshold, highest
 
 
+def suppress_overlaps(
+    boxes: list[list[float]],
+    scores: list[float],
+    score_threshold: float,
+    iou_threshold: float = NMS_IOU_THRESHOLD,
+) -> list[int]:
+    """Indices of the boxes that survive non-maximum suppression.
+
+    A free function so it can be tested against hand-built boxes with known
+    overlap, rather than only against whatever a model emits — which is how the
+    missing NMS went unnoticed until a real photo was put through it.
+
+    `boxes` are `[x, y, w, h]`; the coordinate space does not matter as long as
+    it is consistent, because IoU is scale-free.
+    """
+    if not boxes:
+        return []
+    import cv2
+
+    kept = cv2.dnn.NMSBoxes(boxes, scores, score_threshold, iou_threshold)
+    if len(kept) == 0:
+        return []
+    # OpenCV has returned `[[i], [j]]` and `[i, j]` across versions.
+    return sorted(int(i) for i in np.array(kept).reshape(-1))
+
+
+def decode_predictions(
+    raw: np.ndarray,
+    input_size: tuple[int, int],
+    threshold: float,
+    iou_threshold: float = NMS_IOU_THRESHOLD,
+) -> list[PersonDetection]:
+    """Turn YOLOv8's raw output into de-duplicated person detections.
+
+    Verified against the exported model: `output0` is `[1, 84, 8400]` — four box
+    values plus eighty COCO classes across 8400 anchors, **with no NMS**,
+    because `export(format="onnx")` adds none and neither does `nigraan-ai`'s
+    `export_onnx`. So the raw output holds a cluster of near-identical boxes per
+    subject: measured, **37 detections for a photo of four people**, the top
+    four differing only in the third decimal. After suppression, four.
+
+    Nothing downstream would have crashed on that — the zone rule's `SET NX EX`
+    claim means one occurrence still makes one incident — but every consumer
+    would have been wrong about *how many people* it saw, and both the weapon
+    sub-detector and Re-ID run per person (FR-M03-09).
+
+    **A free function, not a method**, because the whole point of separating it
+    was to test the tensor handling without a model — and `.onnx` is
+    `.gitignore`d, so a test that needed a loaded session would fail on a fresh
+    clone. Coordinates are normalised by the **model input** size, not the
+    frame's: the resize has already happened.
+    """
+    predictions = np.squeeze(raw, axis=0)
+    # **Which axis is which, decided by size.** YOLOv8 emits channels-first,
+    # `(4 + classes, anchors)` — 84 x 8400 for COCO — and some other exporters
+    # emit the transpose. Anchors always vastly outnumber channels in a real
+    # model, so the larger axis is the anchor axis. A tensor where they are
+    # comparable is not something any detector produces, and guessing at it
+    # would decode 8400 "classes" from 84 "boxes" in silence.
+    rows, cols = predictions.shape
+    if min(rows, cols) * 2 > max(rows, cols):
+        raise ValueError(
+            f"cannot tell channels from anchors in a {rows}x{cols} output; "
+            f"expected anchors to far outnumber the 4 + classes channels"
+        )
+    if rows < cols:
+        predictions = predictions.T  # (anchors, 4 + classes)
+
+    in_w, in_h = input_size
+    boxes: list[list[float]] = []
+    scores: list[float] = []
+
+    for row in predictions:
+        class_scores = row[4:]
+        if class_scores.size <= PERSON_CLASS_ID:
+            continue
+        confidence = float(class_scores[PERSON_CLASS_ID])
+        if confidence < threshold:
+            continue
+        # Only if person is the strongest class — otherwise a dog scoring 0.3
+        # on "person" walks into a restricted zone.
+        if int(np.argmax(class_scores)) != PERSON_CLASS_ID:
+            continue
+
+        cx, cy, w, h = (float(v) for v in row[:4])
+        boxes.append([cx - w / 2, cy - h / 2, w, h])
+        scores.append(confidence)
+
+    return [
+        PersonDetection(
+            box=BoundingBox(
+                x1=max(0.0, boxes[i][0] / in_w),
+                y1=max(0.0, boxes[i][1] / in_h),
+                x2=min(1.0, (boxes[i][0] + boxes[i][2]) / in_w),
+                y2=min(1.0, (boxes[i][1] + boxes[i][3]) / in_h),
+            ),
+            confidence=scores[i],
+        )
+        for i in suppress_overlaps(boxes, scores, threshold, iou_threshold)
+    ]
+
+
 class NoPersonDetector:
     """The fallback: detects nothing, and says so loudly.
 
@@ -110,7 +223,14 @@ class OnnxPersonDetector:
         import onnxruntime as ort
 
         self._threshold = confidence if confidence is not None else settings.PERSON_CONF_THRESHOLD
-        self._session = ort.InferenceSession(str(weights), providers=["CPUExecutionProvider"])
+        options = ort.SessionOptions()
+        # See `PERSON_INTRA_OP_THREADS`: the library default of 0 gives every
+        # inference a thread per core, and this process runs one inference per
+        # camera concurrently against a shared session.
+        options.intra_op_num_threads = settings.PERSON_INTRA_OP_THREADS
+        self._session = ort.InferenceSession(
+            str(weights), sess_options=options, providers=["CPUExecutionProvider"]
+        )
         self._input_name = self._session.get_inputs()[0].name
         shape = self._session.get_inputs()[0].shape
         # YOLOv8 exports as (1, 3, H, W); a dynamic axis comes back as a string.
@@ -123,53 +243,15 @@ class OnnxPersonDetector:
     def detect(self, frame: np.ndarray) -> list[PersonDetection]:
         import cv2
 
-        height, width = frame.shape[:2]
         blob = cv2.resize(frame, self._size)
         blob = cv2.cvtColor(blob, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
         blob = np.transpose(blob, (2, 0, 1))[None, ...]
 
         raw = self._session.run(None, {self._input_name: blob})[0]
-        return self._decode(raw, width, height)
+        return self._decode(raw)
 
-    def _decode(self, raw: np.ndarray, width: int, height: int) -> list[PersonDetection]:
-        """YOLOv8 emits (1, 4 + classes, boxes) with xywh in input pixels.
-
-        Kept separate from the session call so the tensor shape handling can be
-        tested against a synthetic output — the alternative is only ever
-        exercising it against a model nobody has yet.
-        """
-        predictions = np.squeeze(raw, axis=0)
-        if predictions.shape[0] < predictions.shape[1]:
-            predictions = predictions.T  # (boxes, 4 + classes)
-
-        detections: list[PersonDetection] = []
-        in_w, in_h = self._size
-
-        for row in predictions:
-            scores = row[4:]
-            if scores.size <= PERSON_CLASS_ID:
-                continue
-            confidence = float(scores[PERSON_CLASS_ID])
-            if confidence < self._threshold:
-                continue
-            # Only if person is the strongest class — otherwise a dog scoring
-            # 0.3 on "person" walks into a restricted zone.
-            if int(np.argmax(scores)) != PERSON_CLASS_ID:
-                continue
-
-            cx, cy, w, h = (float(v) for v in row[:4])
-            detections.append(
-                PersonDetection(
-                    box=BoundingBox(
-                        x1=max(0.0, (cx - w / 2) / in_w),
-                        y1=max(0.0, (cy - h / 2) / in_h),
-                        x2=min(1.0, (cx + w / 2) / in_w),
-                        y2=min(1.0, (cy + h / 2) / in_h),
-                    ),
-                    confidence=confidence,
-                )
-            )
-        return detections
+    def _decode(self, raw: np.ndarray) -> list[PersonDetection]:
+        return decode_predictions(raw, self._size, self._threshold)
 
 
 def build_person_detector() -> PersonDetector:

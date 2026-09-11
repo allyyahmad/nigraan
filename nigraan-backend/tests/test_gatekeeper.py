@@ -35,10 +35,14 @@ from app.pipeline.gatekeeper.bouncer1_motion import (
     motion_ratio,
 )
 from app.pipeline.gatekeeper.bouncer2_person import (
+    NMS_IOU_THRESHOLD,
+    PERSON_CLASS_ID,
     NoPersonDetector,
     PersonDetection,
     PersonDetector,
+    decode_predictions,
     person_decision,
+    suppress_overlaps,
 )
 from app.pipeline.gatekeeper.bouncer3_chaos import ChaosGateConfig, chaos_score
 from app.pipeline.gatekeeper.cascade import CASCADE_ORDER, CascadeResult, Gatekeeper
@@ -401,3 +405,145 @@ def test_shadow_mode_counters_are_marked():
     counters.record(CascadeResult(stopped_at=None))
     rows = counters.drain()
     assert rows and all(r.shadow_mode is True for r in rows)
+
+
+# -- Bouncer 2: the decode and its suppression --------------------------------
+
+
+def yolo_output(rows: list[tuple[float, float, float, float, float]], classes: int = 80):
+    """A synthetic `(1, 4 + classes, boxes)` tensor in YOLOv8's own layout.
+
+    Hand-built rather than captured from a model, because `.onnx` is
+    `.gitignore`d — a test that needed real weights would fail on a fresh clone,
+    which is precisely how the missing NMS survived until a photo was put
+    through it.
+
+    Each row is `(cx, cy, w, h, person_score)`; every other class scores zero.
+    """
+    # 300 anchor slots, not `len(rows)`: a real export is 84 x 8400, and the
+    # decode tells channels from anchors by which axis is larger. A tensor with
+    # one anchor and 84 channels is not a shape any detector emits, and building
+    # tests around it would have forced a heuristic to handle an impossible case.
+    tensor = np.zeros((1, 4 + classes, max(300, len(rows))), dtype=np.float32)
+    for i, (cx, cy, w, h, score) in enumerate(rows):
+        tensor[0, :4, i] = (cx, cy, w, h)
+        tensor[0, 4 + PERSON_CLASS_ID, i] = score
+    return tensor
+
+
+def test_suppression_collapses_a_cluster_to_one_box():
+    """**The defect this exists for.** YOLOv8's ONNX export carries no NMS, so
+    one subject arrives as a cluster of near-identical boxes: measured, 37
+    detections for a photo of four people."""
+    boxes = [[100, 100, 50, 120], [101, 100, 50, 120], [99, 101, 51, 119]]
+    kept = suppress_overlaps(boxes, [0.9, 0.88, 0.85], 0.25)
+    assert len(kept) == 1
+    assert kept == [0], "suppression must keep the highest-scoring box"
+
+
+def test_suppression_keeps_boxes_that_barely_overlap():
+    """Two people standing near each other are two people."""
+    boxes = [[0, 0, 50, 120], [200, 0, 50, 120]]
+    assert len(suppress_overlaps(boxes, [0.9, 0.9], 0.25)) == 2
+
+
+def test_suppression_keeps_people_who_genuinely_overlap():
+    """**Why the threshold is 0.7 and not 0.45.** Two guards walking together
+    overlap substantially, and merging them loses a person at a stage the zone
+    rule engine reads directly — there is no later stage to recover it
+    (FR-M03-13, risk R11)."""
+    # ~55 % IoU: heavily overlapping, still two subjects.
+    boxes = [[0, 0, 100, 200], [0, 60, 100, 200]]
+    assert len(suppress_overlaps(boxes, [0.9, 0.88], 0.25, iou_threshold=0.7)) == 2
+    # The same pair under a stricter threshold becomes one — the behaviour the
+    # chosen value deliberately avoids.
+    assert len(suppress_overlaps(boxes, [0.9, 0.88], 0.25, iou_threshold=0.4)) == 1
+
+
+def test_suppression_handles_nothing():
+    assert suppress_overlaps([], [], 0.25) == []
+
+
+def test_decode_reads_yolos_transposed_layout():
+    """`output0` is `(1, 84, 8400)` — classes on axis 1, anchors on axis 2 — so
+    it has to be transposed before rows can be read as detections."""
+    raw = yolo_output([(320, 400, 64, 160, 0.9)])
+    people = decode_predictions(raw, (640, 640), 0.25)
+    assert len(people) == 1
+    box = people[0].box
+    assert box.x1 == pytest.approx((320 - 32) / 640)
+    assert box.y2 == pytest.approx((400 + 80) / 640)
+
+
+def test_decode_normalises_by_the_model_input_not_the_frame():
+    """The resize happened before inference, so the frame's own size is
+    irrelevant here — and passing it in was dead weight that read as though it
+    mattered."""
+    raw = yolo_output([(320, 320, 640, 640, 0.9)])
+    box = decode_predictions(raw, (640, 640), 0.25)[0].box
+    assert (box.x1, box.y1, box.x2, box.y2) == (0.0, 0.0, 1.0, 1.0)
+
+
+def test_decode_clamps_a_box_that_runs_off_the_frame():
+    """A subject at the edge produces a box extending past it. The API refuses
+    coordinates outside [0, 1] and the rule engine would test a point that does
+    not exist."""
+    raw = yolo_output([(10, 10, 200, 200, 0.9)])
+    box = decode_predictions(raw, (640, 640), 0.25)[0].box
+    assert box.x1 == 0.0 and box.y1 == 0.0
+    assert 0.0 <= box.x2 <= 1.0 and 0.0 <= box.y2 <= 1.0
+
+
+def test_decode_drops_detections_below_the_threshold():
+    raw = yolo_output([(320, 320, 64, 160, 0.9), (100, 100, 64, 160, 0.1)])
+    assert len(decode_predictions(raw, (640, 640), 0.25)) == 1
+
+
+def test_decode_ignores_a_box_whose_strongest_class_is_not_person():
+    """**A dog scoring 0.3 on "person" must not walk into a restricted zone.**
+    The zone rule has no confidence to filter on afterwards (BDR-003)."""
+    raw = yolo_output([(320, 320, 64, 160, 0.4)])
+    raw[0, 4 + 16, 0] = 0.8  # COCO 16 is `dog`
+    assert decode_predictions(raw, (640, 640), 0.25) == []
+
+
+def test_decode_returns_ground_points_the_rule_engine_can_use():
+    """End of the chain: what FR-M03-08 tests against a polygon is the bottom
+    centre of the box, and it has to land inside the frame."""
+    raw = yolo_output([(320, 480, 64, 160, 0.9)])
+    gx, gy = decode_predictions(raw, (640, 640), 0.25)[0].box.ground_point
+    assert gx == pytest.approx(0.5)
+    assert gy == pytest.approx(560 / 640)
+    assert 0.0 <= gx <= 1.0 and 0.0 <= gy <= 1.0
+
+
+def test_decode_applies_suppression_to_a_cluster():
+    """**The end-to-end version of the defect.** `suppress_overlaps` being
+    correct is not the same as `decode_predictions` calling it: the first
+    version of these tests only fed well-separated boxes, so removing NMS from
+    the decode altogether changed no result. Measured on a real photo, that
+    omission turned four people into 37 detections.
+    """
+    cluster = [
+        (320, 400, 64, 160, 0.90),
+        (321, 400, 64, 160, 0.88),
+        (319, 401, 65, 159, 0.86),
+        (320, 399, 63, 161, 0.84),
+    ]
+    people = decode_predictions(yolo_output(cluster), (640, 640), 0.25)
+    assert len(people) == 1, f"a cluster of one subject decoded to {len(people)} people"
+    assert people[0].confidence == pytest.approx(0.90)
+
+
+def test_decode_keeps_two_subjects_that_overlap_at_the_default_threshold():
+    """Exercises `NMS_IOU_THRESHOLD` itself rather than a value passed in.
+
+    The overlap test above names its threshold explicitly, so tightening the
+    default to 0.45 broke nothing — and 0.45 is exactly the value that merges
+    two people walking together, which is the loss FR-M03-13 forbids.
+    """
+    assert NMS_IOU_THRESHOLD == 0.7
+    # ~55 % IoU: two subjects, heavily overlapping.
+    pair = [(320, 400, 100, 200, 0.90), (320, 460, 100, 200, 0.88)]
+    people = decode_predictions(yolo_output(pair), (640, 640), 0.25)
+    assert len(people) == 2, "two overlapping people collapsed into one"
