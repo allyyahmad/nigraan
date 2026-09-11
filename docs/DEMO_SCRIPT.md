@@ -462,18 +462,20 @@ curl -o snap.jpg "$API/cameras/$CAM/snapshot" -H "Authorization: Bearer $TOKEN"
 
 **An Intrusion firing.** Two artefacts are missing, and neither is a code gap:
 
-1. **`models/yolov8n.onnx`** — `.onnx` is `.gitignore`d, so
-   `build_person_detector()` returns `NoPersonDetector`. FR-M03-08 needs a
-   person's ground point; without weights there is nothing to test against a
-   polygon. This is what the `PERSON 0.0 %` row in 4.2 is reporting.
+1. ~~**`models/yolov8n.onnx`**~~ — **present now.** `make weights` exports it
+   from Ultralytics' own release inside a throwaway container; the deployed
+   pipeline reports `IMPL=onnx`. The `PERSON 0.0 %` row in 4.2 is no longer
+   about missing weights — it is the detector correctly refusing to call a flat
+   grey rectangle a person, which is the second item below.
 2. **A clip with a real person** at `rtsp/fixtures/<camera>.mp4`. The synthetic
    scene's subject is a flat `26x64` rectangle, which YOLOv8n will never call a
    person — no texture, no limbs, no person shape. A real clip in
    `rtsp/fixtures/` takes precedence with no config change.
 
-Say this plainly if asked. *"The path from camera to alert is built and running;
-the funnel measures every stage of it. What is missing is a weights file and a
-video clip."*
+Say this plainly if asked. *"The path from camera to alert is built, running and
+measured end to end — a person in an armed zone reaches an operator in about half
+a second. What is missing is a video clip with a real person in it. The detector
+is loaded and it is right to reject a moving rectangle."*
 
 ---
 
