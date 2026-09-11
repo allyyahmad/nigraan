@@ -178,6 +178,10 @@ services:
       - ./nigraan-backend/app:/srv/app
       - ./nigraan-backend/alembic:/srv/alembic
       - ./nigraan-backend/tests:/srv/tests
+      # Read-only, and the API never runs inference — but the test suite and the
+      # phase probes run in this container, and a person detector that cannot be
+      # exercised by a test is a person detector nobody checks.
+      - ./models:/srv/models:ro
       # The test suite runs in this container and asserts things about the RTSP
       # simulator's configuration — that the OFFLINE camera has no path, that
       # streams are on demand, that the generator uses `overlay` and not
