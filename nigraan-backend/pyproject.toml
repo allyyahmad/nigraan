@@ -83,6 +83,15 @@ pipeline = [
   # decision — not an implementation detail of whichever dependency pip
   # happens to consult first.
   "numpy>=2.0,<3.0",
+  # **H.264, because `cv2.VideoWriter` cannot do it here.**
+  # `opencv-python-headless` ships FFmpeg built without libx264, so the only
+  # H.264 encoder it exposes is `h264_v4l2m2m` — a hardware encoder wanting a
+  # `/dev/video*` no container has. Measured in this image: every H.264 fourcc
+  # fails to open and only `mp4v` succeeds, and an MPEG-4 Part 2 clip plays in
+  # no browser made this decade. The failure is invisible until an operator
+  # opens evidence and sees a black box. PyAV bundles libx264 (113 MB) and is
+  # imported lazily, by `app/evidence/clip.py` alone.
+  "av>=13,<16",
 ]
 
 [build-system]
