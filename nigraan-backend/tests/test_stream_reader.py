@@ -440,10 +440,19 @@ def test_a_reader_that_has_never_connected_says_so():
     )
     with reader:
         assert wait_for(lambda: reader.stats().status is CameraStatus.OFFLINE)
+        # **Polled, not read once, and the reason is the clock.** `uptime` is a
+        # difference of `time.monotonic()`, whose resolution on Windows is
+        # `GetTickCount64()` at **15.625 ms** — and this reader reaches OFFLINE
+        # in well under one tick, so a single read returns exactly 0.0. It
+        # failed four runs in six locally and never once in CI, which is Linux
+        # and nanosecond-resolution: a suite that is flaky only on the machine
+        # the work happens on is worse than one that is flaky everywhere.
+        measurable = wait_for(lambda: reader.stats().uptime > 0)
         stats = reader.stats()
 
     assert stats.ever_connected is False, "it has never been up"
-    assert stats.uptime > 0, "but it has been trying, and for how long is the question"
+    assert measurable, "but it has been trying, and for how long is the question"
+    assert stats.uptime > 0
 
 
 def test_a_reader_that_has_been_up_remembers_it():
