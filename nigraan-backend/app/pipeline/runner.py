@@ -54,6 +54,7 @@ from app.pipeline.config_channel import watch_config
 from app.pipeline.gatekeeper.bouncer2_person import PersonDetector, build_person_detector
 from app.pipeline.gatekeeper.cascade import Gatekeeper
 from app.pipeline.gatekeeper.metrics import BUCKET_MINUTES, GatekeeperCounters
+from app.pipeline.health import record_status
 from app.pipeline.snapshots import SNAPSHOT_QUALITY, SNAPSHOT_TTL, snapshot_key
 from app.pipeline.stream_reader import StreamConfig, StreamReader
 from app.pipeline.zones.publisher import publish_zone_event
@@ -67,6 +68,21 @@ log = logging.getLogger(__name__)
 HEARTBEAT_INTERVAL = 10
 HEARTBEAT_TTL = 35
 HEARTBEAT_KEY = "pipeline:health"
+
+#: How long a reader may take to come up before its failure to connect counts as
+#: a coverage loss rather than a slow start.
+#:
+#: **Without this, every restart raised a camera-loss security event for every
+#: camera.** A reader that has not connected yet reports OFFLINE — correct for
+#: the stream — and the health recorder wrote a `coverage_gaps` row and a
+#: `CAMERA_OFFLINE` incident for each, then closed the gap seconds later when
+#: the connection came up. Measured: 7 of 9 stored gaps were under 30 seconds,
+#: all of them restarts.
+#:
+#: 30 s because FR-M02-01's backoff caps there: a camera that can be reached has
+#: been reached by then, and one that has not is genuinely absent — which is the
+#: case `cam-08` exists to prove.
+STARTUP_GRACE_SECONDS = 30
 
 
 #: How often a camera task looks for a new frame. Comfortably faster than any
@@ -400,6 +416,7 @@ class PipelineRunner:
             cameras[str(camera_id)] = {
                 "status": stats.status.value,
                 "gates_warm": pipeline.gates_warm,
+                "ever_connected": stats.ever_connected,
                 "fps": round(stats.fps, 1) if stats.fps is not None else None,
                 "nominal_fps": stats.nominal_fps,
                 "frames": stats.frames_decoded,
@@ -414,11 +431,46 @@ class PipelineRunner:
                 snapshot = await self.health()
                 await self._redis.set(HEARTBEAT_KEY, json.dumps(snapshot), ex=HEARTBEAT_TTL)
                 await self._publish_snapshots()
+                await self._persist_camera_health()
             except asyncio.CancelledError:
                 raise
             except Exception:
                 log.exception("could not publish pipeline health")
             await asyncio.sleep(HEARTBEAT_INTERVAL)
+
+    async def _persist_camera_health(self) -> None:
+        """FR-M02-04/04a/04b — task 4.4a.
+
+        **The heartbeat is where this belongs**, not a separate 30-second timer.
+        The requirement says evaluate every 30 s; the heartbeat runs at 10 s and
+        already holds each reader's measured state, so a second scheduler would
+        duplicate the read and could disagree with what the health key says.
+
+        `record_status` acts only on *transitions* against what the database
+        already holds, so calling it three times a minute for an unchanged
+        camera costs one indexed read and writes nothing.
+        """
+        async with self._session_factory() as db:
+            changed = False
+            for camera_id, pipeline in self._pipelines.items():
+                try:
+                    stats = pipeline.stats
+                    # **Starting is not the same as lost.** See
+                    # `STARTUP_GRACE_SECONDS`: a reader that has never been up
+                    # and is still inside its grace window is coming up, and
+                    # recording that as a coverage loss is how a restart became
+                    # eight security events.
+                    if not stats.ever_connected and stats.uptime < STARTUP_GRACE_SECONDS:
+                        continue
+                    if await record_status(db, self._redis, camera_id, stats.status):
+                        changed = True
+                except Exception:
+                    # One camera's transition must not stop the others being
+                    # recorded — and a failure here is exactly when the estate
+                    # most needs the rest of the picture.
+                    log.exception("could not record health for camera %s", camera_id)
+            if changed:
+                await db.commit()
 
     async def _publish_snapshots(self) -> None:
         """A JPEG per camera, for the zone editor to draw on.
