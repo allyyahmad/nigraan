@@ -41,7 +41,10 @@ def raise_one_level(priority: IncidentPriority) -> IncidentPriority:
 
 
 def base_priority(
-    event: DetectionEvent, zone_priority: IncidentPriority | None = None
+    event: DetectionEvent,
+    zone_priority: IncidentPriority | None = None,
+    *,
+    zone_active: bool = False,
 ) -> IncidentPriority:
     """Priority before the weapon signal is applied.
 
@@ -63,6 +66,21 @@ def base_priority(
     if event.crime_class is CrimeClass.UNCLASSIFIED:
         return IncidentPriority.MEDIUM
 
+    # **FR-M02-04a, stated precisely in SRS §FR-M02-04a**: MEDIUM, or HIGH when
+    # the camera covers a zone that is *currently* active.
+    #
+    # Without this a camera going dark fell through to the confidence ladder
+    # below, and `confidence = 0.0` — correct, because no model ran — put it at
+    # LOW, which `rooms_for` routes to **nobody**. An incident no one is told
+    # about is not a security event, and "a red tile that nobody is looking at,
+    # at 03:00, is not a response".
+    #
+    # `zone_active` is whether the schedule is armed *now*, not whether a zone
+    # exists: a perimeter camera failing during its night window is a different
+    # fact from the same camera failing at noon.
+    if event.crime_class is CrimeClass.CAMERA_OFFLINE:
+        return IncidentPriority.HIGH if zone_active else IncidentPriority.MEDIUM
+
     # FR-M06-02: "Zone events default to HIGH, configurable per zone."
     #
     # The override arrived with the rule engine in Phase 3. HIGH remains the
@@ -80,10 +98,13 @@ def base_priority(
 
 
 def assign_priority(
-    event: DetectionEvent, zone_priority: IncidentPriority | None = None
+    event: DetectionEvent,
+    zone_priority: IncidentPriority | None = None,
+    *,
+    zone_active: bool = False,
 ) -> IncidentPriority:
     """FR-M06-02, complete: base priority, then the weapon bump."""
-    priority = base_priority(event, zone_priority)
+    priority = base_priority(event, zone_priority, zone_active=zone_active)
     if event.weapon_signal:
         priority = raise_one_level(priority)
     return priority

@@ -40,6 +40,7 @@ import os
 import signal
 import uuid
 from collections.abc import Callable
+from datetime import datetime
 
 import redis.asyncio as aioredis
 from sqlalchemy.exc import IntegrityError
@@ -50,7 +51,7 @@ from app.db.session import SessionLocal
 from app.incidents.priority import assign_priority
 from app.incidents.service import create_incident
 from app.incidents.socketio_emitter import RealtimeEmitter
-from app.models.incident import IncidentSource
+from app.models.incident import CrimeClass, IncidentSource
 from app.pipeline.events import GROUP, STREAM, DetectionEvent
 
 log = logging.getLogger(__name__)
@@ -206,7 +207,15 @@ class TriageConsumer:
         if event.source is IncidentSource.ZONE_RULE and event.zone_id:
             zone_priority = await self._zone_priority(event.zone_id)
 
-        priority = assign_priority(event, zone_priority)
+        # FR-M02-04a: a camera going dark is MEDIUM, or HIGH if it covers a
+        # zone that is *currently* armed. Only this class pays for the lookup —
+        # a camera failing at noon and the same camera failing during its night
+        # window are different facts, and the schedule is the difference.
+        zone_active = False
+        if event.crime_class is CrimeClass.CAMERA_OFFLINE and event.zone_id:
+            zone_active = await self._zone_active(event.zone_id, event.detection_time)
+
+        priority = assign_priority(event, zone_priority, zone_active=zone_active)
         incident_id = incident_id_for(message_id)
 
         try:
@@ -286,6 +295,39 @@ class TriageConsumer:
         except Exception:
             log.exception("could not read zone %s; falling back to the default", zone_id)
             return None
+
+    async def _zone_active(self, zone_id: uuid.UUID, at: datetime) -> bool:
+        """Is this zone armed at `at`? FR-M02-04a's HIGH/MEDIUM distinction.
+
+        Evaluated with the same `ScheduleMatcher` the rule engine uses, so the
+        two cannot disagree about what "currently active" means — including the
+        midnight wrap, where a window listed for Monday covers Tuesday morning.
+
+        A zone that has gone, or a schedule that cannot be read, means **not**
+        armed: MEDIUM rather than HIGH. That is the quieter direction, and the
+        loud one here would be an alert to Security Command about a camera
+        covering a zone nobody configured.
+        """
+        from sqlalchemy import select
+
+        from app.models.zone import Zone
+        from app.pipeline.zones.schedule import ScheduleMatcher
+
+        try:
+            async with self._session_factory() as db:
+                row = (
+                    await db.execute(
+                        select(Zone.active_schedule).where(
+                            Zone.zone_id == zone_id, Zone.is_active.is_(True)
+                        )
+                    )
+                ).scalar_one_or_none()
+            if not row:
+                return False
+            return ScheduleMatcher(row).is_active(at)
+        except Exception:
+            log.exception("could not evaluate zone %s's schedule; treating as inactive", zone_id)
+            return False
 
     async def _ack(self, message_id: str) -> None:
         await self._redis.xack(STREAM, GROUP, message_id)
