@@ -384,11 +384,23 @@ services:
         condition: service_healthy
       keys-init:
         condition: service_completed_successfully
+      # Task 4.4: the evidence consumer lives in this process and writes clips.
+      # It tolerates a missing bucket — one failed upload at a time, logged —
+      # but waiting costs nothing and turns a class of confusing first-run
+      # failures into no failure at all.
+      minio-init:
+        condition: service_completed_successfully
       rtsp:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
       REDIS_URL: redis://redis:6379/0
+      # Task 4.4: evidence extraction runs here, because the rolling buffer is
+      # in this process's memory and nowhere else.
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+      MINIO_BUCKET: ${MINIO_BUCKET:-nigraan}
       DEBUG: ${DEBUG:-false}
       # FR-M03-17: run everything, publish nothing. Off by default; the point of
       # the flag is that turning it on needs no code change.

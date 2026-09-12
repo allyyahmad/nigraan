@@ -40,7 +40,7 @@ import os
 import signal
 import uuid
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 import redis.asyncio as aioredis
 from sqlalchemy.exc import IntegrityError
@@ -48,10 +48,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.db.session import SessionLocal
+from app.evidence.requests import ExtractionRequest, request_extraction
 from app.incidents.priority import assign_priority
 from app.incidents.service import create_incident
 from app.incidents.socketio_emitter import RealtimeEmitter
-from app.models.incident import CrimeClass, IncidentSource
+from app.models.incident import CrimeClass, IncidentPriority, IncidentSource
 from app.pipeline.events import GROUP, STREAM, DetectionEvent
 
 log = logging.getLogger(__name__)
@@ -66,6 +67,11 @@ BLOCK_MS = 5_000
 
 # An entry pending this long belongs to a consumer that died holding it.
 RECLAIM_AFTER_MS = 60_000
+
+#: FR-M05-01's list, verbatim. See `_request_evidence` for why LOW is absent.
+_EVIDENCE_PRIORITIES = frozenset(
+    {IncidentPriority.CRITICAL, IncidentPriority.HIGH, IncidentPriority.MEDIUM}
+)
 
 
 def incident_id_for(message_id: str) -> uuid.UUID:
@@ -273,7 +279,55 @@ class TriageConsumer:
             # on reconnect, which is the recovery path for a missed event.
             log.exception("incident %s created but not announced", snapshot.incident_id)
 
+        # **After the announcement, deliberately.** FR-M05-01b: incident
+        # creation, alerting and dispatch never wait on evidence — the operator
+        # has a live tile meanwhile and the clip attaches when it is ready.
+        await self._request_evidence(event, snapshot, priority)
+
         await self._ack(message_id)
+
+    async def _request_evidence(self, event: DetectionEvent, incident, priority) -> None:
+        """Ask M02 for a clip, if this incident earns one — FR-M05-01/01a/01b.
+
+        **LOW does not.** FR-M05-01 names CRITICAL, HIGH and MEDIUM, and the
+        omission is the same judgement as FR-M06-02a's silent log: a priority
+        that reaches no operator does not need a clip nobody will watch, and
+        encoding one costs the detection loop real cycles on a host that has
+        none spare.
+
+        **Nor does a camera that has gone dark.** A `CAMERA_OFFLINE` incident is
+        MEDIUM or HIGH by FR-M02-04a, so it qualifies on priority — and the one
+        thing certainly true about it is that there are no frames. Asking would
+        spend the post-roll to produce an empty clip and a row saying so.
+        """
+        if priority not in _EVIDENCE_PRIORITIES:
+            return
+        if event.crime_class is CrimeClass.CAMERA_OFFLINE:
+            return
+
+        # FR-M05-01a. `event_onset_time` is set by the aggregator on escalation;
+        # a zone rule and a panic press have no run to escalate, so for them the
+        # detection *is* the onset — carrying the 5-7 s lag the requirement
+        # warns about, which `onset_is_estimated` records so a reviewer can tell.
+        onset = event.event_onset_time or event.detection_time
+        try:
+            await request_extraction(
+                self._redis,
+                ExtractionRequest(
+                    incident_id=incident.incident_id,
+                    camera_id=event.camera_id,
+                    onset=onset,
+                    not_before=datetime.now(timezone.utc)
+                    + timedelta(seconds=settings.EVIDENCE_EXTRACT_DELAY_SECONDS),
+                    onset_is_estimated=event.event_onset_time is None,
+                    bbox=event.bbox,
+                    priority=priority.value,
+                ),
+            )
+        except Exception:
+            # The incident is committed and announced. A failed evidence request
+            # must not cause a redelivery that would try to write it again.
+            log.exception("incident %s: could not request evidence", incident.incident_id)
 
     async def _zone_priority(self, zone_id: uuid.UUID):
         """The zone's configured priority, or `None` if it has gone.

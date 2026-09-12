@@ -48,9 +48,18 @@ from app.core.config import settings
 from app.core.crypto import decrypt_url
 from app.core.log_filter import install as install_log_filter
 from app.db.session import SessionLocal
+from app.evidence.consumer import EvidenceConsumer
 from app.models.camera import Camera
 from app.models.zone import Zone
 from app.pipeline.config_channel import watch_config
+from app.pipeline.evidence_buffer import (
+    MIN_RETENTION_SECONDS,
+    EvidenceBuffer,
+    per_camera_budget,
+    report_allocation,
+    report_usage,
+    required_retention,
+)
 from app.pipeline.gatekeeper.bouncer2_person import PersonDetector, build_person_detector
 from app.pipeline.gatekeeper.cascade import Gatekeeper
 from app.pipeline.gatekeeper.metrics import BUCKET_MINUTES, GatekeeperCounters
@@ -183,6 +192,15 @@ class CameraPipeline:
         self._gatekeeper = Gatekeeper(person_detector, frame_skip=camera.frame_skip)
         self.counters = GatekeeperCounters(camera.camera_id, shadow_mode=shadow_mode)
 
+        # FR-M02-02: the rolling pre-incident window. Per camera, because it is
+        # per camera that the budget is specified and per camera that a clip is
+        # cut.
+        self.buffer = EvidenceBuffer(
+            max_bytes=settings.EVIDENCE_BUFFER_MAX_MB * 1024 * 1024,
+            max_seconds=settings.EVIDENCE_BUFFER_SECONDS,
+            sample_fps=settings.EVIDENCE_BUFFER_FPS,
+        )
+
         self._last_sequence = 0
         self._task: asyncio.Task | None = None
 
@@ -238,19 +256,26 @@ class CameraPipeline:
                 log.exception("camera %s: frame processing failed", self.camera_id)
 
     async def _process(self, frame) -> None:
+        # **Wall-clock time of the frame, not of this moment.** The event is
+        # about when the person was there; FR-M03-07's 2-second budget is
+        # measured from that, and anchoring to now would quietly consume the
+        # budget it is supposed to prove. The evidence buffer needs the same
+        # instant for the same reason: its window is arithmetic on event time.
+        captured_utc = datetime.now(timezone.utc) - timedelta(
+            seconds=time.monotonic() - frame.captured_at
+        )
+
+        # **Before the gatekeeper, and every frame.** The buffer exists to hold
+        # what happened *before* anything fired, so sampling only frames that
+        # passed a gate would keep precisely the footage nobody needs to be
+        # shown and discard the approach.
+        await self._buffer_frame(frame, captured_utc)
+
         result = await asyncio.to_thread(self._gatekeeper.process, frame.image)
         self.counters.record(result)
 
         if not result.people:
             return
-
-        # **Wall-clock time of the frame, not of this moment.** The event is
-        # about when the person was there; FR-M03-07's 2-second budget is
-        # measured from that, and anchoring to now would quietly consume the
-        # budget it is supposed to prove.
-        captured_utc = datetime.now(timezone.utc) - timedelta(
-            seconds=time.monotonic() - frame.captured_at
-        )
 
         zone_ids = self._binding.for_camera(self.camera_id)
         if not zone_ids:
@@ -275,7 +300,29 @@ class CameraPipeline:
                 camera_id=self.camera_id,
                 match=match,
                 detected_at=captured_utc,
+                bbox=person.box,
             )
+
+    async def _buffer_frame(self, frame, at: datetime) -> None:
+        """Sample this frame into the evidence ring, if it is due.
+
+        Guarded separately from `_loop`'s catch-all: buffering runs first, and
+        an exception here that reached the loop would cost the frame its
+        *detection* as well as its place in the clip. Evidence is worth less
+        than the alert it illustrates.
+        """
+        try:
+            if not self.buffer.due(at):
+                return
+            jpeg = await asyncio.to_thread(
+                _encode_jpeg, frame.image, settings.EVIDENCE_BUFFER_QUALITY
+            )
+            if jpeg is not None:
+                self.buffer.add(at, jpeg)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("camera %s: could not buffer a frame", self.camera_id)
 
 
 class PipelineRunner:
@@ -298,10 +345,23 @@ class PipelineRunner:
         self._binding = ZoneBinding(engine=ZoneRuleEngine([]))
         self._detector: PersonDetector | None = None
         self._tasks: list[asyncio.Task] = []
+        self._evidence: EvidenceConsumer | None = None
+        self._started_at = time.monotonic()
 
     @property
     def cameras(self) -> list[uuid.UUID]:
         return list(self._pipelines)
+
+    def buffer_for(self, camera_id: uuid.UUID) -> EvidenceBuffer | None:
+        """The evidence ring for one camera, or `None` if we do not run it.
+
+        Handed to `EvidenceConsumer` as a callable rather than as a dict, so a
+        camera activated after the consumer started is visible to it — the
+        reconcile path replaces entries in `_pipelines` and a captured dict
+        would go stale the first time somebody added a camera.
+        """
+        pipeline = self._pipelines.get(camera_id)
+        return pipeline.buffer if pipeline is not None else None
 
     async def start(self) -> None:
         install_log_filter()
@@ -313,6 +373,7 @@ class PipelineRunner:
 
         for camera in cameras:
             await self._add(camera)
+        self._rebalance_buffers()
 
         log.info(
             "pipeline runner up: %d cameras, %d armed zones, person detector IMPL=%s%s",
@@ -321,14 +382,65 @@ class PipelineRunner:
             getattr(self._detector, "impl_name", "?"),
             " [SHADOW MODE — nothing will be published]" if self._shadow else "",
         )
+        self._report_buffer_allocation()
 
+        self._evidence = EvidenceConsumer(
+            self._redis, self.buffer_for, session_factory=self._session_factory
+        )
         self._tasks = [
             asyncio.create_task(self._watch_config(), name="pipeline-config-watch"),
             asyncio.create_task(self._flush_metrics(), name="pipeline-metrics-flush"),
             asyncio.create_task(self._heartbeat(), name="pipeline-heartbeat"),
+            asyncio.create_task(self._evidence.run(), name="pipeline-evidence"),
         ]
 
+    def _rebalance_buffers(self) -> None:
+        """Share NFR-PER-8's total budget across however many cameras there are.
+
+        Called whenever the camera set changes, because the per-camera share
+        does: activating a ninth camera must not raise the estate's total, it
+        must divide the same total nine ways.
+        """
+        budget = per_camera_budget(
+            len(self._pipelines),
+            settings.EVIDENCE_BUFFER_MAX_MB,
+            settings.EVIDENCE_BUFFER_TOTAL_MB,
+        )
+        for pipeline in self._pipelines.values():
+            pipeline.buffer.set_max_bytes(budget)
+
+    def _report_buffer_allocation(self) -> None:
+        """NFR-PER-8 and FR-M02-02a's start-up report, plus the check the SRS
+        does not make: that the configured retention can actually serve the
+        window FR-M05-01 asks for."""
+        buffers = {cid: p.buffer for cid, p in self._pipelines.items()}
+        log.info("%s", report_allocation(buffers))
+
+        needed = required_retention(
+            settings.EVIDENCE_PRE_SECONDS,
+            settings.EVIDENCE_POST_SECONDS,
+            settings.EVIDENCE_EXTRACT_DELAY_SECONDS,
+        )
+        if settings.EVIDENCE_BUFFER_SECONDS < needed:
+            log.warning(
+                "evidence buffer holds %.0f s but FR-M05-01's window needs %.0f s at the "
+                "moment of the cut — clips will start after the event did",
+                settings.EVIDENCE_BUFFER_SECONDS,
+                needed,
+            )
+        if settings.EVIDENCE_BUFFER_SECONDS < MIN_RETENTION_SECONDS:
+            log.warning(
+                "evidence buffer holds %.0f s, under FR-M02-02a's %d s floor",
+                settings.EVIDENCE_BUFFER_SECONDS,
+                MIN_RETENTION_SECONDS,
+            )
+
     async def stop(self) -> None:
+        # Asked to finish before the cancellations below, so an extraction in
+        # progress gets its clip out rather than losing frames that exist
+        # nowhere else.
+        if self._evidence is not None:
+            self._evidence.stop()
         for task in self._tasks:
             task.cancel()
         for task in self._tasks:
@@ -398,6 +510,7 @@ class PipelineRunner:
         for camera_id in set(wanted) - set(self._pipelines):
             log.info("camera %s activated; starting its pipeline", camera_id)
             await self._add(wanted[camera_id])
+        self._rebalance_buffers()
 
     # -- liveness -------------------------------------------------------------
 
@@ -421,6 +534,18 @@ class PipelineRunner:
                 "nominal_fps": stats.nominal_fps,
                 "frames": stats.frames_decoded,
                 "reconnects": stats.reconnects,
+                # FR-M02-02a's "actual retained duration per camera". Reported
+                # rather than assumed: a buffer that is quietly holding four
+                # seconds looks exactly like one holding seventy-five until
+                # somebody asks it.
+                "buffer_seconds": round(pipeline.buffer.retention_seconds, 1),
+                "buffer_mb": round(pipeline.buffer.nbytes / 1048576, 2),
+                # Frames as well as seconds, because the duration alone does not
+                # say whether the window is dense or sparse — a 75-second buffer
+                # holding twelve frames satisfies FR-M02-02a's floor and is
+                # useless, and the two numbers together are the sampling rate
+                # the camera *actually* achieved.
+                "buffer_frames": pipeline.buffer.frames,
             }
             connected += bool(stats.connected)
         return {"cameras": cameras, "connected": connected, "total": len(self._pipelines)}
@@ -432,11 +557,33 @@ class PipelineRunner:
                 await self._redis.set(HEARTBEAT_KEY, json.dumps(snapshot), ex=HEARTBEAT_TTL)
                 await self._publish_snapshots()
                 await self._persist_camera_health()
+                self._report_buffer_usage()
             except asyncio.CancelledError:
                 raise
             except Exception:
                 log.exception("could not publish pipeline health")
             await asyncio.sleep(HEARTBEAT_INTERVAL)
+
+    def _report_buffer_usage(self) -> None:
+        """FR-M02-02a, on the heartbeat rather than only at start-up.
+
+        **Silent for the first minute.** Every buffer is legitimately below the
+        floor while it fills, and a warning that fires on every restart is a
+        warning nobody reads by the time it means something.
+        """
+        buffers = {cid: p.buffer for cid, p in self._pipelines.items()}
+        if not buffers:
+            return
+        line, starved = report_usage(buffers)
+        log.debug("%s", line)
+        filling = time.monotonic() - self._started_at < settings.EVIDENCE_BUFFER_SECONDS
+        if starved and not filling:
+            log.warning(
+                "%d camera(s) hold less than FR-M02-02a's %d s of evidence: %s",
+                len(starved),
+                MIN_RETENTION_SECONDS,
+                ", ".join(str(c) for c in starved[:5]),
+            )
 
     async def _persist_camera_health(self) -> None:
         """FR-M02-04/04a/04b — task 4.4a.
