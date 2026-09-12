@@ -65,7 +65,13 @@ class DetectionEvent:
     event_onset_time: datetime | None = None
     weapon_signal: bool = False
     zone_id: uuid.UUID | None = None
-    bbox: tuple[int, int, int, int] | None = None
+    #: **Normalised [0, 1], not pixels.** Every box in this system is
+    #: normalised at the detector, because FR-M02-01 lets a camera switch to a
+    #: sub-stream at a different resolution mid-run and a pixel box would then
+    #: describe a rectangle that has moved. This field was annotated `int` and
+    #: populated by nothing at all until task 4.4 needed it for FR-M05-02's
+    #: keyframe overlay.
+    bbox: tuple[float, float, float, float] | None = None
     modality: str | None = None
     correlation_id: str | None = None
     contributing_sources: list[str] = field(default_factory=list)
@@ -89,7 +95,7 @@ class DetectionEvent:
         body["event_onset_time"] = (
             self.event_onset_time.isoformat() if self.event_onset_time else None
         )
-        body["bbox"] = list(self.bbox) if self.bbox else None
+        body["bbox"] = list(self.bbox) if self.bbox is not None else None
         return {"v": str(SCHEMA_VERSION), "payload": json.dumps(body)}
 
     @classmethod
@@ -126,6 +132,7 @@ class DetectionEvent:
             raise ValueError("detection entry has no detection_time")
 
         bbox = body.get("bbox")
+
         return cls(
             camera_id=uuid.UUID(body["camera_id"]),
             source=IncidentSource(body["source"]),
@@ -135,7 +142,7 @@ class DetectionEvent:
             event_onset_time=when(body.get("event_onset_time")),
             weapon_signal=bool(body.get("weapon_signal", False)),
             zone_id=uuid.UUID(body["zone_id"]) if body.get("zone_id") else None,
-            bbox=tuple(bbox) if bbox else None,
+            bbox=tuple(float(v) for v in bbox) if bbox else None,
             modality=body.get("modality"),
             correlation_id=body.get("correlation_id"),
             contributing_sources=list(body.get("contributing_sources") or []),

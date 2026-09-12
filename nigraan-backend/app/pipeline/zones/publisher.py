@@ -37,7 +37,7 @@ import redis.asyncio as aioredis
 from app.core.config import settings
 from app.models.incident import CrimeClass, IncidentSource
 from app.pipeline.events import DetectionEvent, publish
-from app.pipeline.zones.rule_engine import ZoneMatch
+from app.pipeline.zones.rule_engine import BoundingBox, ZoneMatch
 
 log = logging.getLogger(__name__)
 
@@ -75,6 +75,7 @@ async def publish_zone_event(
     match: ZoneMatch,
     detected_at: datetime | None = None,
     correlation_id: str | None = None,
+    bbox: BoundingBox | None = None,
 ) -> str | None:
     """Publish an Intrusion, or `None` if it was suppressed as a duplicate.
 
@@ -116,6 +117,11 @@ async def publish_zone_event(
         weapon_signal=False,
         detection_time=detected_at or datetime.now(timezone.utc),
         zone_id=match.zone_id,
+        # FR-M03-07 lists `bbox` among the fields an event carries, and until
+        # task 4.4 no producer had ever set it. FR-M05-02's keyframes draw the
+        # overlay from this, so an event without it yields three stills with
+        # nothing marked on them.
+        bbox=(bbox.x1, bbox.y1, bbox.x2, bbox.y2) if bbox is not None else None,
         correlation_id=correlation_id,
         contributing_sources=sources,
         modality="zone_rule",
