@@ -217,10 +217,18 @@ export interface LoginResponse {
 }
 
 // ─── Guard status update payload ──────────────────────────────────────────────
+/**
+ * **No `guard_id`.** It used to carry one, because the mock accepted whatever
+ * it was given. The real endpoint is first-person (`POST /guards/me/duty`) and
+ * takes the subject from the bearer token — a body-supplied identity would let
+ * any guard put a colleague on duty, or take them off it mid-incident.
+ */
 export interface DutyStatusUpdate {
-  guard_id: string;
   status: DutyStatus;
-  ts: string;
+  /** An optional first fix, so going on duty and reporting a position is one
+   *  request rather than two — the app does both at the same moment. */
+  lat?: number;
+  lng?: number;
   /** Idempotency key — see IncidentTransition. */
   client_action_id?: string;
 }
@@ -229,7 +237,13 @@ export interface DutyStatusUpdate {
 export interface IncidentTransition {
   incident_id: string;
   new_status: IncidentStatus;
-  actor_id: string;
+  /**
+   * **`actor_id` is gone, not optional.** It used to be required here because
+   * the mock accepted whatever it was told. The real server reads the actor
+   * from the bearer token; a client-supplied one is a client claiming to be
+   * somebody, and leaving the field in the type invites somebody to send it
+   * again.
+   */
   /**
    * REQUIRED. Generate ONE id per logical user action and reuse it for both
    * the live attempt and any offline-queued retry of that same action.

@@ -1,195 +1,73 @@
 /**
- * RTK Query API slice for nigraan-mobile.
+ * RTK Query API slice for nigraan-mobile — task 4.9.
  *
- * baseUrl points to a mock server for the 30% milestone.
- * Swap to real backend: change BASE_URL in one place.
+ * **This talked to a mock for three phases, and every route it named was
+ * wrong.** `/incidents/my`, `/incidents/transition` and `/guards/panic` did not
+ * exist on the server and never had; the mock answered all three, so the app
+ * looked finished and would have failed on first contact with the real API.
+ * The routes are now the ones the backend actually serves, and the payloads are
+ * the shapes it actually accepts:
  *
- * The mocked baseQuery intercepts all calls and returns fixture data from
- * lib/mocks.ts so the app is fully functional offline during development.
+ * | was | is |
+ * | --- | --- |
+ * | `POST /incidents/transition` with `incident_id` in the body | `POST /incidents/{id}/transitions` |
+ * | `new_status` | `to` |
+ * | `notes` | `reason` |
+ * | `actor_id` in the body | **nothing** — the server reads the token |
+ * | `GET /incidents/my` | `GET /guards/me/incidents` |
+ * | `POST /guards/duty-status` | `POST /guards/me/duty` |
+ * | `POST /guards/panic` | `POST /guards/me/panic` |
+ *
+ * **`actor_id` is gone rather than renamed.** A client-supplied actor is a
+ * client claiming to be somebody; the server takes it from the bearer token,
+ * and sending one would at best be ignored and at worst be believed.
+ *
+ * **The base URL is resolved, not constant** — see `serverUrl.ts`. BDR-009
+ * makes the LAN socket the primary dispatch channel precisely because it works
+ * during an internet partition, and an app pinned to a public hostname would
+ * lose the one path that survives the outage.
  */
 
-import { createApi, BaseQueryFn } from '@reduxjs/toolkit/query/react';
+import { createApi, fetchBaseQuery, type BaseQueryFn, type FetchArgs } from '@reduxjs/toolkit/query/react';
 import type {
   LoginRequest,
   LoginResponse,
   Incident,
-  IncidentStatus,
   PanicAlert,
   IncidentTransition,
   DutyStatusUpdate,
-  IncidentEvent,
 } from '../types';
-import {
-  MOCK_LOGIN_RESPONSE,
-  MOCK_INCIDENTS,
-  MOCK_INCIDENT_EVENTS,
-  MOCK_PANIC_ALERT,
-  MOCK_CREDENTIALS,
-} from './mocks';
-
-// ---------------------------------------------------------------------------
-// Simulated network delay (ms) — makes UI transitions realistic in dev
-// ---------------------------------------------------------------------------
-const FAKE_LATENCY = 400;
-
-const GUARD_TRANSITIONS: Partial<Record<IncidentStatus, IncidentStatus>> = {
-  DISPATCHED: 'ACKNOWLEDGED',
-  ACKNOWLEDGED: 'ON_SCENE',
-  ON_SCENE: 'RESOLVED',
-};
+import { getToken } from './secureStore';
+import { getServerUrl } from './serverUrl';
 
 /**
- * Client action ids already applied, so a replayed transition is a no-op
- * (FR-M06-06). In-memory here because the mock server is in-memory; the real
- * M06 persists these on `incident_events.client_action_id` with a unique index.
+ * A `fetchBaseQuery` whose base URL is discovered at call time.
+ *
+ * RTK Query wants `baseUrl` up front; this app cannot know it until the device
+ * has read its configuration, so the real query is built per request and the
+ * token is attached from secure storage rather than from Redux — a token in the
+ * store is a token in any state snapshot that gets logged.
  */
-const SEEN_ACTION_IDS = new Set<string>();
-
-function delay(ms: number) {
-  return new Promise<void>((res) => setTimeout(res, ms));
-}
-
-// ---------------------------------------------------------------------------
-// Mock base query — replace with fetchBaseQuery({ baseUrl: BASE_URL }) once
-// the FastAPI backend is reachable.
-// ---------------------------------------------------------------------------
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const mockBaseQuery: BaseQueryFn<any, unknown, unknown> = async (args) => {
-  await delay(FAKE_LATENCY);
-
-  const {
-    url,
-    method = 'GET',
-    body,
-  } = args as {
-    url: string;
-    method?: string;
-    body?: unknown;
-  };
-
-  // ── Auth ──────────────────────────────────────────────────────────────────
-  if (url === '/auth/login' && method === 'POST') {
-    const req = body as LoginRequest;
-    const email = req.email.trim().toLowerCase();
-    const accepted =
-      (email === MOCK_CREDENTIALS.email && req.password === MOCK_CREDENTIALS.password) ||
-      (email === 'guard@nigraan.local' && req.password === 'demo') ||
-      (email === 'guard@nigraan.io' && req.password === 'demo');
-
-    if (accepted) {
-      return { data: MOCK_LOGIN_RESPONSE as LoginResponse };
-    }
-    return {
-      error: { status: 401, data: { detail: 'Invalid credentials.' } },
-    };
-  }
-
-  if (url === '/auth/logout' && method === 'POST') {
-    return { data: { ok: true } };
-  }
-
-  // ── Incidents ─────────────────────────────────────────────────────────────
-  if (url === '/incidents/my' && method === 'GET') {
-    return { data: MOCK_INCIDENTS };
-  }
-
-  const incidentDetailMatch = url.match(/^\/incidents\/([^/]+)$/);
-  if (incidentDetailMatch && method === 'GET') {
-    const id = incidentDetailMatch[1];
-    const found = MOCK_INCIDENTS.find((i) => i.incident_id === id);
-    if (found) return { data: found };
-    return { error: { status: 404, data: { detail: 'Incident not found.' } } };
-  }
-
-  const incidentEventsMatch = url.match(/^\/incidents\/([^/]+)\/events$/);
-  if (incidentEventsMatch && method === 'GET') {
-    const id = incidentEventsMatch[1];
-    const events = MOCK_INCIDENT_EVENTS.filter((e) => e.incident_id === id);
-    return { data: events };
-  }
-
-  if (url === '/incidents/transition' && method === 'POST') {
-    const req = body as IncidentTransition;
-    const incident = MOCK_INCIDENTS.find((i) => i.incident_id === req.incident_id);
-    if (!incident) {
-      return {
-        error: { status: 404, data: { detail: 'Incident not found.' } },
-      };
-    }
-
-    // Idempotent replay (FR-M06-06). A transition that reached the server but
-    // whose response was lost gets resent by the offline queue carrying the
-    // same client_action_id. Return the current incident instead of a 409 —
-    // otherwise the guard sees a spurious conflict for an action that worked.
-    if (SEEN_ACTION_IDS.has(req.client_action_id)) {
-      return { data: { ...incident } as Incident };
-    }
-
-    const expected = GUARD_TRANSITIONS[incident.status];
-    if (expected !== req.new_status) {
-      return {
-        error: {
-          status: 409,
-          data: {
-            detail: `Invalid transition ${incident.status} -> ${req.new_status}`,
-          },
-        },
-      };
-    }
-
-    const prevStatus = incident.status;
-    incident.status = req.new_status;
-    SEEN_ACTION_IDS.add(req.client_action_id);
-    MOCK_INCIDENT_EVENTS.push({
-      event_id: `evt-${Date.now()}`,
-      incident_id: incident.incident_id,
-      event_type: 'STATUS_CHANGE',
-      actor_id: req.actor_id,
-      actor_role: 'FIELD_GUARD',
-      ts: new Date().toISOString(),
-      prev_status: prevStatus,
-      new_status: req.new_status,
-      client_action_id: req.client_action_id,
-      notes: req.notes,
-    });
-
-    return {
-      data: { ...incident } as Incident,
-    };
-  }
-
-  // ── Guard duty status ──────────────────────────────────────────────────────
-  if (url === '/guards/duty-status' && method === 'POST') {
-    const req = body as DutyStatusUpdate;
-    return { data: { ...req, accepted: true } };
-  }
-
-  // ── Panic alert ────────────────────────────────────────────────────────────
-  if (url === '/guards/panic' && method === 'POST') {
-    return {
-      data: {
-        ...MOCK_PANIC_ALERT,
-        ...(body as Partial<PanicAlert>),
-        panic_id: `panic-${Date.now()}`,
-        ts: new Date().toISOString(),
-      } as PanicAlert,
-    };
-  }
-
-  return {
-    error: {
-      status: 404,
-      data: { detail: `Mock: no handler for ${method} ${url}` },
+const dynamicBaseQuery: BaseQueryFn<string | FetchArgs, unknown, unknown> = async (
+  args,
+  apiArg,
+  extraOptions,
+) => {
+  const baseUrl = await getServerUrl();
+  const raw = fetchBaseQuery({
+    baseUrl,
+    prepareHeaders: async (headers) => {
+      const token = await getToken();
+      if (token) headers.set('authorization', `Bearer ${token}`);
+      return headers;
     },
-  };
+  });
+  return raw(args, apiArg, extraOptions);
 };
 
-// ---------------------------------------------------------------------------
-// API slice
-// ---------------------------------------------------------------------------
 export const nigraanApi = createApi({
   reducerPath: 'nigraanApi',
-  baseQuery: mockBaseQuery,
+  baseQuery: dynamicBaseQuery,
   tagTypes: ['Incident', 'Guard'],
   endpoints: (builder) => ({
     // ── Auth ──────────────────────────────────────────────────────────────
@@ -203,7 +81,9 @@ export const nigraanApi = createApi({
 
     // ── Incidents ─────────────────────────────────────────────────────────
     getMyIncidents: builder.query<Incident[], void>({
-      query: () => ({ url: '/incidents/my', method: 'GET' }),
+      // The guard's own assignments. A field guard gets 403 on `/incidents`,
+      // which is correct — and is why this endpoint exists.
+      query: () => ({ url: '/guards/me/incidents', method: 'GET' }),
       providesTags: (result) =>
         result
           ? [
@@ -221,15 +101,19 @@ export const nigraanApi = createApi({
       providesTags: (_result, _err, id) => [{ type: 'Incident', id }],
     }),
 
-    getIncidentEvents: builder.query<IncidentEvent[], string>({
-      query: (id) => ({ url: `/incidents/${id}/events`, method: 'GET' }),
-    }),
+    // `getIncidentEvents` was removed with the mock. No screen used it, and a
+    // guard gets **403** on `/incidents/{id}/events` — the response log is a
+    // control-room view. A hook that nothing calls and that would fail if
+    // anything did is a trap for whoever wires it up next.
 
     transitionIncident: builder.mutation<Incident, IncidentTransition>({
-      query: (body) => ({
-        url: '/incidents/transition',
+      // The id goes in the path, and `actor_id` is not sent at all: the server
+      // reads the actor from the bearer token, and a client-supplied one is a
+      // client claiming to be somebody.
+      query: ({ incident_id, new_status, notes, client_action_id }) => ({
+        url: `/incidents/${incident_id}/transitions`,
         method: 'POST',
-        body,
+        body: { to: new_status, reason: notes, client_action_id },
       }),
       invalidatesTags: (_result, _err, arg) => [
         { type: 'Incident', id: arg.incident_id },
@@ -239,16 +123,18 @@ export const nigraanApi = createApi({
 
     // ── Guard ─────────────────────────────────────────────────────────────
     updateDutyStatus: builder.mutation<DutyStatusUpdate & { accepted: boolean }, DutyStatusUpdate>({
-      query: (body) => ({
-        url: '/guards/duty-status',
+      // No `guard_id` — the server derives it from the token, so one guard
+      // cannot put another on duty or take them off it mid-incident.
+      query: ({ status, lat, lng }) => ({
+        url: '/guards/me/duty',
         method: 'POST',
-        body,
+        body: { status, lat, lng },
       }),
       invalidatesTags: [{ type: 'Guard', id: 'STATUS' }],
     }),
 
     sendPanicAlert: builder.mutation<PanicAlert, Partial<PanicAlert>>({
-      query: (body) => ({ url: '/guards/panic', method: 'POST', body }),
+      query: (body) => ({ url: '/guards/me/panic', method: 'POST', body }),
     }),
   }),
 });
@@ -258,7 +144,6 @@ export const {
   useLogoutMutation,
   useGetMyIncidentsQuery,
   useGetIncidentQuery,
-  useGetIncidentEventsQuery,
   useTransitionIncidentMutation,
   useUpdateDutyStatusMutation,
   useSendPanicAlertMutation,

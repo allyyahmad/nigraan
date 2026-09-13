@@ -13,7 +13,22 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import type { Incident, IncidentStatus } from '../types';
 
-// Valid transitions a FIELD_GUARD may initiate (guard-facing subset of the FSM)
+/**
+ * The guard's *forward* move from each status.
+ *
+ * **This is a second copy of a rule the server owns, and it survives for one
+ * reason: FR-M11-08 makes this app offline-first.** A guard in a basement must
+ * still see the right button, and there is nobody to ask. When the server is
+ * reachable it sends `allowed_transitions` on each incident
+ * (`GET /guards/me/incidents`, computed from `state_machine.TRANSITIONS`) and
+ * that wins — see `nextGuardStatus`.
+ *
+ * **It had already drifted.** The previous table offered
+ * `DISPATCHED → ACKNOWLEDGED` and nothing else from `DISPATCHED`, silently
+ * omitting `DISPATCHED → VERIFIED` — FR-M06-17's decline path. A guard who
+ * could not attend had no way to say so, because a duplicated rule had lost
+ * one. `declineTarget` restores it.
+ */
 export const GUARD_TRANSITIONS: Record<IncidentStatus, IncidentStatus | null> = {
   DETECTED: null,
   PENDING_VERIFICATION: null,
@@ -25,7 +40,25 @@ export const GUARD_TRANSITIONS: Record<IncidentStatus, IncidentStatus | null> = 
   DISMISSED: null,
 };
 
-export function nextGuardStatus(current: IncidentStatus): IncidentStatus | null {
+/** FR-M06-17: the guard declines, and it returns to VERIFIED for reassignment
+ *  rather than being dismissed — the incident is still real, only the
+ *  assignment failed. */
+export const DECLINE_TARGET: Partial<Record<IncidentStatus, IncidentStatus>> = {
+  DISPATCHED: 'VERIFIED',
+};
+
+export function nextGuardStatus(
+  current: IncidentStatus,
+  allowedFromServer?: string[] | null,
+): IncidentStatus | null {
+  // The server's answer wins whenever we have one: it is computed from the
+  // state machine itself and cannot drift from it.
+  if (allowedFromServer && allowedFromServer.length > 0) {
+    const forward = GUARD_TRANSITIONS[current];
+    if (forward && allowedFromServer.includes(forward)) return forward;
+    const others = allowedFromServer.filter((s) => s !== DECLINE_TARGET[current]);
+    return (others[0] as IncidentStatus) ?? null;
+  }
   return GUARD_TRANSITIONS[current] ?? null;
 }
 

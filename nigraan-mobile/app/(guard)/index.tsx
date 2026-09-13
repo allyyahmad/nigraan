@@ -44,11 +44,11 @@ export default function HomeScreen() {
     async (newStatus: DutyStatus) => {
       if (!user) return;
       try {
-        await updateDutyStatus({
-          guard_id: user.user_id,
-          status: newStatus,
-          ts: new Date().toISOString(),
-        }).unwrap();
+        // No `guard_id` and no `ts`: the server takes the subject from the
+        // bearer token and stamps the time itself. A client-supplied identity
+        // would let any guard change another's shift, and a client-supplied
+        // timestamp is a clock the server cannot trust.
+        await updateDutyStatus({ status: newStatus }).unwrap();
         dispatch(setDutyStatus(newStatus));
       } catch {
         Alert.alert('Error', 'Failed to update duty status. Try again.');
