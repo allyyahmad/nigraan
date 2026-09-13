@@ -48,6 +48,7 @@ from app.auth.router import router as auth_router  # noqa: E402
 from app.cameras.coverage import router as coverage_router  # noqa: E402
 from app.cameras.router import router as cameras_router  # noqa: E402
 from app.evidence.router import router as evidence_router  # noqa: E402
+from app.guards.router import router as guards_router  # noqa: E402
 from app.incidents.router import router as incidents_router  # noqa: E402
 from app.missed.router import router as missed_router  # noqa: E402
 from app.zones.router import router as zones_router  # noqa: E402
@@ -64,6 +65,7 @@ app.include_router(analytics_router, prefix=API_PREFIX)
 # the incident it belongs to, and FastAPI merges the two cleanly.
 app.include_router(evidence_router, prefix=API_PREFIX)
 app.include_router(missed_router, prefix=API_PREFIX)
+app.include_router(guards_router, prefix=API_PREFIX)
 
 # ── Real-time ──────────────────────────────────────────────────────────────────
 # Mounted rather than wrapped. `socketio.ASGIApp(sio, other_asgi_app=app)` is the

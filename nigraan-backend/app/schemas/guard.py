@@ -1,0 +1,87 @@
+"""Duty and position payloads — FR-M11-03, FR-M08-02, closing D33."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.models.user import DutyStatus
+
+
+class DutyUpdate(BaseModel):
+    """What a guard sends when they go on or off shift.
+
+    **No `guard_id`.** The mock the guard app is written against has one, and
+    task 4.9 is scheduled to stop sending it — a body-supplied identity would
+    let any guard put another on duty, or take them off it mid-incident. The
+    server reads the subject from the token.
+    """
+
+    status: DutyStatus
+    #: Optional first fix, so going on duty and reporting a position is one
+    #: request rather than two — the guard app does both at the same moment.
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lng: float | None = Field(default=None, ge=-180, le=180)
+
+
+class PositionUpdate(BaseModel):
+    """A GPS ping. FR-M08-02 expects one every 30 seconds while on duty."""
+
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+
+
+class DutyState(BaseModel):
+    """A guard's own view of their shift."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    user_id: uuid.UUID
+    full_name: str
+    duty_status: DutyStatus
+    duty_changed_at: datetime | None = None
+    last_lat: float | None = None
+    last_lng: float | None = None
+    last_position_at: datetime | None = None
+    #: Whether the stored fix is recent enough to rank by distance. Computed
+    #: with the same rule dispatch uses, so a guard cannot see "located" here
+    #: while the dispatcher treats them as unlocated.
+    position_fresh: bool = False
+
+
+class GuardOnDuty(BaseModel):
+    """What M08 draws on the map — FR-M08-02's badges."""
+
+    user_id: uuid.UUID
+    full_name: str
+    badge_number: str | None = None
+    duty_status: DutyStatus
+    lat: float | None = None
+    lng: float | None = None
+    last_position_at: datetime | None = None
+    position_fresh: bool = False
+    #: Seconds since the last fix. Sent rather than left to the client to
+    #: compute, because the client's clock is not the server's and a badge that
+    #: claims freshness it does not have is worse than no badge.
+    position_age_seconds: float | None = None
+
+
+class NearestGuard(BaseModel):
+    """FR-M08-04 / FR-M07-16's pre-selection, with its own caveat attached."""
+
+    user_id: uuid.UUID
+    full_name: str
+    duty_status: DutyStatus
+    metres: float | None = None
+    #: False when no on-duty guard had a usable fix, so the pick is "someone on
+    #: shift" rather than "the nearest". The operator surface shows the
+    #: difference rather than presenting a guess as a measurement.
+    by_distance: bool = False
+
+
+class NearestGuardResponse(BaseModel):
+    camera_id: uuid.UUID
+    nearest: NearestGuard | None = None
+    candidates: list[NearestGuard] = Field(default_factory=list)
