@@ -97,6 +97,23 @@ class GatekeeperMetric(Base):
     )
 
 
+#: The gatekeeper cascade in order, for reporting a funnel. `TIER1`/`TIER2` are
+#: appended by whatever runs them — the gatekeeper does not.
+#:
+#: **Defined here rather than in `gatekeeper/cascade.py`, which is where it used
+#: to live.** It is a tuple of enum members and nothing more, but importing it
+#: from the cascade pulled the bouncers — and with them OpenCV and Shapely —
+#: into the API process, which is the precise cost `app/pipeline/snapshots.py`
+#: exists to avoid. Found at task 4.7 by asking `sys.modules` what the routers
+#: had loaded.
+CASCADE_ORDER: tuple[GatekeeperStage, ...] = (
+    GatekeeperStage.FRAME_SKIP,
+    GatekeeperStage.MOTION,
+    GatekeeperStage.PERSON,
+    GatekeeperStage.CHAOS,
+)
+
+
 class MissedDetection(Base):
     """A real event the system failed to alert on, reported by an operator.
 

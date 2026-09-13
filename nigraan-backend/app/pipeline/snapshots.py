@@ -1,8 +1,10 @@
-"""Where M03 leaves a still frame and M07 picks it up — FR-M07-09, closes D35.
+"""The keys M03 writes and the API reads — FR-M07-09, closes D35.
 
-Its own module, tiny, so the API can name the key without importing the runner
+Its own module, tiny, so the API can name a key without importing the runner
 — and with it OpenCV, Shapely and eight cameras' worth of machinery — to read
-one string.
+one string. Task 4.7 imported `HEARTBEAT_KEY` from the runner and undid exactly
+that; the heartbeat constants live here now, for the same reason the snapshot
+key always has.
 
 **Redis, not the database or a shared disk.** A frame is worthless in a minute
 and there are eight of them; a TTL expresses that exactly, where a table would
@@ -28,3 +30,17 @@ SNAPSHOT_QUALITY = 80
 
 def snapshot_key(camera_id: uuid.UUID | str) -> str:
     return SNAPSHOT_KEY.format(camera_id=camera_id)
+
+
+#: The pipeline's health snapshot: every camera's status, frame rate, reconnect
+#: count and buffer extent, plus the `ts` it was taken at.
+HEARTBEAT_KEY = "pipeline:health"
+
+#: How often it is written. FR-M02-04 evaluates camera health every 30 s, so
+#: publishing at a third of that means the snapshot is never more than a third
+#: of an evaluation period stale.
+HEARTBEAT_INTERVAL = 10
+
+#: Comfortably longer than the interval, so the key is only ever absent because
+#: the pipeline is not running — never because two timers drifted.
+HEARTBEAT_TTL = 35

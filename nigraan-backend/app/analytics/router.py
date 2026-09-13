@@ -29,9 +29,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import require_role
 from app.db.session import get_db
-from app.models.metrics import GatekeeperMetric, GatekeeperStage
+from app.models.metrics import CASCADE_ORDER, GatekeeperMetric, GatekeeperStage
 from app.models.user import User, UserRole
-from app.pipeline.gatekeeper.cascade import CASCADE_ORDER
 from app.schemas.analytics import FunnelResponse, FunnelStage
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
