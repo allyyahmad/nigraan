@@ -28,10 +28,13 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import os
 import sys
+import tempfile
 import uuid
 from datetime import datetime, timedelta, timezone
 
+import cv2
 import redis.asyncio as aioredis
 from sqlalchemy import select
 
@@ -39,6 +42,7 @@ from app.core.config import settings
 from app.db.session import SessionLocal
 from app.evidence import clip as clipper
 from app.evidence import storage
+from app.evidence.faces import build_face_blurrer
 from app.evidence.requests import STREAM as EVIDENCE_STREAM
 from app.evidence.storage import ObjectStore
 from app.models.camera import Camera
@@ -112,6 +116,44 @@ async def raise_detection(
                 return incident_id
         await asyncio.sleep(1.0)
     return None
+
+
+def no_faces_survive(store, key: str) -> None:
+    """Run the face detector over the *published* clip and expect nothing.
+
+    **The property, rather than a proxy for it.** Comparing the public clip's
+    bytes against the original's looks like a blur check and is not one: on
+    footage with no faces the blur is correctly a no-op and a deterministic
+    encoder produces identical files, so the comparison fails on working code.
+    Worse, it would pass on a clip where the blur ran and missed every face.
+
+    Asking the detector whether anything recognisable is left is the same
+    question the requirement asks. On the synthetic fixture it passes trivially
+    — the simulator draws no faces — and it starts doing real work the moment
+    open item **O-1** puts footage of people in front of the cameras.
+    """
+    blurrer = build_face_blurrer()
+    if blurrer is None:
+        print(f"{OK} (no face model here, so nothing to re-check)")
+        return
+    with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as handle:
+        handle.write(store.get(key))
+        path = handle.name
+    try:
+        capture = cv2.VideoCapture(path)
+        found, scanned = 0, 0
+        while True:
+            ok, frame = capture.read()
+            if not ok:
+                break
+            scanned += 1
+            if scanned % 10:  # every 2 s of a 5 fps clip
+                continue
+            found += len(blurrer.detect(frame))
+        capture.release()
+        check(found == 0, f"no face survives in the published clip ({scanned} frames scanned)")
+    finally:
+        os.unlink(path)
 
 
 def inspect_clip(store: ObjectStore, key: str) -> None:
@@ -197,31 +239,48 @@ async def main() -> None:
         sys.exit(1)
 
     check(record.original_clip_url is not None, "a clip was stored")
-    check(len(record.keyframe_urls or []) == 3, f"{len(record.keyframe_urls or [])} keyframes (3)")
+    originals = record.original_keyframe_urls or []
+    check(len(originals) == 3, f"{len(originals)} keyframes (3)")
     check(not record.is_partial, "the window was fully covered")
     check(record.event_onset_time is not None, "the row is anchored to onset")
 
-    print("\n== 3. the privacy invariant, until 4.5 (FR-M05-04a) ==")
-    check(record.is_blurred is False, "the row does not claim to be blurred")
-    check(record.clip_url is None, "there is no operator-facing copy yet")
-    for key in [record.original_clip_url, *(record.keyframe_urls or [])]:
+    print()
+    print("== 3. the privacy invariant (FR-M05-03/04a) ==")
+    # The originals are restricted whether or not a blur ran. That half never
+    # changes, and it is asserted first because it is the half that leaks.
+    for key in [record.original_clip_url, *originals]:
         if key is None:
             continue
         if not check(storage.is_restricted(key), f"{key} is restricted"):
             continue
         try:
             store.presign(key)
-            check(False, f"{key} was presigned while unblurred")
+            check(False, f"{key} was presigned without an unmask")
         except PermissionError:
             pass
-    print(f"{OK} nothing on this record can be handed out")
+    print(f"{OK} no original on this record can be handed out")
+
+    if record.is_blurred:
+        # Task 4.5 landed and a model is present: there is a public copy, it
+        # lives outside the restricted prefix, and it is *different bytes*.
+        check(record.clip_url is not None, "a blurred copy was written")
+        check(not storage.is_restricted(record.clip_url), "the blurred copy is public")
+        check(len(record.keyframe_urls or []) == 3, "three blurred stills")
+        check(bool(store.presign(record.clip_url)), "and it can be presigned")
+        no_faces_survive(store, record.clip_url)
+    else:
+        # No model file, or the blur failed. Task 4.4's state, which has to stay
+        # a supported one — and the *only* acceptable state for an unblurred row.
+        check(record.clip_url is None, "an unblurred row names no operator-facing clip")
+        check(not record.keyframe_urls, "nor any operator-facing still")
+        print(f"{OK} unblurred, and therefore entirely restricted")
 
     print("\n== 4. the clip itself (FR-M05-01, D48) ==")
     if record.original_clip_url is None:
         check(False, "there is a clip to inspect")
     else:
         inspect_clip(store, record.original_clip_url)
-    for key in record.keyframe_urls or []:
+    for key in [*originals, *(record.keyframe_urls or [])]:
         check(store.exists(key), f"{key.rsplit('/', 1)[-1]} is in the bucket")
 
     print("\n== 5. a window the buffer cannot hold (is_partial) ==")

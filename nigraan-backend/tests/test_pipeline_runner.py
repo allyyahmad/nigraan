@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+import time
 import uuid
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
@@ -290,8 +291,19 @@ async def test_a_failing_frame_does_not_end_the_camera(caplog):
         latest=lambda: a_frame(next(counter)), start=lambda: None, stop=lambda *a: None
     )
 
+    # **Polled, not slept.** The property is "the loop survives a failure", and
+    # a fixed 0.1 s sleep asserts a *rate* instead: it needs the loop scheduled
+    # twice inside that window, which a saturated host does not guarantee. It
+    # failed in a full-suite run and passed in isolation on the same machine
+    # (drift item D41). Waiting for the condition tests the same thing and is
+    # not a race.
     task = asyncio.create_task(pipeline._loop())
-    await asyncio.sleep(0.1)
+    deadline = time.monotonic() + 5.0
+    # ASYNC110 suggests an `asyncio.Event`, which is wrong here: `explode` runs
+    # in a worker thread (`_loop` calls the gatekeeper through `to_thread`), and
+    # `Event.set` is not thread-safe across that boundary.
+    while calls["n"] <= 1 and time.monotonic() < deadline:  # noqa: ASYNC110
+        await asyncio.sleep(0.01)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
