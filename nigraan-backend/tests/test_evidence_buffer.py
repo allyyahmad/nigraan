@@ -293,3 +293,55 @@ def test_the_configured_total_fits_the_pipeline_container():
     assert settings.EVIDENCE_BUFFER_TOTAL_MB <= 256, (
         "the pipeline container has 1 GiB and ~690 MB of it is already spoken for"
     )
+
+
+# -- the lead frame, without which a clip loses its opening -------------------
+
+
+def test_the_window_can_include_the_frame_that_preceded_it():
+    """**The defect this exists for.** `clip.resample` renders a slot by holding
+    the most recent frame at or before it. A window whose first frame arrives
+    two seconds in has nothing to hold for those slots, so they are dropped and
+    the clip loses its opening — the pre-roll the feature exists to capture.
+
+    Measured live before the fix: a 40 s window holding 23 frames produced a
+    **37 s** clip missing its first three seconds, while `covers()` correctly
+    reported the buffer had the window. Coverage was right; the slice was wrong.
+    """
+    buffer = EvidenceBuffer(max_seconds=600.0, sample_fps=5.0)
+    buffer.add(at(0.0), b"before")
+    buffer.add(at(12.0), b"inside")
+
+    plain = buffer.window(at(10.0), at(20.0))
+    with_lead = buffer.window(at(10.0), at(20.0), lead=True)
+
+    assert [f.jpeg for f in plain] == [b"inside"]
+    assert [f.jpeg for f in with_lead] == [b"before", b"inside"]
+
+
+def test_the_lead_is_the_nearest_earlier_frame_not_the_oldest():
+    """Holding the *oldest* frame in the buffer would open the clip on
+    something from a minute before the event."""
+    buffer = EvidenceBuffer(max_seconds=600.0, sample_fps=5.0)
+    for index, payload in enumerate((b"ancient", b"old", b"recent")):
+        buffer.add(at(index * 2.0), payload)
+
+    lead = buffer.window(at(10.0), at(20.0), lead=True)
+    assert [f.jpeg for f in lead] == [b"recent"]
+
+
+def test_asking_for_a_lead_that_does_not_exist_is_not_an_error():
+    """The buffer may genuinely start inside the window — which is what
+    `is_partial` records."""
+    buffer = EvidenceBuffer(max_seconds=600.0, sample_fps=5.0)
+    buffer.add(at(12.0), b"inside")
+    assert [f.jpeg for f in buffer.window(at(10.0), at(20.0), lead=True)] == [b"inside"]
+
+
+def test_the_lead_is_off_by_default():
+    """Every other caller wants the frames *in* the window; a silent extra
+    frame would shift any count taken from it."""
+    buffer = EvidenceBuffer(max_seconds=600.0, sample_fps=5.0)
+    buffer.add(at(0.0), b"before")
+    buffer.add(at(12.0), b"inside")
+    assert len(buffer.window(at(10.0), at(20.0))) == 1

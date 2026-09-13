@@ -96,8 +96,9 @@ def test_the_clip_is_really_h264():
     """
     av = pytest.importorskip("av")
 
-    payload = clipper.encode_h264([an_image() for _ in range(15)], fps=5.0)
+    payload, written = clipper.encode_h264([an_image() for _ in range(15)], fps=5.0)
     assert payload[:12], "something was written"
+    assert written == 15, "the encoder reports what it actually muxed"
 
     import io
 
@@ -114,7 +115,7 @@ def test_the_clip_keeps_the_frame_size():
     av = pytest.importorskip("av")
     import io
 
-    payload = clipper.encode_h264([an_image(640, 360) for _ in range(10)])
+    payload, _ = clipper.encode_h264([an_image(640, 360) for _ in range(10)])
     with av.open(io.BytesIO(payload)) as container:
         stream = container.streams.video[0]
         assert (stream.codec_context.width, stream.codec_context.height) == (640, 360)
@@ -124,8 +125,9 @@ def test_an_odd_sized_frame_is_cropped_rather_than_refused():
     """`yuv420p` cannot represent an odd dimension, and the encoder's complaint
     about it is a C-level message that does not contain the word "odd"."""
     pytest.importorskip("av")
-    payload = clipper.encode_h264([an_image(321, 181) for _ in range(5)])
+    payload, written = clipper.encode_h264([an_image(321, 181) for _ in range(5)])
     assert len(payload) > 0
+    assert written == 5
 
 
 def test_encoding_nothing_raises_rather_than_writing_an_empty_file():
@@ -133,6 +135,69 @@ def test_encoding_nothing_raises_rather_than_writing_an_empty_file():
     thing to attach to an incident."""
     with pytest.raises(ValueError, match="nothing to encode"):
         clipper.encode_h264([])
+
+
+def test_the_encoder_consumes_a_generator_without_materialising_it():
+    """**The clip is not built in memory.** 200 frames of 640×360 BGR is 138 MB,
+    and the pipeline container has 1 GiB with ~730 MB already spoken for. The
+    encoder takes an iterable so the caller can decode one frame at a time."""
+    pytest.importorskip("av")
+    produced = 0
+
+    def frames():
+        nonlocal produced
+        for _ in range(12):
+            produced += 1
+            yield an_image()
+
+    payload, written = clipper.encode_h264(frames())
+
+    assert written == 12
+    assert produced == 12, "consumed lazily, not read into a list first"
+    assert len(payload) > 0
+
+
+def test_an_empty_generator_raises_rather_than_writing_an_empty_file():
+    """The generator case of `test_encoding_nothing_raises…` — an emptiness
+    check written as `if not images` passes a generator object, which is always
+    truthy, so it would sail past and produce a zero-frame MP4."""
+    pytest.importorskip("av")
+    with pytest.raises(ValueError, match="nothing to encode"):
+        clipper.encode_h264(img for img in [])
+
+
+# ── decoding the grid ─────────────────────────────────────────────────────────
+
+
+def test_a_held_frame_is_decoded_once_not_once_per_slot():
+    """**The waste this exists to remove.** `resample` repeats a frame across
+    every slot it covers — live, 45 buffered frames became a 200-slot grid and
+    200 decodes. Repeats are always consecutive, so one cached decode covers
+    them all; identity is the proof, since a re-decode returns a new array."""
+    frame = BufferedFrame(at(0), a_jpeg())
+    out = list(clipper.decoded([frame, frame, frame]))
+
+    assert len(out) == 3, "every slot still gets a frame"
+    assert out[0] is out[1] is out[2], "and they are the same decode"
+
+
+def test_distinct_frames_are_decoded_separately():
+    """The cache must not hand the previous frame's pixels to the next one."""
+    out = list(clipper.decoded([BufferedFrame(at(0), a_jpeg()), BufferedFrame(at(1), a_jpeg())]))
+    assert out[0] is not out[1]
+
+
+def test_a_frame_that_will_not_decode_is_skipped_not_fatal():
+    """One corrupt JPEG in a forty-second window must cost that frame, not the
+    clip."""
+    good = BufferedFrame(at(1), a_jpeg())
+    out = list(clipper.decoded([BufferedFrame(at(0), b"not a jpeg"), good]))
+
+    assert len(out) == 1
+
+
+def test_decoding_an_empty_grid_yields_nothing():
+    assert list(clipper.decoded([])) == []
 
 
 # ── resampling ────────────────────────────────────────────────────────────────
@@ -475,3 +540,59 @@ async def test_the_evidence_id_can_be_set_before_the_insert():
         evidence_id=chosen,
     )
     assert record.evidence_id == chosen
+
+
+# ── the clip's full length, from a buffer that is sparse ──────────────────────
+
+
+@pytest.mark.asyncio
+async def test_a_sparse_buffer_still_yields_a_full_length_clip():
+    """**The live defect, as a test.** 23 frames in a 40 s window produced a
+    **37 s** clip — the first 14 slots had nothing to hold, because the frames
+    handed to `resample` began inside the window. The missing three seconds are
+    the opening: the pre-roll.
+
+    `covers()` was right the whole time, which is why `is_partial` said the
+    clip was complete. The buffer had the window; the slice of it did not.
+    """
+    pytest.importorskip("av")
+    buffer = EvidenceBuffer(max_seconds=600.0, sample_fps=5.0)
+    payload = a_jpeg()
+    # 100 s of history at a lifelike 0.6 fps. Two properties matter and both
+    # were got wrong first time. It has to **outlast the window at both ends**,
+    # or `covers()` is legitimately False and the test says nothing about slots.
+    # And the `+ 0.7` offset is load-bearing: without it a frame lands exactly
+    # on the window's start, the lead is never needed, and the test passes
+    # whether extraction asks for one or not — which is precisely what the
+    # mutation run caught.
+    for index in range(63):
+        buffer.add(at(index * 1.6 + 0.7), payload)
+
+    request = a_request()  # onset at 60 s, so the window is 40-80 s
+    store = FakeStore()
+
+    result = await extract(request, buffer, store, pre_seconds=20.0, post_seconds=20.0)
+
+    assert result.source_frames < 30, "the window really is sparse"
+    assert result.clip_frames == 201, "and the clip is still the full 40 s at 5 fps"
+    assert not result.is_partial
+
+
+@pytest.mark.asyncio
+async def test_a_clip_that_comes_out_short_is_marked_partial_even_when_covered():
+    """A second reason to be partial, independent of coverage: frames that will
+    not decode leave gaps `resample` cannot fill. A reviewer must not read a
+    clip seconds shorter than it claims as the whole event."""
+    pytest.importorskip("av")
+    buffer = EvidenceBuffer(max_seconds=600.0, sample_fps=5.0)
+    good, bad = a_jpeg(), b"not a jpeg at all"
+    for index in range(501):
+        # The first half of the window is undecodable.
+        moment = at(index / 5)
+        buffer.add(moment, bad if moment < at(60.0) else good)
+
+    result = await extract(a_request(), buffer, FakeStore(), pre_seconds=20.0, post_seconds=20.0)
+
+    assert buffer.covers(at(40.0), at(80.0)), "the buffer does span the window"
+    assert result.clip_frames < 201
+    assert result.is_partial, "but the clip is short, and that has to be said"
