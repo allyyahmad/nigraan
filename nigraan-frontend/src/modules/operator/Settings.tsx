@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
-import { usePreferences } from "@/contexts/PreferencesContext";
+import { usePreferences } from "@/hooks/usePreferences";
 import { useAlertSound } from "@/hooks/useAlertSound";
 import { Volume2 } from "lucide-react";
 

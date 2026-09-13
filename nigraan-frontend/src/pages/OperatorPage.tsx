@@ -17,7 +17,7 @@ import { DismissReasonSheet, type DismissReason } from "@/modules/operator/Dismi
 import { VerifyConfirmDialog } from "@/modules/operator/VerifyConfirmDialog";
 
 import { toast } from "sonner";
-import { usePreferences } from "@/contexts/PreferencesContext";
+import { usePreferences } from "@/hooks/usePreferences";
 import { useAlertSound } from "@/hooks/useAlertSound";
 import { CommandPalette } from "@/modules/operator/CommandPalette";
 import { useAuth } from "@/contexts/AuthContext";
