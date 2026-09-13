@@ -49,6 +49,7 @@ from app.core.crypto import decrypt_url
 from app.core.log_filter import install as install_log_filter
 from app.db.session import SessionLocal
 from app.evidence.consumer import EvidenceConsumer
+from app.missed.clips import MissedClipConsumer
 from app.models.camera import Camera
 from app.models.zone import Zone
 from app.pipeline.config_channel import watch_config
@@ -64,19 +65,20 @@ from app.pipeline.gatekeeper.bouncer2_person import PersonDetector, build_person
 from app.pipeline.gatekeeper.cascade import Gatekeeper
 from app.pipeline.gatekeeper.metrics import BUCKET_MINUTES, GatekeeperCounters
 from app.pipeline.health import record_status
-from app.pipeline.snapshots import SNAPSHOT_QUALITY, SNAPSHOT_TTL, snapshot_key
+from app.pipeline.snapshots import (
+    HEARTBEAT_INTERVAL,
+    HEARTBEAT_KEY,
+    HEARTBEAT_TTL,
+    SNAPSHOT_QUALITY,
+    SNAPSHOT_TTL,
+    snapshot_key,
+)
 from app.pipeline.stream_reader import StreamConfig, StreamReader
 from app.pipeline.zones.publisher import publish_zone_event
 from app.pipeline.zones.rule_engine import ZoneRuleEngine
 
 log = logging.getLogger(__name__)
 
-#: How often stream health is written to Redis. FR-M02-04 evaluates every 30 s;
-#: publishing at a third of that means a status is never more than a third of an
-#: evaluation period stale, and the key's TTL outlives one missed beat.
-HEARTBEAT_INTERVAL = 10
-HEARTBEAT_TTL = 35
-HEARTBEAT_KEY = "pipeline:health"
 
 #: How long a reader may take to come up before its failure to connect counts as
 #: a coverage loss rather than a slow start.
@@ -346,6 +348,7 @@ class PipelineRunner:
         self._detector: PersonDetector | None = None
         self._tasks: list[asyncio.Task] = []
         self._evidence: EvidenceConsumer | None = None
+        self._missed: MissedClipConsumer | None = None
         self._started_at = time.monotonic()
 
     @property
@@ -387,11 +390,21 @@ class PipelineRunner:
         self._evidence = EvidenceConsumer(
             self._redis, self.buffer_for, session_factory=self._session_factory
         )
+        # FR-M07-08. Hosted here for the same reason as the evidence consumer —
+        # the frames are in this process — but sharing the buffers and the
+        # blurrer rather than building a second of each.
+        self._missed = MissedClipConsumer(
+            self._redis,
+            self.buffer_for,
+            blurrer=self._evidence.blurrer,
+            session_factory=self._session_factory,
+        )
         self._tasks = [
             asyncio.create_task(self._watch_config(), name="pipeline-config-watch"),
             asyncio.create_task(self._flush_metrics(), name="pipeline-metrics-flush"),
             asyncio.create_task(self._heartbeat(), name="pipeline-heartbeat"),
             asyncio.create_task(self._evidence.run(), name="pipeline-evidence"),
+            asyncio.create_task(self._missed.run(), name="pipeline-missed-clips"),
         ]
 
     def _rebalance_buffers(self) -> None:
@@ -441,6 +454,8 @@ class PipelineRunner:
         # nowhere else.
         if self._evidence is not None:
             self._evidence.stop()
+        if self._missed is not None:
+            self._missed.stop()
         for task in self._tasks:
             task.cancel()
         for task in self._tasks:
@@ -548,7 +563,16 @@ class PipelineRunner:
                 "buffer_frames": pipeline.buffer.frames,
             }
             connected += bool(stats.connected)
-        return {"cameras": cameras, "connected": connected, "total": len(self._pipelines)}
+        return {
+            "cameras": cameras,
+            "connected": connected,
+            "total": len(self._pipelines),
+            # When this snapshot was taken. The key's 35 s TTL already bounds
+            # staleness, but a reader deciding *how old is too old* should not
+            # have to infer it from the fact that the key still exists — and
+            # `missed/router.py` judges buffer coverage against this instant.
+            "ts": datetime.now(timezone.utc).isoformat(),
+        }
 
     async def _heartbeat(self) -> None:
         while True:

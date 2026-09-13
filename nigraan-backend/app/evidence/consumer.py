@@ -65,6 +65,17 @@ def _as_str(value) -> str:
     return value.decode() if isinstance(value, bytes) else str(value)
 
 
+#: Distinguishes "no blurrer was supplied, build the default" from "there is
+#: deliberately no blurrer". **`None` cannot do both**, and it is `None` that
+#: carries the privacy meaning: `build_face_blurrer()` returns it when the model
+#: is missing, and every caller treats that as *write nothing public*. A
+#: constructor reading `None` as "build one" makes that state impossible to pass
+#: in — which is how a test asserting the no-blur rule came to exercise a real
+#: blurrer instead, passing locally (no model on that path) and failing in the
+#: container.
+DEFAULT_BLURRER = object()
+
+
 class EvidenceConsumer:
     """Reads `evidence`, cuts the window out of M02's buffers, stores the result."""
 
@@ -74,7 +85,7 @@ class EvidenceConsumer:
         buffers: Callable[[uuid.UUID], EvidenceBuffer | None],
         *,
         store: ObjectStore | None = None,
-        blurrer: FaceBlurrer | None = None,
+        blurrer=DEFAULT_BLURRER,
         consumer_name: str | None = None,
         session_factory: Callable[[], AsyncSession] | None = None,
     ) -> None:
@@ -84,7 +95,7 @@ class EvidenceConsumer:
         # Built once and shared: the graph load is not free, and YuNet's
         # `setInputSize` makes one detector reusable across frame sizes.
         # `None` is a real, handled state — see `app/evidence/faces.py`.
-        self._blurrer = blurrer if blurrer is not None else build_face_blurrer()
+        self._blurrer = build_face_blurrer() if blurrer is DEFAULT_BLURRER else blurrer
         self._name = consumer_name or f"evidence-{os.getpid()}"
         self._session_factory = session_factory or SessionLocal
         self._stopping = asyncio.Event()
@@ -93,6 +104,17 @@ class EvidenceConsumer:
         #: hand a request back to us mid-deferral and we would extract it twice.
         self._in_flight: set[str] = set()
         self._tasks: set[asyncio.Task] = set()
+
+    @property
+    def blurrer(self) -> FaceBlurrer | None:
+        """Shared with the missed-detection consumer.
+
+        One graph per process: `FaceBlurrer` holds a loaded ONNX session and
+        `setInputSize` makes a single instance reusable across frame sizes, so a
+        second would cost memory and buy nothing. `None` is a real state and
+        propagates as one — see `app/evidence/faces.py`.
+        """
+        return self._blurrer
 
     # ── lifecycle ─────────────────────────────────────────────────────────────
 
