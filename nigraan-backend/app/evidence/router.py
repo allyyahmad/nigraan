@@ -1,0 +1,223 @@
+"""Serving evidence, and the audited way past the blur — FR-M05-04/05, 4.5a.
+
+Both requirements were in **no phase table**. Task 4.4 built `ObjectStore` and
+the `evidence_records` row; task 4.5 filled in the blurred copy — and nothing
+anywhere served either of them, so an operator reviewing an incident had no
+route to a clip at all. The storage existed and the door did not.
+
+**Two endpoints, and the difference between them is the privacy story.**
+
+`GET /incidents/{id}/evidence` signs the *blurred* copy and nothing else. If the
+record is not blurred there is simply nothing to sign, which is not an error
+state to be worked around: it is task 4.4's invariant holding.
+
+`POST /incidents/{id}/evidence/unmask` is the only path to the original. It
+requires `SECURITY_COMMAND` or `ADMIN`, requires a reason in words, and
+**commits the audit entry before the URL exists**. That ordering is the
+requirement and it is also the only ordering that survives a crash: an audit row
+for an unmask that failed is a harmless over-record, while a URL handed out
+before the audit committed is an unblurred clip with no trace of who asked.
+
+**`ObjectStore.presign` refuses restricted keys unless the caller says
+`unmask=True`.** This module is the only place in the system that says it, and
+it says it on the line after the commit.
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from datetime import datetime, timedelta, timezone
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth.deps import require_role
+from app.core.config import settings
+from app.db.session import get_db
+from app.evidence.storage import ObjectStore
+from app.models.evidence import EvidenceRecord
+from app.models.incident import Incident
+from app.models.user import User, UserRole
+from app.schemas.evidence import EvidenceOut, UnmaskOut, UnmaskRequest
+from app.utils.audit import audit_log, client_ip
+
+log = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/incidents", tags=["evidence"])
+
+#: Everyone who reviews an incident may watch the blurred clip. A guard may not:
+#: they are dispatched to a place, not shown the footage.
+_VIEWERS = (UserRole.OPERATOR, UserRole.SECURITY_COMMAND, UserRole.ADMIN)
+
+#: FR-M05-05, and deliberately narrower than `_VIEWERS`.
+_UNMASKERS = (UserRole.SECURITY_COMMAND, UserRole.ADMIN)
+
+#: The action string the audit trail is searched on. Fixed by FR-M05-05.
+UNMASK_ACTION = "UNMASK_REQUESTED"
+
+#: One store per process; the SDK pools connections. Presigning is a local
+#: HMAC, so it needs no network — but `get`/`put` do, hence `to_thread` at the
+#: call sites that use them.
+_store = ObjectStore()
+
+
+async def _record_or_404(incident_id: uuid.UUID, db: AsyncSession) -> EvidenceRecord:
+    """The evidence row, with the two "missing" cases kept apart.
+
+    An incident that does not exist and an incident whose clip has not been cut
+    yet are different answers, and a client polling for the second should not be
+    told the first.
+    """
+    incident = (
+        await db.execute(select(Incident.incident_id).where(Incident.incident_id == incident_id))
+    ).scalar_one_or_none()
+    if incident is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found")
+
+    record = (
+        (
+            await db.execute(
+                select(EvidenceRecord)
+                .where(EvidenceRecord.incident_id == incident_id)
+                .order_by(EvidenceRecord.uploaded_at.desc())
+            )
+        )
+        .scalars()
+        .first()
+    )
+    if record is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            # FR-M05-01b defers the cut by a post-roll, so "not yet" is the
+            # normal answer for the first half-minute of an incident's life.
+            detail="No evidence for this incident yet",
+        )
+    return record
+
+
+def _original_alive(record: EvidenceRecord, *, now: datetime | None = None) -> bool:
+    """Whether the unblurred original is still inside its retention window."""
+    if record.original_clip_url is None and not (record.original_keyframe_urls or []):
+        return False
+    if record.original_expires_at is None:
+        return True
+    return record.original_expires_at > (now or datetime.now(timezone.utc))
+
+
+@router.get("/{incident_id}/evidence", response_model=EvidenceOut)
+async def get_evidence(
+    incident_id: uuid.UUID,
+    _user: Annotated[User, Depends(require_role(*_VIEWERS))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> EvidenceOut:
+    """The blurred clip and stills, behind pre-signed URLs (FR-M05-04).
+
+    **Nothing is signed unless the record says it was blurred.** Not because
+    `presign` would refuse — the public keys are not restricted, so it would
+    happily sign them — but because a record that is not blurred has no public
+    keys at all. Asserting it here as well makes the guarantee independent of
+    that: if a future writer ever puts a public key on an unblurred row, this
+    still hands out nothing.
+    """
+    record = await _record_or_404(incident_id, db)
+
+    clip_url: str | None = None
+    keyframe_urls: list[str] = []
+    if record.is_blurred:
+        ttl = timedelta(seconds=settings.EVIDENCE_URL_TTL)
+        if record.clip_url:
+            clip_url = _store.presign(record.clip_url, expires=ttl)
+        keyframe_urls = [_store.presign(key, expires=ttl) for key in record.keyframe_urls or []]
+
+    return EvidenceOut(
+        evidence_id=record.evidence_id,
+        incident_id=record.incident_id,
+        clip_url=clip_url,
+        keyframe_urls=keyframe_urls,
+        is_blurred=record.is_blurred,
+        is_partial=record.is_partial,
+        event_onset_time=record.event_onset_time,
+        uploaded_at=record.uploaded_at,
+        original_expires_at=record.original_expires_at,
+        original_available=_original_alive(record),
+    )
+
+
+@router.post("/{incident_id}/evidence/unmask", response_model=UnmaskOut)
+async def unmask_evidence(
+    incident_id: uuid.UUID,
+    body: UnmaskRequest,
+    request: Request,
+    user: Annotated[User, Depends(require_role(*_UNMASKERS))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> UnmaskOut:
+    """The unblurred original, recorded before it is handed over (FR-M05-05).
+
+    Order of operations, and each step is load-bearing:
+
+    1. Role check — `SECURITY_COMMAND` or `ADMIN`, enforced by the dependency.
+    2. Reason — enforced by the schema's minimum length, so an empty string
+       never reaches the audit log.
+    3. **410 if the original is gone**, with the deletion timestamp rather than
+       a generic error, so a reviewer learns *when* it expired instead of
+       wondering whether they lack permission.
+    4. Audit, **committed**.
+    5. Only then, the URL.
+    """
+    record = await _record_or_404(incident_id, db)
+
+    if not _original_alive(record):
+        # FR-M05-04b deleted it, or there never was one. Both are "gone", and
+        # the requirement asks for the timestamp.
+        raise HTTPException(
+            status_code=status.HTTP_410_GONE,
+            detail={
+                "message": "The unblurred original is no longer retained",
+                "expired_at": (
+                    record.original_expires_at.isoformat() if record.original_expires_at else None
+                ),
+            },
+        )
+
+    await audit_log(
+        db,
+        action=UNMASK_ACTION,
+        user_id=user.user_id,
+        ip_address=client_ip(request),
+        details={
+            "incident_id": str(incident_id),
+            "evidence_id": str(record.evidence_id),
+            "reason": body.reason,
+        },
+    )
+    # **Committed before the URL exists.** `audit_log` only flushes, and a flush
+    # that is never committed is a row nobody will ever find — which would make
+    # this endpoint hand out unblurred footage with no trace, exactly what
+    # FR-M05-05 exists to prevent.
+    await db.commit()
+
+    log.warning(
+        "UNMASK: %s (%s) revealed the original for incident %s — %r",
+        user.email,
+        user.role.value,
+        incident_id,
+        body.reason,
+    )
+
+    # `unmask=True` is said here and nowhere else in the system. Presigning is a
+    # local HMAC — no network — so it does not need a thread.
+    ttl = timedelta(seconds=settings.EVIDENCE_UNMASK_URL_TTL)
+
+    def sign(key: str) -> str:
+        return _store.presign(key, expires=ttl, unmask=True)
+
+    return UnmaskOut(
+        incident_id=incident_id,
+        original_clip_url=sign(record.original_clip_url) if record.original_clip_url else None,
+        original_keyframe_urls=[sign(k) for k in record.original_keyframe_urls or []],
+        expires_in=settings.EVIDENCE_UNMASK_URL_TTL,
+        reason=body.reason,
+    )
