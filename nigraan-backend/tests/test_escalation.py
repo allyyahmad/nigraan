@@ -82,12 +82,21 @@ def test_the_beat_schedule_registers_both_sweeps():
     }
 
 
-def test_the_duty_roster_is_still_a_stub():
-    """Guards the D33 seam. When this fails, the roster landed and
-    `escalate_undispatched` should start assigning instead of flagging."""
+def test_the_duty_roster_has_landed():
+    """**This test used to assert the opposite, and that was the point.**
+
+    It read "the duty roster is still a stub", and said: *when this fails, the
+    roster landed and `escalate_undispatched` should start assigning instead of
+    flagging.* Task 4.8a landed it, this failed, and the sweep now assigns.
+
+    A tripwire is only useful if somebody reverses it when it trips, so the
+    assertion is inverted rather than deleted: a regression that put the stub
+    back would otherwise pass silently, and every CRITICAL would quietly stop at
+    `VERIFIED` again.
+    """
     from app.incidents.duty import DUTY_ROSTER_AVAILABLE
 
-    assert DUTY_ROSTER_AVAILABLE is False
+    assert DUTY_ROSTER_AVAILABLE is True
 
 
 # ── Live ──────────────────────────────────────────────────────────────────────
