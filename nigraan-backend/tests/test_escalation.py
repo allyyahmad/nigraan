@@ -79,6 +79,9 @@ def test_the_beat_schedule_registers_both_sweeps():
         "nigraan.escalate_undispatched",
         # FR-M05-04b, task 4.4b — deletes unblurred originals past 30 days.
         "nigraan.purge_expired_originals",
+        # FR-M06-10, task 4.10 — sends what is owed and replays what a
+        # partition left behind, within the 60 s the requirement allows.
+        "nigraan.drain_notifications",
     }
 
 
