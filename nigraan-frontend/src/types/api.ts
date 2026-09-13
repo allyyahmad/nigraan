@@ -221,6 +221,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/coverage/gaps": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Coverage Gaps
+     * @description Gaps overlapping a window, and the arithmetic that answers the question.
+     *
+     *     `until` defaults to now, which is the common case: "have we been blind since
+     *     the incident?"
+     */
+    get: operations["coverage_gaps_api_v1_coverage_gaps_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/zones": {
     parameters: {
       query?: never;
@@ -292,6 +315,207 @@ export interface paths {
      *     configurations and looks like neither.
      */
     get: operations["gatekeeper_funnel_api_v1_analytics_gatekeeper_funnel_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/incidents/{incident_id}/evidence": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Evidence
+     * @description The blurred clip and stills, behind pre-signed URLs (FR-M05-04).
+     *
+     *     **Nothing is signed unless the record says it was blurred.** Not because
+     *     `presign` would refuse — the public keys are not restricted, so it would
+     *     happily sign them — but because a record that is not blurred has no public
+     *     keys at all. Asserting it here as well makes the guarantee independent of
+     *     that: if a future writer ever puts a public key on an unblurred row, this
+     *     still hands out nothing.
+     */
+    get: operations["get_evidence_api_v1_incidents__incident_id__evidence_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/incidents/{incident_id}/evidence/unmask": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Unmask Evidence
+     * @description The unblurred original, recorded before it is handed over (FR-M05-05).
+     *
+     *     Order of operations, and each step is load-bearing:
+     *
+     *     1. Role check — `SECURITY_COMMAND` or `ADMIN`, enforced by the dependency.
+     *     2. Reason — enforced by the schema's minimum length, so an empty string
+     *        never reaches the audit log.
+     *     3. **410 if the original is gone**, with the deletion timestamp rather than
+     *        a generic error, so a reviewer learns *when* it expired instead of
+     *        wondering whether they lack permission.
+     *     4. Audit, **committed**.
+     *     5. Only then, the URL.
+     */
+    post: operations["unmask_evidence_api_v1_incidents__incident_id__evidence_unmask_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/missed-detections": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Missed Detections
+     * @description Newest first — what the system has been told it missed.
+     */
+    get: operations["list_missed_detections_api_v1_missed_detections_get"];
+    put?: never;
+    /**
+     * Report Missed Detection
+     * @description Record a real event the system did not alert on, and ask for its clip.
+     */
+    post: operations["report_missed_detection_api_v1_missed_detections_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/missed-detections/{missed_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Missed Detection
+     * @description One report — what a client polls while the clip is being cut.
+     */
+    get: operations["get_missed_detection_api_v1_missed_detections__missed_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/guards/me/duty": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * My Duty
+     * @description A guard's own shift state. Anyone may ask about themselves.
+     */
+    get: operations["my_duty_api_v1_guards_me_duty_get"];
+    put?: never;
+    /**
+     * Set My Duty
+     * @description Go on or off shift — FR-M11-03's toggle.
+     *
+     *     Going **off** duty clears the stored position. A guard who has finished
+     *     their shift should not still be a dot on a map, and a stale fix left behind
+     *     is exactly the kind of thing that ranks somebody "nearest" an hour after
+     *     they went home.
+     */
+    post: operations["set_my_duty_api_v1_guards_me_duty_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/guards/me/location": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Report My Location
+     * @description A GPS ping — FR-M08-02, every 30 seconds while on duty.
+     *
+     *     **Refused off duty**, and that is a privacy position rather than a
+     *     validation nicety: a guard who has gone home is not being tracked by this
+     *     system, and the surest way to guarantee that is to have nowhere to put the
+     *     reading.
+     */
+    post: operations["report_my_location_api_v1_guards_me_location_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/guards/on-duty": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Guards On Duty
+     * @description FR-M08-02's badges: everyone on shift, with how old their fix is.
+     */
+    get: operations["guards_on_duty_api_v1_guards_on_duty_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/guards/nearest": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Nearest Guard
+     * @description FR-M08-04 and FR-M07-16's pre-selection, with the full ranking behind it.
+     *
+     *     The whole list comes back, not just the winner: FR-M08-04 says the operator
+     *     "may override", and an override is a choice between people rather than a
+     *     free-text box. `by_distance` says whether the ordering was a measurement —
+     *     an operator overriding a guess deserves to know it was one.
+     */
+    get: operations["nearest_guard_api_v1_guards_nearest_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -396,6 +620,68 @@ export interface components {
      */
     CameraStatus: "HEALTHY" | "DEGRADED" | "OFFLINE";
     /**
+     * CoverageAnswer
+     * @description The answer to "were we blind here?" for one window.
+     *
+     *     Deliberately more than a list. The question is asked while reviewing an
+     *     incident — "was the adjacent camera dark when this happened?" — and a bare
+     *     array makes the reader do the arithmetic that decides it.
+     */
+    CoverageAnswer: {
+      /**
+       * Window Start
+       * Format: date-time
+       */
+      window_start: string;
+      /**
+       * Window End
+       * Format: date-time
+       */
+      window_end: string;
+      /** Camera Id */
+      camera_id: string | null;
+      /** Blind */
+      blind: boolean;
+      /** Blind Seconds */
+      blind_seconds: number;
+      /** Ongoing */
+      ongoing: number;
+      /** Gaps */
+      gaps: components["schemas"]["CoverageGapOut"][];
+    };
+    /**
+     * CoverageGapOut
+     * @description One period during which a camera was not watching at full rate.
+     *
+     *     `gap_end` is null while the gap is still open, which is the state an
+     *     operator most needs to see — "we are blind *now*" rather than "we were".
+     */
+    CoverageGapOut: {
+      /**
+       * Gap Id
+       * Format: uuid
+       */
+      gap_id: string;
+      /**
+       * Camera Id
+       * Format: uuid
+       */
+      camera_id: string;
+      /**
+       * Gap Start
+       * Format: date-time
+       */
+      gap_start: string;
+      /** Gap End */
+      gap_end: string | null;
+      cause: components["schemas"]["GapCause"];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /**
      * CrimeClass
      * @description What an incident is about — from three different places.
      *
@@ -426,6 +712,111 @@ export interface components {
      * @enum {string}
      */
     DismissalReason: "FRIENDS_PLAYFUL" | "CAMERA_ARTEFACT" | "ANIMAL_VEHICLE" | "LOW_VIDEO_QUALITY" | "OTHER";
+    /**
+     * DutyState
+     * @description A guard's own view of their shift.
+     */
+    DutyState: {
+      /**
+       * User Id
+       * Format: uuid
+       */
+      user_id: string;
+      /** Full Name */
+      full_name: string;
+      duty_status: components["schemas"]["DutyStatus"];
+      /** Duty Changed At */
+      duty_changed_at?: string | null;
+      /** Last Lat */
+      last_lat?: number | null;
+      /** Last Lng */
+      last_lng?: number | null;
+      /** Last Position At */
+      last_position_at?: string | null;
+      /**
+       * Position Fresh
+       * @default false
+       */
+      position_fresh: boolean;
+    };
+    /**
+     * DutyStatus
+     * @description Where a guard is in their shift — FR-M11-03, closing drift item **D33**.
+     *
+     *     **Three states, not a boolean**, because FR-M11-03's toggle has three and
+     *     the middle one carries real dispatch meaning: `ON_SCENE` is a guard who is
+     *     on shift *and already at an incident*. Collapsing that into "on duty" is how
+     *     the second alert of the night gets sent to the person handling the first.
+     *
+     *     FR-M11-05 says "a guard already handling an incident must be able to
+     *     decline", so `ON_SCENE` is not excluded from assignment outright — it is
+     *     ranked below `ON_DUTY`. Being offered work you can refuse is the
+     *     requirement; being the *default* pick while someone free stands idle is not.
+     * @enum {string}
+     */
+    DutyStatus: "OFF_DUTY" | "ON_DUTY" | "ON_SCENE";
+    /**
+     * DutyUpdate
+     * @description What a guard sends when they go on or off shift.
+     *
+     *     **No `guard_id`.** The mock the guard app is written against has one, and
+     *     task 4.9 is scheduled to stop sending it — a body-supplied identity would
+     *     let any guard put another on duty, or take them off it mid-incident. The
+     *     server reads the subject from the token.
+     */
+    DutyUpdate: {
+      status: components["schemas"]["DutyStatus"];
+      /** Lat */
+      lat?: number | null;
+      /** Lng */
+      lng?: number | null;
+    };
+    /**
+     * EvidenceOut
+     * @description The operator-facing view of one incident's evidence.
+     *
+     *     `clip_url` and `keyframe_urls` are **pre-signed and time-limited**
+     *     (FR-M05-04), not storage keys — a caller cannot keep one and come back
+     *     tomorrow.
+     *
+     *     They are `None`/empty whenever `is_blurred` is false, and that is the
+     *     invariant rather than an accident of the data: an unblurred record has no
+     *     operator-facing object, so there is nothing to sign.
+     */
+    EvidenceOut: {
+      /**
+       * Evidence Id
+       * Format: uuid
+       */
+      evidence_id: string;
+      /**
+       * Incident Id
+       * Format: uuid
+       */
+      incident_id: string;
+      /** Clip Url */
+      clip_url?: string | null;
+      /** Keyframe Urls */
+      keyframe_urls?: string[];
+      /** Is Blurred */
+      is_blurred: boolean;
+      /** Is Partial */
+      is_partial: boolean;
+      /** Event Onset Time */
+      event_onset_time?: string | null;
+      /**
+       * Uploaded At
+       * Format: date-time
+       */
+      uploaded_at: string;
+      /** Original Expires At */
+      original_expires_at?: string | null;
+      /**
+       * Original Available
+       * @default false
+       */
+      original_available: boolean;
+    };
     /** FunnelResponse */
     FunnelResponse: {
       /** Window Hours */
@@ -457,6 +848,16 @@ export interface components {
       pass_rate: number;
     };
     /**
+     * GapCause
+     * @description Why coverage was lost.
+     *
+     *     The distinction matters when reading a gap back: DISABLED was a decision
+     *     somebody made, the other two were failures. An operator asking "were we
+     *     blind here?" is owed that difference.
+     * @enum {string}
+     */
+    GapCause: "OFFLINE" | "DEGRADED" | "DISABLED";
+    /**
      * GatekeeperStage
      * @description The stages of the cascade, in the order frames meet them.
      *
@@ -471,6 +872,35 @@ export interface components {
      * @enum {string}
      */
     GatekeeperStage: "FRAME_SKIP" | "MOTION" | "PERSON" | "CHAOS" | "TIER1" | "TIER2";
+    /**
+     * GuardOnDuty
+     * @description What M08 draws on the map — FR-M08-02's badges.
+     */
+    GuardOnDuty: {
+      /**
+       * User Id
+       * Format: uuid
+       */
+      user_id: string;
+      /** Full Name */
+      full_name: string;
+      /** Badge Number */
+      badge_number?: string | null;
+      duty_status: components["schemas"]["DutyStatus"];
+      /** Lat */
+      lat?: number | null;
+      /** Lng */
+      lng?: number | null;
+      /** Last Position At */
+      last_position_at?: string | null;
+      /**
+       * Position Fresh
+       * @default false
+       */
+      position_fresh: boolean;
+      /** Position Age Seconds */
+      position_age_seconds?: number | null;
+    };
     /**
      * GuardOutcome
      * @description What the guard actually found.
@@ -720,6 +1150,100 @@ export interface components {
       /** Password */
       password: string;
     };
+    /**
+     * MissedDetectionCreate
+     * @description FR-M07-08: camera, approximate time (defaulting to now), and class.
+     */
+    MissedDetectionCreate: {
+      /**
+       * Camera Id
+       * Format: uuid
+       */
+      camera_id: string;
+      /** Event Ts */
+      event_ts?: string | null;
+      crime_class: components["schemas"]["CrimeClass"];
+    };
+    /** MissedDetectionOut */
+    MissedDetectionOut: {
+      /**
+       * Missed Id
+       * Format: uuid
+       */
+      missed_id: string;
+      /**
+       * Camera Id
+       * Format: uuid
+       */
+      camera_id: string;
+      /**
+       * User Id
+       * Format: uuid
+       */
+      user_id: string;
+      /**
+       * Event Ts
+       * Format: date-time
+       */
+      event_ts: string;
+      crime_class: components["schemas"]["CrimeClass"];
+      /**
+       * Reported At
+       * Format: date-time
+       */
+      reported_at: string;
+      /** Clip Url */
+      clip_url?: string | null;
+      /**
+       * Exported
+       * @default false
+       */
+      exported: boolean;
+      /**
+       * Clip Expected
+       * @default false
+       */
+      clip_expected: boolean;
+    };
+    /** MissedDetectionPage */
+    MissedDetectionPage: {
+      /** Items */
+      items?: components["schemas"]["MissedDetectionOut"][];
+      /** Total */
+      total: number;
+    };
+    /**
+     * NearestGuard
+     * @description FR-M08-04 / FR-M07-16's pre-selection, with its own caveat attached.
+     */
+    NearestGuard: {
+      /**
+       * User Id
+       * Format: uuid
+       */
+      user_id: string;
+      /** Full Name */
+      full_name: string;
+      duty_status: components["schemas"]["DutyStatus"];
+      /** Metres */
+      metres?: number | null;
+      /**
+       * By Distance
+       * @default false
+       */
+      by_distance: boolean;
+    };
+    /** NearestGuardResponse */
+    NearestGuardResponse: {
+      /**
+       * Camera Id
+       * Format: uuid
+       */
+      camera_id: string;
+      nearest?: components["schemas"]["NearestGuard"] | null;
+      /** Candidates */
+      candidates?: components["schemas"]["NearestGuard"][];
+    };
     /** PaginatedIncidents */
     PaginatedIncidents: {
       /** Total */
@@ -730,6 +1254,16 @@ export interface components {
       page_size: number;
       /** Items */
       items: components["schemas"]["IncidentOut"][];
+    };
+    /**
+     * PositionUpdate
+     * @description A GPS ping. FR-M08-02 expects one every 30 seconds while on duty.
+     */
+    PositionUpdate: {
+      /** Lat */
+      lat: number;
+      /** Lng */
+      lng: number;
     };
     /** RefreshRequest */
     RefreshRequest: {
@@ -790,6 +1324,44 @@ export interface components {
       client_action_id?: string | null;
       /** Notes */
       notes?: string | null;
+    };
+    /**
+     * UnmaskOut
+     * @description The unblurred original, behind a shorter-lived URL than the public copy.
+     *
+     *     **Shorter on purpose.** FR-M05-04b already establishes that the original is
+     *     the larger liability — it expires in 30 days against the blurred copy's 90.
+     *     The same reasoning applies to the link: a URL that outlives the review it
+     *     was requested for is an unaudited second copy.
+     */
+    UnmaskOut: {
+      /**
+       * Incident Id
+       * Format: uuid
+       */
+      incident_id: string;
+      /** Original Clip Url */
+      original_clip_url?: string | null;
+      /** Original Keyframe Urls */
+      original_keyframe_urls?: string[];
+      /** Expires In */
+      expires_in: number;
+      /** Reason */
+      reason: string;
+    };
+    /**
+     * UnmaskRequest
+     * @description FR-M05-05's "stated reason", which is the whole point of the endpoint.
+     *
+     *     **A minimum length, because "a stated reason" is not a checkbox.** The audit
+     *     entry exists so a committee can later ask why a bystander's face was
+     *     revealed; `"x"` satisfies a non-empty check and answers nothing. Ten
+     *     characters is roughly "CCTV review" — low enough not to obstruct a
+     *     legitimate request, high enough that the field cannot be clicked through.
+     */
+    UnmaskRequest: {
+      /** Reason */
+      reason: string;
     };
     /** UserOut */
     UserOut: {
@@ -1302,6 +1874,40 @@ export interface operations {
       };
     };
   };
+  coverage_gaps_api_v1_coverage_gaps_get: {
+    parameters: {
+      query: {
+        since: string;
+        until?: string | null;
+        camera_id?: string | null;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CoverageAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   list_zones_api_v1_zones_get: {
     parameters: {
       query?: {
@@ -1483,6 +2089,306 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["FunnelResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_evidence_api_v1_incidents__incident_id__evidence_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        incident_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvidenceOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  unmask_evidence_api_v1_incidents__incident_id__evidence_unmask_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        incident_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UnmaskRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnmaskOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_missed_detections_api_v1_missed_detections_get: {
+    parameters: {
+      query?: {
+        camera_id?: string | null;
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MissedDetectionPage"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  report_missed_detection_api_v1_missed_detections_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["MissedDetectionCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MissedDetectionOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_missed_detection_api_v1_missed_detections__missed_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        missed_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MissedDetectionOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  my_duty_api_v1_guards_me_duty_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DutyState"];
+        };
+      };
+    };
+  };
+  set_my_duty_api_v1_guards_me_duty_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DutyUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DutyState"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  report_my_location_api_v1_guards_me_location_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PositionUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DutyState"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  guards_on_duty_api_v1_guards_on_duty_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GuardOnDuty"][];
+        };
+      };
+    };
+  };
+  nearest_guard_api_v1_guards_nearest_get: {
+    parameters: {
+      query: {
+        camera_id: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NearestGuardResponse"];
         };
       };
       /** @description Validation Error */

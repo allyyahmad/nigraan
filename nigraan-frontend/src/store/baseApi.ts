@@ -117,6 +117,8 @@ export const baseApi = createApi({
     "Trail",
     "Zone",
     "Funnel",
+    // FR-M08-02's on-duty badges and FR-M08-04's nearest-guard pre-selection.
+    "Guard",
   ],
   endpoints: () => ({}),
 });
