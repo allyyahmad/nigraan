@@ -36,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.db.session import SessionLocal
 from app.evidence.extractor import ExtractionResult, extract, persist
+from app.evidence.faces import FaceBlurrer, build_face_blurrer
 from app.evidence.requests import GROUP, STREAM, ExtractionRequest
 from app.evidence.storage import ObjectStore
 from app.pipeline.evidence_buffer import EvidenceBuffer
@@ -73,12 +74,17 @@ class EvidenceConsumer:
         buffers: Callable[[uuid.UUID], EvidenceBuffer | None],
         *,
         store: ObjectStore | None = None,
+        blurrer: FaceBlurrer | None = None,
         consumer_name: str | None = None,
         session_factory: Callable[[], AsyncSession] | None = None,
     ) -> None:
         self._redis = redis
         self._buffers = buffers
         self._store = store or ObjectStore()
+        # Built once and shared: the graph load is not free, and YuNet's
+        # `setInputSize` makes one detector reusable across frame sizes.
+        # `None` is a real, handled state — see `app/evidence/faces.py`.
+        self._blurrer = blurrer if blurrer is not None else build_face_blurrer()
         self._name = consumer_name or f"evidence-{os.getpid()}"
         self._session_factory = session_factory or SessionLocal
         self._stopping = asyncio.Event()
@@ -238,18 +244,29 @@ class EvidenceConsumer:
                 return
 
             async with self._gate:
-                result = await extract(request, buffer, self._store)
+                # Measured *after* the semaphore, which is the point: the gap
+                # between this request becoming due and the work starting is
+                # time spent queued behind other extractions. That is FR-M05-07's
+                # "burst load", and it is the only place in the system that
+                # knows it.
+                lateness = (datetime.now(timezone.utc) - request.not_before).total_seconds()
+                result = await extract(
+                    request, buffer, self._store, blurrer=self._blurrer, lateness=lateness
+                )
 
             await self._record(message_id, request, result)
             log.info(
                 "incident %s: evidence stored in %.1f s — %d buffered frames, "
-                "%d in the clip, %d keyframes%s",
+                "%d in the clip, %d keyframes; %s, %d face(s) blurred%s",
                 request.incident_id,
                 result.elapsed,
                 result.source_frames,
                 result.clip_frames,
                 len(result.keyframe_keys),
-                " [PARTIAL]" if result.is_partial else "",
+                "public copy written" if result.is_blurred else "RESTRICTED ONLY",
+                result.faces_blurred,
+                ("" if not result.is_partial else " [PARTIAL]")
+                + ("" if not result.degraded else " [DEGRADED]"),
             )
         except asyncio.CancelledError:
             # Do *not* ack: the entry stays pending and is reclaimed after the
