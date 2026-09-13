@@ -30,6 +30,7 @@ from minio import Minio
 
 from app.core.config import settings
 from app.evidence.router import UNMASK_ACTION, _original_alive
+from app.models.evidence import EvidenceRecord
 
 E2E_URL = os.environ.get("NIGRAAN_E2E_URL", "http://api:8000/api/v1")
 PASSWORD = "nigraan-dev-1234"  # noqa: S105 — the seeded development password
@@ -154,13 +155,26 @@ async def _latest_unmask(reason: str):
 # ── the pure part ─────────────────────────────────────────────────────────────
 
 
-class Row:
-    """Just enough of an `EvidenceRecord` for the retention arithmetic."""
+def Row(clip="restricted/i/original.mp4", stills=None, expires=None, deleted=None):
+    """An `EvidenceRecord`, not a stand-in for one.
 
-    def __init__(self, clip="restricted/i/original.mp4", stills=None, expires=None):
-        self.original_clip_url = clip
-        self.original_keyframe_urls = stills
-        self.original_expires_at = expires
+    **This was a hand-rolled double and it broke the moment the model grew a
+    column.** Task 4.4b added `original_deleted_at`; six tests here failed with
+    `AttributeError` on a class that had quietly stopped resembling the thing it
+    represented. Constructing the real model costs nothing — it is a plain
+    SQLAlchemy object until something asks a database about it — and it cannot
+    drift.
+    """
+    return EvidenceRecord(
+        evidence_id=uuid.uuid4(),
+        incident_id=uuid.uuid4(),
+        original_clip_url=clip,
+        original_keyframe_urls=stills,
+        original_expires_at=expires,
+        original_deleted_at=deleted,
+        is_blurred=True,
+        is_partial=False,
+    )
 
 
 NOW = datetime(2026, 9, 13, 12, 0, tzinfo=timezone.utc)

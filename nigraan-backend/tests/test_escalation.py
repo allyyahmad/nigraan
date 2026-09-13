@@ -64,11 +64,22 @@ def test_the_sweep_runs_finer_than_the_deadlines():
 
 
 def test_the_beat_schedule_registers_both_sweeps():
-    """A timer nothing schedules is a requirement nothing implements."""
+    """A timer nothing schedules is a requirement nothing implements.
+
+    **Deliberately exhaustive.** Asserting the whole set means a task quietly
+    dropped from `beat_schedule` fails here rather than being discovered when
+    nobody is escalated for a week — and it costs one line whenever a new timer
+    is genuinely added, which is a fair trade for a schedule this small.
+    """
     from app.tasks.celery_app import celery_app
 
     tasks = {e["task"] for e in celery_app.conf.beat_schedule.values()}
-    assert tasks == {"nigraan.escalate_unattended", "nigraan.escalate_undispatched"}
+    assert tasks == {
+        "nigraan.escalate_unattended",
+        "nigraan.escalate_undispatched",
+        # FR-M05-04b, task 4.4b — deletes unblurred originals past 30 days.
+        "nigraan.purge_expired_originals",
+    }
 
 
 def test_the_duty_roster_is_still_a_stub():
