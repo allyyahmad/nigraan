@@ -29,6 +29,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from app.core.config import settings
 from app.evidence.retention import DELETION_ACTION, keys_of, purge_record
 from app.evidence.router import _never_had_an_original, _original_alive
 from app.models.evidence import EvidenceRecord
@@ -253,3 +254,179 @@ def test_a_deletion_mark_overrides_everything_else_on_the_row():
     )
     assert contradictory.original_clip_url is not None, "the row still names objects"
     assert not _original_alive(contradictory, now=NOW), "and they are gone regardless"
+
+
+# ── FR-M05-08: the blurred copies expire too, by a different mechanism ────────
+
+
+def test_the_lifecycle_covers_the_public_prefix_only():
+    """**The omission is the design.** A bucket lifecycle deletes silently. For
+    the blurred copies that is exactly right. For `restricted/` it would violate
+    FR-M05-04b, which requires that destroying unblurred footage **be logged** —
+    and would give the bucket a second, quieter way to remove the same objects
+    the audited sweep is accounting for.
+    """
+    from app.evidence import storage
+
+    store = object.__new__(storage.ObjectStore)
+    store.bucket = "nigraan"
+    captured: dict = {}
+
+    class FakeClient:
+        def get_bucket_lifecycle(self, bucket):
+            return None
+
+        def set_bucket_lifecycle(self, bucket, config):
+            captured["rules"] = config.rules
+
+    store._client = FakeClient()
+    assert store.ensure_lifecycle() is True
+
+    (rule,) = captured["rules"]
+    assert rule.rule_filter.prefix == f"{storage.PUBLIC_PREFIX}/"
+    assert storage.RESTRICTED_PREFIX not in rule.rule_filter.prefix
+    assert rule.expiration.days == settings.EVIDENCE_RETENTION_DAYS
+
+
+def test_the_lifecycle_is_not_rewritten_when_it_already_matches():
+    """A restart must not rewrite the bucket's configuration, so that the log
+    line means "this changed" rather than "this ran"."""
+    from minio.commonconfig import ENABLED, Filter
+    from minio.lifecycleconfig import Expiration, LifecycleConfig, Rule
+
+    from app.evidence import storage
+
+    existing = LifecycleConfig(
+        [
+            Rule(
+                ENABLED,
+                rule_filter=Filter(prefix=f"{storage.PUBLIC_PREFIX}/"),
+                rule_id=storage.LIFECYCLE_RULE_ID,
+                expiration=Expiration(days=settings.EVIDENCE_RETENTION_DAYS),
+            )
+        ]
+    )
+
+    class FakeClient:
+        def get_bucket_lifecycle(self, bucket):
+            return existing
+
+        def set_bucket_lifecycle(self, bucket, config):  # pragma: no cover
+            raise AssertionError("an unchanged lifecycle must not be rewritten")
+
+    store = object.__new__(storage.ObjectStore)
+    store.bucket = "nigraan"
+    store._client = FakeClient()
+
+    assert store.ensure_lifecycle() is False
+
+
+def test_a_lifecycle_with_the_wrong_horizon_is_replaced():
+    """A rule left behind by an earlier policy is worse than none: it looks
+    configured and expires evidence on somebody else's schedule."""
+    from minio.commonconfig import ENABLED, Filter
+    from minio.lifecycleconfig import Expiration, LifecycleConfig, Rule
+
+    from app.evidence import storage
+
+    stale = LifecycleConfig(
+        [
+            Rule(
+                ENABLED,
+                rule_filter=Filter(prefix=f"{storage.PUBLIC_PREFIX}/"),
+                rule_id=storage.LIFECYCLE_RULE_ID,
+                expiration=Expiration(days=7),
+            )
+        ]
+    )
+    written: dict = {}
+
+    class FakeClient:
+        def get_bucket_lifecycle(self, bucket):
+            return stale
+
+        def set_bucket_lifecycle(self, bucket, config):
+            written["days"] = config.rules[0].expiration.days
+
+    store = object.__new__(storage.ObjectStore)
+    store.bucket = "nigraan"
+    store._client = FakeClient()
+
+    assert store.ensure_lifecycle() is True
+    assert written["days"] == settings.EVIDENCE_RETENTION_DAYS
+
+
+def test_a_disabled_rule_is_replaced_rather_than_accepted():
+    """**The quietest way for FR-M05-08 to be false.** A rule with the right id,
+    the right prefix and the right horizon, switched off: `get_bucket_lifecycle`
+    returns it, every field matches, and nothing ever expires. Someone
+    inspecting the bucket sees a 90-day policy and believes it.
+    """
+    from minio.commonconfig import DISABLED, Filter
+    from minio.lifecycleconfig import Expiration, LifecycleConfig, Rule
+
+    from app.evidence import storage
+
+    switched_off = LifecycleConfig(
+        [
+            Rule(
+                DISABLED,
+                rule_filter=Filter(prefix=f"{storage.PUBLIC_PREFIX}/"),
+                rule_id=storage.LIFECYCLE_RULE_ID,
+                expiration=Expiration(days=settings.EVIDENCE_RETENTION_DAYS),
+            )
+        ]
+    )
+    written: dict = {}
+
+    class FakeClient:
+        def get_bucket_lifecycle(self, bucket):
+            return switched_off
+
+        def set_bucket_lifecycle(self, bucket, config):
+            written["status"] = config.rules[0].status
+
+    store = object.__new__(storage.ObjectStore)
+    store.bucket = "nigraan"
+    store._client = FakeClient()
+
+    assert store.ensure_lifecycle() is True
+    assert written["status"] == "Enabled"
+
+
+def test_an_unfiltered_rule_is_replaced_not_trusted():
+    """**A rule with no filter applies to the whole bucket** — including
+    `restricted/`, whose unblurred originals would then be deleted silently by
+    storage while the audited sweep believed it was the only thing removing
+    them. Accepting such a rule as "already configured" is the worst outcome,
+    because it leaves it in place.
+    """
+    from minio.commonconfig import ENABLED
+    from minio.lifecycleconfig import Expiration, LifecycleConfig, Rule
+
+    from app.evidence import storage
+
+    whole_bucket = LifecycleConfig(
+        [
+            Rule(
+                ENABLED,
+                rule_id=storage.LIFECYCLE_RULE_ID,
+                expiration=Expiration(days=settings.EVIDENCE_RETENTION_DAYS),
+            )
+        ]
+    )
+    written: dict = {}
+
+    class FakeClient:
+        def get_bucket_lifecycle(self, bucket):
+            return whole_bucket
+
+        def set_bucket_lifecycle(self, bucket, config):
+            written["prefix"] = config.rules[0].rule_filter.prefix
+
+    store = object.__new__(storage.ObjectStore)
+    store.bucket = "nigraan"
+    store._client = FakeClient()
+
+    assert store.ensure_lifecycle() is True, "an unfiltered rule must not pass as a match"
+    assert written["prefix"] == f"{storage.PUBLIC_PREFIX}/"
