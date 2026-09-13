@@ -100,11 +100,34 @@ async def _record_or_404(incident_id: uuid.UUID, db: AsyncSession) -> EvidenceRe
 
 def _original_alive(record: EvidenceRecord, *, now: datetime | None = None) -> bool:
     """Whether the unblurred original is still inside its retention window."""
+    if record.original_deleted_at is not None:
+        return False
     if record.original_clip_url is None and not (record.original_keyframe_urls or []):
         return False
     if record.original_expires_at is None:
         return True
     return record.original_expires_at > (now or datetime.now(timezone.utc))
+
+
+def _never_had_an_original(record: EvidenceRecord) -> bool:
+    """No original was ever produced, as against one that was and is gone.
+
+    **The distinction a reviewer must not be denied.** FR-M05-07 degrades to
+    keyframes-only under load, and a buffer that held nothing produces a row
+    with no clip at all — both leave a record that, after the retention sweep
+    nulls its URLs, looks exactly like one whose footage was destroyed on
+    policy. Answering "no longer retained, expired on the 13th" for footage
+    that never existed invents a deletion; answering "never existed" for
+    footage the system destroyed hides one.
+
+    `original_deleted_at` is set only by the sweep, so its absence alongside
+    absent URLs means nothing was ever there.
+    """
+    return (
+        record.original_deleted_at is None
+        and record.original_clip_url is None
+        and not (record.original_keyframe_urls or [])
+    )
 
 
 @router.get("/{incident_id}/evidence", response_model=EvidenceOut)
@@ -169,16 +192,30 @@ async def unmask_evidence(
     """
     record = await _record_or_404(incident_id, db)
 
+    if _never_had_an_original(record):
+        # Not 410: nothing was destroyed, so there is no deletion to report.
+        # An extraction that degraded to stills, or a buffer that held nothing.
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No unblurred original was produced for this incident",
+        )
+
     if not _original_alive(record):
-        # FR-M05-04b deleted it, or there never was one. Both are "gone", and
-        # the requirement asks for the timestamp.
+        # FR-M05-04b removed it. The requirement asks for **the deletion
+        # timestamp**, so report when it actually went, falling back to when it
+        # was due if the sweep has not caught up yet.
+        gone = record.original_deleted_at or record.original_expires_at
         raise HTTPException(
             status_code=status.HTTP_410_GONE,
             detail={
-                "message": "The unblurred original is no longer retained",
+                "message": "The unblurred original was deleted under the retention policy",
+                "deleted_at": record.original_deleted_at.isoformat()
+                if record.original_deleted_at
+                else None,
                 "expired_at": (
                     record.original_expires_at.isoformat() if record.original_expires_at else None
                 ),
+                "gone_since": gone.isoformat() if gone else None,
             },
         )
 

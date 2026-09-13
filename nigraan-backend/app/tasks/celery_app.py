@@ -18,6 +18,7 @@ pool would then add latency to the alert path.
 """
 
 from celery import Celery
+from celery.schedules import crontab
 
 from app.core.config import settings
 
@@ -25,9 +26,9 @@ celery_app = Celery(
     "nigraan",
     broker=settings.REDIS_URL,
     backend=settings.REDIS_URL,
-    # Task modules land here as they are written: app.evidence.tasks (Phase 4),
-    # app.notifications.tasks (Phase 4), app.analytics.tasks (Phase 6).
-    include=["app.tasks.escalation_tasks"],
+    # Task modules land here as they are written: app.notifications.tasks
+    # (task 4.10), app.analytics.tasks (Phase 6).
+    include=["app.tasks.escalation_tasks", "app.tasks.retention_tasks"],
 )
 
 celery_app.conf.update(
@@ -68,6 +69,15 @@ celery_app.conf.beat_schedule = {
     "escalate-undispatched": {
         "task": "nigraan.escalate_undispatched",
         "schedule": float(settings.ESCALATION_SWEEP_SECONDS),
+    },
+    # FR-M05-04b. **Daily, and at an hour nobody is watching cameras.** The
+    # escalation sweeps chase a sixty-second deadline; this one chases thirty
+    # days, so running it more often would only add noise around the one pass
+    # a month that finds anything. 03:30 Asia/Karachi — `celery_app` is
+    # configured in that timezone, which is what a cron entry here means.
+    "purge-expired-originals": {
+        "task": "nigraan.purge_expired_originals",
+        "schedule": crontab(hour=3, minute=30),
     },
 }
 
