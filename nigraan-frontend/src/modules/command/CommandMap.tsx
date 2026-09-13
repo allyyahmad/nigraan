@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { MapContainer, Marker, Popup, TileLayer, Tooltip, useMap } from "react-leaflet";
+import { CircleMarker, MapContainer, Marker, Popup, TileLayer, Tooltip, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 
 import type { GuardOnDuty } from "@/store/api/guardsApi";
@@ -30,6 +30,12 @@ interface Props {
   armedCameraIds: Set<string>;
   selectedIncidentId?: string | null;
   onSelectIncident?: (incident: Incident) => void;
+  /** FR-M08-07's toggle. The density is drawn from `history`, not from the
+   *  live pins: "historical incident density" is a different question from
+   *  "what is happening now", and answering it with the live set would make
+   *  the heatmap brightest wherever nobody has responded yet. */
+  heatmap?: boolean;
+  history?: Incident[];
 }
 
 /** Islamabad, used only when there is nothing at all to fit. */
@@ -75,6 +81,8 @@ export function CommandMap({
   armedCameraIds,
   selectedIncidentId,
   onSelectIncident,
+  heatmap = false,
+  history = [],
 }: Props) {
   const cameraById = useMemo(() => new Map(cameras.map((c) => [c.camera_id, c])), [cameras]);
 
@@ -93,6 +101,18 @@ export function CommandMap({
     for (const list of groups.values()) list.sort(compareUrgency);
     return groups;
   }, [incidents]);
+
+  // FR-M08-07. Counted once per render rather than per circle, and `busiest`
+  // normalises the opacity so a quiet estate is not uniformly pale and a busy
+  // one not uniformly red.
+  const densityByCamera = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const incident of history) {
+      counts.set(incident.camera_id, (counts.get(incident.camera_id) ?? 0) + 1);
+    }
+    return counts;
+  }, [history]);
+  const busiest = useMemo(() => Math.max(1, ...densityByCamera.values()), [densityByCamera]);
 
   const points = useMemo<[number, number][]>(() => {
     const out: [number, number][] = cameras.map((c) => [c.gps_lat, c.gps_lng]);
@@ -118,6 +138,35 @@ export function CommandMap({
         maxZoom={19}
       />
       <FitToData points={points} />
+
+      {/* FR-M08-07's density overlay. Circles rather than a raster heat layer:
+          `leaflet.heat` is another dependency to render eight points, and a
+          blurred gradient over a few hundred metres of estate reads as a smear
+          rather than as a count. Radius grows with the square root of the
+          count so a camera with four times the incidents draws twice as wide —
+          area, which is what the eye actually compares, stays proportional. */}
+      {heatmap &&
+        [...densityByCamera.entries()].map(([cameraId, count]) => {
+          const camera = cameraById.get(cameraId);
+          if (!camera) return null;
+          return (
+            <CircleMarker
+              key={`heat-${cameraId}`}
+              center={[camera.gps_lat, camera.gps_lng]}
+              radius={12 + Math.sqrt(count) * 6}
+              pathOptions={{
+                color: "transparent",
+                fillColor: "#ef4444",
+                fillOpacity: Math.min(0.5, 0.12 + count / (busiest * 2.5)),
+              }}
+              interactive={false}
+            >
+              <Tooltip direction="top">
+                {count} historical {count === 1 ? "incident" : "incidents"} · {camera.name}
+              </Tooltip>
+            </CircleMarker>
+          );
+        })}
 
       {cameras.map((camera) => (
         <Marker

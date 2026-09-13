@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Flame, Search } from "lucide-react";
 import { toast } from "sonner";
 
 import { CommandMap } from "@/modules/command/CommandMap";
@@ -6,6 +7,7 @@ import { DispatchPanel } from "@/modules/command/DispatchPanel";
 import { IncidentDetailTabs } from "@/modules/command/IncidentDetailTabs";
 import { IncidentReport } from "@/modules/command/IncidentReport";
 import { LEGEND } from "@/modules/command/markers";
+import { search } from "@/modules/command/search";
 import { useCamerasQuery } from "@/store/api/camerasApi";
 import { useGuardsOnDutyQuery } from "@/store/api/guardsApi";
 import { useIncidentsQuery, useTransitionMutation } from "@/store/api/incidentsApi";
@@ -43,11 +45,17 @@ export default function CommandPage() {
   );
   const [transition, { isLoading: dispatching }] = useTransitionMutation();
   const [selected, setSelected] = useState<Incident | null>(null);
+  const [heatmap, setHeatmap] = useState(false);
+  const [query, setQuery] = useState("");
 
-  const live = useMemo(
-    () => (incidentPage?.items ?? []).filter((i) => LIVE_STATUSES.has(i.status)),
-    [incidentPage],
-  );
+  const all = useMemo(() => incidentPage?.items ?? [], [incidentPage]);
+  const live = useMemo(() => all.filter((i) => LIVE_STATUSES.has(i.status)), [all]);
+
+  // FR-M08-08. Searched across *everything* loaded, not just the live set: an
+  // operator pasting an id from a radio call is usually asking about something
+  // already resolved or dismissed, and "no results" for an incident that plainly
+  // exists is the worst answer a search can give.
+  const hits = useMemo(() => search(query, all, cameras), [query, all, cameras]);
 
   // Which cameras own an armed zone. See `markers.ts`: this is the honest
   // stand-in for FR-M08-01's zone polygons, which are frame-space and cannot be
@@ -89,6 +97,31 @@ export default function CommandPage() {
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Incident id, camera, or crime type"
+              aria-label="Search incidents"
+              className="w-64 rounded-md border border-border bg-card py-1.5 pl-7 pr-2 text-[12px] focus:border-primary/60 focus:outline-none"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setHeatmap((on) => !on)}
+            aria-pressed={heatmap}
+            className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[12px] transition-colors ${
+              heatmap
+                ? "border-primary/50 bg-primary/[0.08] text-foreground"
+                : "border-border bg-card text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Flame className="h-3.5 w-3.5" /> Heatmap
+          </button>
+        </div>
+
         <ul className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {LEGEND.map((entry) => (
             <li key={entry.status} className="flex items-center gap-1 text-[11px]">
@@ -110,6 +143,8 @@ export default function CommandPage() {
           <CommandMap
             cameras={cameras}
             incidents={live}
+            heatmap={heatmap}
+            history={all}
             guards={guards}
             armedCameraIds={armedCameraIds}
             selectedIncidentId={selected?.incident_id}
@@ -118,6 +153,30 @@ export default function CommandPage() {
         </div>
 
         <aside className="overflow-y-auto rounded-md border border-border bg-card p-3">
+          {query.trim() !== "" && (
+            <div className="mb-3 border-b border-border pb-3">
+              <p className="mb-1.5 text-[11.5px] text-muted-foreground">
+                {hits.length} {hits.length === 1 ? "match" : "matches"} for “{query.trim()}”
+              </p>
+              <ul className="space-y-1">
+                {hits.slice(0, 8).map((hit) => (
+                  <li key={hit.incident.incident_id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelected(hit.incident)}
+                      className="w-full rounded-md px-2 py-1.5 text-left text-[12px] hover:bg-muted/50"
+                    >
+                      {hit.label}
+                      <span className="ml-1 text-[10.5px] text-muted-foreground">
+                        · matched on {hit.reason === "id" ? "id" : hit.reason}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {selected === null ? (
             <p className="text-[12.5px] text-muted-foreground">Select an incident pin to dispatch a guard.</p>
           ) : (
