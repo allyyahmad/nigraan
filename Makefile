@@ -103,8 +103,9 @@ stop:
 # container so torch never touches the host. Checksums in `models/README.md`.
 weights:
 	docker run --rm -v "$(CURDIR)/models:/out" -v "$(CURDIR)/scripts:/scripts:ro" python:3.11-slim sh /scripts/export_person_weights.sh
+	docker run --rm -v "$(CURDIR)/models:/out" -v "$(CURDIR)/scripts:/scripts:ro" python:3.11-slim sh /scripts/fetch_face_weights.sh
 	@echo
-	@echo "Compare the checksums above against models/README.md before trusting the file."
+	@echo "Compare the checksums above against models/README.md before trusting the files."
 
 restart:
 	$(COMPOSE) restart api worker triage beat pipeline

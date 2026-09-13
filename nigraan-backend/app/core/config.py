@@ -199,6 +199,26 @@ class Settings(BaseSettings):
     # and short enough that a link pasted into a group chat stops working.
     EVIDENCE_URL_TTL: int = 900
 
+    # FR-M05-03's face blur, task 4.5. YuNet rather than MediaPipe — see
+    # `app/evidence/faces.py` for why that substitution is forced.
+    FACE_MODEL_PATH: str = "/srv/models/face_detection_yunet_2023mar.onnx"
+    # Detection runs on a copy this wide and the boxes are scaled back up.
+    # Measured on four dedicated cores: 47.9 ms per frame at 640 wide against
+    # 13.9 ms at 320, which is 9.6 s against 2.8 s for one 201-frame clip —
+    # and FR-M05-06's whole budget is 10 s, encoding included.
+    FACE_DETECT_WIDTH: int = 320
+    # Well below YuNet's usual 0.6. FR-M05-03 asks for "a conservative
+    # threshold that prefers over-blurring": a false positive is a smudge on a
+    # wall, a false negative is a bystander's face handed to everyone who can
+    # open the incident.
+    FACE_SCORE_THRESHOLD: float = 0.3
+    # Grow every box by this fraction before blurring. The detector returns the
+    # face; the identity includes the hairline, jaw and ears around it.
+    FACE_BOX_MARGIN: float = 0.25
+    # FR-M05-03's floor, in pixels. The applied sigma scales with the face and
+    # never drops below this.
+    FACE_BLUR_SIGMA: float = 30.0
+
     MINIO_ENDPOINT: str = "localhost:9000"
     MINIO_ACCESS_KEY: str = "minioadmin"
     # MinIO's own well-known dev default. Overridden by docker-compose secrets
