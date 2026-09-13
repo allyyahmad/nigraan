@@ -1,0 +1,181 @@
+"""What a guard is allowed to see and do — FR-M11-03/04/07, task 4.9.
+
+**A guard cannot call `/incidents`, and that is correct.** The listing endpoint
+is gated to OPERATOR, SECURITY_COMMAND and ADMIN: a field guard has no business
+reading the whole estate's incident queue. But FR-M11-03 puts an
+"active-assignment card" on their home screen and FR-M11-04 gives them an
+incident detail view, so they need *their own*. `GET /guards/me/incidents` is
+that, and the filter is not a parameter the client chooses — it is the token.
+
+The guard app has been calling `/incidents/my` against a mock since it was
+written. This is the real thing under a name that matches the rest of the
+first-person surface (`/guards/me/duty`, `/guards/me/location`).
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timezone
+from typing import Annotated
+
+import redis.asyncio as aioredis
+from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth.deps import require_role
+from app.db.session import get_db
+from app.incidents.service import create_incident
+from app.incidents.socketio_emitter import RealtimeEmitter
+from app.incidents.state_machine import transitions_for
+from app.models.incident import (
+    CrimeClass,
+    Incident,
+    IncidentPriority,
+    IncidentSource,
+    IncidentStatus,
+)
+from app.models.panic import PanicAlert, PanicSource
+from app.models.user import User, UserRole
+from app.notifications.service import notify_dispatched
+from app.schemas.guard import GuardIncident, PanicOut, PanicRequest
+from app.utils.redis_client import get_redis
+
+log = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/guards/me", tags=["guards"])
+
+#: Statuses a guard still has something to do about. A resolved incident is
+#: history; their home screen is a work list, not an archive.
+_ACTIVE = (
+    IncidentStatus.DISPATCHED,
+    IncidentStatus.ACKNOWLEDGED,
+    IncidentStatus.ON_SCENE,
+)
+
+
+@router.get("/incidents", response_model=list[GuardIncident])
+async def my_incidents(
+    user: Annotated[User, Depends(require_role(UserRole.FIELD_GUARD))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    active_only: bool = True,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> list[GuardIncident]:
+    """The incidents assigned to *this* guard — FR-M11-03, FR-M11-04.
+
+    **Scoped by the token, never by a parameter.** A `guard_id` in the query
+    string would let any guard read any other's assignments, and the guard app's
+    mock has been passing one since it was written.
+    """
+    query = select(Incident).where(Incident.guard_id == user.user_id)
+    if active_only:
+        query = query.where(Incident.status.in_(_ACTIVE))
+    rows = (
+        (await db.execute(query.order_by(Incident.detection_time.desc()).limit(limit)))
+        .scalars()
+        .all()
+    )
+    out: list[GuardIncident] = []
+    for incident in rows:
+        item = GuardIncident.model_validate(
+            {
+                "incident_id": incident.incident_id,
+                "camera_id": incident.camera_id,
+                "crime_class": incident.crime_class.value,
+                "priority": incident.priority.value,
+                "status": incident.status.value,
+                "source": incident.source.value,
+                "detection_time": incident.detection_time,
+                "guard_id": incident.guard_id,
+                # From the server's table, so the app keeps no copy of its own.
+                "allowed_transitions": [
+                    s.value for s in transitions_for(incident.status, UserRole.FIELD_GUARD)
+                ],
+            }
+        )
+        out.append(item)
+    return out
+
+
+@router.post("/panic", response_model=PanicOut, status_code=status.HTTP_201_CREATED)
+async def panic(
+    body: PanicRequest,
+    user: Annotated[User, Depends(require_role(UserRole.FIELD_GUARD))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    redis: Annotated[aioredis.Redis, Depends(get_redis)],
+) -> PanicOut:
+    """FR-M11-07: a guard calling for help.
+
+    **The alert row is written before the incident**, and if incident creation
+    then fails the row still stands. The fact that somebody pressed the button
+    is the part that must not be lost; the incident is the response to it.
+
+    **The incident is CRITICAL and enters `VERIFIED`** — FR-M06-02a's fast path,
+    with no human asked to confirm that a guard pressing panic meant it. That
+    also auto-dispatches it, and the guard who pressed is **excluded from the
+    candidates**: FR-M11-07a fans this out to *other* guards, and the nearest
+    on-duty guard to a panicking guard is, by construction, themselves.
+
+    Idempotent on `client_action_id`, because FR-M11-08's offline queue replays
+    and a pressed button must not become two CRITICAL incidents.
+    """
+    if body.client_action_id:
+        existing = (
+            await db.execute(
+                select(PanicAlert).where(PanicAlert.client_action_id == body.client_action_id)
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            log.info("panic %s replayed; returning the original", body.client_action_id)
+            return PanicOut.model_validate(existing)
+
+    alert = PanicAlert(
+        user_id=user.user_id,
+        lat=body.lat,
+        lng=body.lng,
+        source=PanicSource.MOBILE,
+        client_action_id=body.client_action_id,
+        ts=datetime.now(timezone.utc),
+    )
+    db.add(alert)
+    await db.flush()
+
+    incident = await create_incident(
+        db,
+        {
+            "camera_id": body.camera_id,
+            "crime_class": CrimeClass.UNCLASSIFIED,
+            # A guard pressed a button. No model ran, and `confidence` is
+            # meaningless here — the same reasoning the zone rule and the
+            # camera-loss event already follow.
+            "confidence": 0.0,
+            "source": IncidentSource.PANIC,
+            "priority": IncidentPriority.CRITICAL,
+            "detection_time": alert.ts,
+        },
+        exclude_guard=user.user_id,
+    )
+    alert.incident_id = incident.incident_id
+    await db.commit()
+    await db.refresh(alert)
+    await db.refresh(incident)
+
+    log.critical(
+        "PANIC: %s (%s) pressed the button at %s,%s — incident %s raised",
+        user.full_name,
+        user.email,
+        body.lat,
+        body.lng,
+        incident.incident_id,
+    )
+
+    # Announced and notified on the same paths everything else uses, so a panic
+    # cannot reach a surface the rest of the system does not.
+    try:
+        await RealtimeEmitter().incident_created(incident)
+        if incident.guard_id is not None:
+            await notify_dispatched(db, redis, incident)
+    except Exception:
+        log.exception("panic incident %s raised but not announced", incident.incident_id)
+
+    return PanicOut.model_validate(alert)

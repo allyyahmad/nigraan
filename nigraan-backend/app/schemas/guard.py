@@ -85,3 +85,54 @@ class NearestGuardResponse(BaseModel):
     camera_id: uuid.UUID
     nearest: NearestGuard | None = None
     candidates: list[NearestGuard] = Field(default_factory=list)
+
+
+class PanicRequest(BaseModel):
+    """FR-M11-07's button press.
+
+    **No `user_id`.** The guard is the token, for the same reason the duty
+    endpoints take none: a body-supplied identity would let anyone raise a
+    CRITICAL incident in somebody else's name.
+    """
+
+    #: Which camera's scene this is nearest to. Required, because an incident
+    #: with no camera cannot be placed on a map, dispatched to, or given
+    #: evidence — and the guard app knows where it is.
+    camera_id: uuid.UUID
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lng: float | None = Field(default=None, ge=-180, le=180)
+    #: FR-M11-08's offline queue replays. One press must not become two
+    #: CRITICAL incidents.
+    client_action_id: str | None = Field(default=None, max_length=255)
+
+
+class PanicOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    panic_id: uuid.UUID
+    user_id: uuid.UUID
+    incident_id: uuid.UUID | None = None
+    lat: float | None = None
+    lng: float | None = None
+    ts: datetime
+
+
+class GuardIncident(BaseModel):
+    """An incident as the guard app needs it — FR-M11-03, FR-M11-04.
+
+    **`allowed_transitions` comes from the server's own state machine**, so the
+    app never keeps a second copy. See `state_machine.transitions_for`: the copy
+    the guard app carried had already lost FR-M06-17's decline path.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    incident_id: uuid.UUID
+    camera_id: uuid.UUID
+    crime_class: str
+    priority: str
+    status: str
+    source: str
+    detection_time: datetime
+    guard_id: uuid.UUID | None = None
+    allowed_transitions: list[str] = Field(default_factory=list)

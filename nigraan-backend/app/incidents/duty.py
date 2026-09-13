@@ -109,9 +109,19 @@ def rank(candidates: list[Candidate]) -> list[Candidate]:
 
 
 async def candidates_for(
-    db: AsyncSession, *, camera_id: uuid.UUID, now: datetime | None = None
+    db: AsyncSession,
+    *,
+    camera_id: uuid.UUID,
+    now: datetime | None = None,
+    exclude: uuid.UUID | None = None,
 ) -> list[Candidate]:
-    """Every assignable guard, ranked. Empty when nobody is on shift."""
+    """Every assignable guard, ranked. Empty when nobody is on shift.
+
+    **`exclude` exists for the panic button.** FR-M11-07a fans a panic alert out
+    to *other* guards, and the nearest on-duty guard to a guard pressing panic
+    is, by construction, themselves. Dispatching somebody to their own alarm is
+    not a response.
+    """
     moment = now or datetime.now(timezone.utc)
 
     camera = (
@@ -125,6 +135,7 @@ async def candidates_for(
                     User.role == UserRole.FIELD_GUARD,
                     User.is_active.is_(True),
                     User.duty_status.in_(_ASSIGNABLE),
+                    *([User.user_id != exclude] if exclude is not None else []),
                 )
             )
         )
@@ -162,6 +173,7 @@ async def find_nearest_on_duty_guard(
     *,
     camera_id: uuid.UUID,
     zone_id: uuid.UUID | None = None,
+    exclude: uuid.UUID | None = None,
 ) -> uuid.UUID | None:
     """The guard who should attend this incident, or `None` if there is none.
 
@@ -169,7 +181,7 @@ async def find_nearest_on_duty_guard(
     exactly the case where nobody is on shift, and it now means that rather than
     "the roster was never built".
     """
-    ranked = await candidates_for(db, camera_id=camera_id)
+    ranked = await candidates_for(db, camera_id=camera_id, exclude=exclude)
     if not ranked:
         log.info(
             "no guard is on shift for camera %s; the incident will be flagged "

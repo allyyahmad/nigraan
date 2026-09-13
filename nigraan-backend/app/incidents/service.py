@@ -18,7 +18,9 @@ from app.models.user import User
 log = logging.getLogger(__name__)
 
 
-async def create_incident(db: AsyncSession, data: dict) -> Incident:
+async def create_incident(
+    db: AsyncSession, data: dict, *, exclude_guard: uuid.UUID | None = None
+) -> Incident:
     """Create an incident and route it by priority (FR-M06-02a, BDR-008).
 
     **Priority decides the path, not just the sort order.** A CRITICAL
@@ -68,13 +70,15 @@ async def create_incident(db: AsyncSession, data: dict) -> Incident:
     incident.status = target
 
     if is_critical:
-        await _dispatch_critical(db, incident)
+        await _dispatch_critical(db, incident, exclude_guard=exclude_guard)
 
     await db.flush()
     return incident
 
 
-async def _dispatch_critical(db: AsyncSession, incident: Incident) -> None:
+async def _dispatch_critical(
+    db: AsyncSession, incident: Incident, *, exclude_guard: uuid.UUID | None = None
+) -> None:
     """FR-M06-02a's immediate dispatch. Silent about nothing.
 
     Split out rather than inlined because the two outcomes are different events
@@ -82,7 +86,7 @@ async def _dispatch_critical(db: AsyncSession, incident: Incident) -> None:
     reads that history.
     """
     guard_id = await find_nearest_on_duty_guard(
-        db, camera_id=incident.camera_id, zone_id=incident.zone_id
+        db, camera_id=incident.camera_id, zone_id=incident.zone_id, exclude=exclude_guard
     )
 
     if guard_id is None:
