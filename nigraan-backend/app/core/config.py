@@ -206,6 +206,13 @@ class Settings(BaseSettings):
     # requested for is an unaudited second copy.
     EVIDENCE_UNMASK_URL_TTL: int = 300
 
+    # FR-M07-08's missed-detection clip, task 4.7. Symmetric around the time
+    # the operator gives, which the requirement calls *approximate* — so the
+    # window is wider than it is precise, and `resample` keeps the timing true
+    # whatever the buffer actually held.
+    MISSED_CLIP_PRE_SECONDS: float = 20.0
+    MISSED_CLIP_POST_SECONDS: float = 20.0
+
     # FR-M05-03's face blur, task 4.5. YuNet rather than MediaPipe — see
     # `app/evidence/faces.py` for why that substitution is forced.
     FACE_MODEL_PATH: str = "/srv/models/face_detection_yunet_2023mar.onnx"
