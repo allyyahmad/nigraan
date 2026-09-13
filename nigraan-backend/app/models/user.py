@@ -81,4 +81,6 @@ class AuditLog(Base):
         nullable=False,
         index=True,
     )
-    details: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    # See `EvidenceRecord.keyframe_urls`: a Python `None` stored as JSON
+    # `null` satisfies `IS NOT NULL`, which makes an absent value look present.
+    details: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
