@@ -15,19 +15,22 @@ first-person surface (`/guards/me/duty`, `/guards/me/location`).
 from __future__ import annotations
 
 import logging
+import uuid
 from datetime import datetime, timezone
 from typing import Annotated
 
 import redis.asyncio as aioredis
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import require_role
 from app.db.session import get_db
+from app.incidents.duty import haversine_metres
 from app.incidents.service import create_incident
 from app.incidents.socketio_emitter import RealtimeEmitter
 from app.incidents.state_machine import transitions_for
+from app.models.camera import Camera
 from app.models.incident import (
     CrimeClass,
     Incident,
@@ -97,6 +100,44 @@ async def my_incidents(
     return out
 
 
+async def _camera_for_panic(
+    db: AsyncSession, user: User, lat: float | None, lng: float | None
+) -> uuid.UUID | None:
+    """Which camera this alarm belongs to.
+
+    **The guard does not choose it.** They are running, or hiding, or holding a
+    phone one-handed; asking them which camera covers this corner of the estate
+    is a question only a map can answer. In order of confidence:
+
+    1. The camera nearest the position they just sent.
+    2. The camera nearest their last stored fix — they were somewhere recently.
+    3. The camera of whatever they are currently assigned to.
+
+    `None` only when all three are empty, which means the system knows nothing
+    about where this guard is and says so rather than picking one at random.
+    """
+    if lat is None or lng is None:
+        lat, lng = user.last_lat, user.last_lng
+
+    if lat is not None and lng is not None:
+        cameras = (
+            (await db.execute(select(Camera).where(Camera.is_active.is_(True)))).scalars().all()
+        )
+        if cameras:
+            nearest = min(cameras, key=lambda c: haversine_metres(lat, lng, c.gps_lat, c.gps_lng))
+            return nearest.camera_id
+
+    assigned = (
+        await db.execute(
+            select(Incident.camera_id)
+            .where(Incident.guard_id == user.user_id, Incident.status.in_(_ACTIVE))
+            .order_by(Incident.detection_time.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    return assigned
+
+
 @router.post("/panic", response_model=PanicOut, status_code=status.HTTP_201_CREATED)
 async def panic(
     body: PanicRequest,
@@ -129,6 +170,16 @@ async def panic(
             log.info("panic %s replayed; returning the original", body.client_action_id)
             return PanicOut.model_validate(existing)
 
+    camera_id = await _camera_for_panic(db, user, body.lat, body.lng)
+    if camera_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                "Cannot place this alert: no position was sent, none is stored for you, "
+                "and you have no active assignment."
+            ),
+        )
+
     alert = PanicAlert(
         user_id=user.user_id,
         lat=body.lat,
@@ -143,7 +194,7 @@ async def panic(
     incident = await create_incident(
         db,
         {
-            "camera_id": body.camera_id,
+            "camera_id": camera_id,
             "crime_class": CrimeClass.UNCLASSIFIED,
             # A guard pressed a button. No model ran, and `confidence` is
             # meaningless here — the same reasoning the zone rule and the

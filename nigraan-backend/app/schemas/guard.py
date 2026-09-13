@@ -95,10 +95,13 @@ class PanicRequest(BaseModel):
     CRITICAL incident in somebody else's name.
     """
 
-    #: Which camera's scene this is nearest to. Required, because an incident
-    #: with no camera cannot be placed on a map, dispatched to, or given
-    #: evidence — and the guard app knows where it is.
-    camera_id: uuid.UUID
+    #: Optional. An incident needs a camera to be mapped, dispatched to and
+    #: given evidence — but **the guard should not have to know which camera
+    #: covers where they are standing**, and making this required is what
+    #: wiring the real app to this endpoint exposed. The server resolves it:
+    #: nearest camera to the position sent, else to the guard's last stored
+    #: fix, else their current assignment's camera.
+    camera_id: uuid.UUID | None = None
     lat: float | None = Field(default=None, ge=-90, le=90)
     lng: float | None = Field(default=None, ge=-180, le=180)
     #: FR-M11-08's offline queue replays. One press must not become two
