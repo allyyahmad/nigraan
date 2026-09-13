@@ -129,14 +129,10 @@ export const MOCK_INCIDENT_EVENTS: IncidentEvent[] = [
   },
 ];
 
-// ─── Mock panic alert structure ───────────────────────────────────────────────
-export const MOCK_PANIC_ALERT: PanicAlert = {
-  panic_id: 'panic-001',
-  user_id: 'guard-001',
-  ts: '2026-05-06T09:20:00Z',
-  gps_lat: 31.5204,
-  gps_lng: 74.3587,
-};
+// `MOCK_PANIC_ALERT` was removed with the mock transport (task 4.9). Nothing
+// referenced it once the API slice talked to the real server, and its
+// coordinates were **Lahore** (31.52, 74.36) while the estate it was standing
+// in for is in Islamabad — a fixture nobody had looked at closely.
 
 // ─── Mock credentials (for demo login) ────────────────────────────────────────
 export const MOCK_CREDENTIALS = {

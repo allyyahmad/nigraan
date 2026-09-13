@@ -1,11 +1,26 @@
 /**
- * PanicScreen — M11 guard panic alert.
+ * PanicScreen — FR-M11-07.
  *
- * Sends a CRITICAL guard-originated alert through the mock API. If the request
- * fails, the panic payload is queued for offline sync.
+ * Raises a CRITICAL incident, already `VERIFIED`, on every dashboard. If the
+ * request fails it is queued for offline sync (FR-M11-08) under the same
+ * `client_action_id`, so a press that reached the server but lost its response
+ * cannot become two emergencies.
+ *
+ * **The confirm-or-cancel window is the requirement, not a nicety.** FR-M11-07
+ * asks for it in as many words and says why: *"the confirm window prevents
+ * accidental activation from a pocketed device."* This screen had no window at
+ * all — a single press sent it — which on a phone in a uniform pocket means a
+ * CRITICAL incident, an auto-dispatch and a guard walking to nothing. Five
+ * seconds is long enough to notice and cancel, short enough that somebody who
+ * means it is not left waiting.
+ *
+ * **Nothing about this is hardware.** The button is this screen; the rationale
+ * above is only coherent for a touchscreen in a pocket. `PanicSource` on the
+ * server leaves room for a fixed panic button later, and nothing here depends
+ * on one existing.
  */
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,42 +28,71 @@ import { useAppSelector } from '../../lib/store';
 import { selectUser } from '../../lib/authSlice';
 import { useSendPanicAlertMutation } from '../../lib/api';
 import { enqueue } from '../../lib/offlineQueue';
-import type { PanicAlert } from '../../types';
+import type { PanicRequest } from '../../types';
+import { newActionId } from '../../lib/actionId';
 
-const FALLBACK_COORDS = {
-  gps_lat: 31.5204,
-  gps_lng: 74.3587,
-};
+/** FR-M11-07's confirm-or-cancel window, in seconds. */
+const CONFIRM_SECONDS = 5;
 
 export default function PanicScreen() {
   const user = useAppSelector(selectUser);
   const [sendPanicAlert, { isLoading }] = useSendPanicAlertMutation();
   const [lastSentAt, setLastSentAt] = useState<string | null>(null);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const armed = countdown !== null;
 
-  async function handlePanic() {
+  const send = useCallback(async () => {
     if (!user) {
       Alert.alert('Session required', 'Sign in again before sending panic.');
       return;
     }
 
-    // The same payload object is sent live and, on failure, enqueued for
-    // retry — so `panic_id` doubles as the idempotency key. Generate it once
-    // here, never inside the catch.
-    const payload: PanicAlert = {
-      panic_id: `panic-local-${Date.now()}`,
-      user_id: user.user_id,
-      ts: new Date().toISOString(),
-      ...FALLBACK_COORDS,
-    };
+    // **No camera and no coordinates.** Asking a guard which camera covers the
+    // corner they are standing in is a question only a map can answer, and this
+    // screen is being used one-handed. The server resolves it: nearest camera
+    // to the position it has for this guard, else their active assignment.
+    //
+    // Sending a live fix would be better still and needs `expo-location`
+    // permissions the app does not yet request — the same 30-second pings
+    // FR-M08-02 wants. Until that lands the server uses the last fix the duty
+    // toggle stored, which is stale but real.
+    //
+    // ONE id for this logical press, reused by the offline retry below: a press
+    // that reached the server but lost its response must not become two
+    // CRITICAL incidents (FR-M11-08, FR-M06-06).
+    const payload: PanicRequest = { client_action_id: newActionId() };
 
     try {
       const result = await sendPanicAlert(payload).unwrap();
       setLastSentAt(result.ts);
-      Alert.alert('Panic alert sent', 'Security Command has been notified with your current guard identity.');
+      Alert.alert('Panic alert sent', 'Security Command has been notified.');
     } catch {
       await enqueue('PANIC_ALERT', payload);
       Alert.alert('Saved offline', 'Panic alert is queued and will sync when connection is restored.');
     }
+  }, [user, sendPanicAlert]);
+
+  // The countdown. Cleared on unmount so navigating away cancels rather than
+  // firing from a screen the guard has left.
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  useEffect(() => {
+    if (countdown === null) return;
+    if (countdown === 0) {
+      setCountdown(null);
+      void sendRef.current();
+      return;
+    }
+    const timer = setTimeout(() => setCountdown((n) => (n === null ? null : n - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [countdown]);
+
+  function handlePanic() {
+    setCountdown(CONFIRM_SECONDS);
+  }
+
+  function handleCancel() {
+    setCountdown(null);
   }
 
   const sentLabel = lastSentAt
@@ -69,19 +113,32 @@ export default function PanicScreen() {
           </Text>
         </View>
 
+        {/* **One button, two states.** While armed it becomes Cancel — the
+            same place the thumb already is, because a guard who pressed by
+            accident should not have to find a second control. FR-M11-07's
+            confirm window is only a safeguard if cancelling is easier than
+            letting it fire. */}
         <Pressable
           style={({ pressed }) => [
             styles.panicButton,
             pressed && styles.panicButtonPressed,
             isLoading && styles.panicButtonDisabled,
+            armed && styles.panicButtonArmed,
           ]}
-          onPress={handlePanic}
+          onPress={armed ? handleCancel : handlePanic}
           disabled={isLoading}
           accessibilityRole="button"
-          accessibilityLabel="Send panic alert"
+          accessibilityLabel={
+            armed ? `Cancel panic alert, sending in ${countdown} seconds` : 'Send panic alert'
+          }
         >
           {isLoading ? (
             <ActivityIndicator color="#FFFFFF" size="large" />
+          ) : armed ? (
+            <>
+              <Text style={styles.countdownText}>{countdown}</Text>
+              <Text style={styles.panicText}>TAP TO CANCEL</Text>
+            </>
           ) : (
             <>
               <Ionicons name="alert" size={54} color="#FFFFFF" />
@@ -89,6 +146,12 @@ export default function PanicScreen() {
             </>
           )}
         </Pressable>
+
+        {armed && (
+          <Text style={styles.armedHint} accessibilityLiveRegion="polite">
+            Sending in {countdown}s — tap the button to stop.
+          </Text>
+        )}
 
         <View style={styles.statusBox}>
           <View style={styles.statusRow}>
@@ -161,6 +224,21 @@ const styles = StyleSheet.create({
   panicButtonPressed: {
     transform: [{ scale: 0.97 }],
     backgroundColor: '#B91C1C',
+  },
+  panicButtonArmed: {
+    backgroundColor: '#B45309',
+  },
+  countdownText: {
+    color: '#FFFFFF',
+    fontSize: 54,
+    fontWeight: '800',
+    lineHeight: 58,
+  },
+  armedHint: {
+    color: '#FCD34D',
+    fontSize: 13,
+    textAlign: 'center',
+    marginTop: 12,
   },
   panicButtonDisabled: {
     opacity: 0.75,

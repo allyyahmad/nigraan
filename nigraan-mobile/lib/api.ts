@@ -34,6 +34,7 @@ import type {
   LoginResponse,
   Incident,
   PanicAlert,
+  PanicRequest,
   IncidentTransition,
   DutyStatusUpdate,
 } from '../types';
@@ -133,7 +134,7 @@ export const nigraanApi = createApi({
       invalidatesTags: [{ type: 'Guard', id: 'STATUS' }],
     }),
 
-    sendPanicAlert: builder.mutation<PanicAlert, Partial<PanicAlert>>({
+    sendPanicAlert: builder.mutation<PanicAlert, PanicRequest>({
       query: (body) => ({ url: '/guards/me/panic', method: 'POST', body }),
     }),
   }),

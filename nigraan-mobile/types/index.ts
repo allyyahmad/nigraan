@@ -195,13 +195,37 @@ export interface Notification {
 }
 
 // ─── Panic alert (M11) ────────────────────────────────────────────────────────
+/**
+ * What the server returns for a panic press. Read-only from the client's point
+ * of view: `panic_id`, `user_id` and `ts` are all the server's to decide.
+ */
 export interface PanicAlert {
   panic_id: string;
-  /** ERD column is `user_id` — panics are attributable to any authenticated user. */
   user_id: string;
+  incident_id?: string | null;
   ts: string;
-  gps_lat?: number;
-  gps_lng?: number;
+  lat?: number | null;
+  lng?: number | null;
+}
+
+/**
+ * What the client *sends* — FR-M11-07.
+ *
+ * **No `user_id` and no `panic_id`.** The mock accepted both and the screen
+ * invented them; the real endpoint takes the presser from the bearer token and
+ * mints the id itself. A client-chosen primary key is a client that can
+ * overwrite somebody else's alarm.
+ */
+export interface PanicRequest {
+  /** Optional: the server resolves the nearest camera from the guard's
+   *  position, because a guard using this one-handed cannot be asked which
+   *  camera covers where they are standing. */
+  camera_id?: string;
+  lat?: number;
+  lng?: number;
+  /** FR-M11-08's offline queue replays. One press must not become two CRITICAL
+   *  incidents, so this is the idempotency key. */
+  client_action_id: string;
 }
 
 // ─── Auth payloads (M01) ─────────────────────────────────────────────────────
@@ -264,7 +288,7 @@ export interface OfflineQueueEntry {
   /** Local queue-row id. NOT the server idempotency key — that lives on the payload. */
   id: string;
   type: OfflineActionType;
-  payload: IncidentTransition | DutyStatusUpdate | PanicAlert;
+  payload: IncidentTransition | DutyStatusUpdate | PanicRequest;
   queued_at: string;
   retry_count: number;
 }
