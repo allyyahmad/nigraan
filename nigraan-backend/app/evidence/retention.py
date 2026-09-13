@@ -192,4 +192,26 @@ async def sweep(
             log.exception("retention sweep failed on evidence %s; it stays due", record.evidence_id)
 
     log.info("retention: %d original(s) deleted across %d record(s) (FR-M05-04b)", objects, swept)
+
+    if len(records) == limit:
+        # **A full batch means there is probably more.** The counterpart to
+        # deliberately *not* putting a bucket lifecycle on the restricted prefix
+        # (see `ObjectStore.ensure_lifecycle`): nothing else deletes unblurred
+        # footage, so a sweep that silently falls behind is unblurred footage
+        # accumulating past its retention with no sign of it anywhere. Said at
+        # WARNING because one such line a night is a backlog; one ever is a busy
+        # day.
+        log.warning(
+            "retention: the batch of %d was full — more originals are past their retention "
+            "than one pass removes",
+            limit,
+        )
+
+    if swept < len(records):
+        log.error(
+            "retention: %d of %d record(s) could not be swept and remain due",
+            len(records) - swept,
+            len(records),
+        )
+
     return swept, objects

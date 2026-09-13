@@ -128,6 +128,14 @@ class EvidenceConsumer:
             # pipeline down with it, and detection does not depend on this.
             log.exception("could not verify the evidence bucket; uploads may fail")
 
+        try:
+            await asyncio.to_thread(self._store.ensure_lifecycle)
+        except Exception:
+            # FR-M05-08 is a SHOULD and a storage policy: failing to set it
+            # costs disk over months, not evidence today. Never a reason to
+            # refuse to start.
+            log.exception("could not set the evidence retention lifecycle (FR-M05-08)")
+
         log.info("evidence consumer %s reading %s", self._name, STREAM)
         while not self._stopping.is_set():
             try:

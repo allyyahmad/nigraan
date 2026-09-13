@@ -26,7 +26,9 @@ from datetime import timedelta
 from io import BytesIO
 
 from minio import Minio
+from minio.commonconfig import ENABLED, Filter
 from minio.error import S3Error
+from minio.lifecycleconfig import Expiration, LifecycleConfig, Rule
 
 from app.core.config import settings
 
@@ -39,6 +41,9 @@ PUBLIC_PREFIX = "evidence"
 #: prefix rather than a flag, so a bucket policy or a lifecycle rule can be
 #: written against it without reading the database.
 RESTRICTED_PREFIX = "restricted"
+
+#: FR-M05-08's rule id. Stable, so re-applying replaces rather than accumulates.
+LIFECYCLE_RULE_ID = "nigraan-public-evidence-expiry"
 
 CLIP_CONTENT_TYPE = "video/mp4"
 KEYFRAME_CONTENT_TYPE = "image/jpeg"
@@ -138,6 +143,70 @@ class ObjectStore:
         if not self._client.bucket_exists(self.bucket):
             self._client.make_bucket(self.bucket)
             log.info("created evidence bucket %r", self.bucket)
+
+    def ensure_lifecycle(self) -> bool:
+        """Expire the operator-facing copies after 90 days — FR-M05-08.
+
+        Returns whether the rule had to be written.
+
+        **Only the public prefix, and the omission is the design.** A bucket
+        lifecycle deletes *silently*: the object disappears and nothing records
+        that it did. For the blurred copies that is exactly right — FR-M05-08
+        asks for a storage policy and there is nothing sensitive to account for.
+        For `restricted/` it would violate FR-M05-04b, which requires that the
+        destruction of unblurred footage **be logged**. That prefix belongs to
+        the audited sweep in `app/evidence/retention.py`, and giving the bucket
+        a second, quieter way to remove the same objects would mean the audit
+        trail and the storage disagreed about what happened.
+
+        **Incident metadata is untouched.** FR-M05-08 keeps the PostgreSQL rows
+        indefinitely; only the bytes expire. An incident whose clip has aged out
+        is still an incident, and still countable in the analytics.
+        """
+        wanted = Rule(
+            ENABLED,
+            rule_filter=Filter(prefix=f"{PUBLIC_PREFIX}/"),
+            rule_id=LIFECYCLE_RULE_ID,
+            expiration=Expiration(days=settings.EVIDENCE_RETENTION_DAYS),
+        )
+        if self._lifecycle_matches(wanted):
+            return False
+        # **This replaces the bucket's whole lifecycle configuration**, which is
+        # defensible because the application creates and owns this bucket, and
+        # is the safe direction: a rule left by anything else could carry no
+        # prefix filter at all and would then expire `restricted/` silently.
+        self._client.set_bucket_lifecycle(self.bucket, LifecycleConfig([wanted]))
+        log.info(
+            "evidence lifecycle: %s/ expires after %d days (FR-M05-08)",
+            PUBLIC_PREFIX,
+            settings.EVIDENCE_RETENTION_DAYS,
+        )
+        return True
+
+    def _lifecycle_matches(self, wanted: Rule) -> bool:
+        """Whether the bucket already carries exactly this rule.
+
+        Checked rather than blindly written, so a restart does not rewrite the
+        bucket's configuration on every boot — and so the log line above means
+        "this changed" rather than "this ran".
+        """
+        try:
+            current = self._client.get_bucket_lifecycle(self.bucket)
+        except S3Error:
+            return False
+        if current is None:
+            return False
+        for rule in current.rules:
+            if rule.rule_id != wanted.rule_id:
+                continue
+            return (
+                rule.status == wanted.status
+                and rule.rule_filter is not None
+                and rule.rule_filter.prefix == wanted.rule_filter.prefix
+                and rule.expiration is not None
+                and rule.expiration.days == wanted.expiration.days
+            )
+        return False
 
     def put(self, key: str, data: bytes, content_type: str) -> str:
         """Upload and return the key. Blocking — call through `to_thread`."""
