@@ -60,6 +60,13 @@ class EvidenceRecord(Base):
     # on the blurred one.
     original_clip_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
 
+    # The same three stills before blurring. FR-M05-04a names only
+    # `original_clip_url` and means both, and FR-M05-05's unmask returns *the
+    # original* — which is three stills as well as a clip. Added at task 4.5
+    # (migration 006), because 4.4 had nowhere to put them and parked them in
+    # `keyframe_urls`, the column documented above as holding the blurred set.
+    original_keyframe_urls: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+
     # Deliberately shorter than the blurred copy's retention. The unblurred
     # original is the higher-risk artefact, so it expires first and its expiry
     # is explicit rather than derived from `uploaded_at` by a policy that could
