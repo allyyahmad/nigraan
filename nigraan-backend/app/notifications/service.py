@@ -1,0 +1,184 @@
+"""Who gets told, and on which channels — FR-M06-09, FR-M06-09a, FR-M06-12.
+
+**Recipients come from the same place the socket rooms do.** `priority.rooms_for`
+already implements FR-M06-02a's routing — CRITICAL to everyone, LOW to nobody —
+and a second, parallel notion of "who should hear about this" would drift from
+it the first time a priority tier changed. A notification that reaches somebody
+the live surface does not is worse than either alone: two channels disagreeing
+about who is responsible.
+
+**A dispatch is addressed, not broadcast.** FR-M06-12 gives ten seconds to reach
+*the assigned guard*, and BDR-009 makes that the LAN socket first. So a dispatch
+fans out to one person on every channel, where a verification fans out to rooms
+on the LAN socket alone — telling a whole shift by SMS that an incident was
+verified is how a workforce learns to ignore its phone.
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from typing import Any
+
+import redis.asyncio as aioredis
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.incident import Incident
+from app.models.notification import NotificationChannel
+from app.notifications import outbox
+from app.notifications.channels import Channel, build_channels
+
+log = logging.getLogger(__name__)
+
+#: Channels a *dispatch* uses. LAN socket first (BDR-009), FCM as the redundant
+#: secondary for a device that is off site, SMS as the last resort that works
+#: when the handset has no data at all.
+DISPATCH_CHANNELS: tuple[NotificationChannel, ...] = (
+    NotificationChannel.LAN_SOCKET,
+    NotificationChannel.FCM,
+    NotificationChannel.SMS,
+)
+
+#: Channels a *verification* uses. On-site surfaces only: an operator and the
+#: command room are already looking at a screen.
+VERIFY_CHANNELS: tuple[NotificationChannel, ...] = (NotificationChannel.LAN_SOCKET,)
+
+
+def payload_for(incident: Incident, trigger: str) -> dict[str, Any]:
+    """The message body, frozen at the moment it was queued.
+
+    Stored on the row so a replay after a partition reproduces *this* message
+    rather than rebuilding it from an incident that has since moved on — a
+    guard should not receive a dispatch describing a status two transitions
+    later than the one that prompted it.
+    """
+    return {
+        "trigger": trigger,
+        "incident_id": str(incident.incident_id),
+        "crime_class": incident.crime_class.value,
+        "priority": incident.priority.value,
+        "status": incident.status.value,
+        "camera_id": str(incident.camera_id),
+        "detection_time": incident.detection_time.isoformat(),
+    }
+
+
+async def fan_out(
+    db: AsyncSession,
+    redis: aioredis.Redis,
+    incident: Incident,
+    *,
+    trigger: str,
+    recipients: list[str],
+    channels: tuple[NotificationChannel, ...],
+) -> int:
+    """Queue one notification per recipient per channel. Returns how many.
+
+    Enqueue only — nothing is sent here. The send happens in the worker, which
+    is what FR-M06-09's "in parallel via Celery" buys: an SMS provider taking
+    four seconds must not hold up the LAN socket that would have reached the
+    guard in eighty milliseconds.
+    """
+    payload = payload_for(incident, trigger)
+    queued = 0
+    for recipient in recipients:
+        for channel in channels:
+            row = await outbox.enqueue(
+                db,
+                redis,
+                incident_id=incident.incident_id,
+                channel=channel,
+                recipient=recipient,
+                trigger=trigger,
+                payload=payload,
+            )
+            if row is not None:
+                queued += 1
+    await db.commit()
+    if queued:
+        log.info(
+            "incident %s: queued %d notification(s) for %s",
+            incident.incident_id,
+            queued,
+            trigger,
+        )
+    return queued
+
+
+async def notify_verified(db: AsyncSession, redis: aioredis.Redis, incident: Incident) -> int:
+    """FR-M06-09: on `VERIFIED`, fan out.
+
+    Addressed to the rooms FR-M06-02a entitles, so this cannot disagree with
+    what the live surface shows.
+    """
+    from app.incidents.priority import rooms_for
+
+    rooms = rooms_for(incident.priority)
+    if not rooms:
+        # LOW is "silent log, no surface" (FR-M06-02a). Nobody is told, and that
+        # is the requirement rather than an omission.
+        return 0
+    return await fan_out(
+        db,
+        redis,
+        incident,
+        trigger="VERIFIED",
+        recipients=list(rooms),
+        channels=VERIFY_CHANNELS,
+    )
+
+
+async def notify_dispatched(db: AsyncSession, redis: aioredis.Redis, incident: Incident) -> int:
+    """FR-M06-12: on `DISPATCHED`, reach the assigned guard within ten seconds."""
+    if incident.guard_id is None:
+        log.warning(
+            "incident %s is DISPATCHED with no guard assigned; nobody to notify",
+            incident.incident_id,
+        )
+        return 0
+    return await fan_out(
+        db,
+        redis,
+        incident,
+        trigger="DISPATCHED",
+        recipients=[str(incident.guard_id)],
+        channels=DISPATCH_CHANNELS,
+    )
+
+
+async def drain(
+    db: AsyncSession,
+    redis: aioredis.Redis,
+    *,
+    channels: dict[NotificationChannel, Channel] | None = None,
+    limit: int = 200,
+) -> tuple[int, int]:
+    """Attempt everything due. Returns `(attempted, succeeded)`.
+
+    This is FR-M06-10's replay: it does not care *why* a notification is
+    waiting — first attempt, back-off after a refusal, or a backlog that built
+    up through a partition — and that is the point. A replay path only exercised
+    after an outage is a replay path nobody has tested.
+    """
+    ready = await outbox.due(db, limit=limit)
+    if not ready:
+        return 0, 0
+
+    available = channels or build_channels()
+    attempted = succeeded = 0
+    touched: set[uuid.UUID] = set()
+
+    for row in ready:
+        channel = available.get(row.channel)
+        if channel is None:
+            continue
+        status = await outbox.attempt(db, redis, row, channel)
+        attempted += 1
+        succeeded += status.name in ("SENT", "DELIVERED")
+        touched.add(row.incident_id)
+
+    for incident_id in touched:
+        await outbox.reconcile_incident(db, incident_id)
+
+    log.info("notification drain: %d attempted, %d sent", attempted, succeeded)
+    return attempted, succeeded

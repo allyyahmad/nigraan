@@ -28,7 +28,11 @@ celery_app = Celery(
     backend=settings.REDIS_URL,
     # Task modules land here as they are written: app.notifications.tasks
     # (task 4.10), app.analytics.tasks (Phase 6).
-    include=["app.tasks.escalation_tasks", "app.tasks.retention_tasks"],
+    include=[
+        "app.tasks.escalation_tasks",
+        "app.tasks.retention_tasks",
+        "app.tasks.notification_tasks",
+    ],
 )
 
 celery_app.conf.update(
@@ -75,6 +79,14 @@ celery_app.conf.beat_schedule = {
     # days, so running it more often would only add noise around the one pass
     # a month that finds anything. 03:30 Asia/Karachi — `celery_app` is
     # configured in that timezone, which is what a cron entry here means.
+    # FR-M06-10: "replay automatically within 60 seconds of reconnection".
+    # Every 30 s gives two chances inside that window, and a sweep that simply
+    # asks what is still owed needs no partition detector to notice the link
+    # came back.
+    "drain-notifications": {
+        "task": "nigraan.drain_notifications",
+        "schedule": 30.0,
+    },
     "purge-expired-originals": {
         "task": "nigraan.purge_expired_originals",
         "schedule": crontab(hour=3, minute=30),

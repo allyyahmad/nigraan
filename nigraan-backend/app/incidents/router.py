@@ -23,6 +23,7 @@ from app.incidents.service import (
 from app.incidents.socketio_emitter import RealtimeEmitter
 from app.models.incident import IncidentPriority, IncidentStatus
 from app.models.user import User, UserRole
+from app.notifications.service import notify_dispatched, notify_verified
 from app.schemas.incident import (
     IncidentCreate,
     IncidentDetail,
@@ -32,6 +33,7 @@ from app.schemas.incident import (
     TransitionRequest,
 )
 from app.utils.audit import audit_log, client_ip
+from app.utils.redis_client import get_redis
 
 # FR-M06-13. A mis-click on a real crime must be recoverable well past the
 # 10-second undo, and the reopen record is itself a valuable training label.
@@ -451,6 +453,21 @@ async def transition_incident(
             incident.incident_id,
             incident.status.value,
         )
+
+    # **Queue the fan-out, after the commit and after the announcement.**
+    #
+    # FR-M06-09 fans out on `VERIFIED`; FR-M06-12 reaches the assigned guard on
+    # `DISPATCHED`. Both only *queue* here — the sending is the worker's job, so
+    # an SMS provider taking four seconds cannot hold this request open. And
+    # like the emit above, a failure to queue must not fail a transition that is
+    # already committed: the drain sweep picks up anything this misses.
+    try:
+        if incident.status is IncidentStatus.VERIFIED:
+            await notify_verified(db, await get_redis(), incident)
+        elif incident.status is IncidentStatus.DISPATCHED:
+            await notify_dispatched(db, await get_redis(), incident)
+    except Exception:
+        log.exception("incident %s: notifications were not queued", incident.incident_id)
 
     return incident
 
