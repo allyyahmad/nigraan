@@ -28,9 +28,11 @@ only version that survives a mid-run switch to a sub-stream.
 
 from __future__ import annotations
 
+import itertools
 import logging
 import os
 import tempfile
+from collections.abc import Iterable, Iterator
 from datetime import datetime, timedelta
 
 import cv2
@@ -82,7 +84,7 @@ def resample(
     index = 0
     held: BufferedFrame | None = None
 
-    for slot in range(int(span / step) + 1):
+    for slot in range(expected_slots(start, end, fps)):
         moment = start + timedelta(seconds=slot * step)
         while index < len(frames) and frames[index].captured_at <= moment:
             held = frames[index]
@@ -91,6 +93,18 @@ def resample(
             out.append(held)
 
     return out
+
+
+def expected_slots(start: datetime, end: datetime, fps: float = OUTPUT_FPS) -> int:
+    """How many frames a full clip of `[start, end]` holds.
+
+    Shared with `resample` rather than recomputed, so "the clip came out short"
+    is measured against the same arithmetic that built it.
+    """
+    span = (end - start).total_seconds()
+    if span <= 0 or fps <= 0:
+        return 0
+    return int(span * fps) + 1
 
 
 def keyframe_moments(onset: datetime, offsets: tuple[float, ...]) -> list[datetime]:
@@ -113,6 +127,33 @@ def nearest(frames: list[BufferedFrame], moment: datetime) -> BufferedFrame | No
 def decode(frame: BufferedFrame) -> np.ndarray | None:
     image = cv2.imdecode(np.frombuffer(frame.jpeg, np.uint8), cv2.IMREAD_COLOR)
     return image if image is not None and image.size else None
+
+
+def decoded(frames: Iterable[BufferedFrame]) -> Iterator[np.ndarray]:
+    """Decode a resampled grid, decoding each distinct frame exactly once.
+
+    **Two measurements drove this.** `resample` holds a frame across every slot
+    until the next one arrives, so a sparse buffer repeats heavily — live, a
+    40 s window holding 45 frames produced a 200-slot grid, and decoding per
+    slot did the work four times over. And the obvious shape, a list of decoded
+    frames handed to the encoder, *is* the memory: 200 frames of 640x360 BGR is
+    **138 MB**, held at once, in a container with 1 GiB and 730 MB already
+    spoken for.
+
+    A generator with a one-entry cache fixes both, and the cache is sound
+    because `resample` emits each frame in a contiguous run — repeats are never
+    separated, so there is nothing a larger cache would catch.
+
+    The same array object is yielded for each repeat. Callers must not mutate
+    it; `draw_overlay` copies, which is why it can.
+    """
+    previous: BufferedFrame | None = None
+    image: np.ndarray | None = None
+    for frame in frames:
+        if frame is not previous:
+            previous, image = frame, decode(frame)
+        if image is not None:
+            yield image
 
 
 def draw_overlay(
@@ -160,20 +201,31 @@ def _even(image: np.ndarray) -> np.ndarray:
     return image[: height - (height % 2), : width - (width % 2)]
 
 
-def encode_h264(images: list[np.ndarray], fps: float = OUTPUT_FPS) -> bytes:
-    """Encode BGR frames to an H.264 MP4 and return the bytes.
+def encode_h264(images: Iterable[np.ndarray], fps: float = OUTPUT_FPS) -> tuple[bytes, int]:
+    """Encode BGR frames to an H.264 MP4. Returns the bytes and the frame count.
 
-    Imported lazily: PyAV is 113 MB of bundled FFmpeg that only this function
+    **Takes an iterable and consumes it lazily**, so the caller can generate
+    frames as they are muxed rather than materialising the clip decoded in RAM
+    — see `decoded` for what that costs. The count comes back from here because
+    here is the only place that knows how many frames actually reached the
+    encoder.
+
+    PyAV is imported lazily: 113 MB of bundled FFmpeg that only this function
     needs, and an import error at module scope would take down the API — which
     shares this image — over a dependency it never calls.
     """
-    if not images:
-        raise ValueError("nothing to encode")
-
     import av  # noqa: PLC0415 — see the docstring
 
-    first = _even(images[0])
+    stream_of = iter(images)
+    try:
+        first = _even(next(stream_of))
+    except StopIteration:
+        # A zero-frame MP4 is a valid file that plays nothing, which is the
+        # worst possible thing to attach to an incident.
+        raise ValueError("nothing to encode") from None
+
     height, width = first.shape[:2]
+    written = 0
 
     # **A file, not a `BytesIO`, and `+faststart` is the whole reason.** That
     # flag moves the index to the front of the MP4 so a browser can start
@@ -193,12 +245,13 @@ def encode_h264(images: list[np.ndarray], fps: float = OUTPUT_FPS) -> bytes:
             stream.pix_fmt = "yuv420p"
             stream.options = {"crf": CRF, "preset": PRESET}
 
-            for image in images:
+            for image in itertools.chain([first], stream_of):
                 sized = _even(image)
                 if sized.shape[:2] != (height, width):
                     sized = cv2.resize(sized, (width, height), interpolation=cv2.INTER_AREA)
                 for packet in stream.encode(av.VideoFrame.from_ndarray(sized, format="bgr24")):
                     container.mux(packet)
+                written += 1
 
             for packet in stream.encode():
                 container.mux(packet)
@@ -206,4 +259,4 @@ def encode_h264(images: list[np.ndarray], fps: float = OUTPUT_FPS) -> bytes:
             container.close()
 
         with open(path, "rb") as handle:
-            return handle.read()
+            return handle.read(), written

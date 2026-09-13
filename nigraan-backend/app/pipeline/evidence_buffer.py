@@ -155,14 +155,28 @@ class EvidenceBuffer:
 
     # -- reading --------------------------------------------------------------
 
-    def window(self, start: datetime, end: datetime) -> list[BufferedFrame]:
+    def window(self, start: datetime, end: datetime, *, lead: bool = False) -> list[BufferedFrame]:
         """Every buffered frame in `[start, end]`, oldest first.
 
         Inclusive at both ends: the window is a span of wall-clock time, and a
         frame landing exactly on the boundary is inside the event, not adjacent
         to it.
+
+        **`lead` adds the last frame *before* `start`, and extraction needs it.**
+        `clip.resample` renders a slot by holding the most recent frame at or
+        before it, so a window whose first frame arrives two seconds in has
+        nothing to hold for those first slots and they are dropped — the clip
+        loses its opening, which is the pre-roll the whole feature exists to
+        capture. Measured live before this existed: a 40 s window holding 23
+        frames produced a **37 s** clip missing its first three seconds, while
+        `covers()` correctly reported the buffer had the window. The frame that
+        was on screen when the window began is part of rendering it.
         """
-        return [f for f in self._frames if start <= f.captured_at <= end]
+        inside = [f for f in self._frames if start <= f.captured_at <= end]
+        if not lead:
+            return inside
+        earlier = [f for f in self._frames if f.captured_at < start]
+        return ([earlier[-1]] if earlier else []) + inside
 
     @property
     def frames(self) -> int:

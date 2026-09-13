@@ -89,7 +89,10 @@ async def extract(
     window_start = request.onset - timedelta(seconds=pre)
     window_end = request.onset + timedelta(seconds=post)
 
-    frames = buffer.window(window_start, window_end)
+    # `lead=True`: the frame that was on screen when the window opened belongs
+    # to rendering it. See `EvidenceBuffer.window` — without it the clip loses
+    # its opening seconds, which are the pre-roll.
+    frames = buffer.window(window_start, window_end, lead=True)
     result = ExtractionResult(incident_id=request.incident_id, source_frames=len(frames))
     if not frames:
         log.warning(
@@ -109,6 +112,22 @@ async def extract(
     clip = await _encode_and_store(request, frames, window_start, window_end, store)
     if clip is not None:
         result.clip_key, result.clip_bytes, result.clip_frames = clip
+        # **A second reason to be partial, independent of coverage.** The buffer
+        # can span the window and the clip still come out short — frames that
+        # would not decode, or a gap `resample` could not fill. A reviewer must
+        # not read a clip that is seconds shorter than it claims as the whole
+        # event, so the shortfall is recorded rather than inferred from the
+        # buffer's extent alone.
+        expected = clipper.expected_slots(window_start, window_end)
+        if result.clip_frames < expected * 0.95:
+            log.warning(
+                "incident %s: clip is %d frames against %d slots — %.0f%% of the window",
+                request.incident_id,
+                result.clip_frames,
+                expected,
+                100 * result.clip_frames / expected,
+            )
+            result.is_partial = True
     result.keyframe_keys = await _keyframes_and_store(request, frames, store)
 
     result.elapsed = time.monotonic() - started
@@ -142,13 +161,15 @@ async def _encode_and_store(
 
     def work() -> tuple[str, int, int] | None:
         grid = clipper.resample(frames, window_start, window_end)
-        images = [img for f in grid if (img := clipper.decode(f)) is not None]
-        if not images:
+        try:
+            # Streamed, not materialised: `clipper.decoded` yields one frame at
+            # a time and decodes each distinct one once.
+            payload, written = clipper.encode_h264(clipper.decoded(grid))
+        except ValueError:
             return None
-        payload = clipper.encode_h264(images)
         key = storage.original_clip_key(request.incident_id)
         store.put(key, payload, storage.CLIP_CONTENT_TYPE)
-        return key, len(payload), len(images)
+        return key, len(payload), written
 
     try:
         outcome = await asyncio.to_thread(work)
@@ -160,7 +181,7 @@ async def _encode_and_store(
         return None
 
     if outcome is None:
-        log.warning("incident %s: every buffered frame failed to decode", request.incident_id)
+        log.warning("incident %s: nothing in the window could be decoded", request.incident_id)
         return None
     key, size, count = outcome
     log.info(
