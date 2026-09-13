@@ -3,6 +3,8 @@ import { toast } from "sonner";
 
 import { CommandMap } from "@/modules/command/CommandMap";
 import { DispatchPanel } from "@/modules/command/DispatchPanel";
+import { IncidentDetailTabs } from "@/modules/command/IncidentDetailTabs";
+import { IncidentReport } from "@/modules/command/IncidentReport";
 import { LEGEND } from "@/modules/command/markers";
 import { useCamerasQuery } from "@/store/api/camerasApi";
 import { useGuardsOnDutyQuery } from "@/store/api/guardsApi";
@@ -130,8 +132,12 @@ export default function CommandPage() {
 
               {selected.status === "VERIFIED" || selected.status === "PENDING_VERIFICATION" ? (
                 <DispatchPanel
-                  // Fresh state per incident — see `DispatchPanel`.
-                  key={selected.incident_id}
+                  // Fresh state per incident — see `DispatchPanel`. **Prefixed,
+                  // because the detail tabs below remount on the same id**: two
+                  // siblings carrying the same key is a React collision, and
+                  // the browser console said so the first time both were on the
+                  // page together.
+                  key={`dispatch-${selected.incident_id}`}
                   incident={selected}
                   onDispatch={dispatch}
                   pending={dispatching}
@@ -141,6 +147,14 @@ export default function CommandPage() {
                   Already dispatched — no further assignment from here.
                 </p>
               )}
+
+              {/* FR-M08-05 and FR-M08-06. Keyed so a different incident gets
+                  fresh tab state rather than inheriting the last one's. */}
+              <IncidentDetailTabs key={`detail-${selected.incident_id}`} incident={selected} />
+              <IncidentReport
+                incident={selected}
+                camera={cameras.find((c) => c.camera_id === selected.camera_id)}
+              />
             </div>
           )}
         </aside>
