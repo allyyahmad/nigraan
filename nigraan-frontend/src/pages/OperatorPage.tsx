@@ -14,6 +14,7 @@ import { Settings } from "@/modules/operator/Settings";
 import { OfflineBanner } from "@/modules/operator/OfflineBanner";
 import { DismissalRateBanner } from "@/modules/operator/DismissalRateBanner";
 import { DismissReasonSheet, type DismissReason } from "@/modules/operator/DismissReasonSheet";
+import { VerifyConfirmDialog } from "@/modules/operator/VerifyConfirmDialog";
 
 import { toast } from "sonner";
 import { usePreferences } from "@/contexts/PreferencesContext";
@@ -54,6 +55,10 @@ export default function OperatorPage() {
   const [popupAlert, setPopupAlert] = useState<Alert | null>(null);
   const [evidenceAlert, setEvidenceAlert] = useState<Alert | null>(null);
   const [dismissAlert, setDismissAlert] = useState<Alert | null>(null);
+  // FR-M07-05's second click on the verify path. See `VerifyConfirmDialog`:
+  // verifying used to cost one interaction against dismissal's three, which
+  // is the asymmetry R6 says engineers over-trust.
+  const [verifyAlert, setVerifyAlert] = useState<Alert | null>(null);
   const [online, setOnline] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [focusedCamera, setFocusedCamera] = useState<Camera | null>(null);
@@ -114,7 +119,15 @@ export default function OperatorPage() {
    */
   const actionId = () => crypto.randomUUID();
 
+  /** First click: open the confirmation. The transition happens on the second,
+   *  so that Verify and Dismiss cost the same (FR-M07-05). */
+  const handleVerifyOpen = (a: Alert) => {
+    setVerifyAlert(a);
+    if (popupAlert?.incident_id === a.incident_id) setPopupAlert(null);
+  };
+
   const handleVerify = async (a: Alert) => {
+    setVerifyAlert(null);
     if (popupAlert?.incident_id === a.incident_id) setPopupAlert(null);
     try {
       await transition({
@@ -157,7 +170,7 @@ export default function OperatorPage() {
     if (popupAlert?.incident_id === a.incident_id) setPopupAlert(null);
   };
 
-  const handleDismissSubmit = async (reason: DismissReason, note?: string) => {
+  const handleDismissSubmit = async (reason: DismissReason) => {
     if (!dismissAlert) return;
     const target = dismissAlert;
     setDismissAlert(null);
@@ -167,8 +180,13 @@ export default function OperatorPage() {
         id: target.incident_id,
         body: {
           to: "DISMISSED",
-          reason: reason as never,
-          notes: note,
+          // No cast. The sheet now speaks the API's own `DismissalReason`, and
+          // the `as never` that used to sit here is why every dismissal from
+          // this dashboard was rejected with a 422 in silence.
+          reason,
+          // FR-M07-06: free text is not permitted as a dismissal reason, so
+          // none is sent. `notes` still carries the *reopen* reason that
+          // FR-M06-13 requires, which is a different field's job.
           client_action_id: actionId(),
         },
       }).unwrap();
@@ -178,7 +196,11 @@ export default function OperatorPage() {
       // transition rather than reverting a local guess.
       toast.info("Logged for retraining", {
         description: `Reason: ${reasonLabel(reason)}.`,
-        duration: 6000,
+        // **FR-M07-07 says ten seconds, and this said six.** The window is
+        // the requirement, not a toast-styling choice: dismissals feed the
+        // retraining dataset, so an accidental one that cannot be taken
+        // back is a permanent mislabel.
+        duration: UNDO_WINDOW_MS,
         action: {
           label: "Undo",
           onClick: async () => {
@@ -260,7 +282,7 @@ export default function OperatorPage() {
               activeCameras={activeCameras}
               totalCameras={cameras.length}
               pendingCount={pending.length}
-              onVerify={() => pending[0] && handleVerify(pending[0])}
+              onVerify={() => pending[0] && handleVerifyOpen(pending[0])}
               onDismiss={() => pending[0] && handleDismissOpen(pending[0])}
             />
           </div>
@@ -269,7 +291,7 @@ export default function OperatorPage() {
             <AlertQueue
               incidents={alerts}
               onRecall={handleRecall}
-              onVerify={handleVerify}
+              onVerify={handleVerifyOpen}
               onDismiss={handleDismissOpen}
               onView={handleViewEvidence}
             />
@@ -280,12 +302,18 @@ export default function OperatorPage() {
       <AlertPopup
         alert={popupAlert}
         onClose={() => setPopupAlert(null)}
-        onVerify={() => popupAlert && handleVerify(popupAlert)}
+        onVerify={() => popupAlert && handleVerifyOpen(popupAlert)}
         onDismiss={() => popupAlert && handleDismissOpen(popupAlert)}
       />
 
       {/* Keyed on the incident so the sheet remounts with clean state for each
           one, rather than clearing itself in an effect after the first paint. */}
+      <VerifyConfirmDialog
+        alert={verifyAlert}
+        onCancel={() => setVerifyAlert(null)}
+        onConfirm={() => verifyAlert && handleVerify(verifyAlert)}
+      />
+
       <DismissReasonSheet
         key={dismissAlert?.incident_id ?? "none"}
         alert={dismissAlert}
@@ -306,7 +334,7 @@ export default function OperatorPage() {
           setView("grid");
           setFocusedCamera(cam);
         }}
-        onVerify={handleVerify}
+        onVerify={handleVerifyOpen}
         onDismiss={handleDismissOpen}
         onSignOut={async () => {
           await signOut();
@@ -318,17 +346,22 @@ export default function OperatorPage() {
   );
 }
 
+/** The API's bounded values, rendered for a human. A lookup rather than a
+ *  switch so a value the map does not know shows as itself instead of
+ *  returning `undefined` — which is what the old switch did, and what TypeScript
+ *  flagged the moment the `as never` cast came off. */
+const REASON_LABELS: Record<DismissReason, string> = {
+  FRIENDS_PLAYFUL: "Friends / playful",
+  CAMERA_ARTEFACT: "Camera artefact",
+  ANIMAL_VEHICLE: "Animal or vehicle",
+  LOW_VIDEO_QUALITY: "Low video quality",
+  OTHER: "Other",
+};
+
+/** FR-M07-07's undo window. Named because it is a requirement with a number in
+ *  it, and a bare `10000` in a toast option is where that number goes to die. */
+export const UNDO_WINDOW_MS = 10_000;
+
 function reasonLabel(r: DismissReason): string {
-  switch (r) {
-    case "friends_playful":
-      return "Friends / playful";
-    case "camera_artefact":
-      return "Camera artefact";
-    case "animal_or_vehicle":
-      return "Animal or vehicle";
-    case "low_video_quality":
-      return "Low video quality";
-    case "other":
-      return "Other";
-  }
+  return REASON_LABELS[r] ?? r;
 }
