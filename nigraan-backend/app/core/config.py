@@ -195,9 +195,16 @@ class Settings(BaseSettings):
     # unblurred artefact is the larger liability, not the smaller one.
     EVIDENCE_ORIGINAL_RETENTION_DAYS: int = 30
     EVIDENCE_RETENTION_DAYS: int = 90
-    # How long a presigned evidence URL stays valid. Long enough to watch a clip
-    # and short enough that a link pasted into a group chat stops working.
-    EVIDENCE_URL_TTL: int = 900
+    # FR-M05-04 names one hour for the blurred copy, and this was 900 s — a
+    # stricter deviation nobody had recorded. Following the requirement, because
+    # an undocumented departure from a MUST is the kind of thing that is
+    # discovered during an audit rather than explained before one.
+    EVIDENCE_URL_TTL: int = 3600
+    # The unblurred original gets a shorter link than the blurred copy, on the
+    # same reasoning FR-M05-04b applies to its retention: it is the larger
+    # liability, not the smaller. A URL that outlives the review it was
+    # requested for is an unaudited second copy.
+    EVIDENCE_UNMASK_URL_TTL: int = 300
 
     # FR-M05-03's face blur, task 4.5. YuNet rather than MediaPipe — see
     # `app/evidence/faces.py` for why that substitution is forced.
@@ -220,6 +227,20 @@ class Settings(BaseSettings):
     FACE_BLUR_SIGMA: float = 30.0
 
     MINIO_ENDPOINT: str = "localhost:9000"
+    # **The address a pre-signed URL is signed for, which is not the address the
+    # API talks to.** Inside compose the API reaches MinIO at `minio:9000`, and
+    # a URL signed for that host resolves nowhere in an operator's browser —
+    # the link is valid, correctly signed, and useless (drift item **D50**).
+    #
+    # It cannot be fixed by rewriting the host in the string: an S3 v4 signature
+    # covers the host header, so the signing client has to be built for the
+    # public address. Hence a separate setting rather than a substitution.
+    #
+    # Empty means "sign for MINIO_ENDPOINT", which is right for every test and
+    # for any caller inside the network. A deployment serving browsers sets it
+    # to the host's reachable address — the same decision `LAN_HOST` makes, and
+    # empty for the same reason: there is no sane default to guess.
+    MINIO_PUBLIC_ENDPOINT: str = ""
     MINIO_ACCESS_KEY: str = "minioadmin"
     # MinIO's own well-known dev default. Overridden by docker-compose secrets
     # in Phase 1; never valid in a real deployment.

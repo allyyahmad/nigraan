@@ -79,6 +79,37 @@ def is_restricted(key: str) -> bool:
     return key.startswith(f"{RESTRICTED_PREFIX}/")
 
 
+def _signing_client(fallback: Minio) -> Minio:
+    """The client used to *sign* URLs, which may address a different host.
+
+    **A pre-signed URL is signed for a specific host, and the host the API uses
+    is not the host a browser can reach.** Inside compose the API talks to
+    `minio:9000`; a URL signed for that name is valid, correctly signed, and
+    resolves nowhere in an operator's browser — the failure is invisible from
+    every vantage point inside the network (drift item **D50**).
+
+    Rewriting the host in the returned string does not work: an S3 v4 signature
+    covers the host header, so a swapped URL fails authentication instead. The
+    signature has to be produced by a client built for the public address.
+
+    `region` is passed explicitly because `presigned_get_object` otherwise asks
+    the server for the bucket's location first — a network call to an address
+    this process may not be able to reach, which would turn a signing operation
+    into a connection error.
+    """
+    public = settings.MINIO_PUBLIC_ENDPOINT.strip()
+    if not public or public == settings.MINIO_ENDPOINT:
+        return fallback
+    log.info("pre-signed evidence URLs will be signed for %s", public)
+    return Minio(
+        public,
+        access_key=settings.MINIO_ACCESS_KEY,
+        secret_key=settings.MINIO_SECRET_KEY,
+        secure=public.startswith("https://"),
+        region="us-east-1",
+    )
+
+
 class ObjectStore:
     """The evidence bucket. One instance per process; the SDK pools connections."""
 
@@ -94,6 +125,7 @@ class ObjectStore:
             secure=settings.MINIO_ENDPOINT.startswith("https://"),
         )
         self.bucket = bucket or settings.MINIO_BUCKET
+        self._signer = self._client if client is not None else _signing_client(self._client)
 
     def ensure_bucket(self) -> None:
         """Create the bucket if `minio-init` has not.
@@ -147,7 +179,7 @@ class ObjectStore:
                 f"{key} is restricted evidence; presigning it requires an audited unmask "
                 "(FR-M05-04a)"
             )
-        return self._client.presigned_get_object(
+        return self._signer.presigned_get_object(
             self.bucket, key, expires=expires or timedelta(seconds=settings.EVIDENCE_URL_TTL)
         )
 
