@@ -35,6 +35,26 @@ interface Props {
 /** Islamabad, used only when there is nothing at all to fit. */
 const FALLBACK_CENTRE: [number, number] = [33.6844, 73.0479];
 
+/** Which incident a camera's pin speaks for: the one somebody most needs to act
+ *  on. `VERIFIED` is waiting for a dispatch nobody has made; a dispatched one
+ *  already has somebody walking towards it. */
+const URGENCY: Record<string, number> = {
+  VERIFIED: 0,
+  PENDING_VERIFICATION: 1,
+  DETECTED: 2,
+  DISPATCHED: 3,
+  ACKNOWLEDGED: 4,
+  ON_SCENE: 5,
+};
+
+function compareUrgency(a: Incident, b: Incident): number {
+  const byStatus = (URGENCY[a.status] ?? 9) - (URGENCY[b.status] ?? 9);
+  if (byStatus !== 0) return byStatus;
+  // Then newest first — an operator scanning a busy camera wants what just
+  // happened, not what has been sitting there.
+  return (b.detection_time ?? "").localeCompare(a.detection_time ?? "");
+}
+
 function FitToData({ points }: { points: [number, number][] }) {
   const map = useMap();
   useMemo(() => {
@@ -57,6 +77,22 @@ export function CommandMap({
   onSelectIncident,
 }: Props) {
   const cameraById = useMemo(() => new Map(cameras.map((c) => [c.camera_id, c])), [cameras]);
+
+  // **One pin per camera.** Incidents at a camera share its coordinate exactly,
+  // so drawing one marker each stacks them: measured in a browser, 94 incidents
+  // produced 94 markers at **8 positions**, and every camera marker underneath
+  // was completely covered. The operator saw eight things and there were
+  // ninety-four.
+  const byCamera = useMemo(() => {
+    const groups = new Map<string, Incident[]>();
+    for (const incident of incidents) {
+      const list = groups.get(incident.camera_id);
+      if (list) list.push(incident);
+      else groups.set(incident.camera_id, [incident]);
+    }
+    for (const list of groups.values()) list.sort(compareUrgency);
+    return groups;
+  }, [incidents]);
 
   const points = useMemo<[number, number][]>(() => {
     const out: [number, number][] = cameras.map((c) => [c.gps_lat, c.gps_lng]);
@@ -102,22 +138,28 @@ export function CommandMap({
         </Marker>
       ))}
 
-      {incidents.map((incident) => {
-        const camera = cameraById.get(incident.camera_id);
+      {[...byCamera.entries()].map(([cameraId, group]) => {
+        const camera = cameraById.get(cameraId);
         if (!camera) return null;
-        const mark = statusMark(incident.status);
+        const lead = group[0];
+        const mark = statusMark(lead.status);
+        const selected = group.some((i) => i.incident_id === selectedIncidentId);
         return (
           <Marker
-            key={incident.incident_id}
+            key={cameraId}
+            // Same coordinate as its camera; the pin is lifted clear of it in
+            // *pixels* by its icon anchor, which is the only offset that holds
+            // at every zoom. See `markers.ts` — a coordinate nudge was tried
+            // and measured at four pixels.
             position={[camera.gps_lat, camera.gps_lng]}
-            icon={incidentIcon(incident.status)}
-            // Incidents sit above cameras: an incident hidden behind the
-            // camera that raised it is the one marker that must not be missed.
-            zIndexOffset={selectedIncidentId === incident.incident_id ? 2000 : 1000}
-            eventHandlers={{ click: () => onSelectIncident?.(incident) }}
+            icon={incidentIcon(lead.status, group.length)}
+            zIndexOffset={selected ? 2000 : 1000}
+            eventHandlers={{ click: () => onSelectIncident?.(lead) }}
           >
             <Tooltip direction="top" offset={[0, -14]}>
-              {incident.crime_class} · {mark.label}
+              {group.length > 1
+                ? `${group.length} incidents · most urgent: ${lead.crime_class}, ${mark.label}`
+                : `${lead.crime_class} · ${mark.label}`}
             </Tooltip>
           </Marker>
         );

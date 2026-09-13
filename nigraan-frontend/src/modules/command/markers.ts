@@ -39,25 +39,47 @@ export function statusMark(status: IncidentStatus | string) {
 /** Every status the map can draw, for the legend. */
 export const LEGEND = Object.entries(STATUS_MARKS).map(([status, mark]) => ({ status, ...mark }));
 
-function divIcon(html: string, className: string, size: number): L.DivIcon {
+function divIcon(html: string, className: string, size: number, liftPx = 0): L.DivIcon {
   return L.divIcon({
     html,
     className,
     iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2],
+    // `liftPx` raises the icon above its coordinate **in pixels**, which is the
+    // only mechanism that survives zoom. A coordinate offset was tried first
+    // and measured: ~2 m north is four pixels at street zoom — still covering
+    // the camera — and at low zoom the pin detaches from the camera entirely.
+    iconAnchor: [size / 2, size / 2 + liftPx],
   });
 }
 
-export function incidentIcon(status: IncidentStatus | string): L.DivIcon {
+export function incidentIcon(status: IncidentStatus | string, count = 1): L.DivIcon {
   const { glyph, colour, label } = statusMark(status);
+  // **One pin per camera, with a count.** Measured in a browser: 94 incidents
+  // rendered as 94 markers occupying **8 positions** — every incident at a
+  // camera stacked exactly on its neighbours, so an operator saw eight and
+  // clicking reached only whichever happened to be on top. A map that silently
+  // hides 86 incidents is worse than one that shows none, because it looks
+  // complete.
+  const badge =
+    count > 1
+      ? `<span aria-hidden style="
+           position:absolute;top:-5px;right:-7px;min-width:16px;height:16px;padding:0 3px;
+           display:flex;align-items:center;justify-content:center;
+           border-radius:8px;background:#0f172a;color:#fff;
+           font-size:10px;font-weight:700;border:1.5px solid rgba(255,255,255,.9);
+         ">${count > 99 ? "99+" : count}</span>`
+      : "";
+  const name = count > 1 ? `${count} incidents, most urgent ${label}` : label;
   return divIcon(
-    `<span role="img" aria-label="${label}" style="
-       display:flex;align-items:center;justify-content:center;
+    `<span role="img" aria-label="${name}" style="
+       position:relative;display:flex;align-items:center;justify-content:center;
        width:26px;height:26px;border-radius:50%;
        background:${colour};color:#fff;font-size:13px;font-weight:700;
        border:2px solid rgba(255,255,255,.9);box-shadow:0 1px 4px rgba(0,0,0,.4);
-     ">${glyph}</span>`,
+     ">${glyph}${badge}</span>`,
     "nigraan-pin",
+    26,
+    // Clear of the 22 px camera glyph beneath it at every zoom.
     26,
   );
 }

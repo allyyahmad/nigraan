@@ -103,3 +103,41 @@ describe("guard badges", () => {
     expect(onScene).toContain("on scene");
   });
 });
+
+describe("stacked incidents", () => {
+  /**
+   * **Found by opening the page, not by any test here.** 94 incidents rendered
+   * as 94 markers occupying **8 positions** — every incident at a camera
+   * stacked exactly on its neighbours — and 0 of the 8 camera markers were
+   * visible underneath. The operator saw eight things and there were
+   * ninety-four, and the map looked complete.
+   */
+  it("shows a count when a camera holds more than one incident", () => {
+    const html = incidentIcon("VERIFIED", 22).options.html as string;
+    expect(html).toContain("22");
+    expect(html).toContain("22 incidents");
+  });
+
+  it("shows no count for a single incident", () => {
+    const html = incidentIcon("VERIFIED", 1).options.html as string;
+    expect(html).not.toMatch(/>1</);
+    expect(html).toContain('aria-label="Verified"');
+  });
+
+  it("caps an absurd count rather than breaking the badge", () => {
+    expect(incidentIcon("VERIFIED", 1200).options.html as string).toContain("99+");
+  });
+
+  it("lifts the pin clear of the camera beneath it", () => {
+    /**
+     * A *pixel* anchor, not a coordinate offset. The first attempt nudged the
+     * pin ~2 m north, which measured four pixels at street zoom — still
+     * covering the camera — and would detach the pin entirely when zoomed out.
+     */
+    const pin = incidentIcon("VERIFIED");
+    const camera = cameraIcon(true, false);
+    const pinAnchor = (pin.options.iconAnchor as [number, number])[1];
+    const cameraAnchor = (camera.options.iconAnchor as [number, number])[1];
+    expect(pinAnchor).toBeGreaterThan(cameraAnchor + 20);
+  });
+});
