@@ -1,24 +1,13 @@
 import { useState } from "react";
 import type { IncidentView } from "./view";
 import { Button } from "@/components/ui/button";
-import {
-  ArrowLeft,
-  Download,
-  EyeOff,
-  FileText,
-  Flag,
-  Play,
-  Send,
-  ShieldCheck,
-  Pause,
-  Maximize,
-  SkipForward,
-} from "lucide-react";
+import { ArrowLeft, Download, EyeOff, FileText, Flag, Send, ShieldCheck, Maximize } from "lucide-react";
 import { crimeLabel } from "./utils";
 import { cn } from "@/lib/utils";
 import { IncidentTimeline } from "./IncidentTimeline";
 import { toTimeline } from "./timeline";
 import { useIncidentEventsQuery } from "@/store/api/incidentsApi";
+import { useEvidenceQuery } from "@/store/api/evidenceApi";
 import { UnmaskRequestDialog } from "./UnmaskRequestDialog";
 
 interface Props {
@@ -31,6 +20,15 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
   const { data: events } = useIncidentEventsQuery(alert?.incident_id ?? "", {
     skip: !alert,
   });
+  // The clip and stills M05 actually produced. Until task 4.5a this panel drew
+  // an `<img src={undefined}>`, six invented keyframes with CSS blur rectangles
+  // painted over them, and a face count derived from a hash of the incident id
+  // — a screen that told an operator "3 faces blurred" without anything having
+  // looked at a frame. Every number below now comes from the response or is
+  // not shown.
+  const { data: evidence, isFetching: evidenceLoading } = useEvidenceQuery(alert?.incident_id ?? "", {
+    skip: !alert,
+  });
   const [unmaskFor, setUnmaskFor] = useState<string | null>(null);
   if (!alert) {
     return (
@@ -41,11 +39,7 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
     );
   }
 
-  // Stable mock counts derived from incident ID so the same alert always
-  // shows the same blur metadata across renders. Real value comes from M05.
-  const hash = alert.incident_id.split("").reduce((s, c) => s + c.charCodeAt(0), 0);
-  const blurredFaces = (hash % 4) + 1;
-  const blurredPlates = hash % 3;
+  const keyframes = evidence?.keyframe_urls ?? [];
 
   const meta: [string, string][] = [
     ["Incident ID", alert.incident_id],
@@ -55,7 +49,10 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
     ["Zone", alert.zoneLabel],
     ["Detected at", new Date(alert.detection_time).toLocaleString("en-GB")],
     ["Status", alert.status === "VERIFIED" ? "Verified · forwarded" : "Pending review"],
-    ["Operator", "Officer J. Mitchell · OP-204"],
+    // The id, not a name: there is no user lookup on this surface yet, and the
+    // line used to read "Officer J. Mitchell · OP-204" on every incident in the
+    // estate. An honest id beats a convincing invention on an evidence record.
+    ["Reviewed by", alert.operator_id ? alert.operator_id.slice(0, 8) : "Not yet reviewed"],
   ];
 
   return (
@@ -79,46 +76,63 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
 
       <div className="grid min-h-0 flex-1 gap-4 overflow-auto p-4 lg:grid-cols-[1fr_320px]">
         <div className="flex flex-col gap-4">
-          {/* Video player */}
+          {/* Video player. `controls` rather than buttons of our own: the old
+              transport bar was decorative — a play icon wired to nothing and a
+              hardcoded "00:12 / 00:30" under a clip that is forty seconds. */}
           <div className="overflow-hidden rounded-sm border border-border bg-black shadow-card">
             <div className="relative aspect-video">
-              <img src={undefined} alt="evidence" className="h-full w-full object-cover" />
-              <div className="absolute inset-0 scanlines pointer-events-none" />
-              <div className="absolute left-1/3 top-1/4 h-1/2 w-1/3 border-2 border-destructive">
-                <span className="absolute -top-5 left-0 rounded-sm bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground">
-                  {crimeLabel(alert.crime_class)} · {Math.round(alert.confidence * 100)}%
-                </span>
-              </div>
-              <div className="absolute right-3 top-3 rounded-sm bg-black/60 px-2 py-1 font-mono text-[10px] text-white">
-                30s pre-incident clip · {alert.incident_id}
-              </div>
-              <div className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-sm border border-warning/60 bg-black/70 px-2 py-1 font-mono text-[10px] text-warning">
-                <EyeOff className="h-3 w-3" />
-                PRIVACY · {blurredFaces} {blurredFaces === 1 ? "face" : "faces"}
-                {blurredPlates > 0 && ` · ${blurredPlates} ${blurredPlates === 1 ? "plate" : "plates"}`}{" "}
-                blurred
-              </div>
+              {evidence?.clip_url ? (
+                <video
+                  key={evidence.clip_url}
+                  src={evidence.clip_url}
+                  controls
+                  preload="metadata"
+                  className="h-full w-full object-contain"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center px-6 text-center">
+                  <p className="font-mono text-[11px] text-muted-foreground">
+                    {evidenceLoading
+                      ? "Fetching evidence…"
+                      : evidence && !evidence.is_blurred
+                        ? "This clip was never blurred, so there is no copy that may be shown here. The original is reachable only through an audited unmask."
+                        : "No clip was produced for this incident."}
+                  </p>
+                </div>
+              )}
+              {evidence?.clip_url && (
+                <div className="pointer-events-none absolute right-3 top-3 rounded-sm bg-black/60 px-2 py-1 font-mono text-[10px] text-white">
+                  {alert.incident_id}
+                </div>
+              )}
+              {/* The privacy badge states what the record says, and says nothing
+                  when there is nothing to state. It used to report a face count
+                  computed from the incident id. */}
+              {evidence?.is_blurred && (
+                <div className="pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-sm border border-warning/60 bg-black/70 px-2 py-1 font-mono text-[10px] text-warning">
+                  <EyeOff className="h-3 w-3" />
+                  PRIVACY · faces blurred
+                </div>
+              )}
             </div>
             <div className="flex items-center gap-2 border-t border-border bg-surface-muted px-3 py-2">
-              <Button size="sm" variant="ghost" className="h-7 w-7 p-0">
-                <Play className="h-3.5 w-3.5" />
-              </Button>
-              <Button size="sm" variant="ghost" className="h-7 w-7 p-0">
-                <Pause className="h-3.5 w-3.5" />
-              </Button>
-              <Button size="sm" variant="ghost" className="h-7 w-7 p-0">
-                <SkipForward className="h-3.5 w-3.5" />
-              </Button>
-              <div className="relative mx-2 h-1 flex-1 rounded-full bg-border">
-                <div className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-primary" />
-                <div className="absolute -top-1 left-1/3 h-3 w-3 -translate-x-1/2 rounded-full bg-primary" />
-              </div>
-              <span className="font-mono text-[11px] text-muted-foreground">00:12 / 00:30</span>
-              <Button size="sm" variant="ghost" className="h-7 w-7 p-0">
-                <Maximize className="h-3.5 w-3.5" />
-              </Button>
-              <Button size="sm" variant="ghost" className="h-7 w-7 p-0">
-                <Download className="h-3.5 w-3.5" />
+              <span className="font-mono text-[11px] text-muted-foreground">
+                {evidence?.is_partial
+                  ? "Partial clip — the buffer could not supply the whole window"
+                  : evidence?.clip_url
+                    ? "Blurred copy · pre-signed link"
+                    : ""}
+              </span>
+              <div className="flex-1" />
+              <Button size="sm" variant="ghost" className="h-7 w-7 p-0" asChild>
+                <a
+                  href={evidence?.clip_url ?? undefined}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="Open clip in a new tab"
+                >
+                  <Maximize className="h-3.5 w-3.5" />
+                </a>
               </Button>
             </div>
           </div>
@@ -126,64 +140,39 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
           {/* Lifecycle timeline */}
           <IncidentTimeline events={toTimeline(events)} />
 
-          {/* Keyframe strip */}
+          {/* Keyframe strip — FR-M05-02's three stills, in the order that makes
+              them a story: approach, the act, aftermath. There used to be six
+              here, none of them real, each wearing two CSS `backdrop-filter`
+              rectangles standing in for a blur that had not run. */}
           <div>
             <h3 className="mb-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
               Detection key frames
             </h3>
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-              {Array.from({ length: 6 }).map((_, i) => {
-                const isPeak = i === 2 || i === 3;
-                return (
-                  <div
-                    key={i}
-                    className={cn(
-                      "group relative cursor-pointer overflow-hidden rounded-sm border",
-                      isPeak ? "border-destructive" : "border-border",
-                    )}
-                  >
-                    <img src={undefined} alt={`frame ${i}`} className="aspect-video w-full object-cover" />
-                    {/* Mock auto-blur regions (M05) */}
+            {keyframes.length > 0 ? (
+              <div className="grid grid-cols-3 gap-2">
+                {keyframes.map((url, i) => {
+                  const label = ["Approach", "At onset", "Aftermath"][i] ?? `Frame ${i + 1}`;
+                  return (
                     <div
-                      className="pointer-events-none absolute"
-                      style={{
-                        left: "18%",
-                        top: "30%",
-                        width: "22%",
-                        height: "26%",
-                        backdropFilter: "blur(6px)",
-                        WebkitBackdropFilter: "blur(6px)",
-                        background: "rgba(0,0,0,0.05)",
-                      }}
-                    />
-                    {i % 2 === 0 && (
-                      <div
-                        className="pointer-events-none absolute"
-                        style={{
-                          left: "55%",
-                          top: "55%",
-                          width: "18%",
-                          height: "16%",
-                          backdropFilter: "blur(5px)",
-                          WebkitBackdropFilter: "blur(5px)",
-                          background: "rgba(0,0,0,0.05)",
-                        }}
-                      />
-                    )}
-                    <div className="absolute inset-x-1 bottom-1 flex items-center justify-between font-mono text-[9px] text-white">
-                      <span className="rounded-sm bg-black/60 px-1">
-                        +{(i * 5).toString().padStart(2, "0")}s
-                      </span>
-                      <span
-                        className={cn("rounded-sm px-1 font-bold", isPeak ? "bg-destructive" : "bg-black/60")}
-                      >
-                        {Math.max(40, Math.min(95, Math.round(alert.confidence * 100) - 10 + i * 4))}%
-                      </span>
+                      key={url}
+                      className={cn(
+                        "relative overflow-hidden rounded-sm border",
+                        i === 1 ? "border-destructive" : "border-border",
+                      )}
+                    >
+                      <img src={url} alt={label} className="aspect-video w-full object-cover" />
+                      <div className="absolute inset-x-1 bottom-1 flex items-center justify-between font-mono text-[9px] text-white">
+                        <span className="rounded-sm bg-black/60 px-1">{label}</span>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="font-mono text-[11px] text-muted-foreground">
+                {evidenceLoading ? "Fetching stills…" : "No stills were produced for this incident."}
+              </p>
+            )}
           </div>
         </div>
 
