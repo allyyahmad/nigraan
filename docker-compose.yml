@@ -164,6 +164,15 @@ services:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
       REDIS_URL: redis://redis:6379/0
       MINIO_ENDPOINT: minio:9000
+      # **Drift item D50, closed here.** The API reaches MinIO at `minio:9000`,
+      # and a URL signed for that host is valid, correctly signed and useless in
+      # an operator's browser — the name resolves nowhere outside the network,
+      # so every evidence clip FR-M05-04 serves fails to load. The signature
+      # covers the host header, so this cannot be patched by rewriting the
+      # string afterwards; the signing client has to be built for the address
+      # the browser will use. `localhost:9000` is the published port below.
+      # Override it when the stack is reached by anything but the host itself.
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-localhost:${MINIO_PORT:-9000}}
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
       MINIO_BUCKET: ${MINIO_BUCKET:-nigraan}
@@ -384,11 +393,23 @@ services:
         condition: service_healthy
       keys-init:
         condition: service_completed_successfully
+      # Task 4.4: the evidence consumer lives in this process and writes clips.
+      # It tolerates a missing bucket — one failed upload at a time, logged —
+      # but waiting costs nothing and turns a class of confusing first-run
+      # failures into no failure at all.
+      minio-init:
+        condition: service_completed_successfully
       rtsp:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
       REDIS_URL: redis://redis:6379/0
+      # Task 4.4: evidence extraction runs here, because the rolling buffer is
+      # in this process's memory and nowhere else.
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+      MINIO_BUCKET: ${MINIO_BUCKET:-nigraan}
       DEBUG: ${DEBUG:-false}
       # FR-M03-17: run everything, publish nothing. Off by default; the point of
       # the flag is that turning it on needs no code change.

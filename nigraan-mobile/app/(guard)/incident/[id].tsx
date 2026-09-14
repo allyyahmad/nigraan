@@ -89,10 +89,11 @@ export default function IncidentDetailScreen() {
     // Optimistic update
     dispatch(applyOptimisticTransition({ id: incident_id, status: nextStatus }));
     try {
+      // No `actor_id`: the server reads the actor from the bearer token. The
+      // mock accepted one, which is why it was here.
       await transitionIncident({
         incident_id,
         new_status: nextStatus,
-        actor_id: user.user_id,
         client_action_id: clientActionId,
       }).unwrap();
       dispatch(clearOptimisticTransition(incident_id));
@@ -104,7 +105,6 @@ export default function IncidentDetailScreen() {
       await enqueue('INCIDENT_TRANSITION', {
         incident_id,
         new_status: nextStatus,
-        actor_id: user.user_id,
         client_action_id: clientActionId,
       });
       Alert.alert('Offline', 'Update saved offline and will sync when connection is restored.');

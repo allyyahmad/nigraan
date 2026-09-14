@@ -129,3 +129,24 @@ def assert_transition(
                 f"{current.value} → {target.value}"
             ),
         )
+
+
+def transitions_for(status: IncidentStatus, role: UserRole) -> list[IncidentStatus]:
+    """Every status this role may move an incident to from here.
+
+    **Exists so no client has to keep its own copy of the table.** The guard app
+    carried one — `GUARD_TRANSITIONS`, a hand-written subset — and it had
+    already drifted: it offered `DISPATCHED → ACKNOWLEDGED` and omitted
+    `DISPATCHED → VERIFIED` entirely, which is FR-M06-17's decline path. A guard
+    who could not attend had no way to say so, because a duplicated rule had
+    quietly lost one.
+
+    Ordered, so a client rendering buttons gets a stable sequence rather than a
+    set that reshuffles between requests.
+    """
+    allowed = [
+        target
+        for (source, target), roles in TRANSITIONS.items()
+        if source is status and role in roles
+    ]
+    return sorted(allowed, key=lambda s: s.value)

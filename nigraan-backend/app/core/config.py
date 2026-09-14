@@ -143,7 +143,111 @@ class Settings(BaseSettings):
     TIER1_MODEL_PATH: str = "/srv/models/tier1_screener.onnx"
     TIER2_MODEL_PATH: str = "/srv/models/tier2_videomae.onnx"
 
+    # ── Evidence capture (FR-M02-02/02a, FR-M05-01/01b/04b, task 4.4) ─────────
+    # The rolling buffer, per camera. 150 MB is FR-M02-02's ceiling verbatim;
+    # measured usage at 640x360 JPEG q75 and 5 fps is ~4 MB, so duration is what
+    # actually binds and the cap is the safety net it was meant to be.
+    EVIDENCE_BUFFER_MAX_MB: int = 150
+    # **The bound that is actually a bound.** NFR-PER-8 asks for the total
+    # across all cameras to be bounded and reported at start-up; the per-camera
+    # ceiling alone is not that. At eight cameras 150 MB each is **1200 MB** —
+    # more than the pipeline container's whole `mem_limit: 1g`, and that is
+    # before the ~690 MB OpenCV, ONNX Runtime and eight readers already hold. If
+    # frames were ever large enough for the per-camera cap to bind, the
+    # container would be OOM-killed long before it did. Found by reading the
+    # start-up line this task added against the compose file.
+    #
+    # 128 MB of payload leaves ~170 MB of headroom on this host and is still
+    # **8x** the 15 MB eight cameras actually use. The effective per-camera cap
+    # is `min(EVIDENCE_BUFFER_MAX_MB, this / cameras)`, so FR-M02-02's 150 MB
+    # ceiling is respected and NFR-PER-8's total is real.
+    EVIDENCE_BUFFER_TOTAL_MB: int = 128
+    # **75 s, not FR-M02-02a's 30 s floor, and the floor is the reason.** The cut
+    # happens `EVIDENCE_EXTRACT_DELAY_SECONDS` after an incident that was itself
+    # created 5-7 s after onset, and it reaches back `EVIDENCE_PRE_SECONDS`. That
+    # is 45-47 s of history at the moment of the cut; sizing to 30 s would return
+    # clips that begin after the event did. See `evidence_buffer.required_retention`.
+    EVIDENCE_BUFFER_SECONDS: float = 75.0
+    # The SRS's own example rate — and **a ceiling the pipeline does not
+    # currently reach**, which is worth stating rather than discovering.
+    # Measured live: readers decode at 10.1 fps and the buffer fills at
+    # **2.4-3.9 fps**, because `_process` runs the gatekeeper before the next
+    # frame is taken and that costs more than the 200 ms this rate asks for
+    # (drift item D43 — the detector is 443 ms an inference). So the sampling
+    # gate is presently inert: the buffer takes every frame the loop offers it.
+    # Nothing is violated — FR-M02-02 says "e.g. 5 fps", the 30 s floor is met
+    # at 75 s, and `clip.resample` lays whatever arrives on a true timeline —
+    # but the clip is choppier than this number implies.
+    EVIDENCE_BUFFER_FPS: float = 5.0
+    # 75 is visually clean at 640x360 and half the bytes of 90. Measured: 11 KB
+    # a frame, 2.0 ms to encode.
+    EVIDENCE_BUFFER_QUALITY: int = 75
+
+    # FR-M05-01's window, anchored on `event_onset_time` (FR-M05-01a).
+    EVIDENCE_PRE_SECONDS: float = 20.0
+    EVIDENCE_POST_SECONDS: float = 20.0
+    # FR-M05-01b: wait this long after incident creation before cutting, so the
+    # buffer contains the event and not only its approach. Incident creation,
+    # alerting and dispatch never wait on this.
+    EVIDENCE_EXTRACT_DELAY_SECONDS: float = 20.0
+
+    # FR-M05-04b: originals expire before the blurred copies do, because the
+    # unblurred artefact is the larger liability, not the smaller one.
+    EVIDENCE_ORIGINAL_RETENTION_DAYS: int = 30
+    EVIDENCE_RETENTION_DAYS: int = 90
+    # FR-M05-04 names one hour for the blurred copy, and this was 900 s — a
+    # stricter deviation nobody had recorded. Following the requirement, because
+    # an undocumented departure from a MUST is the kind of thing that is
+    # discovered during an audit rather than explained before one.
+    EVIDENCE_URL_TTL: int = 3600
+    # The unblurred original gets a shorter link than the blurred copy, on the
+    # same reasoning FR-M05-04b applies to its retention: it is the larger
+    # liability, not the smaller. A URL that outlives the review it was
+    # requested for is an unaudited second copy.
+    EVIDENCE_UNMASK_URL_TTL: int = 300
+
+    # FR-M07-08's missed-detection clip, task 4.7. Symmetric around the time
+    # the operator gives, which the requirement calls *approximate* — so the
+    # window is wider than it is precise, and `resample` keeps the timing true
+    # whatever the buffer actually held.
+    MISSED_CLIP_PRE_SECONDS: float = 20.0
+    MISSED_CLIP_POST_SECONDS: float = 20.0
+
+    # FR-M05-03's face blur, task 4.5. YuNet rather than MediaPipe — see
+    # `app/evidence/faces.py` for why that substitution is forced.
+    FACE_MODEL_PATH: str = "/srv/models/face_detection_yunet_2023mar.onnx"
+    # Detection runs on a copy this wide and the boxes are scaled back up.
+    # Measured on four dedicated cores: 47.9 ms per frame at 640 wide against
+    # 13.9 ms at 320, which is 9.6 s against 2.8 s for one 201-frame clip —
+    # and FR-M05-06's whole budget is 10 s, encoding included.
+    FACE_DETECT_WIDTH: int = 320
+    # Well below YuNet's usual 0.6. FR-M05-03 asks for "a conservative
+    # threshold that prefers over-blurring": a false positive is a smudge on a
+    # wall, a false negative is a bystander's face handed to everyone who can
+    # open the incident.
+    FACE_SCORE_THRESHOLD: float = 0.3
+    # Grow every box by this fraction before blurring. The detector returns the
+    # face; the identity includes the hairline, jaw and ears around it.
+    FACE_BOX_MARGIN: float = 0.25
+    # FR-M05-03's floor, in pixels. The applied sigma scales with the face and
+    # never drops below this.
+    FACE_BLUR_SIGMA: float = 30.0
+
     MINIO_ENDPOINT: str = "localhost:9000"
+    # **The address a pre-signed URL is signed for, which is not the address the
+    # API talks to.** Inside compose the API reaches MinIO at `minio:9000`, and
+    # a URL signed for that host resolves nowhere in an operator's browser —
+    # the link is valid, correctly signed, and useless (drift item **D50**).
+    #
+    # It cannot be fixed by rewriting the host in the string: an S3 v4 signature
+    # covers the host header, so the signing client has to be built for the
+    # public address. Hence a separate setting rather than a substitution.
+    #
+    # Empty means "sign for MINIO_ENDPOINT", which is right for every test and
+    # for any caller inside the network. A deployment serving browsers sets it
+    # to the host's reachable address — the same decision `LAN_HOST` makes, and
+    # empty for the same reason: there is no sane default to guess.
+    MINIO_PUBLIC_ENDPOINT: str = ""
     MINIO_ACCESS_KEY: str = "minioadmin"
     # MinIO's own well-known dev default. Overridden by docker-compose secrets
     # in Phase 1; never valid in a real deployment.

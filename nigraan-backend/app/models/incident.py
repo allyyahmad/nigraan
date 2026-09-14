@@ -152,7 +152,12 @@ class Incident(Base):
     )
     # Populated only when several branches fired for one real-world event and
     # were deduplicated into this row (FR-M03-18).
-    contributing_sources: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    # `none_as_null=True` for the reason spelled out on
+    # `EvidenceRecord.keyframe_urls`: without it a Python `None` is stored as
+    # the JSON value `null` and every `IS NOT NULL` filter matches it.
+    contributing_sources: Mapped[list | None] = mapped_column(
+        JSONB(none_as_null=True), nullable=True
+    )
 
     # Model confidence. Not meaningful when source is ZONE_RULE, PANIC or
     # SYSTEM — those are predicates and facts, not predictions.

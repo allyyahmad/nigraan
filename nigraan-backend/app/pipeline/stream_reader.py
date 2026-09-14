@@ -166,6 +166,14 @@ class StreamStats:
     """What M13 and FR-M02-04's 30-second evaluation read."""
 
     connected: bool
+    #: **Has this reader ever been connected?** A camera that has not come up
+    #: yet is *starting*, not *lost*, and the two must not be recorded the same
+    #: way: treating startup as loss raised a camera-loss security event for
+    #: every camera on every restart.
+    ever_connected: bool
+    #: Seconds since `start()`, so a caller can tell "not up yet" from "not
+    #: coming up".
+    uptime: float
     #: None until two frames have arrived far enough apart to time.
     fps: float | None
     #: What the stream says it should deliver — what `status` is measured against.
@@ -209,6 +217,8 @@ class StreamReader:
         self._stop = threading.Event()
 
         self._connected = False
+        self._ever_connected = False
+        self._started_at: float | None = None
         self._nominal = self._config.nominal_fps
         self._sequence = 0
         self._frames_decoded = 0
@@ -229,6 +239,7 @@ class StreamReader:
         if self._thread is not None:
             return
         self._stop.clear()
+        self._started_at = time.monotonic()
         self._thread = threading.Thread(
             target=self._run, name=f"stream-{self._camera_id}", daemon=True
         )
@@ -262,6 +273,8 @@ class StreamReader:
             last = self._arrivals[-1] if self._arrivals else None
             return StreamStats(
                 connected=connected,
+                ever_connected=self._ever_connected,
+                uptime=(time.monotonic() - self._started_at) if self._started_at else 0.0,
                 fps=fps,
                 nominal_fps=self._nominal,
                 status=classify_health(fps, connected, self._config, self._nominal),
@@ -346,6 +359,7 @@ class StreamReader:
         """
         with self._lock:
             self._connected = True
+            self._ever_connected = True
         last_ok = time.monotonic()
         delivered = 0
 

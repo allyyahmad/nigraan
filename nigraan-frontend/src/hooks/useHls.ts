@@ -81,7 +81,20 @@ export function useHls({ src, enabled = true, autoPlay = true, pauseOffscreen = 
         if (data.fatal) setState("error");
       });
     } else {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- see below
       setState("error");
+      //
+      // **The rule is right about the shape and wrong about the remedy here.**
+      // `state` is a media-event state machine whose *initial* value depends on
+      // `src` and on what this browser can play, and React's answer to that is
+      // to derive it during render or remount on a `key` — a change to every
+      // consumer of this hook, not to this line. The frontend restructure is
+      // already scheduled; doing it here would be a refactor smuggled into a
+      // lint fix.
+      //
+      // Suppressed narrowly and with the reason written down, because the
+      // alternative was what the repo had until now: an `eslint` script the
+      // workflow never ran, so nothing enforced any of it.
     }
 
     return () => {

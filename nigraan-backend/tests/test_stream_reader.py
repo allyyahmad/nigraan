@@ -421,3 +421,56 @@ def test_reading_from_another_thread_is_safe():
 
     assert not errors, errors
     assert seen
+
+
+def test_a_reader_that_has_never_connected_says_so():
+    """**Starting is not the same as lost**, and the health recorder needs to
+    tell them apart.
+
+    A reader reports OFFLINE before its first connection, which is correct for
+    the stream — but recording that as a coverage loss raised a `CAMERA_OFFLINE`
+    security event for every camera on every restart. Measured against the real
+    stack: 7 of 9 stored gaps were under 30 seconds, all of them restarts.
+    """
+    reader = StreamReader(
+        CAMERA,
+        "rtsp://down",
+        StreamConfig(initial_backoff=0.01, max_backoff=0.01),
+        capture_factory=lambda url: FakeCapture([], opens=False),
+    )
+    with reader:
+        assert wait_for(lambda: reader.stats().status is CameraStatus.OFFLINE)
+        # **Polled, not read once, and the reason is the clock.** `uptime` is a
+        # difference of `time.monotonic()`, whose resolution on Windows is
+        # `GetTickCount64()` at **15.625 ms** — and this reader reaches OFFLINE
+        # in well under one tick, so a single read returns exactly 0.0. It
+        # failed four runs in six locally and never once in CI, which is Linux
+        # and nanosecond-resolution: a suite that is flaky only on the machine
+        # the work happens on is worse than one that is flaky everywhere.
+        measurable = wait_for(lambda: reader.stats().uptime > 0)
+        stats = reader.stats()
+
+    assert stats.ever_connected is False, "it has never been up"
+    assert measurable, "but it has been trying, and for how long is the question"
+    assert stats.uptime > 0
+
+
+def test_a_reader_that_has_been_up_remembers_it():
+    """After a real connection, a later drop *is* a loss — which is the case the
+    grace window must not suppress."""
+    captures = []
+
+    def factory(url):
+        capture = FakeCapture([(True, a_frame()), (True, a_frame())])
+        captures.append(capture)
+        return capture
+
+    reader = StreamReader(
+        CAMERA,
+        "rtsp://flaky",
+        StreamConfig(initial_backoff=0.01, max_backoff=0.01),
+        capture_factory=factory,
+    )
+    with reader:
+        assert wait_for(lambda: reader.stats().frames_decoded >= 2)
+        assert reader.stats().ever_connected is True

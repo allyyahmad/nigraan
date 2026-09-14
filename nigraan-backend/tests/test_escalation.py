@@ -46,6 +46,7 @@ from app.models.incident import (
     IncidentSource,
     IncidentStatus,
 )
+from app.models.user import DutyStatus, User, UserRole
 
 # ── Unit: the thresholds are what the requirements say ────────────────────────
 
@@ -64,19 +65,42 @@ def test_the_sweep_runs_finer_than_the_deadlines():
 
 
 def test_the_beat_schedule_registers_both_sweeps():
-    """A timer nothing schedules is a requirement nothing implements."""
+    """A timer nothing schedules is a requirement nothing implements.
+
+    **Deliberately exhaustive.** Asserting the whole set means a task quietly
+    dropped from `beat_schedule` fails here rather than being discovered when
+    nobody is escalated for a week — and it costs one line whenever a new timer
+    is genuinely added, which is a fair trade for a schedule this small.
+    """
     from app.tasks.celery_app import celery_app
 
     tasks = {e["task"] for e in celery_app.conf.beat_schedule.values()}
-    assert tasks == {"nigraan.escalate_unattended", "nigraan.escalate_undispatched"}
+    assert tasks == {
+        "nigraan.escalate_unattended",
+        "nigraan.escalate_undispatched",
+        # FR-M05-04b, task 4.4b — deletes unblurred originals past 30 days.
+        "nigraan.purge_expired_originals",
+        # FR-M06-10, task 4.10 — sends what is owed and replays what a
+        # partition left behind, within the 60 s the requirement allows.
+        "nigraan.drain_notifications",
+    }
 
 
-def test_the_duty_roster_is_still_a_stub():
-    """Guards the D33 seam. When this fails, the roster landed and
-    `escalate_undispatched` should start assigning instead of flagging."""
+def test_the_duty_roster_has_landed():
+    """**This test used to assert the opposite, and that was the point.**
+
+    It read "the duty roster is still a stub", and said: *when this fails, the
+    roster landed and `escalate_undispatched` should start assigning instead of
+    flagging.* Task 4.8a landed it, this failed, and the sweep now assigns.
+
+    A tripwire is only useful if somebody reverses it when it trips, so the
+    assertion is inverted rather than deleted: a regression that put the stub
+    back would otherwise pass silently, and every CRITICAL would quietly stop at
+    `VERIFIED` again.
+    """
     from app.incidents.duty import DUTY_ROSTER_AVAILABLE
 
-    assert DUTY_ROSTER_AVAILABLE is False
+    assert DUTY_ROSTER_AVAILABLE is True
 
 
 # ── Live ──────────────────────────────────────────────────────────────────────
@@ -192,6 +216,41 @@ async def _events(db: AsyncSession, incident_id, event_type: str) -> list[Incide
     return list(result.scalars().all())
 
 
+@pytest.fixture
+async def empty_roster(db):
+    """Put every field guard off duty for the duration of one test.
+
+    **Written because closing D33 turned a permanent fact into a state.** These
+    tests are about what happens when nobody can be assigned; before task 4.8a
+    that was always true, because `USER` had no duty column at all. Now it
+    depends on who is on shift — so a test asserting it has to arrange it, or it
+    is reading the estate rather than testing the code.
+
+    Restores what it found, including positions, so a suite run does not send
+    somebody home.
+    """
+    guards = (
+        (await db.execute(select(User).where(User.role == UserRole.FIELD_GUARD))).scalars().all()
+    )
+    before = {
+        g.user_id: (g.duty_status, g.last_lat, g.last_lng, g.last_position_at) for g in guards
+    }
+    for guard in guards:
+        guard.duty_status = DutyStatus.OFF_DUTY
+    await db.commit()
+    try:
+        yield
+    finally:
+        for guard in guards:
+            (
+                guard.duty_status,
+                guard.last_lat,
+                guard.last_lng,
+                guard.last_position_at,
+            ) = before[guard.user_id]
+        await db.commit()
+
+
 # ── FR-M06-04 — the 60-second deadline ────────────────────────────────────────
 
 
@@ -261,9 +320,16 @@ async def test_a_verified_incident_is_not_caught_by_the_unattended_sweep(db, cam
 
 
 @live
-async def test_an_undispatched_incident_is_flagged_unassignable(db, camera_id):
-    """With no duty roster (D33), auto-assignment finds nobody — which is
-    FR-M06-04b, not an error. It must be visible rather than silent."""
+async def test_an_undispatched_incident_is_flagged_unassignable(db, camera_id, empty_roster):
+    """Nobody on shift, so auto-assignment finds nobody — FR-M06-04b, not an
+    error. It must be visible rather than silent.
+
+    **The `empty_roster` fixture is what makes this a test rather than a
+    reading.** It was written when D33 meant *no roster could exist*, so
+    "nobody is assignable" was a permanent fact; since task 4.8a it is a state
+    the estate moves in and out of, and left to chance this passed or failed
+    depending on who happened to be on shift when the suite ran.
+    """
     incident, emitter = await _sweep_that_acts(
         db,
         camera_id,
@@ -279,7 +345,7 @@ async def test_an_undispatched_incident_is_flagged_unassignable(db, camera_id):
 
 
 @live
-async def test_an_unassignable_incident_keeps_its_status(db, camera_id):
+async def test_an_unassignable_incident_keeps_its_status(db, camera_id, empty_roster):
     """`UNASSIGNABLE` is a flag, not a lifecycle state — SRS §6 has eight
     statuses and this is not one of them. It stays VERIFIED, waiting."""
     incident = await _make(db, camera_id, IncidentStatus.VERIFIED, age_seconds=300)
@@ -321,7 +387,7 @@ async def test_the_dispatch_clock_starts_at_verification_not_creation(db, camera
 
 
 @live
-async def test_an_escalated_incident_notifies_admin_when_unassignable(db, camera_id):
+async def test_an_escalated_incident_notifies_admin_when_unassignable(db, camera_id, empty_roster):
     """FR-M06-04b: nobody is coming, and that has to be somebody's problem."""
     from app.incidents.socketio_emitter import ADMIN_ROOM, RealtimeEmitter
 

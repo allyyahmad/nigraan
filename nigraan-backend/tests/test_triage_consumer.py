@@ -384,7 +384,10 @@ async def test_a_critical_detection_is_created_already_verified(consumer):
 
     row = _incident(incident_id_for(mid))
     assert row["priority"] == "CRITICAL"
-    assert row["status"] == "VERIFIED"
+    # `VERIFIED` or `DISPATCHED` — see `test_a_critical_incident_enters_at_verified`.
+    # Task 4.8a made FR-M06-02a's immediate dispatch real, so the terminal status
+    # depends on the roster; what does not depend on it is that nobody was asked.
+    assert row["status"] in ("VERIFIED", "DISPATCHED")
     assert row["auto_verified"] is True
 
 

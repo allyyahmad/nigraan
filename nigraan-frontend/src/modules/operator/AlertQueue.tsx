@@ -99,7 +99,15 @@ export const AlertQueue = ({ incidents, onVerify, onDismiss, onRecall, onView }:
                       note={
                         canRecall(incident)
                           ? undefined
-                          : "Verified automatically. No guard assigned — the duty roster is not built yet."
+                          : incident.unassignable
+                            ? "Verified automatically. Nobody is on shift, so it could not be assigned (FR-M06-04b)."
+                            : incident.guard_id
+                              ? undefined
+                              : // The roster exists as of D33; an unassigned
+                                // incident is now waiting for a dispatch, not
+                                // for the feature. The old copy said the roster
+                                // "is not built yet" long after it was.
+                                "Verified automatically. Awaiting dispatch."
                       }
                     />
                   ))}

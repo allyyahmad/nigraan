@@ -20,6 +20,8 @@ from app.models.incident import (
     IncidentStatus,
 )
 from app.models.metrics import GatekeeperMetric, GatekeeperStage, MissedDetection
+from app.models.notification import Notification, NotificationChannel, NotificationStatus
+from app.models.panic import PanicAlert, PanicSource
 from app.models.user import AuditLog, Language, User, UserRole
 from app.models.zone import Zone
 
@@ -47,4 +49,9 @@ __all__ = [
     "GatekeeperMetric",
     "GatekeeperStage",
     "MissedDetection",
+    "Notification",
+    "NotificationChannel",
+    "NotificationStatus",
+    "PanicAlert",
+    "PanicSource",
 ]

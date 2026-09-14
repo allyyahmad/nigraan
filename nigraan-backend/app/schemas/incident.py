@@ -7,8 +7,9 @@ has no column yet — the `persons` table lands with Re-ID in Phase 5 (D24).
 
 import uuid
 from datetime import datetime
+from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.models.incident import (
     CrimeClass,
@@ -143,6 +144,25 @@ class IncidentOut(BaseModel):
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+    @field_validator("contributing_sources", mode="before")
+    @classmethod
+    def _drop_unknown_sources(cls, value: Any) -> Any:
+        """Ignore a contributing source this build does not recognise.
+
+        Belt to `events._known_sources`' braces, and not redundant: that stops
+        new rows, this one carries the ones already written. The column is JSONB
+        and rows outlive deployments, so without this a single historical value
+        keeps returning 500 for **every** incident in the estate until somebody
+        edits the database by hand.
+
+        Dropping rather than raising matches the ingest rule and FR-M03-18's
+        standing: the labels are supplementary, the incident is not.
+        """
+        if not isinstance(value, list):
+            return value
+        known = {member.value for member in IncidentSource}
+        return [item for item in value if item in known or isinstance(item, IncidentSource)]
 
 
 class IncidentDetail(IncidentOut):

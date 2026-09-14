@@ -2,6 +2,7 @@
 Incident service — DB operations for creating incidents and applying transitions.
 """
 
+import logging
 import uuid
 from datetime import datetime, timezone
 
@@ -9,12 +10,17 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.incidents.duty import find_nearest_on_duty_guard
 from app.incidents.state_machine import assert_transition
 from app.models.incident import Incident, IncidentEvent, IncidentPriority, IncidentStatus
 from app.models.user import User
 
+log = logging.getLogger(__name__)
 
-async def create_incident(db: AsyncSession, data: dict) -> Incident:
+
+async def create_incident(
+    db: AsyncSession, data: dict, *, exclude_guard: uuid.UUID | None = None
+) -> Incident:
     """Create an incident and route it by priority (FR-M06-02a, BDR-008).
 
     **Priority decides the path, not just the sort order.** A CRITICAL
@@ -27,11 +33,16 @@ async def create_incident(db: AsyncSession, data: dict) -> Incident:
       recall it in one action (FR-M06-02b).
     - **Everything else** enters at `PENDING_VERIFICATION` for a human to judge.
 
-    Auto-dispatch of CRITICAL to the nearest on-duty guard is **not** done here.
-    It needs a duty roster and guard positions, neither of which exists yet —
-    see D33. Until then a CRITICAL incident arrives verified and waits for a
-    dispatcher, which is the safe half of the requirement rather than a guess at
-    the other half.
+    **CRITICAL is now also dispatched immediately**, which is the other half of
+    FR-M06-02a and was blocked for three phases by D33: the requirement says
+    "the nearest **on-duty** guard" and `USER` had neither a shift state nor a
+    position. Task 4.8a added both, so the fast path no longer stops at
+    `VERIFIED` waiting for a human to do what the priority already decided.
+
+    When nobody is on shift the incident stays `VERIFIED` and is flagged
+    `unassignable` — FR-M06-04b's outcome, reached here for the same reason the
+    escalation sweep reaches it. A CRITICAL that cannot be dispatched must look
+    different from one that has been.
     """
     incident = Incident(**data)
     db.add(incident)
@@ -57,8 +68,67 @@ async def create_incident(db: AsyncSession, data: dict) -> Incident:
         correlation_id=incident.correlation_id,
     )
     incident.status = target
+
+    if is_critical:
+        await _dispatch_critical(db, incident, exclude_guard=exclude_guard)
+
     await db.flush()
     return incident
+
+
+async def _dispatch_critical(
+    db: AsyncSession, incident: Incident, *, exclude_guard: uuid.UUID | None = None
+) -> None:
+    """FR-M06-02a's immediate dispatch. Silent about nothing.
+
+    Split out rather than inlined because the two outcomes are different events
+    in the incident's history, and a reviewer asking "why did nobody come?"
+    reads that history.
+    """
+    guard_id = await find_nearest_on_duty_guard(
+        db, camera_id=incident.camera_id, zone_id=incident.zone_id, exclude=exclude_guard
+    )
+
+    if guard_id is None:
+        # Stays VERIFIED. The 90-second sweep will try again, and by then
+        # somebody may have come on shift.
+        incident.unassignable = True
+        await _record_event(
+            db,
+            incident=incident,
+            event_type="AUTO_DISPATCH_FAILED",
+            actor_id=None,
+            actor_role="SYSTEM",
+            prev_status=IncidentStatus.VERIFIED,
+            new_status=IncidentStatus.VERIFIED,
+            notes="CRITICAL, but no guard is on duty to dispatch (FR-M06-02a, FR-M06-04b).",
+            correlation_id=incident.correlation_id,
+        )
+        log.warning(
+            "incident %s is CRITICAL and unassignable: nobody is on shift",
+            incident.incident_id,
+        )
+        return
+
+    incident.guard_id = guard_id
+    incident.unassignable = False
+    await _record_event(
+        db,
+        incident=incident,
+        event_type="AUTO_DISPATCHED",
+        actor_id=None,
+        actor_role="SYSTEM",
+        prev_status=IncidentStatus.VERIFIED,
+        new_status=IncidentStatus.DISPATCHED,
+        notes="CRITICAL: dispatched immediately to the nearest on-duty guard (FR-M06-02a).",
+        correlation_id=incident.correlation_id,
+    )
+    incident.status = IncidentStatus.DISPATCHED
+    log.warning(
+        "incident %s is CRITICAL — dispatched immediately to guard %s",
+        incident.incident_id,
+        guard_id,
+    )
 
 
 async def find_replayed_transition(

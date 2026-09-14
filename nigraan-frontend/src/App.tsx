@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/LoginPage";
 import OperatorPage from "./pages/OperatorPage";
+import CommandPage from "./pages/CommandPage";
 import PlaceholderPage from "./pages/PlaceholderPage";
 import { RequireAuth } from "./components/RequireAuth";
 import { useAppSelector } from "./store";
@@ -25,16 +26,7 @@ export default function App() {
         </Route>
 
         <Route element={<RequireAuth allow={["SECURITY_COMMAND", "ADMIN"]} />}>
-          <Route
-            path="/command"
-            element={
-              <PlaceholderPage
-                title="Security Command Dashboard"
-                moduleId="M08"
-                description="Map view, dispatch controls, suspect-trail polylines, PDF reports. Implementation lands in milestone 2."
-              />
-            }
-          />
+          <Route path="/command" element={<CommandPage />} />
         </Route>
 
         <Route element={<RequireAuth allow={["ADMIN"]} />}>

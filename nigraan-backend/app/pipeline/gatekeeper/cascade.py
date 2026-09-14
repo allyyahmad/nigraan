@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from app.core.config import settings
-from app.models.metrics import GatekeeperStage
+from app.models.metrics import CASCADE_ORDER, GatekeeperStage
 from app.pipeline.gatekeeper.bouncer1_motion import (
     MOG2Bouncer,
     MotionGateConfig,
@@ -143,11 +143,7 @@ def _chaos_config() -> ChaosGateConfig:
     return ChaosGateConfig(threshold=settings.CHAOS_THRESHOLD)
 
 
-#: The cascade in order, for reporting a funnel. `TIER1`/`TIER2` are appended by
-#: whatever runs them — the gatekeeper does not.
-CASCADE_ORDER: tuple[GatekeeperStage, ...] = (
-    GatekeeperStage.FRAME_SKIP,
-    GatekeeperStage.MOTION,
-    GatekeeperStage.PERSON,
-    GatekeeperStage.CHAOS,
-)
+#: Re-exported so the pipeline's own imports read naturally; **defined in
+#: `app/models/metrics.py`** beside the enum, because importing it from here
+#: dragged OpenCV and Shapely into the API process.
+__all__ = ["CASCADE_ORDER", "Gatekeeper"]

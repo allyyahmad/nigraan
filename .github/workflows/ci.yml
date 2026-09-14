@@ -27,7 +27,7 @@ env:
 
 jobs:
   frontend:
-    name: Frontend — typecheck · test · build
+    name: Frontend — typecheck · lint · test · build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -43,6 +43,14 @@ jobs:
 
       - name: Typecheck
         run: pnpm exec tsc -b --noEmit
+        working-directory: nigraan-frontend
+
+      # The backend has enforced `ruff check` since Phase 1; the frontend had an
+      # `eslint` script from the start and nothing ever called it, so the config
+      # described rules no build enforced. Three errors had accumulated behind
+      # that silence.
+      - name: Lint
+        run: pnpm lint
         working-directory: nigraan-frontend
 
       - name: Test

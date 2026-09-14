@@ -20,6 +20,7 @@ file, which is the seam plan §7 names.
 from __future__ import annotations
 
 import json
+import logging
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
@@ -44,6 +45,42 @@ SCHEMA_VERSION = 1
 # host, which has 8 GB and other things to do.
 MAX_STREAM_LEN = 100_000
 
+log = logging.getLogger(__name__)
+
+
+def _known_sources(raw: Any) -> list[str]:
+    """The contributing sources this build understands, and only those.
+
+    **An unknown label is dropped, not raised on** — and that asymmetry with
+    `source` and `crime_class` is the point. Those two name what the incident
+    *is*; a value we cannot read makes the event meaningless, so refusing it is
+    right. `contributing_sources` is FR-M03-18's supplementary "what agreed with
+    what", and losing one label must never cost the incident that carries it.
+
+    The cost of not doing this was not theoretical. M03 is a separate process on
+    the other side of a Redis stream, so its vocabulary can move ahead of this
+    one's; the column is JSONB and keeps whatever it is given; and `IncidentOut`
+    declares `list[IncidentSource]`. One unrecognised string therefore took out
+    `GET /incidents` **entirely** — not the row, the whole page — and a browser
+    reports that 500 as a CORS failure, which sends the search somewhere else
+    completely.
+    """
+    if not raw:
+        return []
+    known, unknown = [], []
+    for value in raw:
+        try:
+            known.append(IncidentSource(value).value)
+        except ValueError:
+            unknown.append(str(value))
+    if unknown:
+        log.warning(
+            "dropping contributing source(s) this build does not know: %s — "
+            "the incident is kept; see FR-M03-18",
+            ", ".join(unknown),
+        )
+    return known
+
 
 @dataclass(frozen=True, slots=True)
 class DetectionEvent:
@@ -65,7 +102,13 @@ class DetectionEvent:
     event_onset_time: datetime | None = None
     weapon_signal: bool = False
     zone_id: uuid.UUID | None = None
-    bbox: tuple[int, int, int, int] | None = None
+    #: **Normalised [0, 1], not pixels.** Every box in this system is
+    #: normalised at the detector, because FR-M02-01 lets a camera switch to a
+    #: sub-stream at a different resolution mid-run and a pixel box would then
+    #: describe a rectangle that has moved. This field was annotated `int` and
+    #: populated by nothing at all until task 4.4 needed it for FR-M05-02's
+    #: keyframe overlay.
+    bbox: tuple[float, float, float, float] | None = None
     modality: str | None = None
     correlation_id: str | None = None
     contributing_sources: list[str] = field(default_factory=list)
@@ -89,12 +132,20 @@ class DetectionEvent:
         body["event_onset_time"] = (
             self.event_onset_time.isoformat() if self.event_onset_time else None
         )
-        body["bbox"] = list(self.bbox) if self.bbox else None
+        body["bbox"] = list(self.bbox) if self.bbox is not None else None
         return {"v": str(SCHEMA_VERSION), "payload": json.dumps(body)}
 
     @classmethod
     def from_fields(cls, fields: dict[bytes | str, bytes | str]) -> DetectionEvent:
-        """Rebuild an event read off the stream. Raises on anything unusable."""
+        """Rebuild an event read off the stream. Raises on anything unusable.
+
+        **Every enum on the way in is coerced through its own type**, so a value
+        this build does not know is caught here at the process boundary rather
+        than three hops later. `contributing_sources` was the exception — it
+        passed raw strings through to a JSONB column that `IncidentOut` then
+        declares as `list[IncidentSource]`, so one unrecognised label made the
+        *entire* incident listing 500. See `_known_sources`.
+        """
 
         def get(key: str) -> str | None:
             for k, v in fields.items():
@@ -126,7 +177,9 @@ class DetectionEvent:
             raise ValueError("detection entry has no detection_time")
 
         bbox = body.get("bbox")
+
         return cls(
+            contributing_sources=_known_sources(body.get("contributing_sources")),
             camera_id=uuid.UUID(body["camera_id"]),
             source=IncidentSource(body["source"]),
             crime_class=CrimeClass(body["crime_class"]),
@@ -135,10 +188,9 @@ class DetectionEvent:
             event_onset_time=when(body.get("event_onset_time")),
             weapon_signal=bool(body.get("weapon_signal", False)),
             zone_id=uuid.UUID(body["zone_id"]) if body.get("zone_id") else None,
-            bbox=tuple(bbox) if bbox else None,
+            bbox=tuple(float(v) for v in bbox) if bbox else None,
             modality=body.get("modality"),
             correlation_id=body.get("correlation_id"),
-            contributing_sources=list(body.get("contributing_sources") or []),
         )
 
 

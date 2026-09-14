@@ -51,9 +51,14 @@ export const AlertPopup = ({ alert, onVerify, onDismiss, onClose }: Props) => {
           {/* Body */}
           <div className="p-3">
             <div className="flex gap-3">
-              {/* No trigger frame yet: evidence capture is plan task 4.4. A stock
-                  CCTV photograph here would read as this incident's own footage,
-                  which is the kind of thing a panel is right to ask about. */}
+              {/* Still no frame, and now for a different reason. Evidence exists
+                  as of task 4.4/4.5, but extraction runs
+                  `EVIDENCE_EXTRACT_DELAY_SECONDS` *after* the incident so the
+                  post-roll is in the buffer — this popup fires on creation, when
+                  there is genuinely nothing cut yet. Saying "No clip" is
+                  accurate here; the Evidence view has the real one. A stock CCTV
+                  photograph would read as this incident's own footage, which is
+                  the kind of thing a panel is right to ask about. */}
               <div className="relative flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-sm border border-border bg-black">
                 <span className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
                   No clip

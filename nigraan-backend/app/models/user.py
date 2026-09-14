@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, Enum, Integer, String, text
+from sqlalchemy import Boolean, DateTime, Enum, Float, Index, Integer, String, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -26,6 +26,25 @@ class UserRole(str, enum.Enum):
     FIELD_GUARD = "FIELD_GUARD"
     ADMIN = "ADMIN"
     SOCIETY_MANAGER = "SOCIETY_MANAGER"
+
+
+class DutyStatus(str, enum.Enum):
+    """Where a guard is in their shift — FR-M11-03, closing drift item **D33**.
+
+    **Three states, not a boolean**, because FR-M11-03's toggle has three and
+    the middle one carries real dispatch meaning: `ON_SCENE` is a guard who is
+    on shift *and already at an incident*. Collapsing that into "on duty" is how
+    the second alert of the night gets sent to the person handling the first.
+
+    FR-M11-05 says "a guard already handling an incident must be able to
+    decline", so `ON_SCENE` is not excluded from assignment outright — it is
+    ranked below `ON_DUTY`. Being offered work you can refuse is the
+    requirement; being the *default* pick while someone free stands idle is not.
+    """
+
+    OFF_DUTY = "OFF_DUTY"
+    ON_DUTY = "ON_DUTY"
+    ON_SCENE = "ON_SCENE"
 
 
 class User(Base):
@@ -55,10 +74,52 @@ class User(Base):
     failed_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_login: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # ── Duty and position (D33) ───────────────────────────────────────────────
+    # **The gap that blocked six requirements across three modules.** FR-M06-02a
+    # and FR-M06-04a both dispatch "to the nearest **on-duty** guard";
+    # FR-M08-02/03/04 draw guard badges, assign from them and pre-select the
+    # nearest; FR-M07-16 does the same from the operator surface. None of it
+    # could be built while `USER` had neither a shift state nor a position, and
+    # `find_nearest_on_duty_guard` returned `None` unconditionally as a result.
+    duty_status: Mapped[DutyStatus] = mapped_column(
+        Enum(DutyStatus, name="dutystatus", values_callable=enum_values),
+        default=DutyStatus.OFF_DUTY,
+        server_default=DutyStatus.OFF_DUTY.value,
+        nullable=False,
+    )
+    duty_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # The most recent GPS ping (FR-M08-02, every 30 s). **The latest fix only,
+    # not a history table**: dispatch asks "who is nearest *now*", and eight
+    # guards pinging twice a minute would write 23 000 rows a day to answer a
+    # question that only ever reads the last one. A movement trail, if M08's
+    # heatmap ever wants one, is a different table with a different retention.
+    last_lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    last_lng: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Separate from `duty_changed_at` because a position goes stale on its own
+    # schedule: a guard can be eight hours into a shift and have last pinged
+    # forty minutes ago, and "nearest" must not be computed from that.
+    last_position_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
+    )
+
+    # Dispatch only ever asks "who is on shift", and on an estate whose staff
+    # are mostly operators, managers and admins that is a small slice of an
+    # already small table. **Partial**, so the off-duty majority costs nothing
+    # to carry — and declared here rather than only in migration 009, because
+    # `alembic check` is what caught the same omission on migration 007.
+    __table_args__ = (
+        Index(
+            "ix_users_on_duty",
+            "duty_status",
+            postgresql_where=text("duty_status <> 'OFF_DUTY'"),
+        ),
     )
 
 
@@ -81,4 +142,6 @@ class AuditLog(Base):
         nullable=False,
         index=True,
     )
-    details: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    # See `EvidenceRecord.keyframe_urls`: a Python `None` stored as JSON
+    # `null` satisfies `IS NOT NULL`, which makes an absent value look present.
+    details: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)

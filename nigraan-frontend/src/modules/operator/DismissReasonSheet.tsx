@@ -17,13 +17,28 @@ import { crimeLabel } from "./utils";
 /**
  * Bounded dismissal-reason capture (FR-M07-06).
  *
- * Operators MUST select one of five canonical reasons. Free-text "other"
- * gets a single short note. The reason is persisted to the active-learning
- * pipeline (R6 mitigation: bounded reasons prevent label drift).
+ * Operators MUST select one of five canonical reasons (FR-M07-06). The reason
+ * is persisted to the active-learning pipeline — R6's mitigation, because free
+ * text cannot be grouped, counted, or turned into training labels.
+ *
+ * **The values are the API's own, and that is not a style choice.** This file
+ * used to declare its own lowercase set — `"friends_playful"` and friends —
+ * and `OperatorPage` cast it with `as never` to get past the type error that
+ * caused. The cast worked; the request did not. **Every dismissal from this
+ * dashboard was rejected with a 422**, measured against the running API, and
+ * nothing in the client said so. Aliasing the generated `DismissalReason` means
+ * the compiler now checks what the server accepts — and note `ANIMAL_VEHICLE`,
+ * which is not what upper-casing the old value would have produced.
+ *
+ * **Selecting a reason submits.** FR-M07-05 requires Verify and Dismiss to cost
+ * the same number of interactions, because an asymmetry that makes verifying
+ * cheaper engineers R6's over-trust failure. Measured, the old flow was one
+ * click to verify against three to dismiss.
  */
 
-export type DismissReason =
-  "friends_playful" | "camera_artefact" | "animal_or_vehicle" | "low_video_quality" | "other";
+import type { DismissalReason } from "@/types";
+
+export type DismissReason = DismissalReason;
 
 interface Props {
   alert: IncidentView | null;
@@ -33,31 +48,30 @@ interface Props {
 
 const REASONS: { value: DismissReason; label: string; hint: string }[] = [
   {
-    value: "friends_playful",
+    value: "FRIENDS_PLAYFUL",
     label: "Friends / playful",
     hint: "Looked aggressive but wasn't a real incident.",
   },
   {
-    value: "camera_artefact",
+    value: "CAMERA_ARTEFACT",
     label: "Camera artefact",
     hint: "Glare, motion blur, weather, or compression noise tricked the model.",
   },
   {
-    value: "animal_or_vehicle",
+    value: "ANIMAL_VEHICLE",
     label: "Animal or vehicle",
     hint: "Non-human movement triggered the detector.",
   },
   {
-    value: "low_video_quality",
+    value: "LOW_VIDEO_QUALITY",
     label: "Low video quality",
     hint: "Too dark, too blurry, or the subject was occluded.",
   },
-  { value: "other", label: "Other", hint: "Describe in one short sentence." },
+  { value: "OTHER", label: "Other", hint: "None of the above." },
 ];
 
 export function DismissReasonSheet({ alert, onCancel, onSubmit }: Props) {
   const [reason, setReason] = useState<DismissReason | null>(null);
-  const [note, setNote] = useState("");
 
   // **The reset is a `key` at the call site, not an effect here.**
   //
@@ -68,12 +82,14 @@ export function DismissReasonSheet({ alert, onCancel, onSubmit }: Props) {
   // Remounting on `incident_id` gives fresh state before the first paint.
   // See `OperatorPage`.
 
-  const submit = () => {
-    if (!reason) return;
-    onSubmit(reason, reason === "other" ? note.trim() : undefined);
+  // **Choosing the reason *is* the dismissal.** FR-M07-05 wants Verify and
+  // Dismiss to cost the same; a separate confirm button made dismissing three
+  // clicks against verifying's one, which is precisely the asymmetry R6 warns
+  // engineers over-trust. Two clicks either way now: open, then choose.
+  const choose = (value: DismissReason) => {
+    setReason(value);
+    onSubmit(value);
   };
-
-  const canSubmit = reason !== null && (reason !== "other" || note.trim().length >= 4);
 
   return (
     <Dialog open={!!alert} onOpenChange={(o) => !o && onCancel()}>
@@ -101,7 +117,7 @@ export function DismissReasonSheet({ alert, onCancel, onSubmit }: Props) {
         </DialogHeader>
 
         <div className="px-5 py-4">
-          <RadioGroup value={reason ?? ""} onValueChange={(v) => setReason(v as DismissReason)}>
+          <RadioGroup value={reason ?? ""} onValueChange={(v) => choose(v as DismissReason)}>
             <div className="space-y-2">
               {REASONS.map((r) => {
                 const selected = reason === r.value;
@@ -126,39 +142,17 @@ export function DismissReasonSheet({ alert, onCancel, onSubmit }: Props) {
             </div>
           </RadioGroup>
 
-          {reason === "other" && (
-            <div className="mt-3">
-              <textarea
-                value={note}
-                onChange={(e) => setNote(e.target.value.slice(0, 200))}
-                placeholder="Briefly describe the false positive…"
-                rows={2}
-                className="w-full resize-none rounded-md border border-border bg-card px-3 py-2 text-[13px] text-foreground placeholder:text-muted-foreground/70 focus:border-primary/60 focus:outline-none focus:ring-2 focus:ring-ring/40"
-              />
-              <div className="mt-1 flex justify-between text-[10px] text-muted-foreground">
-                <span>{note.trim().length < 4 ? "Add at least 4 characters" : "Looks good"}</span>
-                <span className="font-mono">{note.length}/200</span>
-              </div>
-            </div>
-          )}
-
           <p className="mt-4 text-[11px] leading-snug text-muted-foreground/85">
-            This reason is logged to the active-learning queue and reviewed before any model retraining. No
-            free-form text is stored beyond the box above.
+            This reason is logged to the active-learning queue and reviewed before any model retraining.
+            Choosing one dismisses the alert; you have ten seconds to undo.
           </p>
         </div>
 
         <DialogFooter className="border-t border-border bg-muted/30 px-5 py-3">
+          {/* No submit button: the reason is the submit. Cancel stays, because
+              opening the sheet and deciding not to act must remain possible. */}
           <Button variant="ghost" size="sm" onClick={onCancel} className="text-muted-foreground">
             Cancel
-          </Button>
-          <Button
-            size="sm"
-            onClick={submit}
-            disabled={!canSubmit}
-            className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-          >
-            Mark as false positive
           </Button>
         </DialogFooter>
       </DialogContent>

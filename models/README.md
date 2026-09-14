@@ -10,12 +10,21 @@ and a checkout has none of them.
 | File | Used by | State |
 | --- | --- | --- |
 | `yolov8n.onnx` | Bouncer 2 (`PERSON_MODEL_PATH`) | **present** — see below |
+| `face_detection_yunet_2023mar.onnx` | Face blur (`FACE_MODEL_PATH`) | **present** — see below |
 | `tier1_screener.onnx` | Tier-1 (Phase 5) | absent; `HeuristicScreener` stands in |
 | `tier2_videomae.onnx` | Tier-2 (Phase 5) | absent; `ScriptedClassifier` stands in |
 
 Without `yolov8n.onnx`, `build_person_detector()` returns `NoPersonDetector`,
 which detects nobody — and FR-M03-08 needs a person's ground point, so **no
 Intrusion can fire**. The funnel says so plainly: `PERSON` passes 0 of N.
+
+Without `face_detection_yunet_2023mar.onnx`, `build_face_blurrer()` returns
+**`None` rather than a detector that finds nothing**, and the difference is the
+whole privacy story. A stub finding no faces would blur nothing while the
+extractor wrote the result to the operator-facing prefix and set
+`is_blurred = True`; returning `None` keeps every clip restricted and
+unpresignable, exactly as it was before task 4.5. The log says so on start-up
+and the consumer says `RESTRICTED ONLY` on every extraction.
 
 ---
 
@@ -85,3 +94,42 @@ implied budget of 0.33 for *everything* including Tier-1 and Tier-2, which do
 not exist yet. See drift item **D43**. The options on the table are a 320px
 export, a larger frame-skip stride, or running the detector on the motion region
 rather than the whole frame; all three are measurable and none has been chosen.
+
+---
+
+## `face_detection_yunet_2023mar.onnx` — provenance
+
+**No fine-tuning.** YuNet is trained on WIDER FACE, which is this task: find
+faces in the open, at an angle, at a distance. Nothing about a Pakistani gated
+society makes its bystanders a different distribution.
+
+**YuNet rather than the MediaPipe the plan named, and the substitution is forced
+rather than preferred.** `pip install mediapipe` resolves
+`opencv-contrib-python 5.0` — a different *major* version of the OpenCV this
+pipeline decodes, tracks and muxes with, and the non-headless build, which needs
+an X stack the image does not have — plus matplotlib and an audio library. Two
+`cv2` distributions in one environment is broken by the OpenCV project's own
+account. `cv2.FaceDetectorYN` ships inside the OpenCV already installed.
+
+Fetched from OpenCV's own model zoo. The file is stored there with git-lfs, so
+the `raw.githubusercontent.com` host returns a ~130-byte pointer instead of the
+graph; `scripts/fetch_face_weights.sh` uses the `media.` endpoint and fails
+loudly if what arrives is too small to be a model.
+
+```
+source     https://media.githubusercontent.com/media/opencv/opencv_zoo/main/
+           models/face_detection_yunet/face_detection_yunet_2023mar.onnx
+model      face_detection_yunet_2023mar.onnx  232,589 bytes
+sha256     8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4
+```
+
+**Measured cost**, four dedicated cores, one 640x360 frame:
+
+| detect width | per frame | a 201-frame clip |
+| --- | --- | --- |
+| 640 (full) | 47.9 ms | 9.6 s |
+| 480 | 23.0 ms | 4.6 s |
+| **320** (`FACE_DETECT_WIDTH`) | **13.9 ms** | **2.8 s** |
+
+FR-M05-06 allows 10 s for extraction, blurring *and* upload, so detecting at
+full resolution would spend the entire budget before a frame was encoded.
