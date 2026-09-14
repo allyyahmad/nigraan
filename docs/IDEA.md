@@ -445,8 +445,8 @@ This `IDEA.md` is the **source-of-truth** for everything below it. No document i
 | 6 | `TECH_STACK_REVIEW.md` | **CURRENT** — realigned |
 | 7 | `IMPLEMENTATION_PLAN.md` | **CURRENT** — the phased plan the team works from |
 | 8 | `SDS_UPDATE_PLAN.md` | **CURRENT** — change list for the Word SDS deliverable |
-| 9 | **`DATA_PLAN.md`** *(new)* | Dataset roles, licences, access status, splitting discipline, self-collection protocol. **Not yet written — blocks Phase 5** |
-| 10 | **`EVAL_PLAN.md`** *(new)* | Event-level matching rule, three-test-set protocol, false-alarm methodology, ablation design. **Not yet written — blocks Phase 5 and SC-1** |
+| 9 | **`DATA_PLAN.md`** | Dataset roles, licences, access status, splitting discipline, self-collection protocol. **Written 2026-09-14**; every licence row is `UNVERIFIED` until task 5.1 completes, and no dataset may be used before its row is verified |
+| 10 | **`EVAL_PLAN.md`** | Event-level matching rule, three-test-set protocol, false-alarm methodology, ablation design. **Written 2026-09-14, before any model was trained** — see its §2.1 for the UCF-Crime train/eval overlap this surfaced |
 | 11 | **`WBS.md`** *(new)* | Schedule with declared buffer and descope ladder. **Largely absorbed:** the schedule lives in `SCOPE_v2.md` §23 and `IMPLEMENTATION_PLAN.md` §12, the buffer is Phase 7. **Only the descope ladder is still unwritten** |
 | 12 | **`PILOT_PLAN.md`** *(new)* | Consent template, install checklist, shadow-mode protocol, demo runbook. Not yet written |
 | 13 | **`RUNBOOK.md`** *(new)* | Operational recovery procedures. Not yet written |
