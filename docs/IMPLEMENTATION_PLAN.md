@@ -1901,7 +1901,7 @@ from starting; two of them block *claiming* Phase 3 is demonstrable.
 
 | # | Item | Why it is not code |
 |---|---|---|
-| O-1 | **A fixture clip with a real person** at `rtsp/fixtures/<camera>.mp4`. **Also closes FR-M05-06's measurement**: evidence extraction takes 16.0 s on the simulator's noise against a 10 s budget, and 200 identical frames encode in 4.2 s against 14.0 s for 200 noisy ones — the number is the fixture's, not the product's | The simulator's subject is a flat rectangle. YOLOv8n is right to reject it, and right to occasionally accept it (**D44**). Real footage is the only fix, and task 2.6 already built the precedence path — drop the file in, no config change |
+| O-1 | **Partly done at 3.31 — still open.** `tests/_make_face_fixture.py` builds a clip with a **real face** on a moving subject and `cam-02` now serves it, which is what made FR-M05-03 provable at all (12 face detections in the stored original, 0 in the published copy). It is still a composited head on a rectangle body: it does not exercise YOLOv8n on a real person, and FR-M05-06's timing is still measured against synthetic frames. **A fixture clip with a real person** at `rtsp/fixtures/<camera>.mp4`. **Also closes FR-M05-06's measurement**: evidence extraction takes 16.0 s on the simulator's noise against a 10 s budget, and 200 identical frames encode in 4.2 s against 14.0 s for 200 noisy ones — the number is the fixture's, not the product's | The simulator's subject is a flat rectangle. YOLOv8n is right to reject it, and right to occasionally accept it (**D44**). Real footage is the only fix, and task 2.6 already built the precedence path — drop the file in, no config change |
 | O-2 | **A clean-slate `make nuke && make demo`** | Every measurement in Phases 2–3 is against volumes that have accumulated for days. It is also the §11 rehearsal requirement, and it must be run by someone who did not build the feature |
 | O-3 | **Open the zone editor in a browser** (**D38**) | Its coordinate conversion is mutation-checked, but jsdom is not a browser: pointer capture during a drag and `<img>`/SVG alignment at real viewport widths are invisible to a render test |
 | O-4 | **Decide how to close SC-2's gap** (**D43**) | Measured, the gatekeeper alone needs 0.53 cores per camera against a 0.33 budget that must also cover Tier-1 and Tier-2. The three options — a 320px export, a larger frame-skip stride, or detecting on the motion region only — trade recall against cost, which is a project decision rather than an implementation one. `tests/_bench_person.py` is the harness |
@@ -2008,6 +2008,7 @@ Runs when GPU-backed training capacity is in the schedule. Nothing in Phases 1�
 
 | # | Task | Output |
 |---|---|---|
+| **6.0** | **Frontend restructure and UI redesign** — the operator console, command map and mobile app rebuilt on one component structure, against the **generated** OpenAPI types. **Gates 6.4, 6.5 and 6.6**, and runs *after* the Phase 6 backend tasks land, not after every phase | The UI surface has grown a phase at a time and nothing has ever consolidated it |
 | 6.1 | Assistant intent router + **parameterised SQL templates**; the model never composes SQL | FR-M12-02, BDR-005 |
 | 6.2 | Incident narration + scheduled shift briefing | FR-M12-03/04 |
 | 6.3 | On-device model fallback so briefings generate while partitioned | FR-M12-05 |
@@ -2020,6 +2021,28 @@ Runs when GPU-backed training capacity is in the schedule. Nothing in Phases 1�
 | **6.11** | **Assistant stays on the premises (D21)** — the local model is the default for phrasing, narration and briefing **in connected mode too**; cloud generation is an off-by-default admin setting that redacts camera names, zone names and incident ids | FR-M12-12/13. 6.3 covers the *partitioned* fallback, which is a different requirement: it says what happens when the cloud is unreachable, not that the cloud is off by default when it is |
 | **6.9** | **Write `RUNBOOK.md`** — operational recovery procedures, written *from* the drills in 6.7 and plan 7.3 rather than imagined ahead of them | IDEA §19 row 13 |
 | **6.10** | **Write `SECURITY.md`** — threat model plus the consolidated security requirements currently scattered across NFR-SEC, M01-R2/R3 and BDR-005 | IDEA §19 row 14 |
+
+> **Sequencing note — where 6.0 sits, and why not later.** The instinct to redesign once, against a settled
+> contract, is right; "once all the backend is done" is the wrong reading of it. **Phase 5 does not change the
+> frontend contract** — an incident carries the same fields whether a heuristic or a fine-tuned VideoMAE raised
+> it, and 5.10 fills the Suspect Trail tab, whose `PersonTrailView` and `TrailPolylineMap` already exist as
+> placeholders. Waiting for Phase 5 therefore costs months and buys the redesign nothing. What *does* change the
+> frontend is Phase 6, which adds three surfaces that do not exist yet — analytics (6.4), the admin panel (6.6)
+> and the assistant (6.1–6.3) — plus Urdu and RTL across all of them (6.5).
+>
+> So the gate is **after the Phase 6 backend, before the Phase 6 UI**: restructure once against the complete API
+> surface, then build the new screens *on* the new structure rather than migrating them into it afterwards, and
+> localise once rather than twice.
+>
+> **Deferring it past Phase 6 has a cost already paid once.** Task 4.5a found the operator's evidence panel had
+> never been wired to M05 at all: it rendered `<img src={undefined}>`, six invented keyframes and a face count
+> derived from a hash of the incident id, displayed as "PRIVACY - N faces blurred". That is what "the frontend
+> can wait" produces — backend capability lands, no one connects the screen, and nothing catches it because both
+> halves typecheck independently. The longer the UI lags the API, the more of that accumulates silently.
+>
+> **And Phase 7 is not a place to put it.** Phase 7 is deliberate slack for load testing, bug burn-down and
+> rehearsal; a large UI rewrite landing there consumes the buffer that exists to absorb overruns, on a project
+> with a fixed submission date.
 
 **Exit:** an operator asks *"how many incidents at the north gate last week?"* in Urdu and gets a table plus a sentence, with the executed template id recorded in `assistant_queries` and **no generated SQL anywhere in the system**.
 
@@ -2039,6 +2062,45 @@ Deliberate slack. Historically this is where multi-camera load testing, the CPU-
 | 7.4 | Bug burn-down |
 | **7.5** | **Write `PILOT_PLAN.md`** — consent template, install checklist, shadow-mode protocol, demo runbook |
 | **7.6** | Final pass over `DEMO_SCRIPT.md`: every section rehearsed end to end from a clean clone by someone who did not build it |
+
+---
+
+### The working sequence across Phases 5-7, with no GPU available
+
+**Agreed 2026-09-13, after Phase 4 was verified end to end.** The phase tables above say *what* each phase
+contains; this says *what order to actually do it in* given the one constraint that currently binds — **there is
+no GPU access yet** — and given that the frontend restructure (6.0) is now a scheduled task rather than an
+intention. Phase 6 is already marked *"Parallel with Phase 5"*, so nothing here re-sequences a dependency; it
+resolves the parallelism into one order a person can follow.
+
+**Only three tasks in the whole of Phase 5 need a GPU** — 5.2, 5.3 and 5.9, all fine-tunes. Everything else in
+Phases 5, 6 and 7 is CPU work, which is what makes the order below possible at all. That property was bought
+deliberately at task 2.4: `BinaryScreener` and `Tier2Classifier` are Protocols with `factory.py` as the only
+module naming a concrete implementation, so swapping in trained weights is *"`TIER1_IMPL=onnx` plus a file, not a
+search for call sites"*.
+
+**Start immediately, and in the background:** task **5.1**'s dataset licence and access requests. They queue for
+weeks and nothing else blocks on starting them. Compute arriving before the data does is the one avoidable way to
+waste a booked GPU.
+
+| Stage | Tasks | Why here |
+|---|---|---|
+| **1 — Phase 6 backend, and Phase 5's paperwork** | **5.0b** `EVAL_PLAN.md`, then **5.0a** `DATA_PLAN.md` · **6.6a** config store + hot reload · **6.8** structured logging · **6.1** → **6.2** → **6.11** → **6.3** assistant · **6.7** backups + restore drill · **6.10** `SECURITY.md` | `EVAL_PLAN.md` must exist **before** training — a protocol chosen once the numbers are visible is not a protocol, and SC-1 is measured against it. **6.6a closes D39**: gatekeeper thresholds currently need a process restart, and Phase 5 evaluation means tuning them constantly. **6.8 comes before 5.8**, because shadow mode *is* logging decisions and counting alerts per camera-hour |
+| **2 — the CPU half of Phase 5** | **5.10** Re-ID trail · **5.5** K-of-N aggregator · **5.11** active-learning export · **5.8** shadow-mode mechanism · **5.7** event-level matcher | All CPU. `onnxruntime` is already a dependency and Bouncer 2 runs YOLOv8n through it, so 5.10 needs no new machinery. **Run 5.8 against the current heuristic**: that gives a real SC-9 baseline, which is the number a trained model has to beat, and it is worth having *before* the model exists. 5.10 lands before stage 3 so the Suspect Trail tab has real data to be redesigned around |
+| **3 — the restructure** | **6.0** frontend restructure and UI redesign | The API surface is complete at this point: Phase 4's, plus everything stage 1 added. See the sequencing note under Phase 6 for why this is the gate and not "after all backend work" |
+| **4 — Phase 6's UI, on the new structure** | **6.4** analytics · **6.6** admin panel · **6.5** Urdu / RTL | Built *on* 6.0's structure rather than migrated into it afterwards, and localised once rather than twice |
+| **5 — when GPU capacity opens** | **5.2** · **5.3** · **5.9** · **5.4** config swap · the reports for **5.6**, **5.7**, **5.8** | The only stage that cannot start today. By now the datasets are assembled, the evaluation protocol is written, the aggregator and export exist, and the swap is one config value |
+| **6 — Phase 7** | **7.1**–**7.6**, plus **6.9** `RUNBOOK.md` | 6.9 is written *from* the drills in 6.7 and 7.3, not ahead of them — so it belongs here regardless of when the rest of Phase 6 lands |
+
+> **What this ordering protects.** Stage 5 is the only one with an external dependency, and by the time it starts
+> everything that does not need a GPU is already done — so booked compute is spent on training and nothing else.
+> The frontend restructure lands at stage 3 rather than in Phase 7, whose slack exists for load testing, bug
+> burn-down and rehearsal on a project with a fixed submission date.
+>
+> **If GPU access slips indefinitely**, stages 1–4 still produce a complete, demonstrable system on the heuristic
+> gatekeeper: the assistant, analytics, the admin panel, Urdu, the Re-ID trail, backups and a redesigned UI, with
+> a measured false-alarm baseline. The four learned classes and SC-1 are the only exit criteria that would remain
+> open, and §3's GPU boundary already isolates them.
 
 ---
 
@@ -2324,6 +2386,10 @@ direction for it to move.
 
 | **3.31** | **2026-09-13** | **Phase 4 driven end to end rather than tested, and it found four real defects the suite could not.** 3.30 ran the suites; this ran the *system* — one incident from a detection published on the real `M03 -> M06` stream through triage, evidence, notifications, dispatch, the guard's own endpoints, the audited unmask and the retention sweep, validating the **artefact** at each step rather than the status code, plus the edges the happy path never reaches and both browser surfaces in Playwright. **(1) `GET /incidents` returned 500 for the entire estate.** `contributing_sources` (FR-M03-18) was the one field on the detection stream not coerced through its enum on the way in — `source` and `crime_class` both are — so a value this build did not know reached a JSONB column that `IncidentOut` declares as `list[IncidentSource]`. One unrecognised label emptied the operator's whole queue, and **a browser reports that 500 as a CORS error**, which points the diagnosis somewhere else entirely. Guarded at both ends (ingest drops unknown labels and keeps the incident; the schema carries rows already written) and **mutation-checked**: six of fifteen new tests fail with either guard removed. **(2) No operator could ever play a clip — drift item D50, still open in the running stack.** `MINIO_PUBLIC_ENDPOINT` existed as the designed fix and `docker-compose.yml` never set it, so every pre-signed URL was correctly signed for `minio:9000`, a name no browser can resolve. The backend probe missed it by fetching from *inside* the network, where that name works. **(3) `FR-M05-03` had never once been demonstrated.** "No face survives" had been passing against footage with no faces in it — the synthetic scene's person is a 56x140 grey rectangle — so the assertion could not fail. A positive control proved YuNet works (28 faces on a crowd photo, 0 on every estate frame), a fixture with a real face now serves `cam-02`, and the blur is checked on **both** sides: 12 detections in the stored original, **0** in the published copy, detail destroyed 70-840x. A measured consequence worth keeping: at `FACE_DETECT_WIDTH=320` a head under ~140 px in a 640-wide frame is **not detected at all**. **(4) The operator's own evidence panel was never connected**, and was not merely empty — it drew `<img src={undefined}>`, six invented keyframes wearing CSS `backdrop-filter` rectangles standing in for a blur that had not run, a hardcoded bounding box, `00:12 / 00:30` under a clip that is forty seconds, a fixed operator name on every incident, and **a face count derived from a hash of the incident id** rendered as "PRIVACY - N faces blurred". A fabricated safety claim is worse than a missing feature; all of it now comes from the response or is not shown. **Four suspicions chased and cleared**, which is the other half of the work: 287 MEDIUM incidents with no clip are ADMIN-created test fixtures (`POST /incidents` mints a uuid4; the triage consumer mints a uuid5, and every uuid5 incident that earns evidence has it — confirmed by raising a MEDIUM detection and watching the clip appear); `is_partial` on my own incidents was honest, since I set onset == detection and FR-M05-01a says real detection lags onset by 5-7 s; a clip that degraded to keyframes was FR-M05-07 working under a backlog I had created; and the permanently-dark camera raises no security event because the event is **edge-triggered** and it was already OFFLINE at startup — a real outage mid-run produced six, MEDIUM for ordinary cameras and **HIGH for the gate**, with no clip demanded of a camera that has no frames. **930 backend pass (15 new), 86 frontend, both screens clean in Chromium** with no console errors and no failed requests | The defects split evenly between two kinds, and neither kind is reachable by running tests. Two were **wiring** — a config key nobody set, a panel nobody connected — invisible to any suite because each half was independently correct. The other two were **assertions that could not fail**: a response schema no test fed an unexpected value, and a privacy check run against footage with nothing to redact. A green check on an input that cannot produce a red one is not evidence, and the only way to find out which checks those are is to drive the real thing and look at what comes out |
 
+| **3.32** | **2026-09-13** | **The frontend restructure was in no phase table, and three Phase 6 tasks depend on it.** Ali has always intended a UI redesign — the surface has grown a phase at a time and nothing ever consolidated it — but it appeared in no plan, which is the same species of gap as 5.0a/5.0b: a known deliverable that is not a task is not scheduled. Added as **6.0**, gating 6.4, 6.5 and 6.6. **Placed after the Phase 6 backend rather than after all backend work**, against the original intent and for a reason worth stating: Phase 5 changes nothing the frontend renders — the same incident fields, whether a heuristic or a fine-tuned model raised them — so waiting for it costs months and buys the redesign nothing, while Phase 6 adds three surfaces that do not exist yet and a localisation pass over all of them. Restructure once against the complete API surface, then build the new screens on it. The cost of the alternative is already on the record at 3.31, where the operator's evidence panel turned out never to have been wired to M05 and had been showing a privacy claim computed from a hash | A redesign scheduled "when the backend is done" has no date, and the one deliverable that reliably slips is the one with no row in a table. Naming the gate — after the Phase 6 backend, before the Phase 6 UI — turns a preference into a sequence someone else can follow |
+
+| **3.33** | **2026-09-13** | **The working order across Phases 5-7 is written down rather than re-derived.** The phase tables say what each phase contains and Phase 6 was already marked *"Parallel with Phase 5"*, but nobody had resolved that parallelism into an order — so the answer to "what do I do next, given no GPU" had to be reconstructed from three tables and a GPU-boundary section every time it was asked. Now a six-stage table under §5, agreed after Phase 4's end-to-end verification. The shape of it: **only 5.2, 5.3 and 5.9 need a GPU**, so stages 1-4 are entirely CPU work and stage 5 is the only one with an external dependency — by the time booked compute opens, the datasets are assembled, `EVAL_PLAN.md` is written, the aggregator and the active-learning export exist and the model swap is one config value. Two orderings inside it are load-bearing and were not obvious: **6.6a before Phase 5 evaluation**, because closing D39 is what makes threshold tuning not require a process restart, and **6.8 before 5.8**, because shadow mode is logging decisions and counting alerts per camera-hour, which is far cheaper on structured logging than retrofitted onto it. The frontend restructure sits at stage 3, between the Phase 6 backend and the Phase 6 UI, for the reasons recorded at 3.32 | A plan that lists tasks but not their order is only half a plan, and the missing half gets re-invented — differently — by whoever picks it up. The stage table also states what survives if the GPU never arrives, which is the question a fixed submission date eventually forces |
+
 ---
 
-*End of IMPLEMENTATION_PLAN.md v3.18 — 2026-09-13.*
+*End of IMPLEMENTATION_PLAN.md v3.20 — 2026-09-13.*
