@@ -256,7 +256,14 @@ def test_a_critical_incident_enters_at_verified(api, headers):
     priority-tiered routing is that the two paths differ.
     """
     critical = _create(api, headers, "CRITICAL")
-    assert critical["status"] == "VERIFIED"
+    # **`VERIFIED` *or* `DISPATCHED`, and the pair is the point.** FR-M06-02a
+    # is "created directly in VERIFIED ... dispatched immediately to the nearest
+    # on-duty guard": since task 4.8a closed D33 the second half actually
+    # happens, so the status an instant later depends on whether anybody is on
+    # shift. Asserting `VERIFIED` alone made this test a reading of the roster.
+    # What the requirement guarantees either way is that **no human was asked to
+    # verify it** — which is `auto_verified`, below.
+    assert critical["status"] in ("VERIFIED", "DISPATCHED")
     assert critical["auto_verified"] is True
 
     ordinary = _create(api, headers, "HIGH")
