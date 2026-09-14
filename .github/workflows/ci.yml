@@ -9,6 +9,19 @@
 #
 # Runs on PRs to main and on pushes to main. Local commits never trigger it;
 # husky is the fast feedback loop, this is the backstop.
+#
+# **A job's `name` is the status-check context branch protection requires, so it
+# is an API and not a label.** These used to spell out their steps — `Frontend —
+# typecheck · test · build` — until task 3.22 added the linter and renamed one to
+# `... · lint · ...`. The ruleset still required the old string, nothing published
+# it any more, and every pull request sat on "Expected — waiting for status to be
+# reported" forever while all four jobs were green. The merge button was blocked
+# by a check that could not run.
+#
+# So the names are now the package and nothing else. The steps below already say
+# what they do — `Typecheck`, `Lint`, `Test`, `Build` are separate named steps and
+# show individually in the checks UI — so no information is lost, and adding or
+# removing a step can never again wedge an open PR.
 name: CI
 
 on:
@@ -27,7 +40,7 @@ env:
 
 jobs:
   frontend:
-    name: Frontend — typecheck · lint · test · build
+    name: Frontend
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -62,7 +75,7 @@ jobs:
         working-directory: nigraan-frontend
 
   mobile:
-    name: Mobile — typecheck
+    name: Mobile
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -81,7 +94,7 @@ jobs:
         working-directory: nigraan-mobile
 
   backend:
-    name: Backend — ruff · pytest
+    name: Backend
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -121,7 +134,7 @@ jobs:
         working-directory: nigraan-backend
 
   ai:
-    name: AI — pytest
+    name: AI
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
