@@ -52,6 +52,7 @@ from app.evidence.consumer import EvidenceConsumer
 from app.missed.clips import MissedClipConsumer
 from app.models.camera import Camera
 from app.models.zone import Zone
+from app.pipeline.ai_config import AIConfigSnapshot, load_ai_config
 from app.pipeline.config_channel import watch_config
 from app.pipeline.evidence_buffer import (
     MIN_RETENTION_SECONDS,
@@ -210,6 +211,16 @@ class CameraPipeline:
         """Adopt a reloaded zone set. Atomic — one reference assignment."""
         self._binding = binding
 
+    def retune(self, config: AIConfigSnapshot, *, frame_skip: int) -> None:
+        """Adopt reloaded AI configuration — FR-M13-05.
+
+        In place, so the camera keeps its background model and its place in the
+        frame-skip phase. `frame_skip` comes from the camera row rather than the
+        config table; see `app/models/ai_config.py` for why it is not
+        duplicated.
+        """
+        self._gatekeeper.retune(frame_skip=frame_skip, **config.gatekeeper)
+
     async def start(self) -> None:
         self._reader.start()
         self._task = asyncio.create_task(self._loop(), name=f"pipeline-{self.camera_id}")
@@ -345,6 +356,9 @@ class PipelineRunner:
         self._shadow = shadow_mode
         self._pipelines: dict[uuid.UUID, CameraPipeline] = {}
         self._binding = ZoneBinding(engine=ZoneRuleEngine([]))
+        #: Last read of `ai_config`. Defaults until the first load, so a
+        #: camera started before the database is reachable still has numbers.
+        self._ai_config = AIConfigSnapshot.defaults()
         self._detector: PersonDetector | None = None
         self._tasks: list[asyncio.Task] = []
         self._evidence: EvidenceConsumer | None = None
@@ -373,9 +387,15 @@ class PipelineRunner:
         async with self._session_factory() as session:
             self._binding = await load_zones(session)
             cameras = await load_cameras(session)
+            # Read once at boot as well as on every change. Without this the
+            # cascade would run on `settings` defaults until somebody happened
+            # to edit the configuration, which is the D39 behaviour wearing a
+            # config table.
+            self._ai_config = await load_ai_config(session)
 
         for camera in cameras:
             await self._add(camera)
+            self._pipelines[camera.camera_id].retune(self._ai_config, frame_skip=camera.frame_skip)
         self._rebalance_buffers()
 
         log.info(
@@ -491,6 +511,11 @@ class PipelineRunner:
                 await self.reload_zones()
             if topic in ("cameras", "pipeline"):
                 await self.reconcile_cameras()
+            # Last, and on both topics: `cameras` carries `frame_skip`, so a
+            # stride edit has to reach the cascade too, and reconciling first
+            # means a camera started by this very message is retuned as well.
+            if topic in ("pipeline", "cameras"):
+                await self.reload_ai_config()
 
         await watch_config(self._redis, on_change)
 
@@ -506,6 +531,38 @@ class PipelineRunner:
         for pipeline in self._pipelines.values():
             pipeline.rebind(self._binding)
         log.info("zones reloaded: %d armed", len(self._binding.engine))
+
+    async def reload_ai_config(self) -> None:
+        """Re-read `ai_config` and retune every running camera — FR-M13-05.
+
+        Re-read rather than take a payload, for the reason `config_channel`
+        gives: the message says only *what* changed, so a subscriber that missed
+        one still converges instead of holding a stale threshold forever.
+
+        **Retunes rather than rebuilds.** See `Gatekeeper.retune` — rebuilding
+        would reset every camera's background model, and a cold motion gate
+        passes every frame, so tightening a threshold would briefly do the
+        opposite of what was asked.
+        """
+        async with self._session_factory() as session:
+            self._ai_config = await load_ai_config(session)
+            # `.all()` first, and not `dict(result)`: a SQLAlchemy `Result`
+            # has a `.keys()` method, so `dict()` takes the *mapping* protocol
+            # and tries to subscript it — `'ChunkedIteratorResult' object is not
+            # subscriptable`, from a line that reads like it should work.
+            rows = (await session.execute(select(Camera.camera_id, Camera.frame_skip))).all()
+            strides = {camera_id: frame_skip for camera_id, frame_skip in rows}
+
+        for camera_id, pipeline in self._pipelines.items():
+            pipeline.retune(self._ai_config, frame_skip=strides.get(camera_id, 3))
+        log.info(
+            "AI config applied to %d camera(s): motion %.3f-%.3f, person %.2f, chaos %.3f",
+            len(self._pipelines),
+            self._ai_config.motion_min_ratio,
+            self._ai_config.motion_max_ratio,
+            self._ai_config.person_conf_threshold,
+            self._ai_config.chaos_threshold,
+        )
 
     async def reconcile_cameras(self) -> None:
         """Start pipelines for new cameras, stop them for removed ones.

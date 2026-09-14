@@ -77,6 +77,15 @@ class PersonDetector(Protocol):
         """Every person in the frame. Empty means the gate closes."""
         ...
 
+    def retune(self, *, confidence: float) -> None:
+        """Change the confidence bar at runtime — FR-M13-05.
+
+        Part of the seam rather than a detail of the ONNX implementation: the
+        pipeline retunes whatever detector it was given, and a detector that
+        cannot be retuned would silently ignore an operator's change.
+        """
+        ...
+
 
 def person_decision(confidences: list[float], threshold: float) -> tuple[bool, float]:
     """Does any detection clear the bar? Carried from the research script.
@@ -213,6 +222,11 @@ class NoPersonDetector:
     def detect(self, frame: np.ndarray) -> list[PersonDetection]:  # noqa: ARG002
         return []
 
+    def retune(self, *, confidence: float) -> None:  # noqa: ARG002
+        """Accepted and ignored. There is no model to apply a threshold to, and
+        raising here would make a configuration change fail on a deployment
+        whose only fault is a missing weights file."""
+
 
 class OnnxPersonDetector:
     """YOLOv8n, exported to ONNX, run on CPU."""
@@ -239,6 +253,12 @@ class OnnxPersonDetector:
             int(shape[2]) if isinstance(shape[2], int) else 640,
         )
         log.info("Bouncer 2 loaded %s at %sx%s", weights.name, *self._size)
+
+    def retune(self, *, confidence: float) -> None:
+        """Swap the confidence bar. Read per call in `decode_predictions`, so
+        this takes effect on the very next frame and the loaded session — the
+        expensive part — is untouched."""
+        self._threshold = confidence
 
     def detect(self, frame: np.ndarray) -> list[PersonDetection]:
         import cv2
