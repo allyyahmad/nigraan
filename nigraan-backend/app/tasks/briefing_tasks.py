@@ -29,7 +29,7 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.assistant.narrate import PlainNarrator
+from app.assistant.local_model import build_narrator
 from app.assistant.payloads import briefing_payload
 from app.core.config import settings
 from app.models.assistant import AssistantQuery
@@ -52,7 +52,13 @@ async def _generate() -> tuple[str, int]:
     try:
         async with factory() as db:
             payload = await briefing_payload(db)
-            text = PlainNarrator().brief(payload)
+            # **The scheduled half of FR-M12-05's "scheduled or
+            # explicitly-requested".** This is the one generation that runs
+            # without anybody waiting, which is exactly when spending CPU on the
+            # local model is defensible — 06:00, off the back of a quiet shift.
+            narrator, reason = build_narrator()
+            text = narrator.brief(payload)
+            log.info("briefing narrated by %s (%s)", type(narrator).__name__, reason)
             db.add(
                 AssistantQuery(
                     user_id=SYSTEM_AUTHOR,
@@ -64,7 +70,11 @@ async def _generate() -> tuple[str, int]:
                         "window_end": payload.window_end.isoformat(),
                     },
                     row_count=payload.total,
-                    response={"text": text, "total": payload.total},
+                    response={
+                        "text": text,
+                        "total": payload.total,
+                        "generated_by": type(narrator).__name__,
+                    },
                 )
             )
             await db.commit()

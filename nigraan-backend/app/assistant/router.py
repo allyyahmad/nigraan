@@ -25,7 +25,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assistant import service
 from app.assistant.intent import KeywordResolver, Resolution, Skill
-from app.assistant.narrate import PlainNarrator
+from app.assistant.local_model import (
+    FALLBACK_LIMITATION,
+    build_narrator,
+    expected_seconds,
+)
 from app.assistant.payloads import briefing_payload, narration_payload
 from app.assistant.templates import capability_summary
 from app.auth.deps import require_role
@@ -33,7 +37,14 @@ from app.db.session import get_db
 from app.models.assistant import AssistantQuery
 from app.models.camera import Camera
 from app.models.user import User, UserRole
-from app.schemas.assistant import AnswerOut, AskRequest, BriefingOut, CapabilitiesOut, NarrationOut
+from app.schemas.assistant import (
+    AnswerOut,
+    AskRequest,
+    BriefingOut,
+    CapabilitiesOut,
+    GenerationInfo,
+    NarrationOut,
+)
 from app.utils.redis_client import get_redis
 
 log = logging.getLogger(__name__)
@@ -46,7 +57,20 @@ router = APIRouter(prefix="/assistant", tags=["assistant"])
 _ASKERS = (UserRole.OPERATOR, UserRole.SECURITY_COMMAND, UserRole.SOCIETY_MANAGER, UserRole.ADMIN)
 
 _resolver = KeywordResolver()
-_narrator = PlainNarrator()
+# **Built once, at import.** `build_narrator` may load a 2 GB model, and doing
+# that per request would be the CPU contention R15 warns about with extra steps.
+# The model itself is still loaded lazily on first use inside the narrator.
+_narrator, _narrator_reason = build_narrator()
+
+
+def _generation_info() -> GenerationInfo:
+    """FR-M12-05's disclosures, assembled from the live narrator."""
+    return GenerationInfo(
+        generated_by=type(_narrator).__name__,
+        reason=_narrator_reason,
+        expected_seconds=expected_seconds(),
+        limitation=FALLBACK_LIMITATION,
+    )
 
 
 @router.get("/capabilities", response_model=CapabilitiesOut)
@@ -141,7 +165,10 @@ async def narrate(
         duration_ms=0,
     )
     return NarrationOut(
-        incident_id=incident_id, narrative=text, generated_by=_narrator.__class__.__name__
+        incident_id=incident_id,
+        narrative=text,
+        generated_by=type(_narrator).__name__,
+        generation=_generation_info(),
     )
 
 
@@ -173,6 +200,7 @@ async def briefing(
                 briefing=str(stored.response.get("text", "")),
                 generated_at=stored.created_at,
                 scheduled=True,
+                generation=_generation_info(),
             )
 
     payload = await briefing_payload(db)
@@ -182,4 +210,5 @@ async def briefing(
         # Said plainly: this one was computed for this reader and another
         # reader may get different numbers a minute later.
         scheduled=False,
+        generation=_generation_info(),
     )

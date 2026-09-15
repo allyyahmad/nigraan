@@ -50,6 +50,26 @@ class CapabilitiesOut(BaseModel):
     capabilities: list[dict]
 
 
+class GenerationInfo(BaseModel):
+    """FR-M12-05's two required disclosures, on every generated response.
+
+    The requirement asks for an **expected-duration indicator** and for the
+    no-interactive-chat limitation to be *stated in the UI*. Both travel with
+    the payload rather than living in front-end copy, so a client cannot show a
+    stale promise about a model it is not running.
+    """
+
+    #: Which narrator produced this — rules or the on-device model.
+    generated_by: str
+    #: Why, in one sentence. "No model is installed" and "the model failed" read
+    #: identically on screen otherwise.
+    reason: str
+    #: The last measured generation time, seeded before anything is measured.
+    expected_seconds: float
+    #: FR-M12-05's stated limitation, verbatim from one place.
+    limitation: str
+
+
 class NarrationOut(BaseModel):
     """FR-M12-03's output, and who produced it.
 
@@ -62,11 +82,13 @@ class NarrationOut(BaseModel):
     incident_id: uuid.UUID
     narrative: str
     generated_by: str
+    generation: GenerationInfo | None = None
 
 
 class BriefingOut(BaseModel):
     briefing: str
     generated_at: datetime
+    generation: GenerationInfo | None = None
     #: `True` when this is the briefing Beat generated at the shift boundary —
     #: the shared document. `False` means it was computed for this reader just
     #: now, so another reader may see different numbers a minute later.
