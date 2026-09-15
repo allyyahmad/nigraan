@@ -36,6 +36,7 @@ celery_app = Celery(
         "app.tasks.retention_tasks",
         "app.tasks.notification_tasks",
         "app.tasks.briefing_tasks",
+        "app.tasks.backup_tasks",
     ],
 )
 
@@ -103,6 +104,16 @@ celery_app.conf.beat_schedule = {
     "shift-briefing": {
         "task": "nigraan.generate_shift_briefing",
         "schedule": crontab(hour=6, minute=0),
+    },
+    # FR-M13-08. **04:00, half an hour after the retention purge and two before
+    # the briefing.** The ordering against `purge-expired-originals` is load
+    # bearing rather than tidy: the purge destroys unblurred originals past
+    # FR-M05-04b's window, and a backup taken *before* it would carry those
+    # originals off-site for another retention cycle. Backing up after, with a
+    # mirror that propagates deletions, keeps the guarantee true on both disks.
+    "nightly-backup": {
+        "task": "nigraan.nightly_backup",
+        "schedule": crontab(hour=4, minute=0),
     },
 }
 
