@@ -158,8 +158,14 @@ psql:
 
 # ── Checks ────────────────────────────────────────────────────────────────────
 
+# **Batched, and not as a convenience.** A single `pytest` run is SIGKILLed by
+# the OOM killer at roughly 80% of the suite and reports nothing — and piped
+# through `tail`, which is what anyone does with 1,283 progress dots, the shell
+# reports the pipeline's exit code and a killed run looks green. The script
+# bounds each process and treats exit 137 as its own loud outcome. Measured: 402
+# tests in one process pass, 464 are killed, and no single file leaks.
 test:
-	$(COMPOSE) run --rm api pytest
+	python scripts/run_tests.py
 
 lint:
 	$(COMPOSE) run --rm api ruff check .
