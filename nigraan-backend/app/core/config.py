@@ -237,6 +237,11 @@ class Settings(BaseSettings):
     # the assistant competes with the detection pipeline for CPU, and "it felt
     # slow" is not a number anybody can act on.
     ASSISTANT_SLOW_MS: int = 1500
+    # FR-M12-12/13, D21. **Whether a cloud model exists is separate from
+    # whether it may be used.** Empty means none is configured, which is the
+    # shipped state; `ai_config.cloud_generation_enabled` is the permission, and
+    # both are required before a word about an incident leaves the site.
+    ASSISTANT_CLOUD_ENDPOINT: str = ""
 
     MINIO_ENDPOINT: str = "localhost:9000"
     # **The address a pre-signed URL is signed for, which is not the address the

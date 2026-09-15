@@ -41,7 +41,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, Float, Integer
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Float, Integer, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -93,6 +93,21 @@ class AIConfig(Base):
     #: One embedding per track per this many seconds, to bound CPU (IDEA §7).
     reid_embedding_interval_seconds: Mapped[float] = mapped_column(
         Float, default=2.0, nullable=False
+    )
+
+    # ── assistant locality — FR-M12-12/13, drift item D21 ─────────────────────
+    #
+    # **Not part of FR-M13-05's list, and kept here anyway.** That list names
+    # the gatekeeper and model knobs; this is where the assistant *generates*.
+    # It lives on the same singleton because there is one AI configuration and
+    # one admin page for it, and a second table holding a single boolean would
+    # be a second place to look with nothing else in it.
+
+    #: FR-M12-13's switch. **Off unless an admin turned it on**, in connected
+    #: mode as well as partitioned — FR-M12-12 is explicit that reaching a cloud
+    #: model is not a reason to use one.
+    cloud_generation_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
     )
 
     # ── provenance ────────────────────────────────────────────────────────────
@@ -185,6 +200,7 @@ def default_row() -> dict[str, object]:
         "low_light_enabled": False,
         "reid_similarity_threshold": 0.75,
         "reid_embedding_interval_seconds": 2.0,
+        "cloud_generation_enabled": False,
     }
 
 
