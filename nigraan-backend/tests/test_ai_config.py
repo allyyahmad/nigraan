@@ -50,12 +50,31 @@ def test_the_seeded_row_matches_the_shipped_settings():
 
 
 def test_the_snapshot_defaults_agree_with_the_row():
+    """Every field the snapshot carries must match the row it came from.
+
+    **The snapshot is allowed to carry fewer fields than the row, and does.**
+    `ai_config` is one singleton shared by the pipeline and the assistant, so it
+    also holds `cloud_generation_enabled` (FR-M12-12) — a setting the cascade
+    has no business knowing. This asserts agreement over the intersection
+    rather than equality of the two field sets, which is the relationship that
+    is actually true.
+    """
     snap = AIConfigSnapshot.defaults()
     row = default_row()
-    for field, value in row.items():
-        if field == "config_id":
-            continue
-        assert getattr(snap, field) == value
+    shared = set(snap.__dataclass_fields__) & set(row)
+    assert shared, "the snapshot and the row have drifted apart entirely"
+    for field in shared:
+        assert getattr(snap, field) == row[field]
+
+
+def test_the_snapshot_ignores_columns_that_are_not_its_business():
+    """A column added to the shared singleton for another module must not reach
+    the pipeline's snapshot — nor break it, which is what happened when
+    `cloud_generation_enabled` was added and `defaults()` splatted the whole
+    row into a constructor that had no such parameter."""
+    assert "cloud_generation_enabled" in default_row()
+    assert "cloud_generation_enabled" not in AIConfigSnapshot.defaults().__dataclass_fields__
+    AIConfigSnapshot.defaults()  # must not raise
 
 
 def test_live_fields_names_only_fields_that_exist():

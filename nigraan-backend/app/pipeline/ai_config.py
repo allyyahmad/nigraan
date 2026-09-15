@@ -51,8 +51,15 @@ class AIConfigSnapshot:
         """What the code ships with — identical to `app/core/config.py`."""
         from app.models.ai_config import default_row
 
-        row = {k: v for k, v in default_row().items() if k != "config_id"}
-        return cls(**row)  # type: ignore[arg-type]
+        # **Filtered to this dataclass's own fields, not just minus the key.**
+        # `ai_config` is one row shared by the pipeline and the assistant, and
+        # it grew `cloud_generation_enabled` for FR-M12-12 — a setting the
+        # cascade has no business knowing. Splatting the whole row raised
+        # `TypeError` on every pipeline start the moment that column existed.
+        # Naming what the snapshot wants makes the next such addition a no-op
+        # here rather than an outage.
+        mine = set(cls.__dataclass_fields__)
+        return cls(**{k: v for k, v in default_row().items() if k in mine})  # type: ignore[arg-type]
 
     @classmethod
     def of(cls, row: AIConfig) -> AIConfigSnapshot:
