@@ -253,6 +253,18 @@ class Settings(BaseSettings):
     ASSISTANT_MODEL_THREADS: int = 2
     ASSISTANT_MODEL_MAX_TOKENS: int = 512
 
+    # ── Backup — FR-M13-08/08a, task 6.7 ──────────────────────────────────
+    #: The **secondary disk**. A named volume in compose; a different physical
+    #: disk in a real deployment, which is the whole point — a backup on the
+    #: drive that fails with the database is not a backup.
+    BACKUP_ROOT: str = "/backups"
+    #: FR-M13-08a. **On by default**, because the requirement's own drill clause
+    #: — *"verify that a restored incident can still play its clip"* — cannot be
+    #: satisfied without it. Turning it off is the requirement's other branch
+    #: and is logged loudly every night.
+    BACKUP_EVIDENCE: bool = True
+    BACKUP_TIMEOUT_SECONDS: int = 900
+
     MINIO_ENDPOINT: str = "localhost:9000"
     # **The address a pre-signed URL is signed for, which is not the address the
     # API talks to.** Inside compose the API reaches MinIO at `minio:9000`, and
