@@ -83,6 +83,9 @@ def test_the_beat_schedule_registers_both_sweeps():
         # FR-M06-10, task 4.10 — sends what is owed and replays what a
         # partition left behind, within the 60 s the requirement allows.
         "nigraan.drain_notifications",
+        # FR-M12-04, task 6.2 — the overnight briefing, generated once at the
+        # shift boundary so every operator reads the same handover.
+        "nigraan.generate_shift_briefing",
     }
 
 

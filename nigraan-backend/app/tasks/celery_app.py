@@ -35,6 +35,7 @@ celery_app = Celery(
         "app.tasks.escalation_tasks",
         "app.tasks.retention_tasks",
         "app.tasks.notification_tasks",
+        "app.tasks.briefing_tasks",
     ],
 )
 
@@ -93,6 +94,15 @@ celery_app.conf.beat_schedule = {
     "purge-expired-originals": {
         "task": "nigraan.purge_expired_originals",
         "schedule": crontab(hour=3, minute=30),
+    },
+    # FR-M12-04. **06:00 Asia/Karachi, at the shift boundary** — `celery_app` is
+    # configured in that timezone, so this means 06:00 in Islamabad rather than
+    # 06:00 UTC. It runs *after* the overnight window it reports closes, which
+    # is why the window ends at 06:00 too: a briefing generated mid-shift would
+    # describe a night that had not finished.
+    "shift-briefing": {
+        "task": "nigraan.generate_shift_briefing",
+        "schedule": crontab(hour=6, minute=0),
     },
 }
 
