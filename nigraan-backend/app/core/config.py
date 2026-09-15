@@ -233,6 +233,11 @@ class Settings(BaseSettings):
     # never drops below this.
     FACE_BLUR_SIGMA: float = 30.0
 
+    # M12. Above this an assistant query is logged as slow — risk R15 is that
+    # the assistant competes with the detection pipeline for CPU, and "it felt
+    # slow" is not a number anybody can act on.
+    ASSISTANT_SLOW_MS: int = 1500
+
     MINIO_ENDPOINT: str = "localhost:9000"
     # **The address a pre-signed URL is signed for, which is not the address the
     # API talks to.** Inside compose the API reaches MinIO at `minio:9000`, and

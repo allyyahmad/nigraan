@@ -56,6 +56,7 @@ app.add_middleware(
 # ── Routers ────────────────────────────────────────────────────────────────────
 from app.admin.ai_config import router as ai_config_router  # noqa: E402
 from app.analytics.router import router as analytics_router  # noqa: E402
+from app.assistant.router import router as assistant_router  # noqa: E402
 from app.auth.router import router as auth_router  # noqa: E402
 from app.cameras.coverage import router as coverage_router  # noqa: E402
 from app.cameras.router import router as cameras_router  # noqa: E402
@@ -82,6 +83,8 @@ app.include_router(guards_router, prefix=API_PREFIX)
 app.include_router(guard_incidents_router, prefix=API_PREFIX)
 # M13's first surface. FR-M13-05's AI configuration, closing D39.
 app.include_router(ai_config_router, prefix=API_PREFIX)
+# M12's templated-query skill. The model never composes SQL (BDR-005).
+app.include_router(assistant_router, prefix=API_PREFIX)
 
 # ── Real-time ──────────────────────────────────────────────────────────────────
 # Mounted rather than wrapped. `socketio.ASGIApp(sio, other_asgi_app=app)` is the
