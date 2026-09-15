@@ -242,6 +242,16 @@ class Settings(BaseSettings):
     # shipped state; `ai_config.cloud_generation_enabled` is the permission, and
     # both are required before a word about an incident leaves the site.
     ASSISTANT_CLOUD_ENDPOINT: str = ""
+    # FR-M12-05, task 6.3. A ~3B Q4 GGUF, ~2 GB. Absent by default: the model is
+    # not in the repository and `build_narrator` degrades to the rule-based
+    # narrator rather than failing, announcing which it chose.
+    ASSISTANT_MODEL_PATH: str = "/srv/models/assistant-3b-q4.gguf"
+    ASSISTANT_MODEL_CONTEXT: int = 4096
+    # **Fewer threads than the host has, on purpose.** R15: the local model
+    # competes with the detection pipeline, and a model given every core makes
+    # eight cameras stutter while it writes a paragraph nobody is waiting on.
+    ASSISTANT_MODEL_THREADS: int = 2
+    ASSISTANT_MODEL_MAX_TOKENS: int = 512
 
     MINIO_ENDPOINT: str = "localhost:9000"
     # **The address a pre-signed URL is signed for, which is not the address the

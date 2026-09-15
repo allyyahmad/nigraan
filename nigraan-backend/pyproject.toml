@@ -70,6 +70,16 @@ dev = [
 # **Phase 2 turns this on**: add `pipeline` to the extras the Dockerfile
 # installs, at the point where something actually calls it. The libGL and glib
 # system packages the Dockerfile installs are already there waiting.
+# The on-device assistant model (FR-M12-05, task 6.3). **Declared, not
+# installed**, exactly as `pipeline` was before Phase 2: `llama-cpp-python`
+# compiles against a BLAS backend and the ~2 GB GGUF it loads is not in this
+# repository either. `build_narrator()` degrades to the rule-based narrator when
+# the binding or the weights are missing and says which, so a deployment
+# without them is plainer rather than broken.
+assistant = [
+  "llama-cpp-python>=0.3,<0.4",
+]
+
 pipeline = [
   "onnxruntime>=1.17,<2.0",
   # **>= 4.10, not 4.9.** opencv wheels before 4.10 were compiled against the
