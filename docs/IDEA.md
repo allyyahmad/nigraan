@@ -449,8 +449,8 @@ This `IDEA.md` is the **source-of-truth** for everything below it. No document i
 | 10 | **`EVAL_PLAN.md`** | Event-level matching rule, three-test-set protocol, false-alarm methodology, ablation design. **Written 2026-09-14, before any model was trained** — see its §2.1 for the UCF-Crime train/eval overlap this surfaced |
 | 11 | **`WBS.md`** *(new)* | Schedule with declared buffer and descope ladder. **Largely absorbed:** the schedule lives in `SCOPE_v2.md` §23 and `IMPLEMENTATION_PLAN.md` §12, the buffer is Phase 7. **Only the descope ladder is still unwritten** |
 | 12 | **`PILOT_PLAN.md`** *(new)* | Consent template, install checklist, shadow-mode protocol, demo runbook. Not yet written |
-| 13 | **`RUNBOOK.md`** *(new)* | Operational recovery procedures. Not yet written |
-| 14 | **`SECURITY.md`** *(new)* | Threat model and consolidated security requirements. Not yet written |
+| 13 | **`RUNBOOK.md`** *(new)* | Operational recovery procedures. **The backup-and-restore chapter exists as `RESTORE_RUNBOOK.md` (task 6.7), written from a drill that was executed rather than ahead of it.** The rest — a camera that will not reconnect, a full disk, a stuck queue — is task 6.9 |
+| 14 | **`SECURITY.md`** *(new)* | Threat model and consolidated security requirements. **Written 2026-09-15 (task 6.10)** — all thirteen NFR-SEC rows checked against the code; five fall short, and NFR-SEC-4 was a MUST nobody had recorded |
 | 15 | *(Decision records)* | Held in `SRS_v2.md` **Appendix A** (BDR-001) and **Appendix B** (BDR-002 … BDR-009) — **not** a separate `ADR/` directory, so the chain stays at one file per artefact |
 
 ---
