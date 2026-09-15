@@ -32,6 +32,13 @@ class AIConfigOut(BaseModel):
     reid_similarity_threshold: float
     reid_embedding_interval_seconds: float
 
+    #: FR-M12-13's admin switch — off unless somebody turned it on.
+    cloud_generation_enabled: bool = False
+    #: FR-M12-13: *"state in plain language exactly what is transmitted."*
+    #: Derived from the policy rather than written beside it, so it cannot drift
+    #: from what the code actually sends.
+    generation_locality: str = ""
+
     updated_at: datetime
     updated_by: uuid.UUID | None = None
 
@@ -60,6 +67,7 @@ class AIConfigUpdate(BaseModel):
     low_light_enabled: bool | None = None
     reid_similarity_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
     reid_embedding_interval_seconds: float | None = Field(default=None, gt=0.0, le=60.0)
+    cloud_generation_enabled: bool | None = None
 
     @model_validator(mode="after")
     def _at_least_one(self) -> AIConfigUpdate:

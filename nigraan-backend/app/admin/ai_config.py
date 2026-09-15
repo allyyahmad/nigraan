@@ -27,7 +27,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.assistant.locality import GenerationPolicy
 from app.auth.deps import require_role
+from app.core.config import settings
 from app.db.session import get_db
 from app.models.ai_config import SINGLETON_ID, AIConfig, default_row
 from app.models.user import User, UserRole
@@ -67,6 +69,15 @@ async def _row(db: AsyncSession) -> AIConfig:
 def _as_out(row: AIConfig) -> AIConfigOut:
     out = AIConfigOut.model_validate(row)
     out.applied_today = sorted(AIConfig.live_fields())
+    # FR-M12-13: *"the admin panel SHALL state in plain language exactly what is
+    # transmitted."* Generated from the policy the code actually uses rather
+    # than written into the template beside the switch — a sentence maintained
+    # by hand next to a boolean drifts from it, and this is precisely the
+    # sentence nobody should later discover was out of date.
+    out.generation_locality = GenerationPolicy(
+        cloud_generation_enabled=row.cloud_generation_enabled,
+        cloud_configured=bool(settings.ASSISTANT_CLOUD_ENDPOINT),
+    ).explain()
     return out
 
 
