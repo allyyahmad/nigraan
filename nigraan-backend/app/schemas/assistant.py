@@ -9,6 +9,9 @@ mislead somebody — they will assume whichever period suits them.
 
 from __future__ import annotations
 
+import uuid
+from datetime import datetime
+
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -45,3 +48,26 @@ class AnswerOut(BaseModel):
 
 class CapabilitiesOut(BaseModel):
     capabilities: list[dict]
+
+
+class NarrationOut(BaseModel):
+    """FR-M12-03's output, and who produced it.
+
+    `generated_by` names the narrator so a reader can tell a deterministic
+    rendering from a model's prose. Task 6.3 adds a second implementation, and
+    an operator reviewing a report should know which one wrote it — the model's
+    version reads better and is, for that reason, easier to over-trust.
+    """
+
+    incident_id: uuid.UUID
+    narrative: str
+    generated_by: str
+
+
+class BriefingOut(BaseModel):
+    briefing: str
+    generated_at: datetime
+    #: `True` when this is the briefing Beat generated at the shift boundary —
+    #: the shared document. `False` means it was computed for this reader just
+    #: now, so another reader may see different numbers a minute later.
+    scheduled: bool

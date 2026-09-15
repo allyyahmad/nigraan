@@ -15,21 +15,25 @@ deterministic and the model, when it arrives at 6.3, improves *selection* only.
 from __future__ import annotations
 
 import logging
+import uuid
 from typing import Annotated
 
 import redis.asyncio as aioredis
-from fastapi import APIRouter, Depends, Request
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assistant import service
-from app.assistant.intent import KeywordResolver
+from app.assistant.intent import KeywordResolver, Resolution, Skill
+from app.assistant.narrate import PlainNarrator
+from app.assistant.payloads import briefing_payload, narration_payload
 from app.assistant.templates import capability_summary
 from app.auth.deps import require_role
 from app.db.session import get_db
+from app.models.assistant import AssistantQuery
 from app.models.camera import Camera
 from app.models.user import User, UserRole
-from app.schemas.assistant import AnswerOut, AskRequest, CapabilitiesOut
+from app.schemas.assistant import AnswerOut, AskRequest, BriefingOut, CapabilitiesOut, NarrationOut
 from app.utils.redis_client import get_redis
 
 log = logging.getLogger(__name__)
@@ -42,6 +46,7 @@ router = APIRouter(prefix="/assistant", tags=["assistant"])
 _ASKERS = (UserRole.OPERATOR, UserRole.SECURITY_COMMAND, UserRole.SOCIETY_MANAGER, UserRole.ADMIN)
 
 _resolver = KeywordResolver()
+_narrator = PlainNarrator()
 
 
 @router.get("/capabilities", response_model=CapabilitiesOut)
@@ -101,4 +106,80 @@ async def ask(
         row_count=result.row_count,
         parameters=result.parameters,
         capabilities=result.capabilities,
+    )
+
+
+@router.get("/narrate/{incident_id}", response_model=NarrationOut)
+async def narrate(
+    incident_id: uuid.UUID,
+    user: Annotated[User, Depends(require_role(*_ASKERS))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    redis: Annotated[aioredis.Redis, Depends(get_redis)],
+) -> NarrationOut:
+    """FR-M12-03: a plain-English narrative of one incident.
+
+    **The narrator is handed a payload and nothing else** — no session, no
+    incident id it could look anything else up with. See `payloads.py`: that
+    bound is the requirement, not an optimisation, and narration is the other
+    door into the data that BDR-005 closed for the query skill.
+    """
+    await service.enforce_rate_limit(redis, user.user_id)
+
+    payload = await narration_payload(db, incident_id)
+    if payload is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such incident")
+
+    text = _narrator.narrate(payload)
+    await service.record(
+        db,
+        user_id=user.user_id,
+        question=f"narrate {incident_id}",
+        resolution=Resolution(Skill.NARRATION, explanation="Incident narration"),
+        bound={"incident_id": str(incident_id)},
+        rows=None,
+        response={"characters": len(text)},
+        duration_ms=0,
+    )
+    return NarrationOut(
+        incident_id=incident_id, narrative=text, generated_by=_narrator.__class__.__name__
+    )
+
+
+@router.get("/briefing", response_model=BriefingOut)
+async def briefing(
+    user: Annotated[User, Depends(require_role(*_ASKERS))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    fresh: bool = False,
+) -> BriefingOut:
+    """FR-M12-04: the overnight shift briefing.
+
+    **Serves what Beat generated, rather than recomputing.** A handover is a
+    shared document: two operators opening the dashboard ten minutes apart must
+    read the same one, or neither can refer to it in a conversation. `fresh=true`
+    forces a regeneration for the case where Beat has not run yet — a stack
+    brought up mid-morning, or a demo.
+    """
+    if not fresh:
+        stored = (
+            await db.execute(
+                select(AssistantQuery)
+                .where(AssistantQuery.intent == "BRIEFING")
+                .order_by(desc(AssistantQuery.created_at))
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if stored is not None and stored.response:
+            return BriefingOut(
+                briefing=str(stored.response.get("text", "")),
+                generated_at=stored.created_at,
+                scheduled=True,
+            )
+
+    payload = await briefing_payload(db)
+    return BriefingOut(
+        briefing=_narrator.brief(payload),
+        generated_at=payload.generated_at,
+        # Said plainly: this one was computed for this reader and another
+        # reader may get different numbers a minute later.
+        scheduled=False,
     )
