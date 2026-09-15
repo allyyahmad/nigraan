@@ -19,8 +19,11 @@ pool would then add latency to the alert path.
 
 from celery import Celery
 from celery.schedules import crontab
+from celery.signals import setup_logging, task_postrun, task_prerun
 
 from app.core.config import settings
+from app.core.logging import configure as configure_logging
+from app.core.logging import new_correlation_id, set_correlation_id
 
 celery_app = Celery(
     "nigraan",
@@ -103,3 +106,48 @@ def ping() -> str:
     rather than only that a process started.
     """
     return "pong"
+
+
+# ── Logging and correlation — NFR-OBS-1/02, task 6.8 ──────────────────────────
+
+
+@setup_logging.connect
+def _configure_celery_logging(**_: object) -> None:
+    """Take logging over from Celery entirely.
+
+    Connecting to `setup_logging` **suppresses Celery's own configuration**;
+    without it Celery installs its own handlers and the worker emits a second,
+    plain-text copy of every line beside the JSON one, which is worse than
+    either format alone.
+
+    The service name distinguishes the two processes that share this module:
+    `beat` decides *when* something runs and `worker` runs it, and a scheduling
+    problem looks nothing like an execution problem in a log.
+    """
+    import sys
+
+    service = "beat" if any("beat" in arg for arg in sys.argv) else "worker"
+    configure_logging(service)
+
+
+@task_prerun.connect
+def _start_task_correlation(task_id: str | None = None, task=None, **_: object) -> None:
+    """Every task run gets an id, so its log lines are attributable.
+
+    Derived from Celery's own `task_id` rather than generated: a task that is
+    **retried** keeps the same id, and following one delivery across its
+    attempts is exactly what this field is for. A fresh id per attempt would
+    scatter one problem across three unrelated chains.
+
+    A task that knows a better id — the incident it is notifying about — narrows
+    it further with `correlation_scope` inside the task body; this is the
+    fallback for everything that does not.
+    """
+    set_correlation_id((task_id or new_correlation_id()).replace("-", "")[:12])
+
+
+@task_postrun.connect
+def _end_task_correlation(**_: object) -> None:
+    """Clear it, so a pooled worker thread does not file the next task's lines
+    under the previous task's id."""
+    set_correlation_id(None)

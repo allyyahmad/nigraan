@@ -47,6 +47,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.crypto import decrypt_url
 from app.core.log_filter import install as install_log_filter
+from app.core.logging import configure as configure_logging
+from app.core.logging import correlation_scope
 from app.db.session import SessionLocal
 from app.evidence.consumer import EvidenceConsumer
 from app.missed.clips import MissedClipConsumer
@@ -308,13 +310,23 @@ class CameraPipeline:
                     match.zone_name,
                 )
                 continue
-            await publish_zone_event(
-                self._redis,
-                camera_id=self.camera_id,
-                match=match,
-                detected_at=captured_utc,
-                bbox=person.box,
-            )
+            # **NFR-OBS-2 starts here.** This is "the originating frame
+            # batch": the id minted now is carried on the detection event, onto
+            # the incident the triage consumer creates from it, into the
+            # evidence request and out to the notification. Nothing generated
+            # one before — `correlation_id` was a column every layer carried
+            # faithfully and nobody ever filled in, so every chain began, and
+            # ended, as `None`.
+            with correlation_scope() as correlation_id:
+                log.info("camera %s: intrusion in zone %s", self.camera_id, match.zone_name)
+                await publish_zone_event(
+                    self._redis,
+                    camera_id=self.camera_id,
+                    match=match,
+                    detected_at=captured_utc,
+                    bbox=person.box,
+                    correlation_id=correlation_id,
+                )
 
     async def _buffer_frame(self, frame, at: datetime) -> None:
         """Sample this frame into the evidence ring, if it is due.
@@ -751,8 +763,11 @@ def _encode_jpeg(image, quality: int = SNAPSHOT_QUALITY) -> bytes | None:
 
 async def main() -> None:
     """Entry point for the `pipeline` compose service."""
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    install_log_filter()
+    # NFR-OBS-1. `configure` installs the credential filter itself; the
+    # `install_log_filter()` in `start()` stays, because a caller that starts a
+    # runner without configuring logging — a test, a probe — must still not
+    # leak an RTSP password (FR-M02-05). `install` is idempotent.
+    configure_logging("pipeline")
 
     redis = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
     runner = PipelineRunner(redis, shadow_mode=settings.PIPELINE_SHADOW_MODE)

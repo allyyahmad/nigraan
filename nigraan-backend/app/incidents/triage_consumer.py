@@ -47,6 +47,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.logging import configure as configure_logging
+from app.core.logging import correlation_scope, get_correlation_id
 from app.db.session import SessionLocal
 from app.evidence.requests import ExtractionRequest, request_extraction
 from app.incidents.priority import assign_priority
@@ -186,6 +188,22 @@ class TriageConsumer:
     # ── the work ──────────────────────────────────────────────────────────────
 
     async def handle(self, message_id: str, fields: dict) -> None:
+        """Wraps `_handle` in the detection's own correlation scope — NFR-OBS-2.
+
+        The id is read from the event the pipeline published, so every line this
+        consumer writes about it — and every line the incident service, the
+        emitter and the evidence request write underneath — carries the same id
+        as the frame that caused it.
+
+        The scope opens around decoding too: an undecodable entry is exactly the
+        one worth tracing, and a failure with no id is a failure nobody can
+        connect to anything.
+        """
+        peeked = _peek_correlation(fields)
+        with correlation_scope(peeked):
+            await self._handle(message_id, fields)
+
+    async def _handle(self, message_id: str, fields: dict) -> None:
         """Turn one stream entry into (at most) one incident, then acknowledge.
 
         **Every path acknowledges.** An entry that is never acked stays pending
@@ -322,6 +340,9 @@ class TriageConsumer:
                     onset_is_estimated=event.event_onset_time is None,
                     bbox=event.bbox,
                     priority=priority.value,
+                    # Carried across the stream so the extractor's log lines
+                    # join the same chain — NFR-OBS-2.
+                    correlation_id=get_correlation_id(),
                 ),
             )
         except Exception:
@@ -409,7 +430,7 @@ def _is_duplicate_incident(err: IntegrityError) -> bool:
 
 
 async def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    configure_logging("triage")  # NFR-OBS-1
     redis = aioredis.from_url(settings.REDIS_URL)
     consumer = TriageConsumer(redis)
 
@@ -424,6 +445,29 @@ async def main() -> None:
         await consumer.run()
     finally:
         await redis.aclose()
+
+
+def _peek_correlation(fields: dict) -> str | None:
+    """The correlation id on a stream entry, without committing to decoding it.
+
+    `DetectionEvent.from_fields` raises on a malformed entry, and the scope has
+    to be open *before* that so the failure is attributable. So this reads the
+    one field it needs and swallows everything — a missing id is not worth an
+    exception, and `correlation_scope(None)` simply mints a fresh one.
+    """
+    import json
+
+    try:
+        for key, value in fields.items():
+            name = key.decode() if isinstance(key, bytes) else key
+            if name != "payload":
+                continue
+            raw = value.decode() if isinstance(value, bytes) else value
+            found = json.loads(raw).get("correlation_id")
+            return str(found) if found else None
+    except Exception:
+        return None
+    return None
 
 
 if __name__ == "__main__":

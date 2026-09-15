@@ -4,9 +4,16 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
+from app.core.correlation_middleware import CorrelationMiddleware
+from app.core.logging import configure as configure_logging
 from app.realtime import socket_asgi_app, start_reauth_sweep, stop_reauth_sweep
 from app.realtime.discovery import advertiser, discovery_document
 from app.utils.redis_client import close_redis, init_redis
+
+# NFR-OBS-1, before anything else can log. Uvicorn's own loggers are emptied
+# and made to propagate here, so access lines are JSON too rather than a second
+# unstructured format interleaved with this one.
+configure_logging("api")
 
 
 @asynccontextmanager
@@ -33,6 +40,10 @@ app = FastAPI(
     docs_url="/docs" if settings.DEBUG else None,
     lifespan=lifespan,
 )
+
+# **Outermost, so the id exists before any other middleware logs.** Middleware
+# added later wraps earlier ones, so this is added first to run first.
+app.add_middleware(CorrelationMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
