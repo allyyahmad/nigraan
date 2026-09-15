@@ -199,6 +199,9 @@ services:
       - ./rtsp:/srv/rtsp:ro
       # Read-only: the API signs with this key but must never rewrite it.
       - jwtkeys:/run/secrets:ro
+      # Read-only: the API reports how old the newest snapshot is and has
+      # no business writing one.
+      - backups:/backups:ro
     ports:
       - "${API_PORT:-8000}:8000"
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
@@ -235,6 +238,10 @@ services:
     volumes:
       - ./nigraan-backend/app:/srv/app
       - jwtkeys:/run/secrets:ro
+      # FR-M13-08's secondary disk. Writable here and nowhere else: the
+      # nightly task is the only thing that should ever create a snapshot,
+      # and a backup an API request can delete is not a backup.
+      - backups:/backups
     # --concurrency=2, not the default of one process per CPU (8 here). Eight
     # children each holding OpenCV and ONNX Runtime would exceed the whole VM's
     # memory on their own.
@@ -460,6 +467,10 @@ services:
 
 volumes:
   pgdata:
+  # FR-M13-08's **secondary disk**. A named volume here; in a real deployment
+  # this is a different physical disk, which is the entire point — a backup
+  # on the drive that fails alongside the database is not a backup.
+  backups:
   redisdata:
   miniodata:
   # Development JWT keypair. Production mounts real Docker secrets at
