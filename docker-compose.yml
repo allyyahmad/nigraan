@@ -250,7 +250,20 @@ services:
       # Broadcast-and-collect is not free; 30s is often enough for a probe
       # whose failure mode is a dropped broker connection.
       interval: 30s
-      timeout: 10s
+      # **30s, not 10s, and the 10 was measured wrong rather than chosen wrong.**
+      # `inspect ping` is a fresh CLI process: it imports `app.tasks.celery_app`
+      # and with it the task modules, the models and SQLAlchemy — **5.7s before
+      # a single byte reaches Redis**, measured in this container. Add a
+      # broadcast round trip on a host where the pipeline is using four cores
+      # decoding eight cameras and the probe takes 14-23s while exiting 0.
+      # Docker killed it at 10s, three times, and marked a working worker
+      # unhealthy — on exactly the load SC-2 specifies. Restarting a container
+      # for that would kill in-flight evidence extraction.
+      #
+      # This does not weaken the check: a genuinely dropped broker connection
+      # fails fast rather than slowly, and 3 retries at 30s still condemns a
+      # dead worker inside two minutes.
+      timeout: 30s
       retries: 3
       start_period: 40s
     mem_limit: 512m
