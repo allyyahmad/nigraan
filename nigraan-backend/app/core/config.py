@@ -221,6 +221,24 @@ class Settings(BaseSettings):
     # 13.9 ms at 320, which is 9.6 s against 2.8 s for one 201-frame clip —
     # and FR-M05-06's whole budget is 10 s, encoding included.
     FACE_DETECT_WIDTH: int = 320
+
+    # ── M04 Re-ID (task 5.10) ────────────────────────────────────────────────
+    #
+    # **Empty by default, and that is not an oversight.** There is no OSNet
+    # export in `models/` yet — `scripts/export_person_weights.sh` exports
+    # YOLOv8n for Bouncer 2 and nothing else. `build_embedder()` returns `None`
+    # while this is unset, and no trail is drawn; it never returns a stub,
+    # because a fabricated embedding links residents who have never met and
+    # attaches a confident score to the claim.
+    REID_MODEL_PATH: str = ""
+    #: FR-M04-04's default cosine floor for calling two sightings the same
+    #: person. Deliberately high: a missed link loses a trail segment, a wrong
+    #: one puts an innocent person at an incident.
+    REID_SIMILARITY_THRESHOLD: float = 0.75
+    #: FR-M04-04's lookback for a trail.
+    REID_TRAIL_MINUTES: int = 30
+    #: FR-M04-06: a gap longer than this is a blind spot rather than a walk.
+    REID_BLIND_SPOT_MINUTES: int = 2
     # Well below YuNet's usual 0.6. FR-M05-03 asks for "a conservative
     # threshold that prefers over-blurring": a false positive is a smudge on a
     # wall, a false negative is a bystander's face handed to everyone who can
