@@ -181,6 +181,17 @@ class EmbeddingIndex:
         out.sort(key=lambda c: c.ts, reverse=True)
         return out[:limit]
 
+    async def vector_for(self, sighting_id: uuid.UUID) -> np.ndarray | None:
+        """One stored embedding, or `None` once it has aged out.
+
+        **A trail is drawn from what was recorded at the time.** Recomputing the
+        vector would need the crop, the crop would need the frame, and the frame
+        is long gone — so a trail requested after the index TTL has no query to
+        search with, and says so rather than inventing one.
+        """
+        raw = await self._redis.get(VECTOR_KEY.format(sighting_id=sighting_id))
+        return _from_bytes(raw) if raw else None
+
     async def _cameras(self) -> list[uuid.UUID]:
         """Every camera with a live index.
 

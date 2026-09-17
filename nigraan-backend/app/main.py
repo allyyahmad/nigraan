@@ -66,6 +66,7 @@ from app.guards.incidents import router as guard_incidents_router  # noqa: E402
 from app.guards.router import router as guards_router  # noqa: E402
 from app.incidents.router import router as incidents_router  # noqa: E402
 from app.missed.router import router as missed_router  # noqa: E402
+from app.reid.router import router as reid_router  # noqa: E402
 from app.zones.router import router as zones_router  # noqa: E402
 
 API_PREFIX = "/api/v1"
@@ -89,6 +90,10 @@ app.include_router(ai_config_router, prefix=API_PREFIX)
 app.include_router(backups_router, prefix=API_PREFIX)
 # M12's templated-query skill. The model never composes SQL (BDR-005).
 app.include_router(assistant_router, prefix=API_PREFIX)
+# M04's suspect trail. Read-only: nothing here writes `incidents.person_id`,
+# because linking an incident to a person is an assertion that belongs behind a
+# deliberate, audited action rather than a dashboard's page load.
+app.include_router(reid_router, prefix=API_PREFIX)
 
 # ── Real-time ──────────────────────────────────────────────────────────────────
 # Mounted rather than wrapped. `socketio.ASGIApp(sio, other_asgi_app=app)` is the
