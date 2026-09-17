@@ -68,6 +68,9 @@ from app.pipeline.gatekeeper.bouncer2_person import PersonDetector, build_person
 from app.pipeline.gatekeeper.cascade import Gatekeeper
 from app.pipeline.gatekeeper.metrics import BUCKET_MINUTES, GatekeeperCounters
 from app.pipeline.health import record_status
+from app.pipeline.reid.embedder import build_embedder
+from app.pipeline.reid.index import EmbeddingIndex
+from app.pipeline.reid.recorder import SightingRecorder, box_from
 from app.pipeline.snapshots import (
     HEARTBEAT_INTERVAL,
     HEARTBEAT_KEY,
@@ -180,12 +183,18 @@ class CameraPipeline:
         person_detector: PersonDetector,
         binding: ZoneBinding,
         shadow_mode: bool = False,
+        recorder: SightingRecorder | None = None,
     ) -> None:
         self.camera_id = camera.camera_id
         self.name = camera.name
         self._redis = redis
         self._binding = binding
         self._shadow = shadow_mode
+        #: M04's sighting recorder, or `None` where Re-ID is not configured.
+        #: Per camera, because the IoU tracker holds per-camera scene state —
+        #: boxes are in frame coordinates and two cameras' frames are not the
+        #: same space.
+        self._recorder = recorder
 
         self._reader = StreamReader(
             camera.camera_id, decrypt_url(camera.rtsp_url_encrypted), StreamConfig()
@@ -292,6 +301,20 @@ class CameraPipeline:
         if not result.people:
             return
 
+        # **Before the zone gate, and on every person the detector found.**
+        # A trail is drawn across the estate (FR-M04-04), so it needs sightings
+        # from cameras where nothing was raised — most of them, most of the
+        # time. Recording only what a zone rule fired on would leave a trail
+        # with holes exactly where somebody walked through unwatched ground,
+        # which is the shape of evidence FR-M04-06 exists to mark rather than
+        # to create.
+        if self._recorder is not None:
+            await self._recorder.observe(
+                frame.image,
+                [box_from(p.box, frame.image) for p in result.people],
+                at=captured_utc,
+            )
+
         zone_ids = self._binding.for_camera(self.camera_id)
         if not zone_ids:
             return
@@ -395,6 +418,12 @@ class PipelineRunner:
     async def start(self) -> None:
         install_log_filter()
         self._detector = build_person_detector()
+        # **One embedder for the process, like the person detector.** An ONNX
+        # session is thread-safe for inference and holds the weights once;
+        # per-camera copies would multiply that by eight for nothing. `None`
+        # when no weights are installed, which is the normal state today — the
+        # recorder then runs its tracker and records nothing.
+        self._embedder = build_embedder()
 
         async with self._session_factory() as session:
             self._binding = await load_zones(session)
@@ -506,6 +535,13 @@ class PipelineRunner:
             camera,
             redis=self._redis,
             person_detector=self._detector,
+            recorder=SightingRecorder(
+                camera.camera_id,
+                embedder=self._embedder,
+                index=EmbeddingIndex(self._redis),
+                session_factory=self._session_factory,
+                interval_s=self._ai_config.reid_embedding_interval_seconds,
+            ),
             binding=self._binding,
             shadow_mode=self._shadow,
         )
