@@ -36,9 +36,12 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.models.camera import Camera, CameraStatus
 from app.models.incident import Incident, IncidentEvent, IncidentStatus
+from app.models.person import PersonSighting
 from app.models.zone import Zone
+from app.pipeline.reid.trail import Trail, TrailPoint, find_blind_spots
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,6 +110,61 @@ class BriefingPayload:
         return (self.total / self.trailing_7day_average) if self.trailing_7day_average else 0.0
 
 
+async def trail_summary_for(db: AsyncSession, incident: Incident) -> str | None:
+    """One sentence about movement — FR-M12-03's `trail_summary`, closing **O-12**.
+
+    **Only for an incident somebody has linked to a person.** FR-M04-04a is
+    explicit that a trail's subject is chosen explicitly, and a narrator has no
+    operator to do the choosing — a briefing generated at 06:00 has nobody at
+    all. Running a fresh Re-ID search here and summarising whatever came back
+    would put a guessed subject into prose, in the one place where no one would
+    see the guess being made. So this reads `incidents.person_id` and returns
+    `None` when it is unset, which is every incident today.
+
+    Derived from `person_sightings` rather than from the Redis index, and that
+    is deliberate too: the index expires in hours (FR-M04-03) while a briefing
+    may describe a night that has already ended. The sightings are the durable
+    record; the vectors were only ever how they were found.
+    """
+    if incident.person_id is None:
+        return None
+
+    rows = (
+        (
+            await db.execute(
+                select(PersonSighting)
+                .where(PersonSighting.person_id == incident.person_id)
+                .order_by(PersonSighting.ts)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if len(rows) < 2:
+        # One sighting is not a journey, and "seen once" is already implied by
+        # the incident itself.
+        return None
+
+    points = [
+        TrailPoint(
+            sighting_id=row.sighting_id,
+            camera_id=row.camera_id,
+            ts=row.ts,
+            score=row.cosine_score or 1.0,
+            is_subject=row.incident_id == incident.incident_id,
+        )
+        for row in rows
+    ]
+    trail = Trail(
+        subject_sighting_id=points[0].sighting_id,
+        points=points,
+        blind_spots=find_blind_spots(points),
+        threshold=settings.REID_SIMILARITY_THRESHOLD,
+        window=timedelta(minutes=settings.REID_TRAIL_MINUTES),
+    )
+    return trail.summary()
+
+
 async def narration_payload(db: AsyncSession, incident_id: uuid.UUID) -> NarrationPayload | None:
     """Assemble one incident's payload. `None` when there is no such incident.
 
@@ -161,6 +219,7 @@ async def narration_payload(db: AsyncSession, incident_id: uuid.UUID) -> Narrati
         dismissal_reason=incident.dismissal_reason.value if incident.dismissal_reason else None,
         auto_verified=incident.auto_verified,
         unassignable=incident.unassignable,
+        trail_summary=await trail_summary_for(db, incident),
     )
 
 
