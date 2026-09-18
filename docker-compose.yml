@@ -202,6 +202,9 @@ services:
       # Read-only: the API reports how old the newest snapshot is and has
       # no business writing one.
       - backups:/backups:ro
+      # Read-only: the status page reports the export's size (FR-M10-09b)
+      # and has no business writing a training set.
+      - exports:/exports:ro
     ports:
       - "${API_PORT:-8000}:8000"
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
@@ -242,6 +245,10 @@ services:
       # nightly task is the only thing that should ever create a snapshot,
       # and a backup an API request can delete is not a backup.
       - backups:/backups
+      # FR-M10-09b's export directory. Separate from `backups` because the
+      # two expire on different clocks — 180 days against 7 daily plus 4
+      # weekly — and one filling up must not take the other with it.
+      - exports:/exports
     # --concurrency=2, not the default of one process per CPU (8 here). Eight
     # children each holding OpenCV and ONNX Runtime would exceed the whole VM's
     # memory on their own.
@@ -471,6 +478,7 @@ volumes:
   # this is a different physical disk, which is the entire point — a backup
   # on the drive that fails alongside the database is not a backup.
   backups:
+  exports:
   redisdata:
   miniodata:
   # Development JWT keypair. Production mounts real Docker secrets at
