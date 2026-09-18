@@ -90,6 +90,9 @@ def test_the_beat_schedule_registers_both_sweeps():
         # mirror, scheduled after the retention purge so a backup never carries
         # off originals the purge has just destroyed.
         "nigraan.nightly_backup",
+        # FR-M10-09, task 5.11 — the active-learning export, scheduled before
+        # the backup so a training set is never a day behind the estate.
+        "nigraan.build_active_learning_export",
     }
 
 

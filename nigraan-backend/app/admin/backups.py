@@ -17,6 +17,7 @@ ADMIN only: the snapshot list is a map of what exists to steal.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
@@ -39,9 +40,14 @@ STALE_AFTER_HOURS = 36
 async def backup_status(
     _admin: Annotated[User, Depends(require_role(UserRole.ADMIN))],
 ) -> BackupStatusOut:
-    """What is on the secondary disk, and whether it is fresh enough to trust."""
-    found = snapshots()
-    age = age_of_newest()
+    """What is on the secondary disk, and whether it is fresh enough to trust.
+
+    **Off the event loop, for the reason `/admin/exports` records.** `snapshots`
+    and `age_of_newest` both walk a directory; the linter cannot see that
+    through a function call, so this one was blocking the loop silently until
+    the export endpoint made the same mistake visibly.
+    """
+    found, age = await asyncio.to_thread(lambda: (snapshots(), age_of_newest()))
     hours = round(age.total_seconds() / 3600, 1) if age is not None else None
 
     return BackupStatusOut(

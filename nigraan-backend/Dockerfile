@@ -110,7 +110,18 @@ RUN useradd --create-home --uid 10001 nigraan \
  # them. Nothing but this user has any business reading either.
  && mkdir -p /backups \
  && chown nigraan:nigraan /backups \
- && chmod 700 /backups
+ && chmod 700 /backups \
+ # /exports is FR-M10-09b's active-learning export, and it needed exactly
+ # the same treatment — **which I discovered by repeating the mistake**. The
+ # note above was written for /backups in task 6.7 and did not generalise
+ # into a habit: the volume mounted root-owned and the worker could not
+ # write a training set. Any new named volume this image writes to belongs
+ # here.
+ #
+ # 700: the export is blurred footage of residents. Blurred is not public.
+ && mkdir -p /exports \
+ && chown nigraan:nigraan /exports \
+ && chmod 700 /exports
 USER nigraan
 
 EXPOSE 8000

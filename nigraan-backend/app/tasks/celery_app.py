@@ -37,6 +37,7 @@ celery_app = Celery(
         "app.tasks.notification_tasks",
         "app.tasks.briefing_tasks",
         "app.tasks.backup_tasks",
+        "app.tasks.export_tasks",
     ],
 )
 
@@ -114,6 +115,14 @@ celery_app.conf.beat_schedule = {
     "nightly-backup": {
         "task": "nigraan.nightly_backup",
         "schedule": crontab(hour=4, minute=0),
+    },
+    # FR-M10-09b. **03:00, before the backup at 04:00.** The export reads only
+    # the blurred public copies, so the 03:30 retention purge is irrelevant to
+    # it — but the backup mirrors whatever is on disk, and an export written
+    # after it would wait a full day to be backed up.
+    "active-learning-export": {
+        "task": "nigraan.build_active_learning_export",
+        "schedule": crontab(hour=3, minute=0),
     },
 }
 
