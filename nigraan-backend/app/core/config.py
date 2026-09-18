@@ -275,6 +275,13 @@ class Settings(BaseSettings):
     #: The **secondary disk**. A named volume in compose; a different physical
     #: disk in a real deployment, which is the whole point — a backup on the
     #: drive that fails with the database is not a backup.
+    # ── M10's active-learning export (task 5.11, FR-M10-09b) ────────────────
+    #
+    # A separate root from `/backups` on purpose: the backup is the estate's
+    # record and the export is a training set, they expire on different clocks
+    # (180 days against 7 daily + 4 weekly), and one filling up must not take
+    # the other with it.
+    EXPORT_ROOT: str = "/exports"
     BACKUP_ROOT: str = "/backups"
     #: FR-M13-08a. **On by default**, because the requirement's own drill clause
     #: — *"verify that a restored incident can still play its clip"* — cannot be
