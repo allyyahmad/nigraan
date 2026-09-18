@@ -1,10 +1,10 @@
 # Nigraan — Implementation Plan
 
-> **Version:** 3.16
-> **Date:** 2026-09-11
+> **Version:** 3.37
+> **Date:** 2026-09-18
 > **Source-of-truth chain:** `IDEA.md` v1.3 → `SCOPE_v2.md` v2.3 → `SRS_v2.md` v2.5 → `MODULES_v2.md` v2.4 → `WORKFLOW_v2.md` v2.5 → `TECH_STACK_REVIEW.md` v1.2
 > **Supersedes:** v1.0 (2026-05-05), which planned the 30% milestone against the v2.0 document chain
-> **Status:** CURRENT — Phases 1, 2, 2.5, **3 and 4 complete** (verified end to end at 3.30). **Phase 4 open: 4.3 was already done in Phase 2, 4.4, 4.4a, 4.4b, 4.5, 4.5a, 4.5b, 4.5c, 4.6, 4.6a, 4.7, 4.8, 4.8a, 4.9 and 4.10 are done, 4.6 is mostly done.** **4.5a/4.5b/4.5c were three M05 requirements in no task table; all three are now done.** Four items carried in — see *Open items carried into Phase 4*. **Evidence is captured but unblurred until 4.5 lands** — see that row.
+> **Status:** CURRENT — **Phases 1, 2, 2.5, 3 and 4 complete** (4 verified end to end at 3.30). **Phase 6's backend complete**: 6.1, 6.2, 6.3, 6.6a, 6.7, 6.8, 6.10 and 6.11 — its **UI is not built** and waits on 6.0's restructure (**O-7**). **Phase 5's CPU half in progress**: 5.0a, 5.0b and 5.11 done; **5.10**'s backend done but inert everywhere until an OSNet export exists (**O-25**); **5.5** built and not yet wired, because 5.4 produces the samples it counts. Remaining Stage 2: **5.8**, **5.7**. **A cross-phase audit ran 2026-09-16** — see `AUDIT_2026-09.md`: it found 35 drift items closed but recorded as open, reopened **D24** as closed prematurely, and surfaced four unrecorded MUST gaps (**O-19**, **O-23**, **O-24**, and FR-M01-09 behind O-19). **10 drift items genuinely open**: D35, D36, D38, D40–D44, D46, D59. Open items **O-5 to O-25** carry the rest.
 
 ---
 
@@ -21,6 +21,15 @@ This version replaces it entirely. It is built around three constraints the team
 ---
 
 ## 1. Current state — verified on disk, 2026-08-05
+
+> **§1.1's package survey is from 2026-08-05 and has not been re-run.** It
+> describes the backend as "substantial, drifted" and `nigraan-ai/` as two
+> of five stages, both of which were true then. For the state as of
+> **2026-09-16**, verified against the running system rather than the disk,
+> read `AUDIT_2026-09.md` — it settles every drift item from the Postgres
+> catalogue, the live OpenAPI schema and the estate's own data. This section
+> is kept as the record of where the plan started, not as a claim about
+> today.
 
 ### 1.1 What exists
 
