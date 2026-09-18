@@ -81,6 +81,15 @@ class AIConfig(Base):
     tier1_confidence: Mapped[float] = mapped_column(Float, default=0.50, nullable=False)
     #: Task 5.5, FR-M03-05: escalate to Tier-2 when K of the last N sampled
     #: frames are anomalous, over a 15-second per-camera window.
+    #:
+    #: **3 and 5, where FR-M03-05 says 8 and 10 — measured, not preferred, and
+    #: recorded as drift item D59.** The requirement's defaults cannot be
+    #: reached inside the window it specifies: `gatekeeper_metrics` puts the
+    #: median camera at 114 frames per 5-minute bucket into Tier-1, which is
+    #: **~6 samples per 15 seconds**, so N=10 never fills and K=8 is
+    #: unreachable. Only the busiest cameras (~16 per window) could satisfy it.
+    #: "Correcting" these to 8/10 would satisfy the SRS on paper and stop
+    #: Tier-2 escalating on every ordinary camera.
     aggregator_k: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
     aggregator_n: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
     #: Task 5.9. How often the weapon sub-detector runs, in frames per second.
