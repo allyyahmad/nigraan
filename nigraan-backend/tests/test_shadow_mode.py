@@ -44,6 +44,18 @@ def session_factory():
 
 
 @pytest.fixture
+def label() -> str:
+    """A `config_label` unique to this test.
+
+    **`measure` is estate-wide by design**, so a test that filters on a shared
+    label counts everybody's rows. A real shadow run on this stack used
+    `"baseline"`, the tests used `"baseline"`, and two of them started counting
+    149 live alerts. Scoping by label is also exactly what the column is for.
+    """
+    return f"test-{uuid.uuid4().hex[:8]}"
+
+
+@pytest.fixture
 async def camera_id(session_factory):
     """A real camera that is **not** currently recorded as blind.
 
@@ -231,7 +243,7 @@ async def test_recording_a_shadow_alert_creates_no_incident(session_factory, cam
     assert after == before
 
 
-async def test_a_measured_run_reports_the_rate(session_factory, camera_id):
+async def test_a_measured_run_reports_the_rate(session_factory, camera_id, label):
     async with session_factory() as session:
         for minute in range(3):
             await record_alert(
@@ -240,20 +252,20 @@ async def test_a_measured_run_reports_the_rate(session_factory, camera_id):
                 crime_class="Intrusion",
                 source="ZONE_RULE",
                 detected_at=NOW - timedelta(minutes=minute + 1),
-                config_label="baseline",
+                config_label=label,
             )
-        report = await measure(session, since=SHIFT_START, until=NOW, config_label="baseline")
+        report = await measure(session, since=SHIFT_START, until=NOW, config_label=label)
 
     assert report.total_alerts == 3
     assert not report.passes_sc9, "3 in one shift exceeds SC-9's 2"
     assert report.worst_camera.camera_id == camera_id
 
 
-async def test_two_configurations_are_measured_separately(session_factory, camera_id):
+async def test_two_configurations_are_measured_separately(session_factory, camera_id, label):
     """**The reason `config_label` exists.** Two candidate configs over the same
     footage are only comparable if each alert says which one raised it."""
     async with session_factory() as session:
-        for label, count in (("baseline", 3), ("candidate", 1)):
+        for name, count in ((f"{label}-a", 3), (f"{label}-b", 1)):
             for minute in range(count):
                 await record_alert(
                     session,
@@ -261,10 +273,10 @@ async def test_two_configurations_are_measured_separately(session_factory, camer
                     crime_class="Intrusion",
                     source="ZONE_RULE",
                     detected_at=NOW - timedelta(minutes=minute + 10),
-                    config_label=label,
+                    config_label=name,
                 )
-        baseline = await measure(session, since=SHIFT_START, until=NOW, config_label="baseline")
-        candidate = await measure(session, since=SHIFT_START, until=NOW, config_label="candidate")
+        baseline = await measure(session, since=SHIFT_START, until=NOW, config_label=f"{label}-a")
+        candidate = await measure(session, since=SHIFT_START, until=NOW, config_label=f"{label}-b")
 
     assert baseline.total_alerts == 3
     assert candidate.total_alerts == 1
