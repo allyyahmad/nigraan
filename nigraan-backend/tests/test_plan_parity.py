@@ -102,3 +102,38 @@ def test_the_status_line_exists_and_names_a_phase():
     assert re.search(r"Phase\s+\d", status.group(1)), (
         "the Status line should name which phases stand where"
     )
+
+
+#: Tasks struck through in a phase table — `| ~~**5.7**~~ | …`
+DONE_TASK = re.compile(r"\|\s*~~\*\*(\d+\.\d+[a-z]?)\*\*~~")
+
+
+@needs_plan
+def test_no_completed_task_is_still_described_as_remaining():
+    """**The status line goes stale silently, and this is what catches it.**
+
+    Version drift was caught by comparing two markers; a stale `Status:` has no
+    second copy to disagree with, so it read *"Remaining Stage 2: 5.8, 5.7"*
+    after both were struck through and nothing objected. The one mechanical
+    check available is that a task the tables call done must not appear in the
+    status line's remaining-work clause.
+
+    It cannot verify the status is *true* — only that it does not contradict
+    the tables it sits above. That is a lower bar than being right and a much
+    higher one than nothing.
+    """
+    body = plan()
+    done = set(DONE_TASK.findall(body))
+    status = re.search(r"^> \*\*Status:\*\*(.+)$", body, re.M)
+    assert status, "the plan should carry a Status line"
+
+    marker = "Remaining after that:"
+    if marker not in status.group(1):
+        return  # phrased another way; nothing mechanical to check
+    remaining = status.group(1).split(marker, 1)[1]
+
+    contradictions = sorted(t for t in done if re.search(rf"\b{re.escape(t)}\b", remaining))
+    assert not contradictions, (
+        f"the status lists {contradictions} as remaining, but the phase tables "
+        "strike them through as done"
+    )
