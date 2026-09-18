@@ -25,10 +25,12 @@ from app.models.metrics import GatekeeperMetric, GatekeeperStage, MissedDetectio
 from app.models.notification import Notification, NotificationChannel, NotificationStatus
 from app.models.panic import PanicAlert, PanicSource
 from app.models.person import Person, PersonSighting
+from app.models.shadow import ShadowAlert
 from app.models.user import AuditLog, Language, User, UserRole
 from app.models.zone import Zone
 
 __all__ = [
+    "ShadowAlert",
     "Person",
     "PersonSighting",
     "AIConfig",
