@@ -71,6 +71,7 @@ from app.pipeline.health import record_status
 from app.pipeline.reid.embedder import build_embedder
 from app.pipeline.reid.index import EmbeddingIndex
 from app.pipeline.reid.recorder import SightingRecorder, box_from
+from app.pipeline.shadow import record_alert as record_shadow_alert
 from app.pipeline.snapshots import (
     HEARTBEAT_INTERVAL,
     HEARTBEAT_KEY,
@@ -184,12 +185,22 @@ class CameraPipeline:
         binding: ZoneBinding,
         shadow_mode: bool = False,
         recorder: SightingRecorder | None = None,
+        session_factory: Callable[[], AsyncSession] | None = None,
+        shadow_label: str | None = None,
     ) -> None:
         self.camera_id = camera.camera_id
         self.name = camera.name
         self._redis = redis
         self._binding = binding
         self._shadow = shadow_mode
+        #: Only used by the shadow path (FR-M10-07). The live path publishes to
+        #: Redis and lets the triage consumer own the write, which is why this
+        #: is `None` for every non-shadow worker and nothing else touches it.
+        self._session_factory = session_factory
+        #: Which candidate configuration this run represents. Two configs over
+        #: the same footage are comparable only if each alert says which raised
+        #: it — see migration 016.
+        self._shadow_label = shadow_label
         #: M04's sighting recorder, or `None` where Re-ID is not configured.
         #: Per camera, because the IoU tracker holds per-camera scene state —
         #: boxes are in frame coordinates and two cameras' frames are not the
@@ -324,14 +335,16 @@ class CameraPipeline:
             if match is None:
                 continue
             if self._shadow:
-                # FR-M03-17: run everything, publish nothing. The counters
-                # still record the frame, flagged, so a candidate config can be
-                # compared against the live one on the same footage.
-                log.info(
-                    "[shadow] camera %s would raise Intrusion in zone %s",
-                    self.camera_id,
-                    match.zone_name,
-                )
+                # **FR-M10-07, not FR-M03-17.** This comment cited the Tier-2
+                # fallback requirement for three phases; FR-M03-17 is about
+                # publishing `UNCLASSIFIED` when Tier-2 times out and has
+                # nothing to do with suppressing alerts.
+                #
+                # Run everything, publish nothing, and **record it** — the log
+                # line alone was not enough. SC-9 is a *rate* (≤ 2 unverified
+                # alerts per camera per 8-hour shift), and a rate cannot be
+                # computed from log lines that rotate.
+                await self._record_shadow(match, at=captured_utc)
                 continue
             # **NFR-OBS-2 starts here.** This is "the originating frame
             # batch": the id minted now is carried on the detection event, onto
@@ -350,6 +363,36 @@ class CameraPipeline:
                     bbox=person.box,
                     correlation_id=correlation_id,
                 )
+
+    async def _record_shadow(self, match, *, at: datetime) -> None:
+        """Write the candidate alert FR-M10-07 asks for.
+
+        Guarded like `_buffer_frame`: a shadow run is a measurement, and losing
+        the camera to a failed insert would cost the very footage it exists to
+        measure. A dropped row understates the alert rate slightly; a dead
+        camera loses the shift.
+        """
+        log.info(
+            "[shadow] camera %s would raise Intrusion in zone %s",
+            self.camera_id,
+            match.zone_name,
+        )
+        if self._session_factory is None:
+            return
+        try:
+            async with self._session_factory() as db:
+                await record_shadow_alert(
+                    db,
+                    camera_id=self.camera_id,
+                    zone_id=getattr(match, "zone_id", None),
+                    crime_class="Intrusion",
+                    source="ZONE_RULE",
+                    priority=getattr(match, "priority", None),
+                    detected_at=at,
+                    config_label=self._shadow_label,
+                )
+        except Exception:
+            log.exception("camera %s: could not record a shadow alert", self.camera_id)
 
     async def _buffer_frame(self, frame, at: datetime) -> None:
         """Sample this frame into the evidence ring, if it is due.
@@ -535,6 +578,8 @@ class PipelineRunner:
             camera,
             redis=self._redis,
             person_detector=self._detector,
+            session_factory=self._session_factory if self._shadow else None,
+            shadow_label=settings.SHADOW_CONFIG_LABEL or None,
             recorder=SightingRecorder(
                 camera.camera_id,
                 embedder=self._embedder,

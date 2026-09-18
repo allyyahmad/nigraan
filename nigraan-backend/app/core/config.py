@@ -282,6 +282,13 @@ class Settings(BaseSettings):
     # (180 days against 7 daily + 4 weekly), and one filling up must not take
     # the other with it.
     EXPORT_ROOT: str = "/exports"
+
+    # ── M10 shadow mode (task 5.8, FR-M10-07) ────────────────────────────────
+    #
+    # Names the configuration a shadow run represents, so two candidate configs
+    # over the same footage can be told apart in `shadow_alerts`. Empty means
+    # unlabelled, which is fine for a single run and useless for a comparison.
+    SHADOW_CONFIG_LABEL: str = ""
     BACKUP_ROOT: str = "/backups"
     #: FR-M13-08a. **On by default**, because the requirement's own drill clause
     #: — *"verify that a restored incident can still play its clip"* — cannot be
