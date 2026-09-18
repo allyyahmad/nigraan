@@ -119,19 +119,38 @@ class MatchReport:
         total = self.support
         if not total:
             return 0.0
+        # Zero-support classes contribute nothing to either side of this sum,
+        # so §1.5's "omitted from that set's weighted average" holds by
+        # construction rather than by a filter somebody could forget.
         return sum(c.f1 * c.support for c in self.classes.values()) / total
 
     def table(self) -> str:
-        """Per-class rows, because SC-1 asks for them reported per class."""
-        lines = [f"{'class':<16}{'P':>8}{'R':>8}{'F1':>8}{'support':>9}"]
+        """Per-class rows, because SC-1 asks for them reported per class.
+
+        **A class with no ground-truth events reads `n/a`, never `0.000`** —
+        `EVAL_PLAN.md` §1.5: *"a class that cannot appear cannot be failed"*.
+        Printing zero puts a failing-looking number against a class the test
+        set never contained, and somebody eventually averages it in. Its
+        false positives are still shown: predicting a class that is not in
+        the set is a real error, just not a recall failure.
+        """
+        rows = [f"{'class':<16}{'P':>8}{'R':>8}{'F1':>8}{'support':>9}{'FP':>6}"]
         for label in sorted(self.classes):
             score = self.classes[label]
-            lines.append(
+            if score.support == 0:
+                rows.append(
+                    f"{label:<16}{'n/a':>8}{'n/a':>8}{'n/a':>8}"
+                    f"{0:>9d}{score.false_positives:>6d}"
+                )
+                continue
+            rows.append(
                 f"{label:<16}{score.precision:>8.3f}{score.recall:>8.3f}"
-                f"{score.f1:>8.3f}{score.support:>9d}"
+                f"{score.f1:>8.3f}{score.support:>9d}{score.false_positives:>6d}"
             )
-        lines.append(f"{'weighted':<16}{'':>8}{'':>8}{self.weighted_f1:>8.3f}{self.support:>9d}")
-        return "\n".join(lines)
+        rows.append(
+            f"{'weighted':<16}{'':>8}{'':>8}{self.weighted_f1:>8.3f}{self.support:>9d}"
+        )
+        return "\n".join(rows)
 
 
 def match(
