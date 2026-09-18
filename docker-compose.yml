@@ -441,6 +441,9 @@ services:
       # FR-M03-17: run everything, publish nothing. Off by default; the point of
       # the flag is that turning it on needs no code change.
       PIPELINE_SHADOW_MODE: ${PIPELINE_SHADOW_MODE:-false}
+      # FR-M10-07: names the configuration a shadow run represents, so two
+      # candidates over the same footage can be told apart in `shadow_alerts`.
+      SHADOW_CONFIG_LABEL: ${SHADOW_CONFIG_LABEL:-}
     volumes:
       - ./nigraan-backend/app:/srv/app
       - jwtkeys:/run/secrets:ro
