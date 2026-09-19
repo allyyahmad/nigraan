@@ -33,7 +33,7 @@ from app.assistant.local_model import (
 from app.assistant.payloads import briefing_payload, narration_payload
 from app.assistant.templates import capability_summary
 from app.auth.deps import require_role
-from app.db.session import get_db
+from app.db.session import get_db, get_readonly_db
 from app.models.assistant import AssistantQuery
 from app.models.camera import Camera
 from app.models.user import User, UserRole
@@ -91,6 +91,10 @@ async def ask(
     request: Request,
     user: Annotated[User, Depends(require_role(*_ASKERS))],
     db: Annotated[AsyncSession, Depends(get_db)],
+    # FR-M12-06 — the template executes through a `GRANT SELECT`-only role.
+    # The audit row still goes through `db`: recording the question is not part
+    # of answering it, and a read-only role must not be able to.
+    query_db: Annotated[AsyncSession, Depends(get_readonly_db)],
     redis: Annotated[aioredis.Redis, Depends(get_redis)],
 ) -> AnswerOut:
     """Answer one question from the incident record.
@@ -119,7 +123,11 @@ async def ask(
     )
 
     result = await service.answer(
-        db, user_id=user.user_id, question=body.question, resolution=resolution
+        db,
+        user_id=user.user_id,
+        question=body.question,
+        resolution=resolution,
+        query_db=query_db,
     )
     return AnswerOut(
         intent=result.intent,

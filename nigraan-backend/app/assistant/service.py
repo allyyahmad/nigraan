@@ -213,8 +213,20 @@ async def answer(
     user_id: uuid.UUID,
     question: str,
     resolution: Resolution,
+    query_db: AsyncSession | None = None,
 ) -> Answer:
-    """Resolve → validate → execute → record. The whole request, in order."""
+    """Resolve → validate → execute → record. The whole request, in order.
+
+    **Two sessions, and the split is FR-M12-06.** `query_db` executes the
+    template through a role holding `GRANT SELECT` only; `db` writes the audit
+    row. Recording the question is not part of answering it, and a read-only
+    role must not be able to — so the write that proves what was asked goes
+    through the application role, and the read that could do damage does not.
+
+    `query_db` defaults to `db` so every existing caller and test keeps
+    working; the router passes the constrained session.
+    """
+    reader = query_db if query_db is not None else db
     started = time.monotonic()
 
     if resolution.skill is Skill.UNKNOWN:
@@ -253,7 +265,7 @@ async def answer(
 
     template, bound = validated(resolution)
     try:
-        columns, rows = await run_template(db, template, bound)
+        columns, rows = await run_template(reader, template, bound)
     except Exception as err:
         # **Rollback before recording.** A failed statement poisons the
         # transaction, so the audit insert meant to record the failure fails
@@ -261,7 +273,10 @@ async def answer(
         # explained what happened is the row that is lost. Plain rollback
         # rather than a savepoint: nothing else is in flight on this session,
         # and the query that failed is the only thing to undo.
-        await db.rollback()
+        # Roll back the **reader**: that is the session whose statement
+        # failed and poisoned its transaction. Rolling back `db` instead would
+        # leave the reader broken and undo nothing that matters.
+        await reader.rollback()
         await record(
             db,
             user_id=user_id,
