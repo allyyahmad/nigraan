@@ -5,7 +5,7 @@ FastAPI dependencies for JWT authentication and role-based access control.
 import uuid
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError
 from sqlalchemy import select
@@ -15,6 +15,7 @@ from app.auth.revocation import is_token_revoked
 from app.auth.service import verify_access_token
 from app.db.session import get_db
 from app.models.user import User, UserRole
+from app.utils.audit import audit_log, client_ip
 from app.utils.redis_client import get_redis
 
 # `auto_error=False` so a **missing** credential is our 401 rather than
@@ -108,9 +109,34 @@ def require_role(*roles: UserRole):
     """
 
     async def _check_role(
+        request: Request,
         current_user: Annotated[User, Depends(get_current_user)],
+        db: Annotated[AsyncSession, Depends(get_db)],
     ) -> User:
         if current_user.role not in roles:
+            # **FR-M01-03: "every … permission denial".** Until this, denials
+            # were audited only for incident transitions
+            # (`INCIDENT_TRANSITION_DENIED`); a guard probing `/admin/backups`
+            # or an operator reaching for another role's surface left no trace
+            # at all. A denial is the most interesting thing an account does —
+            # it is somebody trying a door they have not been given a key to.
+            #
+            # Committed on its own rather than left to the request: the request
+            # is about to be abandoned with a 403, so nothing else will commit
+            # this session and the row would be discarded.
+            await audit_log(
+                db,
+                action="PERMISSION_DENIED",
+                user_id=current_user.user_id,
+                ip_address=client_ip(request),
+                details={
+                    "path": request.url.path,
+                    "method": request.method,
+                    "held": current_user.role.value,
+                    "required": [r.value for r in roles],
+                },
+            )
+            await db.commit()
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Required role(s): {[r.value for r in roles]}",

@@ -202,6 +202,7 @@ async def login(
 @router.post("/refresh", response_model=AccessTokenResponse)
 async def refresh(
     body: RefreshRequest,
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     redis=Depends(get_redis),
 ):
@@ -225,6 +226,21 @@ async def refresh(
     # Rotate: revoke old, issue new
     await revoke_refresh_token(redis, body.refresh_token)
     new_access = create_access_token(user.user_id, user.role.value)
+
+    # **FR-M01-03 counts a refresh as an event worth recording**, and it was
+    # the one of the four that was missing: login, logout and revocation all
+    # wrote a row and this did not. A refresh is how a session outlives its
+    # 15-minute token, so a stolen refresh token shows up here as a chain of
+    # refreshes from an address the user never used — invisible if nothing is
+    # written. Recorded as **O-24**, found by walking M01 requirement by
+    # requirement in the 2026-09-16 audit.
+    await audit_log(
+        db,
+        action="TOKEN_REFRESHED",
+        user_id=user.user_id,
+        ip_address=client_ip(request),
+    )
+    await db.commit()
 
     return AccessTokenResponse(access_token=new_access)
 
