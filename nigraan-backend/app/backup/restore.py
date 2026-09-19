@@ -81,7 +81,9 @@ def _libpq_url(database: str | None = None) -> str:
     reach a connection passes through it: asking for the live database by name
     is refused outright.
     """
-    url = settings.DATABASE_URL
+    # Owner: the drill creates and drops a scratch database, which the
+    # application role deliberately cannot do (NOCREATEDB).
+    url = settings.OWNER_DATABASE_URL or settings.DATABASE_URL
     for prefix in ("postgresql+asyncpg://", "postgresql+psycopg://"):
         url = url.replace(prefix, "postgresql://")
     parts = urlsplit(url)

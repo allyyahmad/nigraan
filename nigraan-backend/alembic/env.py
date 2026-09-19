@@ -21,8 +21,18 @@ from app.db.base import Base  # noqa: F401 — required to populate metadata
 # ---------------------------------------------------------------------------
 config = context.config
 
-# Override the sqlalchemy.url with value from pydantic settings
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+# Override the sqlalchemy.url with value from pydantic settings.
+#
+# **`MIGRATION_DATABASE_URL` first, and it is not optional in a real
+# deployment.** Since migration 017 the application connects as `nigraan_app`,
+# a role with DML and no DDL — which is the entire point, because a role that
+# can create and drop tables is a role row-level security cannot constrain.
+# Alembic must therefore connect as the owner. Without this line `make migrate`
+# fails on the first `CREATE TABLE` with a permission error that reads like a
+# broken migration rather than a missing credential.
+config.set_main_option(
+    "sqlalchemy.url", settings.OWNER_DATABASE_URL or settings.DATABASE_URL
+)
 
 # Interpret the config file for Python logging (if present)
 if config.config_file_name is not None:

@@ -161,7 +161,15 @@ services:
     environment:
       # Service names, not localhost: config.py's defaults are written for a
       # developer running uvicorn on the host, and are wrong inside the network.
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
+      DATABASE_URL: postgresql+asyncpg://${NIGRAAN_APP_USER:-nigraan_app}:${NIGRAAN_APP_PASSWORD:-nigraan_app}@postgres:5432/${POSTGRES_DB:-nigraan}
+      # Owner role. Alembic needs DDL; `pg_dump` needs to read every table,
+      # and a partially-readable dump is worse than a failed one.
+      OWNER_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
+      # FR-M12-06 — the assistant's `GRANT SELECT`-only role. BDR-005 already
+      # removes the injection class by refusing to let a model compose SQL;
+      # this is the defence-in-depth layer the requirement asks for, and it
+      # only holds because `nigraan_readonly` is not a superuser.
+      READONLY_DATABASE_URL: postgresql+asyncpg://${NIGRAAN_READONLY_USER:-nigraan_readonly}:${NIGRAAN_READONLY_PASSWORD:-nigraan_readonly}@postgres:5432/${POSTGRES_DB:-nigraan}
       REDIS_URL: redis://redis:6379/0
       MINIO_ENDPOINT: minio:9000
       # **Drift item D50, closed here.** The API reaches MinIO at `minio:9000`,
@@ -231,7 +239,10 @@ services:
       keys-init:
         condition: service_completed_successfully
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
+      DATABASE_URL: postgresql+asyncpg://${NIGRAAN_APP_USER:-nigraan_app}:${NIGRAAN_APP_PASSWORD:-nigraan_app}@postgres:5432/${POSTGRES_DB:-nigraan}
+      # Owner role. Alembic needs DDL; `pg_dump` needs to read every table,
+      # and a partially-readable dump is worse than a failed one.
+      OWNER_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
       REDIS_URL: redis://redis:6379/0
       MINIO_ENDPOINT: minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
@@ -299,7 +310,7 @@ services:
       keys-init:
         condition: service_completed_successfully
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
+      DATABASE_URL: postgresql+asyncpg://${NIGRAAN_APP_USER:-nigraan_app}:${NIGRAAN_APP_PASSWORD:-nigraan_app}@postgres:5432/${POSTGRES_DB:-nigraan}
       REDIS_URL: redis://redis:6379/0
       DEBUG: ${DEBUG:-false}
     volumes:
@@ -340,7 +351,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
+      DATABASE_URL: postgresql+asyncpg://${NIGRAAN_APP_USER:-nigraan_app}:${NIGRAAN_APP_PASSWORD:-nigraan_app}@postgres:5432/${POSTGRES_DB:-nigraan}
       REDIS_URL: redis://redis:6379/0
       DEBUG: ${DEBUG:-false}
     volumes:
@@ -429,7 +440,7 @@ services:
       rtsp:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
+      DATABASE_URL: postgresql+asyncpg://${NIGRAAN_APP_USER:-nigraan_app}:${NIGRAAN_APP_PASSWORD:-nigraan_app}@postgres:5432/${POSTGRES_DB:-nigraan}
       REDIS_URL: redis://redis:6379/0
       # Task 4.4: evidence extraction runs here, because the rolling buffer is
       # in this process's memory and nowhere else.

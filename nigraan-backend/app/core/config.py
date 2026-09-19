@@ -289,6 +289,24 @@ class Settings(BaseSettings):
     # over the same footage can be told apart in `shadow_alerts`. Empty means
     # unlabelled, which is fine for a single run and useless for a comparison.
     SHADOW_CONFIG_LABEL: str = ""
+
+    # ── Database roles (migration 017) ───────────────────────────────────────
+    #
+    # `DATABASE_URL` is `nigraan_app`: DML, no DDL, no superuser, no BYPASSRLS,
+    # and no UPDATE or DELETE on `audit_logs`. That constraint is what makes
+    # FR-M01-02's RLS and NFR-SEC-11's append-only audit real rather than
+    # decorative — a superuser bypasses both, which was measured before this
+    # was built.
+    #
+    # Alembic connects as the owner instead; a role that can create and drop
+    # tables is a role RLS cannot constrain. **`pg_dump` uses it too**: a
+    # constrained role does not fail on a table it cannot read, it silently
+    # omits it — and a backup missing tables still looks like a backup.
+    OWNER_DATABASE_URL: str = ""
+    # FR-M12-06 — the assistant's `GRANT SELECT`-only role. Empty means the
+    # assistant falls back to the application role, which is the state before
+    # this setting existed and should be flagged rather than assumed safe.
+    READONLY_DATABASE_URL: str = ""
     BACKUP_ROOT: str = "/backups"
     #: FR-M13-08a. **On by default**, because the requirement's own drill clause
     #: — *"verify that a restored incident can still play its clip"* — cannot be

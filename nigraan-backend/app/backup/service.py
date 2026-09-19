@@ -155,7 +155,14 @@ def dump_database(target: Path, *, dsn: str | None = None) -> int:
     The password goes through `PGPASSWORD` in the child's environment rather
     than into the URL, so it cannot appear in `ps` output on a shared host.
     """
-    url = dsn or settings.DATABASE_URL
+    # **The owner, not the application role.** Since migration 017 the app
+    # connects as `nigraan_app`, which holds SELECT on the enumerated tables
+    # and nothing on `alembic_version`. `pg_dump` under it fails outright —
+    # which is the good case. The bad case is a role with *partial* read
+    # access: `pg_dump` omits what it cannot see and exits 0, producing a
+    # backup that is missing tables and looks complete. Found by running the
+    # sprint probe after the role switch.
+    url = dsn or settings.OWNER_DATABASE_URL or settings.DATABASE_URL
     # SQLAlchemy's async driver prefix is not something libpq understands.
     for prefix in ("postgresql+asyncpg://", "postgresql+psycopg://"):
         url = url.replace(prefix, "postgresql://")
