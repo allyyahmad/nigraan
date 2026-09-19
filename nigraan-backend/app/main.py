@@ -37,7 +37,17 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Nigraan API",
     version="0.1.0",
+    # **NFR-SEC-13, and `openapi_url` is the half that was missed.** Gating
+    # `docs_url` alone hides Swagger's page while `/openapi.json` keeps serving
+    # the same information in a more convenient form — every route, every
+    # parameter, every schema. Anyone reading the requirement as "turn the docs
+    # off" would call it satisfied; the endpoint it protects was still open.
+    # Recorded as O-20(b) in the 2026-09-16 audit.
+    #
+    # `redoc_url` for the same reason: it renders from the same schema.
     docs_url="/docs" if settings.DEBUG else None,
+    redoc_url="/redoc" if settings.DEBUG else None,
+    openapi_url="/openapi.json" if settings.DEBUG else None,
     lifespan=lifespan,
 )
 
