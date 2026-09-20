@@ -67,11 +67,20 @@ async def rows_since(session_factory, action: str, moment: datetime) -> list:
         )
 
 
-def sign_in(who: str) -> dict:
-    r = httpx.post(
-        f"{E2E_URL}/auth/login",
-        json={"email": f"{who}@nigraan.example", "password": PASSWORD},
-        timeout=20,
+@pytest.fixture
+async def client():
+    """**Async, because these tests are.** They were first written with the
+    synchronous `httpx` helpers inside `async def`, which blocks the loop the
+    test is running on — ruff's ASYNC210, and a fair complaint: the whole point
+    of the async suite is that a slow call yields rather than stops everything.
+    """
+    async with httpx.AsyncClient(base_url=E2E_URL, timeout=20) as c:
+        yield c
+
+
+async def sign_in(client: httpx.AsyncClient, who: str) -> dict:
+    r = await client.post(
+        "/auth/login", json={"email": f"{who}@nigraan.example", "password": PASSWORD}
     )
     r.raise_for_status()
     return r.json()
@@ -81,7 +90,7 @@ def sign_in(who: str) -> dict:
 
 
 @live
-async def test_a_refresh_is_audited(session_factory):
+async def test_a_refresh_is_audited(client, session_factory):
     """**The one of the four that was missing.**
 
     A refresh is how a session outlives its 15-minute token, so a stolen
@@ -89,11 +98,9 @@ async def test_a_refresh_is_audited(session_factory):
     never used — and is invisible if nothing is written.
     """
     started = datetime.now(timezone.utc) - timedelta(seconds=5)
-    tokens = sign_in("operator")
+    tokens = await sign_in(client, "operator")
 
-    r = httpx.post(
-        f"{E2E_URL}/auth/refresh", json={"refresh_token": tokens["refresh_token"]}, timeout=20
-    )
+    r = await client.post("/auth/refresh", json={"refresh_token": tokens["refresh_token"]})
     assert r.status_code == 200, r.text
 
     assert await rows_since(session_factory, "TOKEN_REFRESHED", started), (
@@ -102,19 +109,17 @@ async def test_a_refresh_is_audited(session_factory):
 
 
 @live
-async def test_a_permission_denial_is_audited(session_factory):
+async def test_a_permission_denial_is_audited(client, session_factory):
     """*"every … permission denial"*, not only the incident ones.
 
     A denial is the most interesting thing an account does — somebody trying a
     door they have not been given a key to.
     """
     started = datetime.now(timezone.utc) - timedelta(seconds=5)
-    guard = sign_in("guard")
+    guard = await sign_in(client, "guard")
 
-    r = httpx.get(
-        f"{E2E_URL}/admin/backups",
-        headers={"Authorization": f"Bearer {guard['access_token']}"},
-        timeout=20,
+    r = await client.get(
+        "/admin/backups", headers={"Authorization": f"Bearer {guard['access_token']}"}
     )
     assert r.status_code == 403
 
@@ -123,15 +128,11 @@ async def test_a_permission_denial_is_audited(session_factory):
 
 
 @live
-async def test_the_denial_records_what_a_reviewer_needs(session_factory):
+async def test_the_denial_records_what_a_reviewer_needs(client, session_factory):
     """A row saying only "denied" cannot answer *what was attempted*."""
     started = datetime.now(timezone.utc) - timedelta(seconds=5)
-    guard = sign_in("guard")
-    httpx.get(
-        f"{E2E_URL}/admin/exports",
-        headers={"Authorization": f"Bearer {guard['access_token']}"},
-        timeout=20,
-    )
+    guard = await sign_in(client, "guard")
+    await client.get("/admin/exports", headers={"Authorization": f"Bearer {guard['access_token']}"})
 
     denials = await rows_since(session_factory, "PERMISSION_DENIED", started)
     assert denials
@@ -142,25 +143,24 @@ async def test_the_denial_records_what_a_reviewer_needs(session_factory):
 
 
 @live
-async def test_a_login_is_audited(session_factory):
+async def test_a_login_is_audited(client, session_factory):
     started = datetime.now(timezone.utc) - timedelta(seconds=5)
-    sign_in("operator")
+    await sign_in(client, "operator")
     assert await rows_since(session_factory, "LOGIN", started)
 
 
 @live
-async def test_a_logout_is_audited(session_factory):
+async def test_a_logout_is_audited(client, session_factory):
     """**Performed, not looked up.** The table holds no `LOGOUT` row on this
     estate because nobody has ever logged out — which once read as "logout is
     not audited" and is not the same claim."""
     started = datetime.now(timezone.utc) - timedelta(seconds=5)
-    tokens = sign_in("operator")
+    tokens = await sign_in(client, "operator")
 
-    r = httpx.post(
-        f"{E2E_URL}/auth/logout",
+    r = await client.post(
+        "/auth/logout",
         headers={"Authorization": f"Bearer {tokens['access_token']}"},
         json={"refresh_token": tokens["refresh_token"]},
-        timeout=20,
     )
     assert r.status_code in (200, 204), r.text
     assert await rows_since(session_factory, "LOGOUT", started)
