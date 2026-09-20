@@ -360,9 +360,7 @@ async def test_an_unlinked_incident_has_no_trail_summary(session_factory):
 
     async with session_factory() as session:
         incident = (
-            await session.execute(
-                select(Incident).where(Incident.person_id.is_(None)).limit(1)
-            )
+            await session.execute(select(Incident).where(Incident.person_id.is_(None)).limit(1))
         ).scalar_one_or_none()
         if incident is None:
             pytest.skip("no unlinked incident to check")
@@ -386,15 +384,11 @@ async def test_a_linked_incident_is_summarised(session_factory, redis_client, ca
         session_factory=session_factory,
     )
     first = await recorder.observe(frame(), [(10.0, 10.0, 40.0, 100.0)], at=NOW)
-    await recorder.observe(
-        frame(), [(300.0, 10.0, 40.0, 100.0)], at=NOW + timedelta(minutes=4)
-    )
+    await recorder.observe(frame(), [(300.0, 10.0, 40.0, 100.0)], at=NOW + timedelta(minutes=4))
 
     async with session_factory() as session:
         sighting = await session.get(PersonSighting, first[0])
-        incident = (
-            await session.execute(select(Incident).limit(1))
-        ).scalar_one()
+        incident = (await session.execute(select(Incident).limit(1))).scalar_one()
         incident.person_id = sighting.person_id
         await session.commit()
 

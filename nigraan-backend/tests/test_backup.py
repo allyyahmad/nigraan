@@ -281,9 +281,11 @@ def test_a_failed_dump_does_not_cost_the_config_export(tmp_path, monkeypatch):
     """**Each artefact is attempted independently.** A partial backup is worth a
     great deal more than none, and the result has to say which parts succeeded
     so a monitor can tell the difference."""
-    monkeypatch.setattr(service, "dump_database", lambda *a, **k: (_ for _ in ()).throw(
-        RuntimeError("postgres is down")
-    ))
+    monkeypatch.setattr(
+        service,
+        "dump_database",
+        lambda *a, **k: (_ for _ in ()).throw(RuntimeError("postgres is down")),
+    )
     monkeypatch.setattr(service.settings, "BACKUP_EVIDENCE", False)
 
     result = service.run_backup(now=NOW, root=tmp_path)
@@ -358,17 +360,17 @@ def test_only_the_named_pg_restore_error_is_tolerated():
     from app.backup.restore import _classify
 
     skew = (
-        'pg_restore: error: could not execute query: ERROR:  unrecognized '
-        'configuration parameter "transaction_timeout"' + chr(10) +
-        "pg_restore: warning: errors ignored on restore: 1"
+        "pg_restore: error: could not execute query: ERROR:  unrecognized "
+        'configuration parameter "transaction_timeout"'
+        + chr(10)
+        + "pg_restore: warning: errors ignored on restore: 1"
     )
     tolerable, fatal = _classify(skew)
     assert tolerable and not fatal
 
     real = (
         'pg_restore: error: could not execute query: ERROR:  relation "incidents" '
-        "already exists" + chr(10) +
-        "pg_restore: warning: errors ignored on restore: 1"
+        "already exists" + chr(10) + "pg_restore: warning: errors ignored on restore: 1"
     )
     tolerable, fatal = _classify(real)
     assert fatal, "a restore that failed to create a table must not pass"

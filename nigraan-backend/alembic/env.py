@@ -30,9 +30,7 @@ config = context.config
 # Alembic must therefore connect as the owner. Without this line `make migrate`
 # fails on the first `CREATE TABLE` with a permission error that reads like a
 # broken migration rather than a missing credential.
-config.set_main_option(
-    "sqlalchemy.url", settings.OWNER_DATABASE_URL or settings.DATABASE_URL
-)
+config.set_main_option("sqlalchemy.url", settings.OWNER_DATABASE_URL or settings.DATABASE_URL)
 
 # Interpret the config file for Python logging (if present)
 if config.config_file_name is not None:

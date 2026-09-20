@@ -45,9 +45,7 @@ else:
     )
     readonly_engine = engine
 
-ReadOnlySessionLocal = sessionmaker(
-    readonly_engine, class_=AsyncSession, expire_on_commit=False
-)
+ReadOnlySessionLocal = sessionmaker(readonly_engine, class_=AsyncSession, expire_on_commit=False)
 
 
 async def get_db():

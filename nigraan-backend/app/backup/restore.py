@@ -110,8 +110,15 @@ def _sql(database: str, statement: str) -> str:
     """One statement, tuples-only, against the scratch database."""
     result = _run(
         [
-            "psql", "--no-psqlrc", "--quiet", "--tuples-only", "--no-align",
-            "--dbname", _libpq_url(database), "--command", statement,
+            "psql",
+            "--no-psqlrc",
+            "--quiet",
+            "--tuples-only",
+            "--no-align",
+            "--dbname",
+            _libpq_url(database),
+            "--command",
+            statement,
         ],
     )
     if result.returncode != 0:
@@ -138,8 +145,13 @@ def _recreate_scratch(name: str) -> None:
 def _drop_scratch(name: str) -> None:
     _run(
         [
-            "psql", "--no-psqlrc", "--quiet", "--dbname", _libpq_url("postgres"),
-            "--command", f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)',
+            "psql",
+            "--no-psqlrc",
+            "--quiet",
+            "--dbname",
+            _libpq_url("postgres"),
+            "--command",
+            f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)',
         ],
         timeout=60,
     )

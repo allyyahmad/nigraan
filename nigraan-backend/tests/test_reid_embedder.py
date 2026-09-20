@@ -61,8 +61,8 @@ def test_no_path_can_fabricate_an_embedding():
         if node.func.attr in forbidden:
             offenders.append(f"line {node.lineno}: np.{node.func.attr}(...)")
 
-    assert not offenders, (
-        "no path in the embedder may manufacture a vector; found " + ", ".join(offenders)
+    assert not offenders, "no path in the embedder may manufacture a vector; found " + ", ".join(
+        offenders
     )
 
 

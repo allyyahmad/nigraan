@@ -76,7 +76,15 @@ _SECRET_MARKERS = ("password", "secret", "key", "token", "dsn", "url")
 #: path the key is read from; it is the key's *contents* that must not travel.
 #: Found by reading the first export rather than by reasoning about the rule.
 _NOT_SECRET_SUFFIXES = (
-    "_PATH", "_MINUTES", "_SECONDS", "_DAYS", "_HOURS", "_TTL", "_ENABLED", "_MB", "_MS",
+    "_PATH",
+    "_MINUTES",
+    "_SECONDS",
+    "_DAYS",
+    "_HOURS",
+    "_TTL",
+    "_ENABLED",
+    "_MB",
+    "_MS",
 )
 
 
@@ -331,8 +339,8 @@ def run_backup(*, now: datetime | None = None, root: Path | None = None) -> Back
 
     if settings.BACKUP_EVIDENCE:
         try:
-            result.evidence_files, result.evidence_removed, result.evidence_bytes = (
-                mirror_evidence(Path(root or settings.BACKUP_ROOT) / EVIDENCE_DIRNAME)
+            result.evidence_files, result.evidence_removed, result.evidence_bytes = mirror_evidence(
+                Path(root or settings.BACKUP_ROOT) / EVIDENCE_DIRNAME
             )
             log.info(
                 "mirrored %d evidence object(s) (%.1f MB), removed %d",
@@ -368,7 +376,9 @@ def snapshots(root: Path | None = None) -> list[str]:
     base = Path(root or settings.BACKUP_ROOT)
     if not base.exists():
         return []
-    return sorted((p.name for p in base.iterdir() if p.is_dir() and _is_stamp(p.name)), reverse=True)
+    return sorted(
+        (p.name for p in base.iterdir() if p.is_dir() and _is_stamp(p.name)), reverse=True
+    )
 
 
 def age_of_newest(root: Path | None = None, *, now: datetime | None = None) -> timedelta | None:

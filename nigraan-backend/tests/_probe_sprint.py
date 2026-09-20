@@ -203,13 +203,13 @@ async def probe_aggregator() -> None:
     try:
         await window.clear()
         verdicts = [
-            await window.record(
-                anomalous=True, at=now + timedelta(seconds=i), k=3, n=5
-            )
+            await window.record(anomalous=True, at=now + timedelta(seconds=i), k=3, n=5)
             for i in range(3)
         ]
         final = verdicts[-1]
-        check("K of N escalates against real Redis", final.escalate, f"{final.anomalous_in_window}/3")
+        check(
+            "K of N escalates against real Redis", final.escalate, f"{final.anomalous_in_window}/3"
+        )
         check(
             "the onset is the run's first sample",
             final.onset is not None and abs((final.onset - now).total_seconds()) < 1,
@@ -229,7 +229,11 @@ def probe_shadow() -> None:
 
     code, out = run("python", "-m", "app.shadow_report", "--hours", "24")
     measured = "shadow alerts over" in out
-    check("the SC-9 report renders", measured or "Nothing was measured" in out, out.splitlines()[-1][:70] if out else "")
+    check(
+        "the SC-9 report renders",
+        measured or "Nothing was measured" in out,
+        out.splitlines()[-1][:70] if out else "",
+    )
     if measured:
         check(
             "a missed SC-9 exits non-zero",
@@ -260,7 +264,9 @@ def probe_matching() -> None:
         (score.true_positives, score.false_positives) == (1, 19),
         "20 predictions over one event = 1 TP, 19 FP",
     )
-    check("no combined figure exists", not hasattr(ThreeSetReport({}), "overall_f1"), "EVAL_PLAN §2")
+    check(
+        "no combined figure exists", not hasattr(ThreeSetReport({}), "overall_f1"), "EVAL_PLAN §2"
+    )
 
 
 def main() -> int:
