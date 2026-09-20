@@ -235,9 +235,17 @@ class TriageConsumer:
         # zone that is *currently* armed. Only this class pays for the lookup —
         # a camera failing at noon and the same camera failing during its night
         # window are different facts, and the schedule is the difference.
+        #
+        # **Resolved from the camera, not from `event.zone_id`, since D36.** The
+        # event used to carry `cameras.zone_id`, a single id pointing the wrong
+        # way down a relationship that meant something else: on this estate the
+        # gate's *exit* camera consulted the guard post's schedule rather than
+        # the zone actually drawn in its frame, and a camera covering two zones
+        # could only ever consult one. `zones.camera_id` is the direction that
+        # is true, and **any** armed zone makes the loss HIGH.
         zone_active = False
-        if event.crime_class is CrimeClass.CAMERA_OFFLINE and event.zone_id:
-            zone_active = await self._zone_active(event.zone_id, event.detection_time)
+        if event.crime_class is CrimeClass.CAMERA_OFFLINE:
+            zone_active = await self._any_covering_zone_armed(event.camera_id, event.detection_time)
 
         priority = assign_priority(event, zone_priority, zone_active=zone_active)
         incident_id = incident_id_for(message_id)
@@ -371,17 +379,27 @@ class TriageConsumer:
             log.exception("could not read zone %s; falling back to the default", zone_id)
             return None
 
-    async def _zone_active(self, zone_id: uuid.UUID, at: datetime) -> bool:
-        """Is this zone armed at `at`? FR-M02-04a's HIGH/MEDIUM distinction.
+    async def _any_covering_zone_armed(self, camera_id: uuid.UUID, at: datetime) -> bool:
+        """Is **any** zone in this camera's frame armed at `at`? FR-M02-04a.
 
-        Evaluated with the same `ScheduleMatcher` the rule engine uses, so the
-        two cannot disagree about what "currently active" means — including the
-        midnight wrap, where a window listed for Monday covers Tuesday morning.
+        "Covering" means `zones.camera_id` — the camera whose frame the polygon
+        was drawn in — which is the same binding `ZoneRuleEngine` evaluates
+        against. The two therefore cannot disagree about which zones a camera
+        has, which the old reading of `cameras.zone_id` could and did (D36).
 
-        A zone that has gone, or a schedule that cannot be read, means **not**
-        armed: MEDIUM rather than HIGH. That is the quieter direction, and the
-        loud one here would be an alert to Security Command about a camera
-        covering a zone nobody configured.
+        **Any, not the first.** A camera can hold several polygons with
+        different windows; the gate post is armed around the clock while a
+        park zone wakes at 23:00. If one of them is live, the estate is blind
+        to something that is currently being watched, and that is the HIGH.
+
+        Evaluated with the same `ScheduleMatcher` the rule engine uses, so
+        "currently active" means one thing — including the midnight wrap, where
+        a window listed for Monday covers Tuesday morning.
+
+        No zones, no schedule, or a read that fails all mean **not** armed:
+        MEDIUM rather than HIGH. That is the quieter direction, and the loud one
+        here would be paging Security Command about a camera covering a zone
+        nobody configured.
         """
         from sqlalchemy import select
 
@@ -390,18 +408,22 @@ class TriageConsumer:
 
         try:
             async with self._session_factory() as db:
-                row = (
-                    await db.execute(
-                        select(Zone.active_schedule).where(
-                            Zone.zone_id == zone_id, Zone.is_active.is_(True)
+                schedules = (
+                    (
+                        await db.execute(
+                            select(Zone.active_schedule).where(
+                                Zone.camera_id == camera_id, Zone.is_active.is_(True)
+                            )
                         )
                     )
-                ).scalar_one_or_none()
-            if not row:
-                return False
-            return ScheduleMatcher(row).is_active(at)
+                    .scalars()
+                    .all()
+                )
+            return any(s and ScheduleMatcher(s).is_active(at) for s in schedules)
         except Exception:
-            log.exception("could not evaluate zone %s's schedule; treating as inactive", zone_id)
+            log.exception(
+                "could not evaluate camera %s's covering zones; treating as unarmed", camera_id
+            )
             return False
 
     async def _ack(self, message_id: str) -> None:

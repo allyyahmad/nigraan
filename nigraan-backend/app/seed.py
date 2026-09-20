@@ -33,7 +33,7 @@ import os
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select
 
 from app.auth.service import hash_password
 from app.core.crypto import encrypt_url
@@ -84,9 +84,13 @@ def ago(**kw) -> datetime:
 
 # A zone's polygon is in **normalised coordinates of one camera's frame**, so
 # each names the camera it was drawn on. Two cameras pointing at the same stretch
-# of wall see different parts of it; one polygon cannot be right in both frames,
-# which is why `cameras.zone_id` — an estate-area label two cameras legitimately
-# share — is a different thing from `zones.camera_id`. See drift item D36.
+# of wall see different parts of it; one polygon cannot be right in both frames.
+#
+# That is why the estate-area label two cameras legitimately share is a
+# different thing, and since migration **018** it is a different column with a
+# different name: `cameras.area`, free text and no foreign key. **D36 is
+# closed**, so the zones below are inserted with their camera already set and
+# the second pass this seed used to need is gone.
 ZONES = [
     # key                name                            camera    polygon                                                         schedule             priority                   guard
     ("perimeter-north",  "Perimeter — north wall",       "cam-03", [[.05, .55], [.95, .50], [.95, .95], [.05, .95]],               ("22:00", "06:00"),  IncidentPriority.HIGH,     False),
@@ -103,16 +107,20 @@ ZONES = [
 # at the published port instead.
 RTSP_HOST = os.environ.get("RTSP_HOST", "rtsp:8554")
 
+# `area` is what the society calls the part of the estate a camera watches, and
+# **every camera has one** — including the three with no zone polygon drawn in
+# their frame. That is the difference the old `zone_id` could not express: a
+# camera can be somewhere without anything being restricted there.
 CAMERAS = [
-    # key       name                   lat       lng       zone                 status                    substream
-    ("cam-01", "Main gate — entry",    33.6844,  73.0479,  "main-gate-post",    CameraStatus.HEALTHY,     False),
-    ("cam-02", "Main gate — exit",     33.6845,  73.0481,  "main-gate-post",    CameraStatus.HEALTHY,     False),
-    ("cam-03", "North wall — west",    33.6851,  73.0470,  "perimeter-north",   CameraStatus.HEALTHY,     True),
-    ("cam-04", "North wall — east",    33.6852,  73.0492,  "perimeter-north",   CameraStatus.HEALTHY,     True),
-    ("cam-05", "Children's park",      33.6838,  73.0486,  "park-after-hours",  CameraStatus.HEALTHY,     False),
-    ("cam-06", "Community hall",       33.6833,  73.0475,  None,                CameraStatus.HEALTHY,     False),
-    ("cam-07", "Street 4 junction",    33.6829,  73.0468,  None,                CameraStatus.DEGRADED,    True),
-    ("cam-08", "Rear service lane",    33.6856,  73.0463,  None,                CameraStatus.OFFLINE,     False),
+    # key       name                   lat       lng       area                        status                    substream
+    ("cam-01", "Main gate — entry",    33.6844,  73.0479,  "Main gate",                CameraStatus.HEALTHY,     False),
+    ("cam-02", "Main gate — exit",     33.6845,  73.0481,  "Main gate",                CameraStatus.HEALTHY,     False),
+    ("cam-03", "North wall — west",    33.6851,  73.0470,  "Perimeter — north wall",   CameraStatus.HEALTHY,     True),
+    ("cam-04", "North wall — east",    33.6852,  73.0492,  "Perimeter — north wall",   CameraStatus.HEALTHY,     True),
+    ("cam-05", "Children's park",      33.6838,  73.0486,  "Children's park",          CameraStatus.HEALTHY,     False),
+    ("cam-06", "Community hall",       33.6833,  73.0475,  "Community hall",           CameraStatus.HEALTHY,     False),
+    ("cam-07", "Street 4 junction",    33.6829,  73.0468,  "Street 4",                 CameraStatus.DEGRADED,    True),
+    ("cam-08", "Rear service lane",    33.6856,  73.0463,  "Rear service lane",        CameraStatus.OFFLINE,     False),
 ]
 
 # ── Users ─────────────────────────────────────────────────────────────────────
@@ -225,26 +233,12 @@ async def seed(reset: bool = False) -> None:
             print("Wiping existing data ...")
             await _wipe(session)
 
-        for key, name, _camera, polygon, (start, end), priority, is_guard in ZONES:
-            session.add(
-                Zone(
-                    zone_id=sid("zone", key),
-                    name=name,
-                    # Set after the cameras exist — see the note below.
-                    polygon=polygon,
-                    active_schedule=[{"days": ALL_DAYS, "start_time": start, "end_time": end}],
-                    default_priority=priority,
-                    is_guard_zone=is_guard,
-                )
-            )
-
-        # Flush between dependent groups rather than relying on SQLAlchemy to
-        # order the batched INSERTs: rows are built from precomputed UUIDs
-        # instead of relationships, so the unit of work has no object graph
-        # to sort by and happily writes cameras before their zones exist.
-        await session.flush()
-
-        for key, name, lat, lng, zone_key, status, substream in CAMERAS:
+        # **Cameras first, zones second — and that is the whole of D36's fix.**
+        # Until migration 018 the two tables pointed at each other, so neither
+        # could be written first with both columns populated and the zones went
+        # in bare to be bound by a second pass. `cameras.area` replaced the
+        # back-pointer with a label, leaving one edge and one order.
+        for key, name, lat, lng, area, status, substream in CAMERAS:
             session.add(
                 Camera(
                     camera_id=sid("camera", key),
@@ -266,27 +260,34 @@ async def seed(reset: bool = False) -> None:
                     rtsp_url_encrypted=encrypt_url(f"rtsp://{RTSP_HOST}/{key}"),
                     gps_lat=lat,
                     gps_lng=lng,
-                    zone_id=sid("zone", zone_key) if zone_key else None,
+                    area=area,
                     status=status,
                     prefer_substream=substream,
                     last_heartbeat=None if status is CameraStatus.OFFLINE else ago(seconds=20),
                 )
             )
 
+        # Flush between dependent groups rather than relying on SQLAlchemy to
+        # order the batched INSERTs: rows are built from precomputed UUIDs
+        # instead of relationships, so the unit of work has no object graph to
+        # sort by and would happily write zones before their cameras exist.
         await session.flush()
 
-        # **Bind each zone to the camera whose frame its polygon is drawn in.**
-        # A second pass because `zones.camera_id` and `cameras.zone_id` point at
-        # each other (drift item D36): neither table can be written first with
-        # both columns populated, so the zones go in bare and are bound once the
-        # cameras exist. Postgres enforces the constraint at statement time, so
-        # a single-pass insert fails whichever order it is attempted in.
-        for key, _name, zone_camera, *_rest in ZONES:
-            await session.execute(
-                update(Zone)
-                .where(Zone.zone_id == sid("zone", key))
-                .values(camera_id=sid("camera", zone_camera))
+        for key, name, zone_camera, polygon, (start, end), priority, is_guard in ZONES:
+            session.add(
+                Zone(
+                    zone_id=sid("zone", key),
+                    name=name,
+                    # The camera whose frame this polygon was drawn in — set
+                    # here now, rather than patched in afterwards.
+                    camera_id=sid("camera", zone_camera),
+                    polygon=polygon,
+                    active_schedule=[{"days": ALL_DAYS, "start_time": start, "end_time": end}],
+                    default_priority=priority,
+                    is_guard_zone=is_guard,
+                )
             )
+
         await session.flush()
 
         # One bcrypt hash reused across the five accounts. At cost 12 each hash

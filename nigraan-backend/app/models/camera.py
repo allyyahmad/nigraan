@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, Integer, String, text
+from sqlalchemy import Boolean, DateTime, Enum, Float, Integer, String, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -30,11 +30,24 @@ class Camera(Base):
     rtsp_url_encrypted: Mapped[str] = mapped_column(String(2048), nullable=False)
     gps_lat: Mapped[float] = mapped_column(Float, nullable=False)
     gps_lng: Mapped[float] = mapped_column(Float, nullable=False)
-    zone_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("zones.zone_id", ondelete="SET NULL"),
-        nullable=True,
-    )
+    # **Which part of the estate this camera watches — a label, not a link.**
+    #
+    # This was `zone_id`, a foreign key into `zones`, and it was the wrong half
+    # of drift item **D36**. `zones.camera_id` says *whose frame a polygon is
+    # drawn in* and is load-bearing; this column said *which area a camera
+    # covers*, which two cameras on one stretch of wall legitimately share. One
+    # name for two relationships made them look like one, and the pair was a
+    # real cycle needing `use_alter` and a two-phase seed.
+    #
+    # It also made **FR-M02-04a** wrong: a singular id pointing the wrong way
+    # meant a camera going dark consulted one zone's arming schedule, and on
+    # this estate not always the zone in its own frame. Migration 018 has the
+    # measurements. Covering zones are now resolved from `zones.camera_id`.
+    #
+    # Free text, because an estate area is what the society calls it. A table
+    # of areas would be a second thing to keep in step with the map, and
+    # nothing joins on it.
+    area: Mapped[str | None] = mapped_column(String(255), nullable=True)
     frame_skip: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
     status: Mapped[CameraStatus] = mapped_column(
         Enum(CameraStatus, name="camerastatus", values_callable=enum_values),

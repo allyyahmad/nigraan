@@ -61,11 +61,56 @@ def test_incidents_reference_real_cameras_and_zones():
             assert row[2] in zones, f"incident {row[0]} references unknown zone {row[2]}"
 
 
-def test_cameras_reference_real_zones():
-    zones = {z[0] for z in ZONES}
+def test_zones_reference_real_cameras():
+    """**The direction that is load-bearing, since migration 018 (D36).**
+
+    This file used to assert the opposite — that every `cameras.zone_id` named
+    a real zone — and that column is gone. It was the estate-area label, and
+    naming it after the zone table made two different relationships look like
+    one; a polygon is stored in normalised coordinates of *one* camera's frame,
+    so `zones.camera_id` is the link that carries meaning.
+
+    Kept rather than deleted, because the invariant is real: a zone bound to no
+    camera, or to a camera that does not exist, is a polygon nothing can
+    evaluate — and FR-M02-04a reads exactly this link to decide whether a
+    camera going dark is MEDIUM or HIGH.
+    """
+    cameras = {c[0] for c in CAMERAS}
+    for zone in ZONES:
+        assert zone[2] in cameras, f"zone {zone[0]} is drawn in unknown camera {zone[2]}"
+
+
+def test_every_camera_carries_an_area_label():
+    """`cameras.area` replaced `cameras.zone_id` and is free text.
+
+    Free text is easy to leave empty, and an empty one is what the old column
+    held for the three cameras with no zone polygon — which is the confusion
+    the rename exists to end. A camera is always *somewhere*, whether or not
+    anything is restricted there.
+    """
     for cam in CAMERAS:
-        if cam[4] is not None:
-            assert cam[4] in zones, f"camera {cam[0]} references unknown zone {cam[4]}"
+        assert isinstance(cam[4], str) and cam[4].strip(), (
+            f"camera {cam[0]} has no area label; every camera watches somewhere"
+        )
+
+
+def test_an_area_is_shared_by_more_than_one_camera():
+    """The cardinality the single `zone_id` had backwards.
+
+    Two cameras on one stretch of wall share an **area**; they cannot share a
+    **polygon**, because it is normalised to one frame. The seed has to
+    exercise the sharing, or the schema merely permits something nothing does.
+
+    **Nothing is asserted about zones per camera.** A camera may legitimately
+    hold several polygons with different windows — the gate post armed around
+    the clock, a park zone waking at 23:00 — and FR-M02-04a has to consider all
+    of them, which is what `cameras.zone_id` could not express. That case is
+    arranged and checked in `test_camera_zone_binding.py`; pinning the seed to
+    one polygon per frame here would assert the *absence* of the thing D36's
+    fix exists to handle.
+    """
+    areas = [c[4] for c in CAMERAS]
+    assert len(areas) != len(set(areas)), "no two seeded cameras share an area"
 
 
 def test_seeded_zone_geometry_and_hours_pass_their_own_validators():
