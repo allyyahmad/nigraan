@@ -124,7 +124,11 @@ asyncio_mode = "auto"
 [tool.ruff]
 line-length = 100
 target-version = "py310"
-exclude = ["alembic/versions"]
+# `extend-exclude`, not `exclude`: the latter replaces ruff's built-in list
+# (`.venv`, `.git`, `__pycache__`, …) rather than adding to it. Found while
+# giving `nigraan-ai` the same configuration (O-26) — there, a plain
+# `exclude` pulled the whole of `.venv` into the run.
+extend-exclude = ["alembic/versions"]
 
 [tool.ruff.lint]
 select = [
