@@ -147,7 +147,21 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          pip install pytest
+          pip install pytest ruff
+        working-directory: nigraan-ai
+
+      # **This job ran pytest alone until 2026-09-19 (O-26).** The backend job
+      # has linted and format-checked since Phase 1; the package holding the
+      # evaluation harness — the code computing every accuracy number this
+      # project reports — had no enforcement at all. Its first run found three
+      # real errors, including an unused import that had sat there since the
+      # gatekeeper notebook was turned into a module.
+      - name: Lint
+        run: ruff check .
+        working-directory: nigraan-ai
+
+      - name: Format check
+        run: ruff format --check .
         working-directory: nigraan-ai
 
       - name: Test

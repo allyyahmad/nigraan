@@ -139,17 +139,14 @@ class MatchReport:
             score = self.classes[label]
             if score.support == 0:
                 rows.append(
-                    f"{label:<16}{'n/a':>8}{'n/a':>8}{'n/a':>8}"
-                    f"{0:>9d}{score.false_positives:>6d}"
+                    f"{label:<16}{'n/a':>8}{'n/a':>8}{'n/a':>8}{0:>9d}{score.false_positives:>6d}"
                 )
                 continue
             rows.append(
                 f"{label:<16}{score.precision:>8.3f}{score.recall:>8.3f}"
                 f"{score.f1:>8.3f}{score.support:>9d}{score.false_positives:>6d}"
             )
-        rows.append(
-            f"{'weighted':<16}{'':>8}{'':>8}{self.weighted_f1:>8.3f}{self.support:>9d}"
-        )
+        rows.append(f"{'weighted':<16}{'':>8}{'':>8}{self.weighted_f1:>8.3f}{self.support:>9d}")
         return "\n".join(rows)
 
 

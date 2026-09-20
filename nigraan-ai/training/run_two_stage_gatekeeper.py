@@ -13,10 +13,10 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Iterator, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Iterable, Iterator, Sequence
-
+from typing import Any
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
@@ -103,8 +103,7 @@ class YoloPersonDetector:
             from ultralytics import YOLO  # type: ignore
         except ImportError as exc:
             raise RuntimeError(
-                "Ultralytics is required for Bouncer-2. "
-                "Install nigraan-ai/requirements.txt."
+                "Ultralytics is required for Bouncer-2. Install nigraan-ai/requirements.txt."
             ) from exc
 
         self._model = YOLO(model_path)
