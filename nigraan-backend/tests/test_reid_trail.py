@@ -209,20 +209,58 @@ def test_the_summary_mentions_gaps_when_there_are_any():
 
 @pytest.fixture
 async def index():
-    """Its own Redis client, not the app's.
+    """Its own Redis client, not the app's — and it cleans up after itself.
 
     `get_redis()` returns a singleton initialised by the API's lifespan hook,
     which never runs in a test process — the first draft used it and every
     index test errored with "Redis not initialised".
+
+    **The teardown was missing until 2026-09-20.** Keys were left to their
+    30-minute TTL, so a run ended with a dozen `reid:*` entries in the estate's
+    Redis. Harmless on its own — the camera ids are random, so nothing could
+    collide — but it is the same class of bug as the Postgres rows this suite
+    was found accumulating, and "it expires eventually" is not a teardown.
+
+    Only the cameras and sightings this test actually indexed are cleared,
+    recorded through `add`. Deleting every `reid:*` key from a fixture would be
+    a fixture that empties production state, which is worse than the leak.
+
+    **Sighting ids are recorded as well as cameras, and that is not belt and
+    braces.** A first version enumerated the index sorted set and deleted the
+    vectors it named, which missed exactly one key — the entry
+    `test_an_aged_out_entry_is_dropped` deliberately trims out of the set. Its
+    vector is then unreachable from the index while keeping its own TTL, so a
+    teardown reading the set alone cannot see it. That is correct product
+    behaviour (`add` gives every vector the same expiry horizon as the set, so
+    the two go together) and an incomplete teardown.
     """
     import redis.asyncio as aioredis
 
     from app.core.config import settings
+    from app.pipeline.reid.index import INDEX_KEY, VECTOR_KEY
 
     client = aioredis.from_url(settings.REDIS_URL)
+    idx = EmbeddingIndex(client, ttl=timedelta(minutes=30))
+
+    cameras: set[uuid.UUID] = set()
+    sightings: set[uuid.UUID] = set()
+    original = idx.add
+
+    async def recording_add(*, sighting_id, camera_id, ts, vector):
+        cameras.add(camera_id)
+        sightings.add(sighting_id)
+        return await original(
+            sighting_id=sighting_id, camera_id=camera_id, ts=ts, vector=vector
+        )
+
+    idx.add = recording_add
     try:
-        yield EmbeddingIndex(client, ttl=timedelta(minutes=30))
+        yield idx
     finally:
+        keys = [INDEX_KEY.format(camera_id=c) for c in cameras]
+        keys += [VECTOR_KEY.format(sighting_id=s) for s in sightings]
+        if keys:
+            await client.delete(*keys)
         await client.aclose()
 
 
@@ -289,8 +327,17 @@ async def test_the_index_is_trimmed_on_write_not_by_a_sweep(index):
 @pytest.mark.asyncio
 async def test_a_wrong_sized_vector_is_refused(index):
     """Silently indexing a 64-D vector would produce a matrix multiply that
-    fails much later, in a search, on a different request."""
-    with pytest.raises(ValueError, match="128"):
+    fails much later, in a search, on a different request.
+
+    **Matched against `EMBEDDING_DIM`, not a literal.** This read
+    `match="128"` and would have gone on passing for the wrong reason when the
+    width changed to 512 — the error message would still contain a number, and
+    `ValueError` would still be raised. A test that cannot tell which width it
+    is guarding is not guarding one.
+    """
+    from app.pipeline.reid.embedder import EMBEDDING_DIM
+
+    with pytest.raises(ValueError, match=str(EMBEDDING_DIM)):
         await index.add(
             sighting_id=uuid.uuid4(),
             camera_id=uuid.uuid4(),

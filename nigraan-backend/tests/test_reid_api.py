@@ -88,10 +88,16 @@ def test_candidates_are_offered_so_the_operator_can_choose():
 
 
 @live
-def test_an_empty_candidate_list_is_the_honest_answer_today():
-    """There are no OSNet weights, so `build_embedder()` declines and no
-    sightings are written. The surface must say "no candidates" rather than
-    hide the feature or invent one."""
+def test_an_empty_candidate_list_is_the_honest_answer():
+    """Empty is a real answer, whether or not there are weights.
+
+    Written when there were none (`build_embedder()` declined, nothing was
+    written, and the surface had to say "no candidates" rather than hide the
+    feature or invent one). **O-25 exported them**, so the list may now fill —
+    and the requirement is unchanged either way: whatever comes back is either
+    empty or made of real sightings. The assertion already said that; only the
+    docstring claimed today's estate had no model.
+    """
     r = httpx.get(
         f"{E2E_URL}/incidents/{an_incident()}/trail/candidates",
         headers=headers("operator"),
@@ -209,5 +215,49 @@ async def test_a_trail_for_a_real_sighting_reads_correctly():
         assert body["threshold"] > 0
         assert body["summary"], "a trail always says something, even if it is 'nothing found'"
     finally:
-        await client.aclose()
-        await engine.dispose()
+        # **Remove what this test wrote — it runs against the estate.**
+        #
+        # The `finally` used to close the client and the engine and leave the
+        # rows behind. Found on 2026-09-20 with **303 sightings and 80
+        # persons** accumulated across three days of runs, in a table nothing
+        # had ever written a real sighting into: `build_embedder()` has
+        # returned `None` in every deployment there has ever been. The estate
+        # said the trail feature had been running for days.
+        #
+        # Bounded by the ids this test created rather than truncating: a
+        # fixture that empties a production table is a worse bug than the one
+        # it fixes. The person goes only if no sighting anywhere still refers
+        # to it, and production never writes one without a sighting in the
+        # same transaction — so an orphan is this test's by construction.
+        from sqlalchemy import delete as sql_delete
+        from sqlalchemy import text as sql_text
+
+        from app.models.person import PersonSighting
+        from app.pipeline.reid.index import INDEX_KEY, VECTOR_KEY
+
+        try:
+            async with factory() as session:
+                await session.execute(
+                    sql_delete(PersonSighting).where(PersonSighting.sighting_id.in_(ids))
+                )
+                await session.execute(
+                    sql_text(
+                        "DELETE FROM persons p WHERE NOT EXISTS "
+                        "(SELECT 1 FROM person_sightings s WHERE s.person_id = p.person_id)"
+                    )
+                )
+                await session.commit()
+
+            key = INDEX_KEY.format(camera_id=camera_id)
+            members = await client.zrange(key, 0, -1)
+            if members:
+                await client.delete(
+                    *[
+                        VECTOR_KEY.format(sighting_id=m.decode() if isinstance(m, bytes) else m)
+                        for m in members
+                    ]
+                )
+            await client.delete(key)
+        finally:
+            await client.aclose()
+            await engine.dispose()

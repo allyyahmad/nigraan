@@ -83,7 +83,23 @@ async def camera_id(session_factory, redis_client):
     Two tests passed once and failed forever after — which is drift item
     **D42** exactly ("the suite shares mutable state with live processes"),
     reproduced here in a fixture I wrote.
+
+    **And the Postgres half was missed, for three days.** Only Redis was
+    cleared, so every run left its `persons` and `person_sightings` rows
+    behind: found on 2026-09-20 with **303 sightings and 80 persons** in the
+    estate, in clusters of exactly 25 at the times of past test runs, every one
+    carrying this module's hardcoded `NOW`. Nothing had written a real
+    sighting — `build_embedder()` has returned `None` in every deployment
+    there has ever been — so the table said the trail feature had been running
+    for days when it had never run at all.
+
+    That is the mirror of the near-miss recorded against O-24, where an empty
+    `audit_logs` read as "logout is not audited" and meant "nobody has logged
+    out". Absence in data is not absence of a feature; **presence in data is
+    not presence of one either.**
     """
+    from sqlalchemy import delete, text
+
     from app.models.camera import Camera
     from app.pipeline.reid.index import INDEX_KEY, VECTOR_KEY
 
@@ -105,18 +121,50 @@ async def camera_id(session_factory, redis_client):
             )
         await redis_client.delete(key)
 
+    async def clear_rows(since: datetime) -> None:
+        """Remove the rows this module wrote, and only those.
+
+        Bounded by `created_at` and by camera, rather than truncating the
+        tables: these run against the estate database, and a fixture that
+        empties a production table is a worse bug than the one it fixes.
+
+        Persons are then removed only when **no sighting anywhere** still
+        refers to them. Production never writes a person without a sighting in
+        the same transaction, so an orphan is this suite's by construction.
+        """
+        async with session_factory() as session:
+            await session.execute(
+                delete(PersonSighting).where(
+                    PersonSighting.camera_id == found_id,
+                    PersonSighting.created_at >= since,
+                )
+            )
+            await session.execute(
+                text(
+                    "DELETE FROM persons p WHERE NOT EXISTS "
+                    "(SELECT 1 FROM person_sightings s WHERE s.person_id = p.person_id)"
+                )
+            )
+            await session.commit()
+
+    started = datetime.now(timezone.utc)
     await clear()
     yield found_id
     await clear()
+    await clear_rows(started)
 
 
-# ── the state every deployment is in today ────────────────────────────────────
+# ── a deployment with no weights ──────────────────────────────────────────────
 
 
 async def test_without_an_embedder_nothing_is_recorded(redis_client, session_factory, camera_id):
-    """**`build_embedder()` returns `None` when the weights are absent**, which
-    is the normal state of this repository. Detection, incidents and evidence
-    must be completely unaffected; only the trail is missing."""
+    """**`build_embedder()` returns `None` when the weights are absent.**
+
+    This was "the normal state of this repository" until O-25 exported OSNet;
+    it is now the state of a fresh checkout, which has no `models/*.onnx` at
+    all. Either way the recorder is constructed with `embedder=None` here, so
+    the test asserts the code path rather than the estate. Detection, incidents
+    and evidence must be completely unaffected; only the trail is missing."""
     recorder = SightingRecorder(
         camera_id,
         embedder=None,
