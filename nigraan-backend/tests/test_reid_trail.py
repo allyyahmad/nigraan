@@ -249,9 +249,7 @@ async def index():
     async def recording_add(*, sighting_id, camera_id, ts, vector):
         cameras.add(camera_id)
         sightings.add(sighting_id)
-        return await original(
-            sighting_id=sighting_id, camera_id=camera_id, ts=ts, vector=vector
-        )
+        return await original(sighting_id=sighting_id, camera_id=camera_id, ts=ts, vector=vector)
 
     idx.add = recording_add
     try:

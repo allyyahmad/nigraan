@@ -13,7 +13,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 
 from app.models.camera import Camera
 from app.models.coverage import CoverageGap, GapCause
@@ -57,12 +57,26 @@ def label() -> str:
 
 @pytest.fixture
 async def camera_id(session_factory):
-    """A real camera that is **not** currently recorded as blind.
+    """A real camera with **no coverage gap overlapping the test window**.
 
-    `select(Camera).limit(1)` picked the one camera with an open coverage gap
-    since 2026-09-11, so `observed_hours` correctly returned 0 and four tests
-    failed for a reason that had nothing to do with what they were testing.
-    The camera really is offline; the fixture was wrong to assume otherwise.
+    Two versions of this fixture have now been wrong in the same way, and the
+    second is the more instructive.
+
+    `select(Camera).limit(1)` first picked the one camera with an open gap
+    since 2026-09-11, so `observed_hours` correctly returned 0. Excluding
+    currently-blind cameras fixed that case and left the real one: a **closed**
+    gap can still overlap the window, and the cleanup below deleted only gaps
+    whose `gap_start` was inside it.
+
+    Found on 2026-09-21. Three cameras carried a DEGRADED gap running
+    2026-09-17 22:08 → 2026-09-18 12:06, which **starts before `SHIFT_START`
+    and ends six minutes inside the window**, so the cleanup missed it and
+    `observed_hours` returned 7.889 against an expected 8. Which camera got
+    picked was row-order dependent, so the suite passed until it did not.
+
+    Both halves are now stated in terms of **overlap** rather than start time,
+    which is the same arithmetic `observed_hours` itself uses — a gap that
+    begins before a window and ends inside it is time the camera did not see.
     """
     async with session_factory() as session:
         blind = select(CoverageGap.camera_id).where(CoverageGap.gap_end.is_(None))
@@ -76,9 +90,17 @@ async def camera_id(session_factory):
     async def clean():
         async with session_factory() as session:
             await session.execute(delete(ShadowAlert).where(ShadowAlert.camera_id == cid))
+            # **Overlap, not containment.** `gap_start >= SHIFT_START` leaves a
+            # gap that began before the window and ended inside it, which is
+            # exactly the row that broke this.
             await session.execute(
                 delete(CoverageGap).where(
-                    CoverageGap.camera_id == cid, CoverageGap.gap_start >= SHIFT_START
+                    CoverageGap.camera_id == cid,
+                    CoverageGap.gap_start < NOW,
+                    or_(
+                        CoverageGap.gap_end.is_(None),
+                        CoverageGap.gap_end > SHIFT_START,
+                    ),
                 )
             )
             await session.commit()
