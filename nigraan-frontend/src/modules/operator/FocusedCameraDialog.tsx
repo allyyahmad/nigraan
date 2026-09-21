@@ -63,7 +63,7 @@ export const FocusedCameraDialog = ({
             <span className="font-mono">{camera.camera_id}</span>
             <span>· {camera.name}</span>
             <span className="ml-auto font-mono text-xs text-muted-foreground">
-              {camera.zone_id ?? "No zone"}
+              {camera.area ?? "No area"}
             </span>
           </DialogTitle>
         </DialogHeader>

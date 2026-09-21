@@ -70,11 +70,7 @@ export const CameraTile = ({ camera, alert, onFocus }: Props) => {
           {/* Bottom overlay */}
           <div className="absolute bottom-0 left-0 right-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent px-2 py-1.5 text-[10px] text-white/80">
             <span className="font-mono">
-              {camera.openIncidents > 0
-                ? `${camera.openIncidents} open`
-                : camera.zone_id
-                  ? "Zoned"
-                  : "No zone"}
+              {camera.openIncidents > 0 ? `${camera.openIncidents} open` : (camera.area ?? "No area")}
             </span>
             <Maximize2 className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
           </div>

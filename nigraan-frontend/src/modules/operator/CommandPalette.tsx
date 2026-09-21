@@ -148,7 +148,7 @@ export const CommandPalette = ({
           {cameras.map((c) => (
             <CommandItem
               key={`cam-${c.camera_id}`}
-              value={`camera ${c.camera_id} ${c.name} ${c.zone_id ?? "No zone"}`}
+              value={`camera ${c.camera_id} ${c.name} ${c.area ?? "No area"}`}
               onSelect={run(() => {
                 onNavigate("grid");
                 onFocusCamera(c);
@@ -158,7 +158,7 @@ export const CommandPalette = ({
               <span className="font-mono">{c.camera_id}</span>
               <span className="ml-2 truncate">{c.name}</span>
               <span className="ml-auto font-mono text-[10px] text-muted-foreground">
-                {c.zone_id ?? "No zone"}
+                {c.area ?? "No area"}
               </span>
             </CommandItem>
           ))}
