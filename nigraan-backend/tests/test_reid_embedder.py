@@ -37,10 +37,26 @@ SOURCE = pathlib.Path("app/pipeline/reid/embedder.py")
 # ── the refusal ───────────────────────────────────────────────────────────────
 
 
-def test_without_weights_the_factory_returns_none():
+def test_without_weights_the_factory_returns_none(monkeypatch):
     """**`None`, not a stub.** A stub embedder would draw trails linking
-    residents who have never met and put a cosine score beside the claim."""
+    residents who have never met and put a cosine score beside the claim.
+
+    **Arranged rather than assumed, since O-25.** This used to read
+    `build_embedder() is None` against the ambient configuration, and it passed
+    because there were no weights anywhere — so it was a reading of the
+    deployment rather than an assertion about the factory. `make weights` now
+    produces `osnet_x0_25.onnx` and `REID_MODEL_PATH` points at it, which would
+    have turned this test red without anything being wrong. The same shape as
+    the five tests task 4.8a invalidated at 3.30: closing a gap does not just
+    add behaviour, it invalidates the tests written around its absence.
+    """
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "REID_MODEL_PATH", "/srv/models/does-not-exist.onnx")
     assert build_embedder() is None
+
+    monkeypatch.setattr(settings, "REID_MODEL_PATH", "")
+    assert build_embedder() is None, "an unset path must decline too"
 
 
 def test_no_path_can_fabricate_an_embedding():
@@ -133,7 +149,21 @@ def test_cosine_is_symmetric():
     assert cosine(a, b) == pytest.approx(cosine(b, a))
 
 
-def test_the_dimension_is_the_requirement():
-    """FR-M04-01 says 128-dimensional, and the index and every stored score
-    assume it."""
-    assert EMBEDDING_DIM == 128
+def test_the_dimension_is_a_recorded_deviation():
+    """**512, where FR-M04-01 says 128.** Pinned because it is a deviation.
+
+    A test asserting the requirement's literal number would have been the
+    easier thing to write and would have locked in the weaker embedding. The
+    measured reason is in `EMBEDDING_DIM`'s own comment and in
+    `models/README.md`: 128 is OSNet-x0.25's channel count, the only way to
+    emit it is to drop the `fc` BatchNorm that makes cosine meaningful, and
+    doing so costs 2.7x of the separation margin.
+
+    This value is load-bearing rather than cosmetic — `index.py` refuses any
+    other width on every write — so a change here is a migration and has to
+    be argued, which is what this test exists to force.
+    """
+    assert EMBEDDING_DIM == 512, (
+        "changing the embedding width invalidates every stored vector and "
+        "every cosine_score; see models/README.md before editing this"
+    )

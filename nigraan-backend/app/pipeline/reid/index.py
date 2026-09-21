@@ -8,7 +8,7 @@
 **The requirement's own arithmetic is why this is a sorted set and a scan
 rather than a vector database.** Eight cameras, at most one embedding per
 tracked person per two seconds, a handful of people in frame: a busy hour is a
-few thousand 128-float vectors. FR-M04-04 searches thirty minutes of that —
+few thousand 512-float vectors. FR-M04-04 searches thirty minutes of that —
 low thousands of dot products, which numpy does in a single matrix multiply in
 under a millisecond. Faiss or a pgvector extension would add an index to
 maintain, a dependency to install and a failure mode to learn, and would not be
@@ -72,10 +72,12 @@ def _unix(moment: datetime) -> float:
 
 
 def _as_bytes(vector: np.ndarray) -> bytes:
-    """float32, so a 128-D embedding is 512 bytes rather than 1 KB.
+    """float32, so a 512-D embedding is 2 KB rather than 4 KB.
 
     The precision lost is far below the resolution of a cosine threshold
-    expressed to two decimal places.
+    expressed to two decimal places. At 512 dimensions the halving matters
+    more than it did at 128: a busy hour's few thousand vectors is a few
+    megabytes in Redis, not a few hundred kilobytes.
     """
     return np.asarray(vector, dtype=np.float32).tobytes()
 

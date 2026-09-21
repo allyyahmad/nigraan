@@ -1,7 +1,9 @@
 """The OSNet appearance embedder, and the refusal that guards it.
 
 FR-M04-01 asks for a **128-dimensional appearance embedding** from the person
-crops Bouncer 2 produces. FR-M04-07 bounds what may go into it:
+crops Bouncer 2 produces, and **this module produces 512** — a deliberate,
+measured deviation recorded at 3.56 and in `models/README.md`. FR-M04-07 bounds
+what may go into it:
 
 > Re-ID SHALL NOT use any facial features. Embeddings encode clothing, body
 > shape and gait only. **Audit: zero face vectors stored**, verifiable by code
@@ -40,13 +42,51 @@ from app.core.config import settings
 
 log = logging.getLogger(__name__)
 
-#: FR-M04-01. OSNet-x0.25's native output; the index and every stored score
-#: assume it, so changing it is a migration rather than a setting.
-EMBEDDING_DIM = 128
+#: **512, where FR-M04-01 says 128 — a measured deviation, not a slip.**
+#: The index and every stored score assume this value, so changing it is a
+#: migration rather than a setting.
+#:
+#: OSNet-x0.25's own output is **512**: the architecture ends in an `fc` layer
+#: projecting the last conv stage's 128 channels up to it, followed by a
+#: BatchNorm. **The 128 in the requirement is that channel count**, read off
+#: the wrong line — a plausible number that is not the published embedding
+#: width. Confirmed by the export's completeness guard, which failed on a
+#: `classifier.weight` shaped for 512 inputs.
+#:
+#: The only way to emit 128 is to drop `fc`, which also drops its BatchNorm —
+#: and that BatchNorm is what makes cosine distances mean anything. Measured on
+#: identical inputs through this class:
+#:
+#:     variant                params   same subject     different       margin
+#:     128-D, fc dropped        558    0.9926-0.9957   0.8646-0.9588   +0.0338
+#:     512-D, fc kept           565    0.9764-0.9900   0.7241-0.8847   +0.0917
+#:
+#: 512-D separates **2.7x better** and uses seven more pretrained parameters.
+#: Pooled ReLU activations are non-negative with a large shared mean, so
+#: without the BatchNorm every pair scores above 0.86 and no threshold
+#: discriminates. The requirement's intent — an appearance embedding that can
+#: tell two people apart — is served by 512 and defeated by 128.
+#:
+#: Measured again through this class on the **exported graph**, where the
+#: head-strip and resize also apply: same subject 0.9686-0.9854, different
+#: 0.7116-0.8560, margin **+0.1125** — better than the torch-level figure above.
+#:
+#: **Still not usable at FR-M04-04's 0.75**, which falls *inside* the unrelated
+#: band: 7 of 10 unrelated pairs clear it. The threshold is calibrated by
+#: FR-M04-08's accuracy report against real person crops; synthetic colour
+#: patches cannot choose it.
+EMBEDDING_DIM = 512
 
 #: What OSNet expects: 256 high, 128 wide, person-shaped.
 INPUT_HEIGHT = 256
 INPUT_WIDTH = 128
+
+#: The threshold FR-M04-04 specifies, and which no measurement supports for
+#: this embedding. `build_embedder()` warns while `REID_SIMILARITY_THRESHOLD`
+#: is at or below it, because a model that loads with an uncalibrated floor
+#: fails silently rather than loudly. Raise this constant only alongside the
+#: measurement that justifies the new number.
+UNCALIBRATED_THRESHOLD = 0.75
 
 #: **The top of the box is discarded before the model sees it — FR-M04-07.**
 #: 15% of a standing person's height is approximately the head. Crude, and
@@ -139,7 +179,7 @@ def build_embedder() -> Embedder | None:
     if not configured:
         log.warning(
             "REID_MODEL_PATH is unset — no suspect trail will be drawn (FR-M04-01). "
-            "Sightings and incidents are unaffected"
+            "Sightings and incidents are unaffected. Run `make weights` to export it"
         )
         return None
 
@@ -147,7 +187,7 @@ def build_embedder() -> Embedder | None:
     if not weights.is_file():
         log.warning(
             "no Re-ID model at %s — no suspect trail will be drawn (FR-M04-01); "
-            "export OSNet into models/ first",
+            "run `make weights` to export OSNet into models/",
             weights,
         )
         return None
@@ -164,12 +204,42 @@ def build_embedder() -> Embedder | None:
         EMBEDDING_DIM,
         HEAD_FRACTION * 100,
     )
+
+    # **The threshold is the other half of this feature working, and it has no
+    # file to be missing.** A model path that is set and a threshold that has
+    # never been calibrated produce a trail that links strangers. Measured
+    # through this class on the exported graph: unrelated subjects score
+    # 0.7116-0.8560, so **7 of 10 unrelated pairs clear a floor of 0.75** while
+    # the same subject scores 0.9686-0.9854. The floor sits *inside* the
+    # unrelated band rather than below it, which is worse than useless: it
+    # rejects some strangers and accepts most, so the failures look selective.
+    #
+    # That failure is silent: no exception, no empty list, just confident
+    # scores beside strangers. A README cannot catch it, because the person who
+    # sets `REID_MODEL_PATH` is not necessarily the person who read one. So the
+    # running system says so, every start-up, until somebody moves the number.
+    #
+    # A warning rather than a refusal on purpose: calibrating the threshold
+    # (FR-M04-08) requires running this embedder over real crops, and refusing
+    # to build it would block the only work that can fix the warning.
+    if settings.REID_SIMILARITY_THRESHOLD <= UNCALIBRATED_THRESHOLD:
+        log.warning(
+            "Re-ID is enabled with REID_SIMILARITY_THRESHOLD=%.2f, which has NOT been "
+            "calibrated for this %d-D embedding — measured cosine between *different* "
+            "subjects spans 0.7116-0.8560, so most unrelated pairs clear this floor and "
+            "the trail will link strangers. Calibrate per FR-M04-08 before trusting a "
+            "trail; see models/README.md",
+            settings.REID_SIMILARITY_THRESHOLD,
+            EMBEDDING_DIM,
+        )
+
     return embedder
 
 
 __all__ = [
     "EMBEDDING_DIM",
     "HEAD_FRACTION",
+    "UNCALIBRATED_THRESHOLD",
     "INPUT_HEIGHT",
     "INPUT_WIDTH",
     "Embedder",

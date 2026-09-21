@@ -224,12 +224,36 @@ class Settings(BaseSettings):
 
     # ── M04 Re-ID (task 5.10) ────────────────────────────────────────────────
     #
-    # **Empty by default, and that is not an oversight.** There is no OSNet
-    # export in `models/` yet — `scripts/export_person_weights.sh` exports
-    # YOLOv8n for Bouncer 2 and nothing else. `build_embedder()` returns `None`
-    # while this is unset, and no trail is drawn; it never returns a stub,
-    # because a fabricated embedding links residents who have never met and
-    # attaches a confident score to the claim.
+    # **Still empty after O-25 exported the weights, and this is the finding.**
+    # `make weights` now produces `osnet_x0_25.onnx` and it loads, runs and
+    # discriminates. It is *not* enabled, because the threshold below does not
+    # fit the embedding it produces — and a trail drawn at the wrong threshold
+    # links residents who have never met, which is the exact harm
+    # `embedder/build_embedder` refuses a stub to avoid. Inert is worse than
+    # working; **wrong is worse than inert.**
+    #
+    # Measured through `OSNetEmbedder` on the exported 512-D graph, synthetic
+    # garment-colour crops:
+    #
+    #     same subject, different noise   0.9686 - 0.9854
+    #     different subjects              0.7116 - 0.8560
+    #
+    # There is real separation — margin **+0.1125** — so the model works. But
+    # `REID_SIMILARITY_THRESHOLD` is **0.75**, which falls *inside* the
+    # unrelated band: **7 of 10 unrelated pairs clear it.** That is worse than
+    # a threshold that is simply too low, because it rejects some strangers
+    # and accepts most, so the wrong links look selective rather than uniform.
+    #
+    # The width is 512 where FR-M04-01 says 128 — a recorded deviation, taken
+    # at 3.56 on a measurement: at torch level the 128-D variant scored a
+    # margin of +0.0338 against 512-D's +0.0917, because reaching 128 means
+    # dropping the `fc` BatchNorm that centres the features. See
+    # `models/README.md` and `EMBEDDING_DIM`.
+    #
+    # Set this once a threshold has been calibrated against real person crops
+    # — which is FR-M04-08's accuracy report, and is what O-25 now waits on.
+    # Synthetic colour patches are enough to show the distribution is
+    # concentrated and not enough to choose a production number.
     REID_MODEL_PATH: str = ""
     #: FR-M04-04's default cosine floor for calling two sightings the same
     #: person. Deliberately high: a missed link loses a trail segment, a wrong
