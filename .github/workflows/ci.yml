@@ -116,6 +116,20 @@ jobs:
         run: ruff format --check .
         working-directory: nigraan-backend
 
+      # **`scripts/` is a third place Python lives, and nothing linted it.**
+      # Found on 2026-09-20 while closing O-26: the backend job runs with
+      # `working-directory: nigraan-backend` and the AI job with `nigraan-ai`,
+      # so a directory beside both of them was covered by neither. It holds the
+      # test runner and the two weight-export scripts — including the one that
+      # decides whether the Re-ID model in a security product is trained or
+      # random. Run from the repository root against the backend's config,
+      # because these scripts are backend tooling and a third config would be a
+      # third thing to keep in step.
+      - name: Lint scripts
+        run: |
+          ruff check --config nigraan-backend/pyproject.toml scripts/
+          ruff format --check --config nigraan-backend/pyproject.toml scripts/
+
       - name: Test
         run: pytest
         working-directory: nigraan-backend

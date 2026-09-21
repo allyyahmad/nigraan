@@ -106,8 +106,16 @@ def run(files: list[str], extra: list[str]) -> tuple[int, str, list[str]]:
     """
     proc = subprocess.run(  # noqa: S603
         [
-            *COMPOSE, "pytest", *files,
-            "-q", "--no-header", "-rfE", "--tb=line", "-p", "no:cacheprovider", *extra,
+            *COMPOSE,
+            "pytest",
+            *files,
+            "-q",
+            "--no-header",
+            "-rfE",
+            "--tb=line",
+            "-p",
+            "no:cacheprovider",
+            *extra,
         ],
         cwd=ROOT,
         capture_output=True,
