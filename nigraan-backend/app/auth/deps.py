@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.revocation import is_token_revoked
 from app.auth.service import verify_access_token
+from app.db.rls import Actor, adopt
 from app.db.session import get_db
 from app.models.user import User, UserRole
 from app.utils.audit import audit_log, client_ip
@@ -95,6 +96,29 @@ async def get_current_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is disabled",
         )
+
+    # **FR-M01-02: tell the database who this is.** Until this line the request
+    # carries `ANONYMOUS`, which migration 019's policies grant nothing — so
+    # every `incidents` read before authentication returns zero rows and every
+    # insert is refused by the policy rather than by a code review.
+    #
+    # Set here rather than in `get_db`, because `get_db` runs *first*: it
+    # produces the session this function then uses to look the user up, so the
+    # identity does not exist yet at that point. Here it does, and `after_begin`
+    # re-stamps on every subsequent transaction, so the upgrade applies to the
+    # handler's own queries and not merely to this one.
+    #
+    # Deliberately after the `is_active` and revocation checks. A deactivated
+    # account or a revoked session must not acquire its role for even one
+    # statement.
+    #
+    # `adopt` rather than `set_actor`: a transaction is already open — this
+    # function just used it to look the user up — and `after_begin` fires only
+    # at transaction start, so the handler would reuse a transaction still
+    # stamped `ANONYMOUS`. Measured: an operator's `GET /incidents` returned 0
+    # of 2,901 incidents, with a 200.
+    await adopt(db, Actor(role=user.role.value, user_id=user.user_id))
+
     return user
 
 

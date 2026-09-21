@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.correlation_middleware import CorrelationMiddleware
 from app.core.logging import configure as configure_logging
+from app.core.rls_middleware import RLSActorMiddleware
 from app.realtime import socket_asgi_app, start_reauth_sweep, stop_reauth_sweep
 from app.realtime.discovery import advertiser, discovery_document
 from app.utils.redis_client import close_redis, init_redis
@@ -54,6 +55,12 @@ app = FastAPI(
 # **Outermost, so the id exists before any other middleware logs.** Middleware
 # added later wraps earlier ones, so this is added first to run first.
 app.add_middleware(CorrelationMiddleware)
+
+# FR-M01-02. Marks every request `ANONYMOUS` for the database until
+# `get_current_user` resolves a user, so a handler that reads `incidents`
+# without authenticating gets zero rows rather than inheriting the process-wide
+# `SYSTEM` default. See `app/core/rls_middleware.py` and migration 019.
+app.add_middleware(RLSActorMiddleware)
 
 app.add_middleware(
     CORSMiddleware,

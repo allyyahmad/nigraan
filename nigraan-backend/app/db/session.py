@@ -24,8 +24,15 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.core.config import settings
+from app.db.rls import install as install_rls
 
 log = logging.getLogger(__name__)
+
+#: FR-M01-02. Stamps `app.role` and `app.user_id` on every transaction so a
+#: policy can act on them — see `app/db/rls.py` for why it is per-transaction
+#: and not a variable set once. Idempotent; `app/db/base.py` calls it too,
+#: because that is the import every session-creating module actually shares.
+install_rls()
 
 engine = create_async_engine(settings.DATABASE_URL, echo=settings.DEBUG)
 
