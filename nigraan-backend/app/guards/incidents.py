@@ -25,6 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import require_role
+from app.db.rls import system_scope
 from app.db.session import get_db
 from app.incidents.duty import haversine_metres
 from app.incidents.service import create_incident
@@ -207,9 +208,17 @@ async def panic(
         exclude_guard=user.user_id,
     )
     alert.incident_id = incident.incident_id
-    await db.commit()
-    await db.refresh(alert)
-    await db.refresh(incident)
+    # **The read-back is part of the same operation, and needs the same
+    # scope.** The incident this guard just raised carries `guard_id = NULL`,
+    # so `incidents_select_guard` does not match it and the guard cannot see
+    # the row they caused. Without this, `refresh` raised
+    # `InvalidRequestError: Could not refresh instance` *after* a successful
+    # commit — the alarm was recorded and the response was a 500, which is the
+    # worst possible way for a panic button to fail.
+    async with system_scope(db):
+        await db.commit()
+        await db.refresh(alert)
+        await db.refresh(incident)
 
     log.critical(
         "PANIC: %s (%s) pressed the button at %s,%s — incident %s raised",

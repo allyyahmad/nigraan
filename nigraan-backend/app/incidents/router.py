@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import get_current_user, require_role
+from app.db.rls import system_scope
 from app.db.session import get_db
 from app.incidents.service import (
     apply_transition,
@@ -117,7 +118,20 @@ async def get_incident(
 ):
     incident = await _get_incident_or_404(incident_id, db)
 
-    # FIELD_GUARD may only access incidents they are assigned to
+    # FIELD_GUARD may only access incidents they are assigned to.
+    #
+    # **Since migration 019 the database gets here first, and the observable
+    # status changed from 403 to 404.** RLS hides another guard's row, so
+    # `_get_incident_or_404` above finds nothing and raises before this runs.
+    # That is a better answer than the one it replaced: a 403 confirms the
+    # incident exists, and a guard who can enumerate ids learns which ones are
+    # real. 404 is not an existence oracle.
+    #
+    # **Kept anyway, and not as a formality.** It is the layer that holds if
+    # RLS is disabled, if a future query path uses the owner role, or if the
+    # actor stamping regresses — and `test_rls.py` mutation-checks exactly
+    # those. Two layers is the requirement (FR-M01-02 says the JWT claim *and*
+    # Postgres RLS), not a belt on top of braces.
     if current_user.role == UserRole.FIELD_GUARD:
         if incident.guard_id != current_user.user_id:
             raise HTTPException(
@@ -418,19 +432,27 @@ async def transition_incident(
         details=detail(event_type=event_type),
     )
 
-    try:
-        await db.commit()
-    except IntegrityError:
-        # Two identical requests raced past the replay check above and both
-        # reached the unique index on (incident_id, client_action_id). One won;
-        # this one returns what the winner produced, which is the same answer
-        # the caller would have got had it arrived a moment later.
-        await db.rollback()
-        if body.client_action_id:
-            return await _get_incident_or_404(incident_id, db)
-        raise
+    # **Committed and read back as SYSTEM, for the same reason the transition
+    # itself is.** A guard declining an assignment nulls their own `guard_id`,
+    # so by this line the row they just legitimately acted on is no longer
+    # visible to them: `refresh` fails, and the replay path's re-read 404s. The
+    # authorisation happened well above this — the handler compared `guard_id`
+    # to the caller and answered 403 — and what is left is returning the result
+    # of an action the application already permitted.
+    async with system_scope(db):
+        try:
+            await db.commit()
+        except IntegrityError:
+            # Two identical requests raced past the replay check above and both
+            # reached the unique index on (incident_id, client_action_id). One
+            # won; this one returns what the winner produced, which is the same
+            # answer the caller would have got had it arrived a moment later.
+            await db.rollback()
+            if body.client_action_id:
+                return await _get_incident_or_404(incident_id, db)
+            raise
 
-    await db.refresh(incident)
+        await db.refresh(incident)
 
     # **Announce the change — after the commit, never before.**
     #

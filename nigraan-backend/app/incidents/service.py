@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.db.rls import system_scope
 from app.incidents.duty import find_nearest_on_duty_guard
 from app.incidents.state_machine import assert_transition
 from app.models.incident import Incident, IncidentEvent, IncidentPriority, IncidentStatus
@@ -44,6 +45,21 @@ async def create_incident(
     escalation sweep reaches it. A CRITICAL that cannot be dispatched must look
     different from one that has been.
     """
+    # **Raising an incident is the system acting, whoever triggered it — and
+    # under RLS that is load-bearing rather than philosophical.** A guard's
+    # panic insert carries `guard_id = NULL` (so `exclude_guard` can stop the
+    # alarm returning to the presser), which makes the row invisible to that
+    # guard under `incidents_select_guard`; the `VERIFIED` update below then
+    # matched **0 rows** and raised `StaleDataError`. Postgres applies the
+    # SELECT policy when finding rows to update, so a row the actor cannot see
+    # is a row they cannot modify. See `app/db/rls.py::system_scope`.
+    async with system_scope(db):
+        return await _create_incident_unscoped(db, data, exclude_guard=exclude_guard)
+
+
+async def _create_incident_unscoped(
+    db: AsyncSession, data: dict, *, exclude_guard: uuid.UUID | None = None
+) -> Incident:
     incident = Incident(**data)
     db.add(incident)
     await db.flush()
@@ -165,6 +181,36 @@ async def apply_transition(
 ) -> Incident:
     assert_transition(incident.status, target, actor.role)
 
+    # **As SYSTEM, because the authorisation already happened above this.** The
+    # handler read the incident under the actor's own policy — so a guard
+    # cannot arrive here holding somebody else's row — and then compared
+    # `guard_id` to the caller and answered 403. What remains is the state
+    # machine, and running it as the actor breaks correct actions: a guard
+    # declining an assignment nulls their own `guard_id` and so removes their
+    # visibility of the row mid-transaction, and the `UPDATE` matches nothing.
+    async with system_scope(db):
+        return await _apply_transition_unscoped(
+            db,
+            incident,
+            target,
+            actor,
+            event_type,
+            notes=notes,
+            client_action_id=client_action_id,
+            correlation_id=correlation_id,
+        )
+
+
+async def _apply_transition_unscoped(
+    db: AsyncSession,
+    incident: Incident,
+    target: IncidentStatus,
+    actor: User,
+    event_type: str,
+    notes: str | None = None,
+    client_action_id: str | None = None,
+    correlation_id: str | None = None,
+) -> Incident:
     prev = incident.status
     incident.status = target
     incident.updated_at = datetime.now(timezone.utc)
