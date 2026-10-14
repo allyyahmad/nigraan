@@ -36,9 +36,18 @@ import os
 
 from celery import Celery
 
-#: The same default the real app uses, so a container without the variable set
-#: probes the same broker rather than silently probing nothing.
-BROKER = os.environ.get("REDIS_URL", "redis://redis:6379/0")
+#: **The same default `app.core.config` uses — and for a while it was not.**
+#:
+#: This said `redis://redis:6379/0` beneath a comment claiming it matched the
+#: app, which defaults to `redis://localhost:6379/0`. Inside the stack nobody
+#: could tell: every container sets `REDIS_URL`, so both read the variable and
+#: `test_the_probe_and_the_real_app_share_a_broker` passed. CI sets nothing, so
+#: it was the first place the two defaults were ever compared — and the test,
+#: correctly, failed.
+#:
+#: Copied rather than imported, because importing `app.core.config` is most of
+#: what this module exists to avoid. That test is what keeps the copy honest.
+BROKER = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
 
 #: The name matters: `inspect ping -d celery@<host>` addresses a worker node,
 #: and nodes are discovered over the broker rather than through this object.
