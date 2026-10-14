@@ -388,3 +388,47 @@ def test_an_operator_still_sees_the_whole_estate():
         f"{E2E_URL}/incidents", params={"page_size": 1}, headers=operator, timeout=20
     ).json()
     assert body["total"] > 0, "an operator seeing zero incidents means the policy is too tight"
+
+
+# ── stamping must never flush, on any SQLAlchemy version ────────────────────
+
+
+@live
+async def test_stamping_the_actor_does_not_flush_pending_changes(session_factory):
+    """**Found when SQLAlchemy 2.1 arrived, and pinned so it names itself.**
+
+    `adopt()` used to stamp through `session.execute()`. On 2.0 a plain `text()`
+    statement there did not autoflush; on 2.1 it does. So entering
+    `system_scope` flushed a guard's pending `guard_id = NULL` *before* the
+    SYSTEM stamp applied, wrote it as the guard, and RLS refused it — a 500 on
+    "decline an assignment" with no change to this code.
+
+    Measured on both versions:
+
+        session.execute(text(...))               2.0.54: no flush   2.1.4: flush
+        session.connection().execute(text(...))  2.0.54: no flush   2.1.4: no flush
+
+    This stages a real change, stamps, and asserts nothing was flushed. The
+    change is rolled back; nothing is written.
+    """
+    from sqlalchemy import event, select
+
+    from app.db.rls import SYSTEM, Actor, adopt
+    from app.models.camera import Camera
+
+    async with session_factory() as session:
+        camera = (await session.execute(select(Camera).limit(1))).scalar_one_or_none()
+        if camera is None:
+            pytest.skip("no camera to stage a change on")
+
+        flushed: list[str] = []
+        event.listen(session.sync_session, "before_flush", lambda *a: flushed.append("flush"))
+
+        camera.name = f"{camera.name} (staged, never written)"
+        await adopt(session, Actor(SYSTEM))
+
+        assert not flushed, (
+            "stamping the actor flushed pending ORM changes; on SQLAlchemy 2.1 that "
+            "writes them under the *previous* identity and RLS refuses them"
+        )
+        await session.rollback()

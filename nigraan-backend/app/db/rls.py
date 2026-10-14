@@ -182,9 +182,24 @@ async def adopt(session, actor: Actor) -> None:
 
     So the context is updated for every *future* transaction and the current
     one is re-stamped in place.
+
+    **On the connection, not through the session — and SQLAlchemy 2.1 is why.**
+    `session.execute()` autoflushes pending ORM changes first on 2.1, and did
+    not for a plain `text()` statement on 2.0. Measured on both:
+
+        session.execute(text(...))               2.0.54: no flush   2.1.4: FLUSH
+        session.connection().execute(text(...))  2.0.54: no flush   2.1.4: no flush
+
+    So on 2.1, entering `system_scope` flushed a guard's pending
+    `guard_id = NULL` (declining an assignment) *before* the SYSTEM stamp ran,
+    wrote it as the guard, and RLS refused it — a 500 on a path that had been
+    green the day before, with no change to this code. A stamp sets a
+    connection-level variable; executing it on the connection says what it is
+    and cannot trigger an ORM flush on any version.
     """
     _actor.set(actor)
-    await session.execute(_STAMP, {"role": actor.role, "uid": str(actor.user_id)})
+    connection = await session.connection()
+    await connection.execute(_STAMP, {"role": actor.role, "uid": str(actor.user_id)})
 
 
 @asynccontextmanager
@@ -235,6 +250,13 @@ async def system_scope(session):
         _actor.set(previous)
         raise
     else:
+        # **Flush before handing back, so nothing staged inside the scope is
+        # written as the actor.** With the stamp no longer autoflushing, a change
+        # made inside the scope and left pending would otherwise flush later,
+        # under the restored identity — the same failure moved to the exit.
+        # Changes staged *before* entry flush inside, as SYSTEM, which is what
+        # the authorised write means.
+        await session.flush()
         await adopt(session, previous)
 
 
