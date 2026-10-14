@@ -91,6 +91,38 @@ class Gatekeeper:
         """
         return self._motion.is_warm
 
+    def retune(
+        self,
+        *,
+        motion_min_ratio: float,
+        motion_max_ratio: float,
+        person_conf_threshold: float,
+        chaos_threshold: float,
+        frame_skip: int,
+    ) -> None:
+        """Apply a configuration change in place — FR-M13-05, closing **D39**.
+
+        **Nothing is rebuilt, and that is the whole design.** Every value here is
+        read at evaluate time, so the cascade keeps MOG2's background model,
+        optical flow's previous frame, the loaded ONNX session and the frame
+        index. Constructing a fresh `Gatekeeper` would have been a smaller
+        change and a worse one: `is_warm` would go false on every camera, a cold
+        motion gate passes every frame, and an operator who *tightened* a
+        threshold would watch the pipeline flood for the next thirty frames.
+
+        `frame_skip` is taken as an argument rather than read from `AIConfig`
+        because it lives on the camera row — per camera, which is the useful
+        granularity. See `app/models/ai_config.py` for why it is not duplicated
+        into the config table.
+        """
+        self._motion.retune(min_ratio=motion_min_ratio, max_ratio=motion_max_ratio)
+        self._person.retune(confidence=person_conf_threshold)
+        self._chaos.retune(threshold=chaos_threshold)
+        # The index is *not* reset: `_index % _frame_skip` is a phase, and
+        # restarting the count would make every camera sample the same frames
+        # for a moment after any edit.
+        self._frame_skip = max(1, frame_skip)
+
     def reset(self) -> None:
         """On reconnect. Both stateful gates compare against a previous frame,
         and the frame before a gap is not adjacent to the frame after it."""

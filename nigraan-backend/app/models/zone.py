@@ -39,9 +39,9 @@ class Zone(Base):
     #
     # A polygon is stored in normalised frame coordinates, which describe a
     # region of one camera's view and mean nothing without it. Until this
-    # column existed the only link was `cameras.zone_id`, pointing the other
-    # way and allowing exactly one zone per camera — so an operator could draw
-    # the gate or the flower bed but not both, which is the normal case
+    # column existed the only link was `cameras.zone_id` (now `cameras.area`),
+    # pointing the other way and allowing exactly one zone per camera — so an
+    # operator could draw the gate or the flower bed but not both, the normal case
     # (IDEA.md 102: "configurable per camera", 235: "draws zone polygons").
     # `ZoneRuleEngine.evaluate()` had always taken a *set* of zone ids for
     # "the zones covering this camera"; the schema could not supply one.
@@ -50,12 +50,13 @@ class Zone(Base):
     # keep their own `zone_id` and are unaffected.
     camera_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
-        # `use_alter` because `cameras.zone_id` points back here (D36). Without
-        # it SQLAlchemy cannot topologically sort the two tables and warns that
-        # it may refuse outright in a later release. Emitting this constraint as
-        # a separate ALTER breaks the cycle; migrations are ordered explicitly
-        # and nothing here uses `create_all`, so nothing else changes.
-        ForeignKey("cameras.camera_id", ondelete="CASCADE", use_alter=True),
+        # **No `use_alter` since migration 018.** It was there because
+        # `cameras.zone_id` pointed back here, which SQLAlchemy could not
+        # topologically sort and warned it might refuse outright. That column
+        # is now `cameras.area`, a label with no foreign key, so this is the
+        # only edge between the two tables and the cycle is gone — along with
+        # the seed's second pass. See drift item **D36**.
+        ForeignKey("cameras.camera_id", ondelete="CASCADE"),
         nullable=True,
         index=True,
     )

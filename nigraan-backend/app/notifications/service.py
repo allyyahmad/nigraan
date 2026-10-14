@@ -23,6 +23,7 @@ from typing import Any
 import redis.asyncio as aioredis
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.logging import correlation_scope
 from app.models.incident import Incident
 from app.models.notification import NotificationChannel
 from app.notifications import outbox
@@ -74,35 +75,44 @@ async def fan_out(
 ) -> int:
     """Queue one notification per recipient per channel. Returns how many.
 
+    **NFR-OBS-2's last hop.** Runs under the incident's own correlation id, so
+    the queue lines here and the delivery lines in the worker join the chain
+    that began with the frame batch. `incident.correlation_id` rather than
+    whatever context happens to be current: this is called from an API request
+    that has its *own* id, and filing the notification under the operator's
+    click rather than under the incident would break the trace at exactly the
+    hop the requirement names.
+
     Enqueue only — nothing is sent here. The send happens in the worker, which
     is what FR-M06-09's "in parallel via Celery" buys: an SMS provider taking
     four seconds must not hold up the LAN socket that would have reached the
     guard in eighty milliseconds.
     """
-    payload = payload_for(incident, trigger)
-    queued = 0
-    for recipient in recipients:
-        for channel in channels:
-            row = await outbox.enqueue(
-                db,
-                redis,
-                incident_id=incident.incident_id,
-                channel=channel,
-                recipient=recipient,
-                trigger=trigger,
-                payload=payload,
+    with correlation_scope(incident.correlation_id):
+        payload = payload_for(incident, trigger)
+        queued = 0
+        for recipient in recipients:
+            for channel in channels:
+                row = await outbox.enqueue(
+                    db,
+                    redis,
+                    incident_id=incident.incident_id,
+                    channel=channel,
+                    recipient=recipient,
+                    trigger=trigger,
+                    payload=payload,
+                )
+                if row is not None:
+                    queued += 1
+        await db.commit()
+        if queued:
+            log.info(
+                "incident %s: queued %d notification(s) for %s",
+                incident.incident_id,
+                queued,
+                trigger,
             )
-            if row is not None:
-                queued += 1
-    await db.commit()
-    if queued:
-        log.info(
-            "incident %s: queued %d notification(s) for %s",
-            incident.incident_id,
-            queued,
-            trigger,
-        )
-    return queued
+        return queued
 
 
 async def notify_verified(db: AsyncSession, redis: aioredis.Redis, incident: Incident) -> int:

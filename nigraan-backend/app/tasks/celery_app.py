@@ -19,8 +19,11 @@ pool would then add latency to the alert path.
 
 from celery import Celery
 from celery.schedules import crontab
+from celery.signals import setup_logging, task_postrun, task_prerun
 
 from app.core.config import settings
+from app.core.logging import configure as configure_logging
+from app.core.logging import new_correlation_id, set_correlation_id
 
 celery_app = Celery(
     "nigraan",
@@ -32,6 +35,9 @@ celery_app = Celery(
         "app.tasks.escalation_tasks",
         "app.tasks.retention_tasks",
         "app.tasks.notification_tasks",
+        "app.tasks.briefing_tasks",
+        "app.tasks.backup_tasks",
+        "app.tasks.export_tasks",
     ],
 )
 
@@ -91,6 +97,33 @@ celery_app.conf.beat_schedule = {
         "task": "nigraan.purge_expired_originals",
         "schedule": crontab(hour=3, minute=30),
     },
+    # FR-M12-04. **06:00 Asia/Karachi, at the shift boundary** — `celery_app` is
+    # configured in that timezone, so this means 06:00 in Islamabad rather than
+    # 06:00 UTC. It runs *after* the overnight window it reports closes, which
+    # is why the window ends at 06:00 too: a briefing generated mid-shift would
+    # describe a night that had not finished.
+    "shift-briefing": {
+        "task": "nigraan.generate_shift_briefing",
+        "schedule": crontab(hour=6, minute=0),
+    },
+    # FR-M13-08. **04:00, half an hour after the retention purge and two before
+    # the briefing.** The ordering against `purge-expired-originals` is load
+    # bearing rather than tidy: the purge destroys unblurred originals past
+    # FR-M05-04b's window, and a backup taken *before* it would carry those
+    # originals off-site for another retention cycle. Backing up after, with a
+    # mirror that propagates deletions, keeps the guarantee true on both disks.
+    "nightly-backup": {
+        "task": "nigraan.nightly_backup",
+        "schedule": crontab(hour=4, minute=0),
+    },
+    # FR-M10-09b. **03:00, before the backup at 04:00.** The export reads only
+    # the blurred public copies, so the 03:30 retention purge is irrelevant to
+    # it — but the backup mirrors whatever is on disk, and an export written
+    # after it would wait a full day to be backed up.
+    "active-learning-export": {
+        "task": "nigraan.build_active_learning_export",
+        "schedule": crontab(hour=3, minute=0),
+    },
 }
 
 
@@ -103,3 +136,48 @@ def ping() -> str:
     rather than only that a process started.
     """
     return "pong"
+
+
+# ── Logging and correlation — NFR-OBS-1/02, task 6.8 ──────────────────────────
+
+
+@setup_logging.connect
+def _configure_celery_logging(**_: object) -> None:
+    """Take logging over from Celery entirely.
+
+    Connecting to `setup_logging` **suppresses Celery's own configuration**;
+    without it Celery installs its own handlers and the worker emits a second,
+    plain-text copy of every line beside the JSON one, which is worse than
+    either format alone.
+
+    The service name distinguishes the two processes that share this module:
+    `beat` decides *when* something runs and `worker` runs it, and a scheduling
+    problem looks nothing like an execution problem in a log.
+    """
+    import sys
+
+    service = "beat" if any("beat" in arg for arg in sys.argv) else "worker"
+    configure_logging(service)
+
+
+@task_prerun.connect
+def _start_task_correlation(task_id: str | None = None, task=None, **_: object) -> None:
+    """Every task run gets an id, so its log lines are attributable.
+
+    Derived from Celery's own `task_id` rather than generated: a task that is
+    **retried** keeps the same id, and following one delivery across its
+    attempts is exactly what this field is for. A fresh id per attempt would
+    scatter one problem across three unrelated chains.
+
+    A task that knows a better id — the incident it is notifying about — narrows
+    it further with `correlation_scope` inside the task body; this is the
+    fallback for everything that does not.
+    """
+    set_correlation_id((task_id or new_correlation_id()).replace("-", "")[:12])
+
+
+@task_postrun.connect
+def _end_task_correlation(**_: object) -> None:
+    """Clear it, so a pooled worker thread does not file the next task's lines
+    under the previous task's id."""
+    set_correlation_id(None)

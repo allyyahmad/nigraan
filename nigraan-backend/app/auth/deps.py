@@ -5,7 +5,7 @@ FastAPI dependencies for JWT authentication and role-based access control.
 import uuid
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError
 from sqlalchemy import select
@@ -13,8 +13,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.revocation import is_token_revoked
 from app.auth.service import verify_access_token
+from app.db.rls import Actor, adopt
 from app.db.session import get_db
 from app.models.user import User, UserRole
+from app.utils.audit import audit_log, client_ip
 from app.utils.redis_client import get_redis
 
 # `auto_error=False` so a **missing** credential is our 401 rather than
@@ -94,6 +96,29 @@ async def get_current_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is disabled",
         )
+
+    # **FR-M01-02: tell the database who this is.** Until this line the request
+    # carries `ANONYMOUS`, which migration 019's policies grant nothing — so
+    # every `incidents` read before authentication returns zero rows and every
+    # insert is refused by the policy rather than by a code review.
+    #
+    # Set here rather than in `get_db`, because `get_db` runs *first*: it
+    # produces the session this function then uses to look the user up, so the
+    # identity does not exist yet at that point. Here it does, and `after_begin`
+    # re-stamps on every subsequent transaction, so the upgrade applies to the
+    # handler's own queries and not merely to this one.
+    #
+    # Deliberately after the `is_active` and revocation checks. A deactivated
+    # account or a revoked session must not acquire its role for even one
+    # statement.
+    #
+    # `adopt` rather than `set_actor`: a transaction is already open — this
+    # function just used it to look the user up — and `after_begin` fires only
+    # at transaction start, so the handler would reuse a transaction still
+    # stamped `ANONYMOUS`. Measured: an operator's `GET /incidents` returned 0
+    # of 2,901 incidents, with a 200.
+    await adopt(db, Actor(role=user.role.value, user_id=user.user_id))
+
     return user
 
 
@@ -108,9 +133,34 @@ def require_role(*roles: UserRole):
     """
 
     async def _check_role(
+        request: Request,
         current_user: Annotated[User, Depends(get_current_user)],
+        db: Annotated[AsyncSession, Depends(get_db)],
     ) -> User:
         if current_user.role not in roles:
+            # **FR-M01-03: "every … permission denial".** Until this, denials
+            # were audited only for incident transitions
+            # (`INCIDENT_TRANSITION_DENIED`); a guard probing `/admin/backups`
+            # or an operator reaching for another role's surface left no trace
+            # at all. A denial is the most interesting thing an account does —
+            # it is somebody trying a door they have not been given a key to.
+            #
+            # Committed on its own rather than left to the request: the request
+            # is about to be abandoned with a 403, so nothing else will commit
+            # this session and the row would be discarded.
+            await audit_log(
+                db,
+                action="PERMISSION_DENIED",
+                user_id=current_user.user_id,
+                ip_address=client_ip(request),
+                details={
+                    "path": request.url.path,
+                    "method": request.method,
+                    "held": current_user.role.value,
+                    "required": [r.value for r in roles],
+                },
+            )
+            await db.commit()
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Required role(s): {[r.value for r in roles]}",

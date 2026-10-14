@@ -161,7 +161,15 @@ services:
     environment:
       # Service names, not localhost: config.py's defaults are written for a
       # developer running uvicorn on the host, and are wrong inside the network.
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
+      DATABASE_URL: postgresql+asyncpg://${NIGRAAN_APP_USER:-nigraan_app}:${NIGRAAN_APP_PASSWORD:-nigraan_app}@postgres:5432/${POSTGRES_DB:-nigraan}
+      # Owner role. Alembic needs DDL; `pg_dump` needs to read every table,
+      # and a partially-readable dump is worse than a failed one.
+      OWNER_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
+      # FR-M12-06 — the assistant's `GRANT SELECT`-only role. BDR-005 already
+      # removes the injection class by refusing to let a model compose SQL;
+      # this is the defence-in-depth layer the requirement asks for, and it
+      # only holds because `nigraan_readonly` is not a superuser.
+      READONLY_DATABASE_URL: postgresql+asyncpg://${NIGRAAN_READONLY_USER:-nigraan_readonly}:${NIGRAAN_READONLY_PASSWORD:-nigraan_readonly}@postgres:5432/${POSTGRES_DB:-nigraan}
       REDIS_URL: redis://redis:6379/0
       MINIO_ENDPOINT: minio:9000
       # **Drift item D50, closed here.** The API reaches MinIO at `minio:9000`,
@@ -199,6 +207,12 @@ services:
       - ./rtsp:/srv/rtsp:ro
       # Read-only: the API signs with this key but must never rewrite it.
       - jwtkeys:/run/secrets:ro
+      # Read-only: the API reports how old the newest snapshot is and has
+      # no business writing one.
+      - backups:/backups:ro
+      # Read-only: the status page reports the export's size (FR-M10-09b)
+      # and has no business writing a training set.
+      - exports:/exports:ro
     ports:
       - "${API_PORT:-8000}:8000"
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
@@ -225,7 +239,10 @@ services:
       keys-init:
         condition: service_completed_successfully
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
+      DATABASE_URL: postgresql+asyncpg://${NIGRAAN_APP_USER:-nigraan_app}:${NIGRAAN_APP_PASSWORD:-nigraan_app}@postgres:5432/${POSTGRES_DB:-nigraan}
+      # Owner role. Alembic needs DDL; `pg_dump` needs to read every table,
+      # and a partially-readable dump is worse than a failed one.
+      OWNER_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
       REDIS_URL: redis://redis:6379/0
       MINIO_ENDPOINT: minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
@@ -235,6 +252,14 @@ services:
     volumes:
       - ./nigraan-backend/app:/srv/app
       - jwtkeys:/run/secrets:ro
+      # FR-M13-08's secondary disk. Writable here and nowhere else: the
+      # nightly task is the only thing that should ever create a snapshot,
+      # and a backup an API request can delete is not a backup.
+      - backups:/backups
+      # FR-M10-09b's export directory. Separate from `backups` because the
+      # two expire on different clocks — 180 days against 7 daily plus 4
+      # weekly — and one filling up must not take the other with it.
+      - exports:/exports
     # --concurrency=2, not the default of one process per CPU (8 here). Eight
     # children each holding OpenCV and ONNX Runtime would exceed the whole VM's
     # memory on their own.
@@ -246,11 +271,32 @@ services:
       # -d targets this container's own node so a second worker cannot answer
       # on its behalf. $$(hostname) rather than $$HOSTNAME: the probe runs
       # under /bin/sh, which is dash here, and dash does not set HOSTNAME.
-      test: ["CMD-SHELL", "celery -A app.tasks.celery_app inspect ping -d celery@$$(hostname)"]
+      #
+      # **`app.tasks.healthprobe`, not `app.tasks.celery_app` — O-13.** The
+      # probe never needed the task registry: `inspect ping` opens a broker
+      # connection, broadcasts to a named node and waits. `healthprobe` is a
+      # Celery app with the same broker and no task imports, so the CLI stops
+      # loading every task module, the models and SQLAlchemy to ask whether
+      # anyone is home. Measured in this container, 5 interleaved runs each:
+      # **worst case 14.9s against 19.7s, median 10.9s against 12.2s.**
+      test: ["CMD-SHELL", "celery -A app.tasks.healthprobe inspect ping -d celery@$$(hostname)"]
       # Broadcast-and-collect is not free; 30s is often enough for a probe
       # whose failure mode is a dropped broker connection.
       interval: 30s
-      timeout: 10s
+      # **30s, not 10s, and the 10 was measured wrong rather than chosen wrong.**
+      # `inspect ping` is a fresh CLI process: it imports `app.tasks.celery_app`
+      # and with it the task modules, the models and SQLAlchemy — **5.7s before
+      # a single byte reaches Redis**, measured in this container. Add a
+      # broadcast round trip on a host where the pipeline is using four cores
+      # decoding eight cameras and the probe takes 14-23s while exiting 0.
+      # Docker killed it at 10s, three times, and marked a working worker
+      # unhealthy — on exactly the load SC-2 specifies. Restarting a container
+      # for that would kill in-flight evidence extraction.
+      #
+      # This does not weaken the check: a genuinely dropped broker connection
+      # fails fast rather than slowly, and 3 retries at 30s still condemns a
+      # dead worker inside two minutes.
+      timeout: 30s
       retries: 3
       start_period: 40s
     mem_limit: 512m
@@ -272,7 +318,7 @@ services:
       keys-init:
         condition: service_completed_successfully
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
+      DATABASE_URL: postgresql+asyncpg://${NIGRAAN_APP_USER:-nigraan_app}:${NIGRAAN_APP_PASSWORD:-nigraan_app}@postgres:5432/${POSTGRES_DB:-nigraan}
       REDIS_URL: redis://redis:6379/0
       DEBUG: ${DEBUG:-false}
     volumes:
@@ -313,7 +359,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
+      DATABASE_URL: postgresql+asyncpg://${NIGRAAN_APP_USER:-nigraan_app}:${NIGRAAN_APP_PASSWORD:-nigraan_app}@postgres:5432/${POSTGRES_DB:-nigraan}
       REDIS_URL: redis://redis:6379/0
       DEBUG: ${DEBUG:-false}
     volumes:
@@ -402,7 +448,7 @@ services:
       rtsp:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nigraan}:${POSTGRES_PASSWORD:-nigraan}@postgres:5432/${POSTGRES_DB:-nigraan}
+      DATABASE_URL: postgresql+asyncpg://${NIGRAAN_APP_USER:-nigraan_app}:${NIGRAAN_APP_PASSWORD:-nigraan_app}@postgres:5432/${POSTGRES_DB:-nigraan}
       REDIS_URL: redis://redis:6379/0
       # Task 4.4: evidence extraction runs here, because the rolling buffer is
       # in this process's memory and nowhere else.
@@ -414,6 +460,9 @@ services:
       # FR-M03-17: run everything, publish nothing. Off by default; the point of
       # the flag is that turning it on needs no code change.
       PIPELINE_SHADOW_MODE: ${PIPELINE_SHADOW_MODE:-false}
+      # FR-M10-07: names the configuration a shadow run represents, so two
+      # candidates over the same footage can be told apart in `shadow_alerts`.
+      SHADOW_CONFIG_LABEL: ${SHADOW_CONFIG_LABEL:-}
     volumes:
       - ./nigraan-backend/app:/srv/app
       - jwtkeys:/run/secrets:ro
@@ -447,6 +496,11 @@ services:
 
 volumes:
   pgdata:
+  # FR-M13-08's **secondary disk**. A named volume here; in a real deployment
+  # this is a different physical disk, which is the entire point — a backup
+  # on the drive that fails alongside the database is not a backup.
+  backups:
+  exports:
   redisdata:
   miniodata:
   # Development JWT keypair. Production mounts real Docker secrets at

@@ -742,7 +742,7 @@ Cross-cutting concerns (deployment, integration testing, documentation, presenta
 | 0.2 | Dataset access verification and licence recording for every entry in §10.2 | H | 2 |
 | 0.3 | **Scene-bias ablation + cross-dataset transfer experiments** | H | 4 |
 | 0.4 | Self-recorded dataset: staged incidents, normal footage, cross-camera pairs | All | 1 |
-| 0.5 | `DATA_PLAN.md` and `EVAL_PLAN.md` written | H | 1 |
+| 0.5 | `DATA_PLAN.md` and `EVAL_PLAN.md` written — **done 2026-09-14** | H | 1 |
 
 ### Phase 1 — Planning & Analysis (30 days)
 
@@ -906,8 +906,8 @@ Numbering matches `IDEA.md` §19 exactly. Where the two disagree, IDEA wins and 
 | 6 | `TECH_STACK_REVIEW.md` | **CURRENT** — realigned |
 | 7 | `IMPLEMENTATION_PLAN.md` | **CURRENT** — the phased plan the team works from |
 | 8 | `SDS_UPDATE_PLAN.md` | **CURRENT** — change list for the Word SDS deliverable |
-| 9 | `DATA_PLAN.md` | **To be written — blocks Phase 5.** Milestone 0.5 in §23 |
-| 10 | `EVAL_PLAN.md` | **To be written — blocks Phase 5 and SC-1.** Milestone 0.5 in §23 |
+| 9 | `DATA_PLAN.md` | **Written 2026-09-14.** Dataset register with licence/access verification pending as task 5.1; splitting discipline and the UCF train/eval partition (§4.1); self-collection and consent protocol |
+| 10 | `EVAL_PLAN.md` | **Written 2026-09-14, pre-registered before any training.** Operationalises SRS Ch. 9's matching rule; three-test-set protocol; SC-9 false-alarm methodology; SC-10 ablation design; amendment log |
 | 11 | `WBS.md` | Schedule absorbed into §23 and `IMPLEMENTATION_PLAN.md` §12; buffer is plan Phase 7. **Only the descope ladder remains unwritten** |
 | 12 | `PILOT_PLAN.md` | To be written |
 | 13 | `RUNBOOK.md` | To be written |

@@ -4,9 +4,17 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
+from app.core.correlation_middleware import CorrelationMiddleware
+from app.core.logging import configure as configure_logging
+from app.core.rls_middleware import RLSActorMiddleware
 from app.realtime import socket_asgi_app, start_reauth_sweep, stop_reauth_sweep
 from app.realtime.discovery import advertiser, discovery_document
 from app.utils.redis_client import close_redis, init_redis
+
+# NFR-OBS-1, before anything else can log. Uvicorn's own loggers are emptied
+# and made to propagate here, so access lines are JSON too rather than a second
+# unstructured format interleaved with this one.
+configure_logging("api")
 
 
 @asynccontextmanager
@@ -30,9 +38,29 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Nigraan API",
     version="0.1.0",
+    # **NFR-SEC-13, and `openapi_url` is the half that was missed.** Gating
+    # `docs_url` alone hides Swagger's page while `/openapi.json` keeps serving
+    # the same information in a more convenient form — every route, every
+    # parameter, every schema. Anyone reading the requirement as "turn the docs
+    # off" would call it satisfied; the endpoint it protects was still open.
+    # Recorded as O-20(b) in the 2026-09-16 audit.
+    #
+    # `redoc_url` for the same reason: it renders from the same schema.
     docs_url="/docs" if settings.DEBUG else None,
+    redoc_url="/redoc" if settings.DEBUG else None,
+    openapi_url="/openapi.json" if settings.DEBUG else None,
     lifespan=lifespan,
 )
+
+# **Outermost, so the id exists before any other middleware logs.** Middleware
+# added later wraps earlier ones, so this is added first to run first.
+app.add_middleware(CorrelationMiddleware)
+
+# FR-M01-02. Marks every request `ANONYMOUS` for the database until
+# `get_current_user` resolves a user, so a handler that reads `incidents`
+# without authenticating gets zero rows rather than inheriting the process-wide
+# `SYSTEM` default. See `app/core/rls_middleware.py` and migration 019.
+app.add_middleware(RLSActorMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
@@ -43,7 +71,11 @@ app.add_middleware(
 )
 
 # ── Routers ────────────────────────────────────────────────────────────────────
+from app.admin.ai_config import router as ai_config_router  # noqa: E402
+from app.admin.backups import router as backups_router  # noqa: E402
+from app.admin.exports import router as exports_router  # noqa: E402
 from app.analytics.router import router as analytics_router  # noqa: E402
+from app.assistant.router import router as assistant_router  # noqa: E402
 from app.auth.router import router as auth_router  # noqa: E402
 from app.cameras.coverage import router as coverage_router  # noqa: E402
 from app.cameras.router import router as cameras_router  # noqa: E402
@@ -52,6 +84,7 @@ from app.guards.incidents import router as guard_incidents_router  # noqa: E402
 from app.guards.router import router as guards_router  # noqa: E402
 from app.incidents.router import router as incidents_router  # noqa: E402
 from app.missed.router import router as missed_router  # noqa: E402
+from app.reid.router import router as reid_router  # noqa: E402
 from app.zones.router import router as zones_router  # noqa: E402
 
 API_PREFIX = "/api/v1"
@@ -68,6 +101,20 @@ app.include_router(evidence_router, prefix=API_PREFIX)
 app.include_router(missed_router, prefix=API_PREFIX)
 app.include_router(guards_router, prefix=API_PREFIX)
 app.include_router(guard_incidents_router, prefix=API_PREFIX)
+# M13's first surface. FR-M13-05's AI configuration, closing D39.
+app.include_router(ai_config_router, prefix=API_PREFIX)
+# FR-M13-08 — read-only: how old the newest backup is. Nothing here can write
+# to the secondary disk, and the volume is mounted :ro behind it as well.
+app.include_router(backups_router, prefix=API_PREFIX)
+# FR-M10-09b — the active-learning export's size. Retention bounds it in time;
+# only this bounds it in bytes, and a full disk stops Postgres writing.
+app.include_router(exports_router, prefix=API_PREFIX)
+# M12's templated-query skill. The model never composes SQL (BDR-005).
+app.include_router(assistant_router, prefix=API_PREFIX)
+# M04's suspect trail. Read-only: nothing here writes `incidents.person_id`,
+# because linking an incident to a person is an assertion that belongs behind a
+# deliberate, audited action rather than a dashboard's page load.
+app.include_router(reid_router, prefix=API_PREFIX)
 
 # ── Real-time ──────────────────────────────────────────────────────────────────
 # Mounted rather than wrapped. `socketio.ASGIApp(sio, other_asgi_app=app)` is the

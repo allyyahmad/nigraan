@@ -99,11 +99,18 @@ stop:
 # detection, so without this no Intrusion can fire — and the funnel says so,
 # reporting `PERSON` passing 0 of N.
 #
-# The work is in `scripts/export_person_weights.sh`, run inside a throwaway
-# container so torch never touches the host. Checksums in `models/README.md`.
+# The work is in `scripts/export_person_weights.sh` and
+# `scripts/export_reid_weights.sh`, run inside throwaway containers so torch
+# never touches the host. Checksums in `models/README.md`.
+#
+# The Re-ID export is last because it is the one that can fail on purpose: it
+# refuses to write a graph containing any parameter that did not come from the
+# checkpoint, so a broken run leaves no `osnet_x0_25.onnx` rather than an
+# `osnet_x0_25.onnx` full of noise.
 weights:
 	docker run --rm -v "$(CURDIR)/models:/out" -v "$(CURDIR)/scripts:/scripts:ro" python:3.11-slim sh /scripts/export_person_weights.sh
 	docker run --rm -v "$(CURDIR)/models:/out" -v "$(CURDIR)/scripts:/scripts:ro" python:3.11-slim sh /scripts/fetch_face_weights.sh
+	docker run --rm -v "$(CURDIR)/models:/out" -v "$(CURDIR)/scripts:/scripts:ro" python:3.11-slim sh /scripts/export_reid_weights.sh
 	@echo
 	@echo "Compare the checksums above against models/README.md before trusting the files."
 
@@ -158,8 +165,14 @@ psql:
 
 # ── Checks ────────────────────────────────────────────────────────────────────
 
+# **Batched, and not as a convenience.** A single `pytest` run is SIGKILLed by
+# the OOM killer at roughly 80% of the suite and reports nothing — and piped
+# through `tail`, which is what anyone does with 1,283 progress dots, the shell
+# reports the pipeline's exit code and a killed run looks green. The script
+# bounds each process and treats exit 137 as its own loud outcome. Measured: 402
+# tests in one process pass, 464 are killed, and no single file leaks.
 test:
-	$(COMPOSE) run --rm api pytest
+	python scripts/run_tests.py
 
 lint:
 	$(COMPOSE) run --rm api ruff check .

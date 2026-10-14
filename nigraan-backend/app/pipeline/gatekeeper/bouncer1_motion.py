@@ -111,6 +111,25 @@ class MOG2Bouncer:
     def is_warm(self) -> bool:
         return self._seen >= self._config.warmup_frames
 
+    def retune(self, *, min_ratio: float, max_ratio: float) -> None:
+        """Change the pass band **without forgetting the background** — FR-M13-05.
+
+        These two are read in `_verdict` at evaluate time, so swapping them costs
+        nothing and keeps everything MOG2 has learned about the scene. That is
+        the whole point: rebuilding the bouncer to change a threshold would
+        reset `_seen`, and a cold gate **passes every frame** (see `evaluate`).
+        An operator nudging a threshold would flood the pipeline for the next
+        thirty frames and see the opposite of what they asked for.
+
+        `history`, `var_threshold` and the kernel are deliberately *not* tunable
+        here: they are baked into the OpenCV subtractor at construction, so
+        changing them means `reset()` and losing the model. If they ever need to
+        be live, that is a different method with a different cost, and it should
+        say so.
+        """
+        self._config.min_ratio = min_ratio
+        self._config.max_ratio = max_ratio
+
     def reset(self) -> None:
         """Forget the background. Call on reconnect — the scene after a gap is
         not the scene before it, and differencing across one invents motion."""

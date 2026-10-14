@@ -1,0 +1,60 @@
+# Lint and format configuration for `nigraan-ai` — closes O-26.
+#
+# **This package had no linter at all.** The backend's CI job runs
+# `ruff check`, `ruff format --check` and pytest; the AI job ran pytest alone,
+# so the package holding the evaluation harness — the code computing every
+# accuracy number this project reports — had no style or error-class
+# enforcement. Noticed on 2026-09-18 while adding task 5.7, when a stray
+# executable bit and an import-order slip would both have passed unremarked.
+#
+# **Deliberately the same rules as `nigraan-backend/pyproject.toml`.** Two
+# Python packages in one repository with different lint rules is a choice
+# somebody has to keep making; keeping them in step is one they make once.
+# `test_lint_parity.py` fails if the two drift.
+#
+# There is no build section: this is not a distributable package, it is a
+# training and evaluation workspace that CI runs tests against.
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+# The Kaggle exploration notebooks, excluded outright rather than lint-ignored.
+#
+# **`per-file-ignores` was tried first and does not do this job.** Ruff lints
+# `.ipynb` cells, and two things went wrong at once: an ignore list of
+# `["E", "F", "B", "S"]` still left `I001` (import order) firing, and
+# `ruff format` does not read `per-file-ignores` at all — it is a formatter,
+# not a rule. `ruff format --check` therefore wanted to rewrite 500 lines of a
+# notebook that exists as a record of what was run on Kaggle.
+#
+# An exclude covers both commands, which is what was meant. It is the same
+# reason the backend excludes `alembic/versions`: generated or transcribed
+# code, read rather than maintained.
+#
+# **`extend-exclude`, not `exclude`.** `exclude` *replaces* ruff's built-in
+# list (`.venv`, `.git`, `__pycache__`, …); `extend-exclude` adds to it. Both
+# packages carry a local `.venv`, and a plain `exclude` linted every vendored
+# file inside it — 15MB of findings from `pip._vendor`. It is hidden inside a
+# checkout, because ruff honours `.gitignore` there, which is exactly what
+# makes it a bad thing to rely on: the protection comes from a different
+# mechanism than the one that looks responsible.
+extend-exclude = ["notebooks"]
+
+[tool.ruff.lint]
+select = [
+  "E",   # pycodestyle
+  "F",   # pyflakes
+  "I",   # isort — import ordering
+  "B",   # bugbear — likely bugs
+  "UP",  # pyupgrade
+  "ASYNC",
+  "S",   # bandit — security
+]
+ignore = [
+  "E501",  # line length is handled by the formatter
+  "B008",  # FastAPI's Depends() in defaults is the documented idiom
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Assertions are the point of a test file
+"tests/**" = ["S101"]

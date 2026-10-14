@@ -2,6 +2,25 @@ import enum
 
 from sqlalchemy.orm import DeclarativeBase
 
+from app.db.rls import install as _install_rls
+
+# **Installed here because this is the only import every session shares.**
+#
+# FR-M01-02's policies read `app.role` and `app.user_id`, which a listener has
+# to stamp on each transaction (`app/db/rls.py` has the measurements for why
+# per-transaction). Fourteen modules build their own session factory — the
+# Celery tasks and the pipeline each need an engine bound to their own event
+# loop — so `app/db/session.py` is not a chokepoint and registering there
+# alone would leave background transactions unstamped.
+#
+# Every one of those modules queries the ORM, so every one imports a model, and
+# every model imports `Base`. Registering here covers them without each having
+# to know this exists. `install()` is idempotent, and `session.py` calls it too
+# so that the intent is visible in the obvious place as well as the reliable
+# one. `test_rls.py` imports each of the fourteen and asserts the listener is
+# registered, rather than trusting this paragraph.
+_install_rls()
+
 
 class Base(DeclarativeBase):
     """Shared declarative base for all SQLAlchemy models."""

@@ -28,11 +28,22 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # libglib2.0-0 — opencv-python-headless links glib even with no GUI support compiled in.
 # curl         — the HEALTHCHECK below. ~250 KB, and without it Compose cannot
 #                distinguish "container started" from "application is serving".
+# postgresql-client — FR-M13-08's nightly `pg_dump` (task 6.7). **This lands
+#                client 17 against a server on 15**, which the comment here
+#                first claimed would be 15 for 15 — `python:3.11-slim` tracks
+#                Debian trixie now, not bookworm. That direction is the
+#                supported one (a newer pg_dump reads an older server, and
+#                writes a dump that newer tools restore), and the drill exists
+#                to find out rather than to assume. Pinning both to 15 via
+#                apt.postgresql.org is the change to make if a restore ever
+#                disagrees — which is a thing to learn from a drill at 09:00,
+#                not from a recovery at 3am.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       libgomp1 \
       libglib2.0-0 \
       curl \
+      postgresql-client \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /srv
@@ -72,8 +83,10 @@ COPY alembic ./alembic
 COPY app ./app
 COPY tests ./tests
 
-# Nothing in this image writes outside /srv: Postgres, Redis and MinIO each own
-# their own named volume inside their own container.
+# Two directories outside /srv are written by this image, and both are named
+# volumes that must arrive owned by uid 10001 — see the note on /run/secrets
+# below, which is the same mechanism for the same reason. Postgres, Redis and
+# MinIO each own their own volume inside their own container.
 RUN useradd --create-home --uid 10001 nigraan \
  && chown -R nigraan:nigraan /srv \
  # /run/secrets holds the JWT keypair. It is created here, owned by the
@@ -86,7 +99,29 @@ RUN useradd --create-home --uid 10001 nigraan \
  # nothing here affects a real deployment.
  && mkdir -p /run/secrets \
  && chown nigraan:nigraan /run/secrets \
- && chmod 700 /run/secrets
+ && chmod 700 /run/secrets \
+ # /backups is FR-M13-08's secondary disk, and it needs exactly the same
+ # treatment — which was learnt the same way, by running the backup and
+ # watching all three artefacts fail with EACCES against a root-owned volume.
+ # The pattern was already written down eight lines above; applying it to the
+ # second volume was the step that got missed.
+ #
+ # 700: the dump carries resident names and the mirror carries footage of
+ # them. Nothing but this user has any business reading either.
+ && mkdir -p /backups \
+ && chown nigraan:nigraan /backups \
+ && chmod 700 /backups \
+ # /exports is FR-M10-09b's active-learning export, and it needed exactly
+ # the same treatment — **which I discovered by repeating the mistake**. The
+ # note above was written for /backups in task 6.7 and did not generalise
+ # into a habit: the volume mounted root-owned and the worker could not
+ # write a training set. Any new named volume this image writes to belongs
+ # here.
+ #
+ # 700: the export is blurred footage of residents. Blurred is not public.
+ && mkdir -p /exports \
+ && chown nigraan:nigraan /exports \
+ && chmod 700 /exports
 USER nigraan
 
 EXPOSE 8000

@@ -68,6 +68,13 @@ class ExtractionRequest:
     #: allows a mid-run switch to a sub-stream).
     bbox: tuple[float, float, float, float] | None = None
     priority: str | None = None
+    #: **NFR-OBS-2's fourth hop.** The requirement traces one id from the frame
+    #: batch through detection, incident creation, *evidence capture* and
+    #: notification — and evidence capture happens in a different process, on
+    #: the other side of this stream. Without carrying it here the chain ended
+    #: at the incident, and the clip nobody could tie back to it was the whole
+    #: point of tracing.
+    correlation_id: str | None = None
 
     # ── wire format ───────────────────────────────────────────────────────────
 
@@ -80,6 +87,7 @@ class ExtractionRequest:
             "onset_is_estimated": self.onset_is_estimated,
             "bbox": list(self.bbox) if self.bbox else None,
             "priority": self.priority,
+            "correlation_id": self.correlation_id,
         }
         return {"v": str(SCHEMA_VERSION), "payload": json.dumps(body)}
 
@@ -108,6 +116,7 @@ class ExtractionRequest:
             onset_is_estimated=bool(body.get("onset_is_estimated")),
             bbox=tuple(bbox) if bbox else None,
             priority=body.get("priority"),
+            correlation_id=body.get("correlation_id"),
         )
 
 

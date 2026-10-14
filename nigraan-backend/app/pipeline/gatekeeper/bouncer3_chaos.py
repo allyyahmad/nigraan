@@ -104,6 +104,16 @@ class OpticalFlowChaosBouncer:
     def is_warm(self) -> bool:
         return self._previous is not None
 
+    def retune(self, *, threshold: float) -> None:
+        """Change the incoherence threshold at runtime — FR-M13-05.
+
+        Read at evaluate time, so this keeps the previous frame optical flow is
+        differenced against. Rebuilding to change it would discard that frame
+        and make the next evaluation compare across a gap, which reads as motion
+        that did not happen.
+        """
+        self._config.threshold = threshold
+
     def reset(self) -> None:
         """Frames either side of a reconnect are not consecutive; flow between
         them is meaningless and would read as violent motion."""

@@ -83,9 +83,7 @@ export const SystemStatus = ({ cameras }: { cameras: CameraView[] }) => {
                 <td className="px-3 py-2 font-mono font-semibold">{c.camera_id.slice(0, 8)}</td>
                 <td className="px-3 py-2">
                   {c.name}
-                  <div className="font-mono text-[10px] text-muted-foreground">
-                    {c.zone_id ? `Zone ${c.zone_id.slice(0, 8)}` : "No zone"}
-                  </div>
+                  <div className="font-mono text-[10px] text-muted-foreground">{c.area ?? "No area"}</div>
                 </td>
                 <td className="px-3 py-2">
                   <StatusDot status={c.status} withLabel />

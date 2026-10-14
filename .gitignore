@@ -61,6 +61,12 @@ nigraan-ai/weights/*
 *.pt
 *.pth
 *.onnx
+# **`*.onnx` does not cover this.** torch's dynamo exporter can write a graph's
+# weights to a sidecar `<name>.onnx.data`, which slipped through as an
+# untracked 518 KB binary while producing the Re-ID export. The export script
+# now fails outright if a sidecar appears, so this line should never fire —
+# it is here so that removing that guard cannot also mean committing weights.
+*.onnx.data
 *.engine
 *.mp4
 *.avi

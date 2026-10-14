@@ -47,11 +47,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.crypto import decrypt_url
 from app.core.log_filter import install as install_log_filter
+from app.core.logging import configure as configure_logging
+from app.core.logging import correlation_scope
 from app.db.session import SessionLocal
 from app.evidence.consumer import EvidenceConsumer
 from app.missed.clips import MissedClipConsumer
 from app.models.camera import Camera
 from app.models.zone import Zone
+from app.pipeline.ai_config import AIConfigSnapshot, load_ai_config
 from app.pipeline.config_channel import watch_config
 from app.pipeline.evidence_buffer import (
     MIN_RETENTION_SECONDS,
@@ -65,6 +68,10 @@ from app.pipeline.gatekeeper.bouncer2_person import PersonDetector, build_person
 from app.pipeline.gatekeeper.cascade import Gatekeeper
 from app.pipeline.gatekeeper.metrics import BUCKET_MINUTES, GatekeeperCounters
 from app.pipeline.health import record_status
+from app.pipeline.reid.embedder import build_embedder
+from app.pipeline.reid.index import EmbeddingIndex
+from app.pipeline.reid.recorder import SightingRecorder, box_from
+from app.pipeline.shadow import record_alert as record_shadow_alert
 from app.pipeline.snapshots import (
     HEARTBEAT_INTERVAL,
     HEARTBEAT_KEY,
@@ -177,12 +184,28 @@ class CameraPipeline:
         person_detector: PersonDetector,
         binding: ZoneBinding,
         shadow_mode: bool = False,
+        recorder: SightingRecorder | None = None,
+        session_factory: Callable[[], AsyncSession] | None = None,
+        shadow_label: str | None = None,
     ) -> None:
         self.camera_id = camera.camera_id
         self.name = camera.name
         self._redis = redis
         self._binding = binding
         self._shadow = shadow_mode
+        #: Only used by the shadow path (FR-M10-07). The live path publishes to
+        #: Redis and lets the triage consumer own the write, which is why this
+        #: is `None` for every non-shadow worker and nothing else touches it.
+        self._session_factory = session_factory
+        #: Which candidate configuration this run represents. Two configs over
+        #: the same footage are comparable only if each alert says which raised
+        #: it — see migration 016.
+        self._shadow_label = shadow_label
+        #: M04's sighting recorder, or `None` where Re-ID is not configured.
+        #: Per camera, because the IoU tracker holds per-camera scene state —
+        #: boxes are in frame coordinates and two cameras' frames are not the
+        #: same space.
+        self._recorder = recorder
 
         self._reader = StreamReader(
             camera.camera_id, decrypt_url(camera.rtsp_url_encrypted), StreamConfig()
@@ -209,6 +232,16 @@ class CameraPipeline:
     def rebind(self, binding: ZoneBinding) -> None:
         """Adopt a reloaded zone set. Atomic — one reference assignment."""
         self._binding = binding
+
+    def retune(self, config: AIConfigSnapshot, *, frame_skip: int) -> None:
+        """Adopt reloaded AI configuration — FR-M13-05.
+
+        In place, so the camera keeps its background model and its place in the
+        frame-skip phase. `frame_skip` comes from the camera row rather than the
+        config table; see `app/models/ai_config.py` for why it is not
+        duplicated.
+        """
+        self._gatekeeper.retune(frame_skip=frame_skip, **config.gatekeeper)
 
     async def start(self) -> None:
         self._reader.start()
@@ -279,6 +312,20 @@ class CameraPipeline:
         if not result.people:
             return
 
+        # **Before the zone gate, and on every person the detector found.**
+        # A trail is drawn across the estate (FR-M04-04), so it needs sightings
+        # from cameras where nothing was raised — most of them, most of the
+        # time. Recording only what a zone rule fired on would leave a trail
+        # with holes exactly where somebody walked through unwatched ground,
+        # which is the shape of evidence FR-M04-06 exists to mark rather than
+        # to create.
+        if self._recorder is not None:
+            await self._recorder.observe(
+                frame.image,
+                [box_from(p.box, frame.image) for p in result.people],
+                at=captured_utc,
+            )
+
         zone_ids = self._binding.for_camera(self.camera_id)
         if not zone_ids:
             return
@@ -288,22 +335,64 @@ class CameraPipeline:
             if match is None:
                 continue
             if self._shadow:
-                # FR-M03-17: run everything, publish nothing. The counters
-                # still record the frame, flagged, so a candidate config can be
-                # compared against the live one on the same footage.
-                log.info(
-                    "[shadow] camera %s would raise Intrusion in zone %s",
-                    self.camera_id,
-                    match.zone_name,
-                )
+                # **FR-M10-07, not FR-M03-17.** This comment cited the Tier-2
+                # fallback requirement for three phases; FR-M03-17 is about
+                # publishing `UNCLASSIFIED` when Tier-2 times out and has
+                # nothing to do with suppressing alerts.
+                #
+                # Run everything, publish nothing, and **record it** — the log
+                # line alone was not enough. SC-9 is a *rate* (≤ 2 unverified
+                # alerts per camera per 8-hour shift), and a rate cannot be
+                # computed from log lines that rotate.
+                await self._record_shadow(match, at=captured_utc)
                 continue
-            await publish_zone_event(
-                self._redis,
-                camera_id=self.camera_id,
-                match=match,
-                detected_at=captured_utc,
-                bbox=person.box,
-            )
+            # **NFR-OBS-2 starts here.** This is "the originating frame
+            # batch": the id minted now is carried on the detection event, onto
+            # the incident the triage consumer creates from it, into the
+            # evidence request and out to the notification. Nothing generated
+            # one before — `correlation_id` was a column every layer carried
+            # faithfully and nobody ever filled in, so every chain began, and
+            # ended, as `None`.
+            with correlation_scope() as correlation_id:
+                log.info("camera %s: intrusion in zone %s", self.camera_id, match.zone_name)
+                await publish_zone_event(
+                    self._redis,
+                    camera_id=self.camera_id,
+                    match=match,
+                    detected_at=captured_utc,
+                    bbox=person.box,
+                    correlation_id=correlation_id,
+                )
+
+    async def _record_shadow(self, match, *, at: datetime) -> None:
+        """Write the candidate alert FR-M10-07 asks for.
+
+        Guarded like `_buffer_frame`: a shadow run is a measurement, and losing
+        the camera to a failed insert would cost the very footage it exists to
+        measure. A dropped row understates the alert rate slightly; a dead
+        camera loses the shift.
+        """
+        log.info(
+            "[shadow] camera %s would raise Intrusion in zone %s",
+            self.camera_id,
+            match.zone_name,
+        )
+        if self._session_factory is None:
+            return
+        try:
+            async with self._session_factory() as db:
+                await record_shadow_alert(
+                    db,
+                    camera_id=self.camera_id,
+                    zone_id=getattr(match, "zone_id", None),
+                    crime_class="Intrusion",
+                    source="ZONE_RULE",
+                    priority=getattr(match, "priority", None),
+                    detected_at=at,
+                    config_label=self._shadow_label,
+                )
+        except Exception:
+            log.exception("camera %s: could not record a shadow alert", self.camera_id)
 
     async def _buffer_frame(self, frame, at: datetime) -> None:
         """Sample this frame into the evidence ring, if it is due.
@@ -345,6 +434,9 @@ class PipelineRunner:
         self._shadow = shadow_mode
         self._pipelines: dict[uuid.UUID, CameraPipeline] = {}
         self._binding = ZoneBinding(engine=ZoneRuleEngine([]))
+        #: Last read of `ai_config`. Defaults until the first load, so a
+        #: camera started before the database is reachable still has numbers.
+        self._ai_config = AIConfigSnapshot.defaults()
         self._detector: PersonDetector | None = None
         self._tasks: list[asyncio.Task] = []
         self._evidence: EvidenceConsumer | None = None
@@ -369,13 +461,25 @@ class PipelineRunner:
     async def start(self) -> None:
         install_log_filter()
         self._detector = build_person_detector()
+        # **One embedder for the process, like the person detector.** An ONNX
+        # session is thread-safe for inference and holds the weights once;
+        # per-camera copies would multiply that by eight for nothing. `None`
+        # when no weights are installed, which is the normal state today — the
+        # recorder then runs its tracker and records nothing.
+        self._embedder = build_embedder()
 
         async with self._session_factory() as session:
             self._binding = await load_zones(session)
             cameras = await load_cameras(session)
+            # Read once at boot as well as on every change. Without this the
+            # cascade would run on `settings` defaults until somebody happened
+            # to edit the configuration, which is the D39 behaviour wearing a
+            # config table.
+            self._ai_config = await load_ai_config(session)
 
         for camera in cameras:
             await self._add(camera)
+            self._pipelines[camera.camera_id].retune(self._ai_config, frame_skip=camera.frame_skip)
         self._rebalance_buffers()
 
         log.info(
@@ -474,6 +578,15 @@ class PipelineRunner:
             camera,
             redis=self._redis,
             person_detector=self._detector,
+            session_factory=self._session_factory if self._shadow else None,
+            shadow_label=settings.SHADOW_CONFIG_LABEL or None,
+            recorder=SightingRecorder(
+                camera.camera_id,
+                embedder=self._embedder,
+                index=EmbeddingIndex(self._redis),
+                session_factory=self._session_factory,
+                interval_s=self._ai_config.reid_embedding_interval_seconds,
+            ),
             binding=self._binding,
             shadow_mode=self._shadow,
         )
@@ -491,6 +604,11 @@ class PipelineRunner:
                 await self.reload_zones()
             if topic in ("cameras", "pipeline"):
                 await self.reconcile_cameras()
+            # Last, and on both topics: `cameras` carries `frame_skip`, so a
+            # stride edit has to reach the cascade too, and reconciling first
+            # means a camera started by this very message is retuned as well.
+            if topic in ("pipeline", "cameras"):
+                await self.reload_ai_config()
 
         await watch_config(self._redis, on_change)
 
@@ -506,6 +624,38 @@ class PipelineRunner:
         for pipeline in self._pipelines.values():
             pipeline.rebind(self._binding)
         log.info("zones reloaded: %d armed", len(self._binding.engine))
+
+    async def reload_ai_config(self) -> None:
+        """Re-read `ai_config` and retune every running camera — FR-M13-05.
+
+        Re-read rather than take a payload, for the reason `config_channel`
+        gives: the message says only *what* changed, so a subscriber that missed
+        one still converges instead of holding a stale threshold forever.
+
+        **Retunes rather than rebuilds.** See `Gatekeeper.retune` — rebuilding
+        would reset every camera's background model, and a cold motion gate
+        passes every frame, so tightening a threshold would briefly do the
+        opposite of what was asked.
+        """
+        async with self._session_factory() as session:
+            self._ai_config = await load_ai_config(session)
+            # `.all()` first, and not `dict(result)`: a SQLAlchemy `Result`
+            # has a `.keys()` method, so `dict()` takes the *mapping* protocol
+            # and tries to subscript it — `'ChunkedIteratorResult' object is not
+            # subscriptable`, from a line that reads like it should work.
+            rows = (await session.execute(select(Camera.camera_id, Camera.frame_skip))).all()
+            strides = {camera_id: frame_skip for camera_id, frame_skip in rows}
+
+        for camera_id, pipeline in self._pipelines.items():
+            pipeline.retune(self._ai_config, frame_skip=strides.get(camera_id, 3))
+        log.info(
+            "AI config applied to %d camera(s): motion %.3f-%.3f, person %.2f, chaos %.3f",
+            len(self._pipelines),
+            self._ai_config.motion_min_ratio,
+            self._ai_config.motion_max_ratio,
+            self._ai_config.person_conf_threshold,
+            self._ai_config.chaos_threshold,
+        )
 
     async def reconcile_cameras(self) -> None:
         """Start pipelines for new cameras, stop them for removed ones.
@@ -694,8 +844,11 @@ def _encode_jpeg(image, quality: int = SNAPSHOT_QUALITY) -> bytes | None:
 
 async def main() -> None:
     """Entry point for the `pipeline` compose service."""
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    install_log_filter()
+    # NFR-OBS-1. `configure` installs the credential filter itself; the
+    # `install_log_filter()` in `start()` stays, because a caller that starts a
+    # runner without configuring logging — a test, a probe — must still not
+    # leak an RTSP password (FR-M02-05). `install` is idempotent.
+    configure_logging("pipeline")
 
     redis = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
     runner = PipelineRunner(redis, shadow_mode=settings.PIPELINE_SHADOW_MODE)

@@ -597,8 +597,8 @@ export interface components {
       gps_lat: number;
       /** Gps Lng */
       gps_lng: number;
-      /** Zone Id */
-      zone_id: string | null;
+      /** Area */
+      area: string | null;
       /** Frame Skip */
       frame_skip: number;
       status: components["schemas"]["CameraStatus"];

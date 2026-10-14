@@ -116,6 +116,20 @@ jobs:
         run: ruff format --check .
         working-directory: nigraan-backend
 
+      # **`scripts/` is a third place Python lives, and nothing linted it.**
+      # Found on 2026-09-20 while closing O-26: the backend job runs with
+      # `working-directory: nigraan-backend` and the AI job with `nigraan-ai`,
+      # so a directory beside both of them was covered by neither. It holds the
+      # test runner and the two weight-export scripts — including the one that
+      # decides whether the Re-ID model in a security product is trained or
+      # random. Run from the repository root against the backend's config,
+      # because these scripts are backend tooling and a third config would be a
+      # third thing to keep in step.
+      - name: Lint scripts
+        run: |
+          ruff check --config nigraan-backend/pyproject.toml scripts/
+          ruff format --check --config nigraan-backend/pyproject.toml scripts/
+
       - name: Test
         run: pytest
         working-directory: nigraan-backend
@@ -147,7 +161,21 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          pip install pytest
+          pip install pytest ruff
+        working-directory: nigraan-ai
+
+      # **This job ran pytest alone until 2026-09-19 (O-26).** The backend job
+      # has linted and format-checked since Phase 1; the package holding the
+      # evaluation harness — the code computing every accuracy number this
+      # project reports — had no enforcement at all. Its first run found three
+      # real errors, including an unused import that had sat there since the
+      # gatekeeper notebook was turned into a module.
+      - name: Lint
+        run: ruff check .
+        working-directory: nigraan-ai
+
+      - name: Format check
+        run: ruff format --check .
         working-directory: nigraan-ai
 
       - name: Test

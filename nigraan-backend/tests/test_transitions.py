@@ -433,6 +433,22 @@ def test_an_admin_may_reopen_but_may_not_verify(api, headers):
 
 @live
 def test_a_guard_may_not_reopen(api, headers):
+    """**404 since migration 019, and that is the better answer.**
+
+    This asserted 403 — the state machine refusing FIELD_GUARD the reopen
+    move. The incident is unassigned, so row-level security now hides it from
+    this guard and the lookup fails before the state machine is consulted.
+
+    The distinction is worth keeping straight: 403 says *"this exists and you
+    may not"*, which tells a guard that an incident id they guessed is real.
+    404 says nothing at all. The guard is refused either way; only the amount
+    they learn by being refused has changed.
+
+    A guard acting on an incident that **is** theirs still reaches the state
+    machine and still gets 403 for a move their role may not make — see
+    `test_a_guard_cannot_dismiss`, which uses the `dispatched` fixture and so
+    operates on a row the guard can see.
+    """
     inc = _create(api, headers, "HIGH")["incident_id"]
     api.post(
         f"/incidents/{inc}/transitions",
@@ -444,7 +460,9 @@ def test_a_guard_may_not_reopen(api, headers):
         json={"to": "PENDING_VERIFICATION", "notes": "let me back in"},
         headers=headers["guard"],
     )
-    assert r.status_code == 403
+    assert r.status_code == 404, (
+        "an unassigned incident must be invisible to a guard, not merely forbidden"
+    )
 
 
 @live

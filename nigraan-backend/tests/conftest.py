@@ -38,6 +38,39 @@ def _stack_up() -> bool:
 STACK_UP = _stack_up()
 
 
+def needs_stack(what: str = "Postgres and Redis") -> None:
+    """Skip the calling fixture or test when there is no running stack.
+
+    **Call this from the fixture that opens the connection, not from each
+    test.** Twenty-three files already guard their tests with a `live` marker;
+    the phase-5 files did not, and every one of them passed inside the stack
+    because the stack is where they were written and run. CI has no Postgres
+    and no Redis, so the first time they met it — once a missing `greenlet`
+    stopped masking them — **46 tests** produced 51 failure reports, erroring
+    at setup or failing in the body with `Connect call failed ('127.0.0.1',
+    5432)`.
+
+    Placing it in the root fixture covers both shapes at once. `camera_id` and
+    `window` query during setup and *error*; tests that take only the lazy
+    `session_factory` or `index` connect inside the body and *fail*. Both
+    depend on the root, so one call there skips every dependent — and the
+    pure-logic tests in the same files, which take none of these fixtures,
+    keep running in CI as they should.
+    """
+    if not STACK_UP:
+        pytest.skip(f"needs {what}; there is no running stack (CI has none)")
+
+
+@pytest.fixture
+def requires_stack() -> None:
+    """Take this in any fixture that opens a Postgres or Redis connection.
+
+    A fixture rather than an import, so a root fixture opts in by naming it as
+    a parameter and every fixture and test downstream inherits the skip.
+    """
+    needs_stack()
+
+
 @pytest.fixture(autouse=True)
 def _fresh_ip_budget():
     """Give each test the full per-IP allowance it would have in isolation."""

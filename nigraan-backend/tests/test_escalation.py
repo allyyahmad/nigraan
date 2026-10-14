@@ -83,6 +83,16 @@ def test_the_beat_schedule_registers_both_sweeps():
         # FR-M06-10, task 4.10 — sends what is owed and replays what a
         # partition left behind, within the 60 s the requirement allows.
         "nigraan.drain_notifications",
+        # FR-M12-04, task 6.2 — the overnight briefing, generated once at the
+        # shift boundary so every operator reads the same handover.
+        "nigraan.generate_shift_briefing",
+        # FR-M13-08, task 6.7 — the nightly dump, config export and evidence
+        # mirror, scheduled after the retention purge so a backup never carries
+        # off originals the purge has just destroyed.
+        "nigraan.nightly_backup",
+        # FR-M10-09, task 5.11 — the active-learning export, scheduled before
+        # the backup so a training set is never a day behind the estate.
+        "nigraan.build_active_learning_export",
     }
 
 

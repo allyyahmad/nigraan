@@ -6,6 +6,8 @@ invisible to migrations — it will not be created, and autogenerate will happil
 propose dropping its table if one already exists.
 """
 
+from app.models.ai_config import AIConfig
+from app.models.assistant import AssistantQuery
 from app.models.camera import Camera, CameraStatus
 from app.models.coverage import CoverageGap, GapCause
 from app.models.evidence import EvidenceRecord
@@ -22,10 +24,17 @@ from app.models.incident import (
 from app.models.metrics import GatekeeperMetric, GatekeeperStage, MissedDetection
 from app.models.notification import Notification, NotificationChannel, NotificationStatus
 from app.models.panic import PanicAlert, PanicSource
+from app.models.person import Person, PersonSighting
+from app.models.shadow import ShadowAlert
 from app.models.user import AuditLog, Language, User, UserRole
 from app.models.zone import Zone
 
 __all__ = [
+    "ShadowAlert",
+    "Person",
+    "PersonSighting",
+    "AIConfig",
+    "AssistantQuery",
     "User",
     "UserRole",
     "AuditLog",

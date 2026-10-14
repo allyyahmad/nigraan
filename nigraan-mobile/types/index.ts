@@ -96,7 +96,12 @@ export interface Camera {
   name: string;
   gps_lat: number;
   gps_lng: number;
-  zone_id?: string;
+  /**
+   * The estate area this camera watches — free text since migration 018 (D36),
+   * where it was a `zone_id` foreign key that meant something else: a polygon
+   * belongs to one camera's frame, an area is shared by the cameras watching it.
+   */
+  area?: string;
   /** Ingest the camera's low-res sub-stream profile where available (FR-M02-01). */
   prefer_substream: boolean;
   frame_skip: number;

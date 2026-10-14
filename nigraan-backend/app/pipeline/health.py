@@ -172,7 +172,14 @@ async def _raise_camera_offline(redis: aioredis.Redis, camera: Camera, at: datet
         confidence=0.0,
         weapon_signal=False,
         detection_time=at,
-        zone_id=camera.zone_id,
+        # **No zone id, deliberately — D36.** This used to pass
+        # `cameras.zone_id`, which named the estate area the camera watches and
+        # not a polygon in its frame; FR-M02-04a then read an arming schedule
+        # off the wrong row. The triage consumer resolves the covering zones
+        # itself, from `zones.camera_id`, and considers all of them. A camera
+        # going dark is a fact about the camera, and this process has no
+        # business guessing which of its polygons to name.
+        zone_id=None,
         contributing_sources=[IncidentSource.SYSTEM.value],
         modality="camera_health",
     )

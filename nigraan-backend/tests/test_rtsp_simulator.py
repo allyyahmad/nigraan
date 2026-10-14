@@ -190,6 +190,22 @@ def test_a_stream_can_actually_be_decoded():
     assert frames >= 15, f"only {frames} frames decoded from cam-01"
 
 
+#: The quiet camera these two tests measure against.
+#:
+#: **`cam-04`, and it used to be `cam-02`.** Any camera with a clip at
+#: `rtsp/fixtures/<camera>.mp4` serves that clip instead of the synthetic scene,
+#: and `cam-02` acquired one: `_probe_blur.py` needs a real face on it to prove
+#: FR-M05-03 blurs anything. Real footage of a person is *busy* — measured at
+#: 7.88 against 1.21 for a quiet synthetic camera — so the "quiet" reference
+#: silently became a busy one and `busy > quiet * 2` started failing on any
+#: machine that had run the blur probe.
+#:
+#: The failure was intermittent rather than flat, which is worse: the two
+#: streams are sampled at different offsets, so it passed about one run in four
+#: and read as flakiness. `cam-04` has no fixture role in any probe or test.
+QUIET_CAMERA = "cam-04"
+
+
 @live
 def test_a_busy_camera_is_separable_from_a_quiet_one():
     """**The one that would have caught the static-frame bug.**
@@ -198,10 +214,12 @@ def test_a_busy_camera_is_separable_from_a_quiet_one():
     exercises nothing, and it looks exactly like a working one.
     """
     busy, _ = _motion("cam-01")
-    quiet, _ = _motion("cam-02")
+    quiet, _ = _motion(QUIET_CAMERA)
     assert busy > quiet * 2, (
-        f"cam-01 ({busy:.2f}) is not clearly busier than cam-02 ({quiet:.2f}) — "
-        "the fixture set does not exercise motion detection"
+        f"cam-01 ({busy:.2f}) is not clearly busier than {QUIET_CAMERA} ({quiet:.2f}) — "
+        "the fixture set does not exercise motion detection. Check whether "
+        f"rtsp/fixtures/{QUIET_CAMERA}.mp4 exists: a clip there overrides the "
+        "synthetic quiet scene, and real footage of a person is not quiet"
     )
 
 
@@ -209,7 +227,7 @@ def test_a_busy_camera_is_separable_from_a_quiet_one():
 def test_a_quiet_camera_still_is_not_perfectly_still():
     """A mathematically perfect still frame flatters any motion detector; real
     sensors have noise and so should the fixture."""
-    quiet, _ = _motion("cam-02")
+    quiet, _ = _motion(QUIET_CAMERA)
     assert quiet > 0.0
 
 

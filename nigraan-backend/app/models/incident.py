@@ -179,6 +179,22 @@ class Incident(Base):
         nullable=True,
     )
 
+    #: The ERD's `INCIDENT }|..|| PERSON : "may link"` — M04, migration 015.
+    #:
+    #: **Set by a deliberate, audited action and by nothing else.** Linking an
+    #: incident to an identity is an assertion about a person, so the trail
+    #: endpoints are read-only and no automatic path writes this. Today it is
+    #: null on every row; FR-M12-03's `trail_summary` reads it and says nothing
+    #: about movement until somebody has made the claim.
+    #:
+    #: `SET NULL` rather than `CASCADE`: FR-M04-09 purges identities after 90
+    #: days, and that must not delete the incidents they were linked to.
+    person_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("persons.person_id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
     detection_time: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, index=True
     )

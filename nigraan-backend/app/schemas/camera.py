@@ -11,7 +11,10 @@ class CameraOut(BaseModel):
     name: str
     gps_lat: float
     gps_lng: float
-    zone_id: uuid.UUID | None
+    #: The estate area this camera watches — free text since D36, where it was
+    #: a foreign key into `zones` that meant something else. The operator
+    #: surface rendered that id as a truncated UUID; a name is what it was for.
+    area: str | None
     frame_skip: int
     status: CameraStatus
     last_heartbeat: datetime | None
@@ -27,6 +30,6 @@ class CameraCreate(BaseModel):
     rtsp_url_encrypted: str
     gps_lat: float
     gps_lng: float
-    zone_id: uuid.UUID | None = None
+    area: str | None = None
     frame_skip: int = 3
     prefer_substream: bool = False

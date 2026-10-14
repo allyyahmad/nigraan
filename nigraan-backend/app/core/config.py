@@ -221,6 +221,48 @@ class Settings(BaseSettings):
     # 13.9 ms at 320, which is 9.6 s against 2.8 s for one 201-frame clip —
     # and FR-M05-06's whole budget is 10 s, encoding included.
     FACE_DETECT_WIDTH: int = 320
+
+    # ── M04 Re-ID (task 5.10) ────────────────────────────────────────────────
+    #
+    # **Still empty after O-25 exported the weights, and this is the finding.**
+    # `make weights` now produces `osnet_x0_25.onnx` and it loads, runs and
+    # discriminates. It is *not* enabled, because the threshold below does not
+    # fit the embedding it produces — and a trail drawn at the wrong threshold
+    # links residents who have never met, which is the exact harm
+    # `embedder/build_embedder` refuses a stub to avoid. Inert is worse than
+    # working; **wrong is worse than inert.**
+    #
+    # Measured through `OSNetEmbedder` on the exported 512-D graph, synthetic
+    # garment-colour crops:
+    #
+    #     same subject, different noise   0.9686 - 0.9854
+    #     different subjects              0.7116 - 0.8560
+    #
+    # There is real separation — margin **+0.1125** — so the model works. But
+    # `REID_SIMILARITY_THRESHOLD` is **0.75**, which falls *inside* the
+    # unrelated band: **7 of 10 unrelated pairs clear it.** That is worse than
+    # a threshold that is simply too low, because it rejects some strangers
+    # and accepts most, so the wrong links look selective rather than uniform.
+    #
+    # The width is 512 where FR-M04-01 says 128 — a recorded deviation, taken
+    # at 3.56 on a measurement: at torch level the 128-D variant scored a
+    # margin of +0.0338 against 512-D's +0.0917, because reaching 128 means
+    # dropping the `fc` BatchNorm that centres the features. See
+    # `models/README.md` and `EMBEDDING_DIM`.
+    #
+    # Set this once a threshold has been calibrated against real person crops
+    # — which is FR-M04-08's accuracy report, and is what O-25 now waits on.
+    # Synthetic colour patches are enough to show the distribution is
+    # concentrated and not enough to choose a production number.
+    REID_MODEL_PATH: str = ""
+    #: FR-M04-04's default cosine floor for calling two sightings the same
+    #: person. Deliberately high: a missed link loses a trail segment, a wrong
+    #: one puts an innocent person at an incident.
+    REID_SIMILARITY_THRESHOLD: float = 0.75
+    #: FR-M04-04's lookback for a trail.
+    REID_TRAIL_MINUTES: int = 30
+    #: FR-M04-06: a gap longer than this is a blind spot rather than a walk.
+    REID_BLIND_SPOT_MINUTES: int = 2
     # Well below YuNet's usual 0.6. FR-M05-03 asks for "a conservative
     # threshold that prefers over-blurring": a false positive is a smudge on a
     # wall, a false negative is a bystander's face handed to everyone who can
@@ -232,6 +274,70 @@ class Settings(BaseSettings):
     # FR-M05-03's floor, in pixels. The applied sigma scales with the face and
     # never drops below this.
     FACE_BLUR_SIGMA: float = 30.0
+
+    # M12. Above this an assistant query is logged as slow — risk R15 is that
+    # the assistant competes with the detection pipeline for CPU, and "it felt
+    # slow" is not a number anybody can act on.
+    ASSISTANT_SLOW_MS: int = 1500
+    # FR-M12-12/13, D21. **Whether a cloud model exists is separate from
+    # whether it may be used.** Empty means none is configured, which is the
+    # shipped state; `ai_config.cloud_generation_enabled` is the permission, and
+    # both are required before a word about an incident leaves the site.
+    ASSISTANT_CLOUD_ENDPOINT: str = ""
+    # FR-M12-05, task 6.3. A ~3B Q4 GGUF, ~2 GB. Absent by default: the model is
+    # not in the repository and `build_narrator` degrades to the rule-based
+    # narrator rather than failing, announcing which it chose.
+    ASSISTANT_MODEL_PATH: str = "/srv/models/assistant-3b-q4.gguf"
+    ASSISTANT_MODEL_CONTEXT: int = 4096
+    # **Fewer threads than the host has, on purpose.** R15: the local model
+    # competes with the detection pipeline, and a model given every core makes
+    # eight cameras stutter while it writes a paragraph nobody is waiting on.
+    ASSISTANT_MODEL_THREADS: int = 2
+    ASSISTANT_MODEL_MAX_TOKENS: int = 512
+
+    # ── Backup — FR-M13-08/08a, task 6.7 ──────────────────────────────────
+    #: The **secondary disk**. A named volume in compose; a different physical
+    #: disk in a real deployment, which is the whole point — a backup on the
+    #: drive that fails with the database is not a backup.
+    # ── M10's active-learning export (task 5.11, FR-M10-09b) ────────────────
+    #
+    # A separate root from `/backups` on purpose: the backup is the estate's
+    # record and the export is a training set, they expire on different clocks
+    # (180 days against 7 daily + 4 weekly), and one filling up must not take
+    # the other with it.
+    EXPORT_ROOT: str = "/exports"
+
+    # ── M10 shadow mode (task 5.8, FR-M10-07) ────────────────────────────────
+    #
+    # Names the configuration a shadow run represents, so two candidate configs
+    # over the same footage can be told apart in `shadow_alerts`. Empty means
+    # unlabelled, which is fine for a single run and useless for a comparison.
+    SHADOW_CONFIG_LABEL: str = ""
+
+    # ── Database roles (migration 017) ───────────────────────────────────────
+    #
+    # `DATABASE_URL` is `nigraan_app`: DML, no DDL, no superuser, no BYPASSRLS,
+    # and no UPDATE or DELETE on `audit_logs`. That constraint is what makes
+    # FR-M01-02's RLS and NFR-SEC-11's append-only audit real rather than
+    # decorative — a superuser bypasses both, which was measured before this
+    # was built.
+    #
+    # Alembic connects as the owner instead; a role that can create and drop
+    # tables is a role RLS cannot constrain. **`pg_dump` uses it too**: a
+    # constrained role does not fail on a table it cannot read, it silently
+    # omits it — and a backup missing tables still looks like a backup.
+    OWNER_DATABASE_URL: str = ""
+    # FR-M12-06 — the assistant's `GRANT SELECT`-only role. Empty means the
+    # assistant falls back to the application role, which is the state before
+    # this setting existed and should be flagged rather than assumed safe.
+    READONLY_DATABASE_URL: str = ""
+    BACKUP_ROOT: str = "/backups"
+    #: FR-M13-08a. **On by default**, because the requirement's own drill clause
+    #: — *"verify that a restored incident can still play its clip"* — cannot be
+    #: satisfied without it. Turning it off is the requirement's other branch
+    #: and is logged loudly every night.
+    BACKUP_EVIDENCE: bool = True
+    BACKUP_TIMEOUT_SECONDS: int = 900
 
     MINIO_ENDPOINT: str = "localhost:9000"
     # **The address a pre-signed URL is signed for, which is not the address the

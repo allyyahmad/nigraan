@@ -252,5 +252,15 @@ class ObjectStore:
             self.bucket, key, expires=expires or timedelta(seconds=settings.EVIDENCE_URL_TTL)
         )
 
+    def list_all(self):
+        """Every object in the bucket, as MinIO's own listing objects.
+
+        Added for FR-M13-08a's nightly evidence mirror. Recursive and
+        unfiltered: a backup that walked only the public prefix would restore
+        the blurred copies and lose the originals an audited unmask exists to
+        reach, which is the half a reviewer would ask for.
+        """
+        return self._client.list_objects(self.bucket, recursive=True)
+
     def remove(self, key: str) -> None:
         self._client.remove_object(self.bucket, key)

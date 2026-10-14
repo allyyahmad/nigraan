@@ -34,6 +34,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.logging import correlation_scope
 from app.db.session import SessionLocal
 from app.evidence.extractor import ExtractionResult, extract, persist
 from app.evidence.faces import FaceBlurrer, build_face_blurrer
@@ -255,6 +256,14 @@ class EvidenceConsumer:
             await self._ack(message_id)
             return
 
+        # **NFR-OBS-2's evidence hop.** Everything below — the wait, the cut,
+        # the blur, the two uploads and the row — now logs under the id of the
+        # frame batch that caused the incident, in a different process from the
+        # one that minted it.
+        with correlation_scope(request.correlation_id):
+            await self._extract(request, message_id)
+
+    async def _extract(self, request: ExtractionRequest, message_id: str) -> None:
         try:
             await self._wait_for(request)
 
