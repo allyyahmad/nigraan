@@ -22,7 +22,7 @@ NOW = datetime(2026, 9, 17, 10, 0, tzinfo=timezone.utc)
 
 
 @pytest.fixture
-async def redis_client():
+async def redis_client(requires_stack):
     import redis.asyncio as aioredis
 
     from app.core.config import settings

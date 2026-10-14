@@ -49,7 +49,7 @@ def frame(height: int = 480, width: int = 640) -> np.ndarray:
 
 
 @pytest.fixture
-async def redis_client():
+async def redis_client(requires_stack):
     import redis.asyncio as aioredis
 
     from app.core.config import settings
@@ -62,7 +62,7 @@ async def redis_client():
 
 
 @pytest.fixture
-def session_factory():
+def session_factory(requires_stack):
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
     from sqlalchemy.pool import NullPool
 

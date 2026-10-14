@@ -33,7 +33,7 @@ SOURCE = pathlib.Path("app/export/service.py")
 
 
 @pytest.fixture
-def session_factory():
+def session_factory(requires_stack):
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
     from sqlalchemy.pool import NullPool
 

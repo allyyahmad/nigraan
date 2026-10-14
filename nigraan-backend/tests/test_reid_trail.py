@@ -208,7 +208,7 @@ def test_the_summary_mentions_gaps_when_there_are_any():
 
 
 @pytest.fixture
-async def index():
+async def index(requires_stack):
     """Its own Redis client, not the app's — and it cleans up after itself.
 
     `get_redis()` returns a singleton initialised by the API's lifespan hook,
