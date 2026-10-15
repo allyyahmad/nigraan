@@ -26,7 +26,7 @@ publishes the Postgres and Redis ports, so the two can be combined.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
+pip install -r requirements.lock && pip install --no-deps -e .
 
 alembic upgrade head
 uvicorn app.main:app --reload            # http://localhost:8000
@@ -34,14 +34,24 @@ uvicorn app.main:app --reload            # http://localhost:8000
 pytest                                    # tests/
 ```
 
-> **`pip install -e ".[dev]"`, not `pip install -r requirements.txt`.**
-> `pyproject.toml` is the single source of dependency truth — it is what CI
-> installs, what the `Dockerfile` installs, and the only one of the two that
-> separates dev tooling from runtime dependencies. `requirements.txt` still
-> exists and duplicates the same list by hand, which means it can drift into
-> disagreeing with the versions everything else resolves. It should either be
-> reduced to a one-line `-e .[dev]` pointer or deleted; it is left alone for now
-> because it may be wired into someone's workflow.
+> **Install the lock, not the ranges.** `pyproject.toml` declares version
+> *ranges*; `requirements.lock` pins the *exact* versions, and CI and the
+> `Dockerfile` both install the pins (O-28). Before the lock, every install
+> took whatever was newest that day: CI met SQLAlchemy 2.1 the week it
+> shipped while the stack's images, built weeks apart, sat on three different
+> 2.0 releases — same code, different libraries, different results.
+>
+> **Changing a dependency:** edit `pyproject.toml`, then run `make lock` from
+> the repository root and commit both files together. `make lock` keeps every
+> existing pin and only resolves what is new; upgrade on purpose with
+> `make lock UPGRADE="--upgrade-package <name>"` (or `UPGRADE=--upgrade` for
+> everything), then run the full suite against the result.
+> `tests/test_dependency_lock.py` fails CI if the two files disagree.
+>
+> `requirements.txt` still exists and duplicates the ranges by hand, so it can
+> drift from both; nothing installs from it. It should be deleted or reduced
+> to a pointer, and is left alone only because it may be wired into someone's
+> workflow.
 
 ### The container image
 

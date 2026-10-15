@@ -29,7 +29,7 @@ COMPOSE := docker compose
 
 .DEFAULT_GOAL := help
 
-.PHONY: help demo up down stop restart ps logs migrate downgrade revision \
+.PHONY: help lock demo up down stop restart ps logs migrate downgrade revision \
         keys seed reseed unlock locked test lint shell psql redis ping urls clean nuke
 
 # ── Everyday ──────────────────────────────────────────────────────────────────
@@ -113,6 +113,21 @@ weights:
 	docker run --rm -v "$(CURDIR)/models:/out" -v "$(CURDIR)/scripts:/scripts:ro" python:3.11-slim sh /scripts/export_reid_weights.sh
 	@echo
 	@echo "Compare the checksums above against models/README.md before trusting the files."
+
+# **Refresh the backend's lock file (O-28).** Resolved inside python:3.11-slim,
+# not on the host: the pins must be the ones Linux and Python 3.11 resolve,
+# because that is what CI and the image install. Existing pins are kept unless
+# a package is named for upgrade, so adding one dependency does not drag every
+# other version forward with it:
+#
+#     make lock                                       # add new deps, keep the rest
+#     make lock UPGRADE="--upgrade-package fastapi"
+#     make lock UPGRADE=--upgrade                     # a deliberate full upgrade
+#
+# Run the full suite against the result before committing it — upgrading on
+# purpose, with the suite run against it, is the whole point.
+lock:
+	docker run --rm -v "$(CURDIR)/nigraan-backend:/src" -w /src python:3.11-slim sh -c "pip install -q pip-tools && pip-compile --quiet --extra=dev --extra=pipeline --strip-extras --output-file=requirements.lock $(UPGRADE) pyproject.toml"
 
 restart:
 	$(COMPOSE) restart api worker triage beat pipeline
