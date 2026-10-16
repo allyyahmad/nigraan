@@ -1,9 +1,9 @@
 # Nigraan Design System
 
-> **Version:** 1.1 (F0, task 6.0a)
+> **Version:** 1.2 (F0, task 6.0a)
 > **Date:** 2026-10-16
-> **Status:** awaiting sign-off on the specimen. Colour, sound and voice are
-> settled; the typeface is under review (§6).
+> **Status:** awaiting final sign-off on the specimen. Colour, type, sound and
+> voice were approved on review.
 > **Values live in:** `nigraan-frontend/src/design-system/tokens.css`. This
 > document records *why* they are what they are.
 
@@ -51,7 +51,7 @@ exists for the manager's office and for print (FR-M08-06, FR-M09-04).
 - **Never by one channel alone** (NFR-USA-6). Every state is a shape, a word and
   a weight as well as a colour.
 - **Dense but legible.** Tabular figures wherever numbers are compared;
-  monospace only for machine data such as IDs and coordinates.
+  monospace only for machine data: IDs, coordinates and the video timestamp.
 - **Works with the internet link down** (NFR-PART-1). Fonts, icons and sounds
   ship with the app; nothing loads from a CDN.
 
@@ -187,21 +187,43 @@ tile shows *which camera*.
 
 ## 6. Typography
 
-> **Under review (2026-10-16).** The faces below are what the specimen ships.
-> A side-by-side comparison in the real queue layout found Archivo reads as a
-> generic grotesque at interface sizes, and IBM Plex Mono is the stock
-> "technical" pairing. **Atkinson Hyperlegible Next with Atkinson Hyperlegible
-> Mono** is proposed instead and awaits sign-off. The Urdu faces stay.
-
-All faces are OFL-licensed and self-hosted through `@fontsource`, which ships
-per-script subsets, so a page fetches only the ranges it uses.
+All faces are OFL-licensed and self-hosted through `@fontsource` (5.3.0),
+which ships per-script subsets, so a page fetches only the ranges it uses.
 
 | Face | Role | Why |
 |---|---|---|
-| **Archivo** (variable: weight and width) | the interface | signage heritage; the width axis gives a condensed cut for dense tables |
-| **IBM Plex Mono** | IDs, timestamps, confidence, coordinates | distinct 0/O and 1/l; tabular by construction |
+| **Atkinson Hyperlegible Next** (variable, 200 to 800) | the interface | drawn by the Braille Institute so characters cannot be confused |
+| **Atkinson Hyperlegible Mono** | IDs, coordinates, the video timestamp | the same design in fixed width, for machine data only |
 | **Noto Nastaliq Urdu** | Urdu prose: briefings, narration, the guard app | Nastaliq is the script Urdu readers expect; Naskh reads as Arabic |
 | **Noto Sans Arabic** | short Urdu labels and buttons | Nastaliq's height breaks dense layouts |
+
+**Why Atkinson Hyperlegible.** An operator twelve hours into a night shift
+reads with tired eyes, and a camera ID read wrong sends a guard to the wrong
+gate. Atkinson was designed for readers with low vision: I, l and 1 are
+distinct, and zero is slashed, so `cam-01` and `cam-0l` cannot be confused. It
+keeps the queue as compact as a condensed face would, without squeezing the
+letters, and its mono companion means one family carries both text and data.
+Tabular figures were checked in the browser before choosing it.
+
+**What it replaced, and what else was tried.** The four candidates were
+rendered side by side in the real queue layout, with the same rows, IDs and
+lookalike characters:
+
+| Candidate | Verdict |
+|---|---|
+| Archivo + IBM Plex Mono (first choice) | reads as a generic grotesque at 13 to 14px; Plex Mono is the stock "technical" pairing of generated designs; the condensed cut looked squeezed |
+| B612 + B612 Mono (Airbus cockpit displays) | the best story, but only two weights, a wide set that costs density, and odd spacing around punctuation in the mono ("03: 14: 29") |
+| Overpass + Overpass Mono (road-sign heritage) | I, l and 1 nearly identical; fails the test that matters most |
+| **Atkinson Hyperlegible Next + Mono** | **chosen** |
+
+**Monospace is for machine data only.** IDs, coordinates and the timestamp
+burned over video. Elapsed times, confidence, counts and ratios use the
+interface face with tabular figures. Monospace everywhere is the look of a
+developer tool, and an operator console is not one.
+
+**The slashed zero appears everywhere,** including in times such as 03:02.
+That is deliberate: in a console where times, IDs and camera numbers carry the
+meaning, a zero that cannot be read as O is worth the unfamiliar look.
 
 **Type roles** (Tailwind `text-*`):
 
@@ -217,6 +239,8 @@ per-script subsets, so a page fetches only the ranges it uses.
 
 - **Tabular figures** wherever numbers line up in a column: elapsed times,
   confidence, counts.
+- **Requirement IDs never break** across lines at their hyphens (`FR-M07-05`
+  stays whole).
 - **Urdu:** `.urdu-prose` sets Nastaliq at line height 2.2 (it needs roughly
   twice Latin's, or the stacked letters collide), right to left. `.urdu-ui`
   sets Noto Sans Arabic at 1.6 for labels. The specimen renders the
@@ -254,9 +278,9 @@ before the operator looks.
 
 | Cue | When | Sound | Plays |
 |---|---|---|---|
-| `critical` | a CRITICAL arrives | **wailing siren**: one slow rise and fall, 620 to 1240 Hz, every 1.8 s | until Acknowledge or Recall |
-| `high` | a HIGH arrives | **two-tone chime**: high then low (880, 660 Hz), twice, bell-like | once, with the banner |
-| `escalation` | an alert has waited 60 s (FR-M06-04) | **yelping siren**: the same voice, four sweeps a second | once per escalation; F2 sets the repeat |
+| `critical` | a CRITICAL arrives | **wailing siren**: one slow rise and fall over 1.7 s, then a 1.5 s rest | until Acknowledge or Recall, growing if ignored |
+| `high` | a HIGH arrives | **two-tone chime**: high then low (660, 495 Hz), twice, bell-like | once, with the banner |
+| `escalation` | an alert has waited 60 s (FR-M06-04) | **yelping siren**: the same voice, six sweeps in 1.6 s | once per escalation; F2 sets the repeat |
 
 Why this shape:
 
@@ -271,9 +295,28 @@ Why this shape:
 - **The chime is struck, not beeped.** A sine with a quieter inharmonic partial
   and an exponential decay, so it reads as a bell and is never mistaken for
   the siren family.
-- **Both sirens sit 5 dB above the chime.** Rendered offline and measured: the
-  sirens at −20 dB RMS (peak 0.21), the chime at −25 dB (peak 0.26), with no
-  clipping.
+- **Urgent without being grating.** The first version was judged right in
+  pattern and too loud to live with over a shift. Most of what makes an alarm
+  unpleasant is energy at 2 to 4 kHz, where hearing is most sensitive, so the
+  siren voice is a triangle wave low-passed at 1.8 kHz rather than a sawtooth,
+  sweeping between 560 and 1000 Hz rather than 620 and 1240.
+- **A CRITICAL starts soft and grows only if ignored.** The first wail plays
+  6 dB down, and each repeat rises about 2 dB, reaching full on the fourth
+  (about ten seconds). An operator who acknowledges at once hears one soft
+  wail; one who does not hears it grow. The rest between wails keeps it from
+  becoming a drone.
+
+Measured by rendering each cue offline (RMS over the sound; "harshness" is the
+energy above 2 kHz):
+
+| Cue | Loudness, first version → now | Harshness, first version → now |
+|---|---|---|
+| CRITICAL, first wail | −20.2 → **−28.4 dB** | −26.8 → **−38.8 dB** |
+| CRITICAL, after ~10 s ignored | −20.2 → −22.4 dB | −26.8 → −38.8 dB |
+| HIGH chime | −25.5 → **−30.3 dB** | −39.9 → **−50.4 dB** |
+| Unattended alert | −20.2 → −22.5 dB | −26.1 → **−39.2 dB** |
+
+No cue peaks above 0.14, so nothing clips.
 
 Synthesised with Web Audio rather than shipped as files: nothing to fetch, so
 the cues work with the internet down, and tuning one is a reviewed code change.
@@ -287,6 +330,10 @@ levels above were measured. The specimen has a button for each.
   is already signed in does not, and the first CRITICAL afterwards would be
   silent. F2 must show when sound is not armed and arm it on the operator's
   first interaction.
+- **A volume setting with a floor.** FR-M07-15 allows an operator setting for
+  alert sound. The chime can be turned off; CRITICAL and the escalation siren
+  can be turned down but never off, because NFR-PART-4 makes the siren the
+  redundant channel.
 - **A conflict in the SRS.** FR-M07-03 gives HIGH a chime; NFR-PART-4 says a
   siren fires "for HIGH alerts". The cues above read NFR-PART-4 as covering
   every HIGH that goes unanswered: the chime plays on arrival, and if the alert
@@ -339,7 +386,7 @@ these rather than restyling the old primitives.
 | `CriticalAlertDialog` | the one blocking surface: Radix `AlertDialog`, focus trapped, Escape and outside clicks ignored, Acknowledge focused (key A), Recall (key R) |
 | `Banner` | partition (announced politely); unassignable, notification failed and HIGH (announced at once); a 3px leading bar in the state colour |
 | `Button` | three weights, no colour; Verify and Dismiss share a weight (FR-M07-05) |
-| `Kbd` | shortcut hints on the buttons that have them |
+| `Kbd` | shortcut hints on the buttons that have them, as 18px key caps; Windows key names (Ctrl), since guard-room PCs run Windows |
 | `StateBlock` | empty, loading, error, stale, offline, built once |
 
 The specimen's data is the real `IncidentOut` shape with the seeded estate's
@@ -366,6 +413,9 @@ a camera going offline, a stale unclassified event, and a LOW.
   an em or en dash in any string, template or JSX text. A dash planted in the
   specimen's heading turned it red, naming the file and line. F1 widens it to
   all of `src`.
+- **`sound.test.ts`** (3 tests): a looping CRITICAL starts at half amplitude,
+  rises to full on the fourth wail, and never exceeds full however long it is
+  ignored.
 - **`primitives.test.tsx`** (14 tests): every badge has a label and an icon, the
   icons differ per priority, only CRITICAL is filled; the row prints the source
   instead of 0% and names its flags; the CRITICAL dialog is an `alertdialog`
@@ -415,3 +465,5 @@ a camera going offline, a stale unclassified event, and a LOW.
 | Reduced motion applies to every element | first written scoped to `[data-theme]`, which would have skipped the app |
 | Sounds remapped (1.1) | CRITICAL had a beep pattern while the unattended alert had the most siren-like sound; now the siren family means act now and the chime means look |
 | No dashes in interface text (1.1) | the user's review: dashes read as generated copy; enforced by `copy.test.ts` |
+| Atkinson Hyperlegible replaces Archivo and IBM Plex Mono (1.2) | the user's review: the first pair read as generic; Atkinson won a side-by-side test on lookalike characters (§6) |
+| Sounds softened (1.2) | the user's review: right pattern, too loud; harshness down 10 to 13 dB, CRITICAL starts 6 dB down (§9) |

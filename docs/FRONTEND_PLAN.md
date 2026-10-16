@@ -1,11 +1,10 @@
 # Nigraan — Frontend Plan (task 6.0)
 
-> **Version:** 1.3
+> **Version:** 1.4
 > **Date:** 2026-10-16
 > **Branch:** `feat/fe-restructure`
-> **Status:** F0 built, **awaiting sign-off on the specimen** (`/design`). Colour
-> approved on review 2026-10-16; sound and voice revised the same day; the
-> typeface is under review (`DESIGN_SYSTEM.md` §6).
+> **Status:** F0 built, **awaiting final sign-off on the specimen** (`/design`).
+> Colour, type, sound and voice approved on review 2026-10-16.
 
 This is the single record for the frontend restructure. `IMPLEMENTATION_PLAN.md`
 tracks 6.0 as ten one-line rows (6.0a–6.0j, one per phase below); everything
@@ -84,8 +83,8 @@ on mobile **and in assistant output, including the assistant panel on the web**.
   graphite rather than navy. Main text at roughly 14:1 — past AAA and
   deliberately below the 21:1 of white on black, which glares over a shift.
 - **Density with hierarchy.** Up to 16 tiles and a queue on one screen.
-  Tabular numerals wherever data lives, a condensed width for queues and tables,
-  monospace for IDs, timestamps and coordinates.
+  Tabular figures wherever data lives; monospace only for IDs, coordinates
+  and the timestamp over video.
 - **Works with the internet link down** (NFR-PART-1). Fonts, icons and map
   tiles are served by the edge server; nothing loads from a CDN.
 
@@ -129,10 +128,15 @@ body text, 3.0 for large text and UI shapes, 7.0 for AAA.
 
 ### 3.3 Typography (all OFL, self-hosted)
 
-- **Archivo** (variable; weight and **width** axes) for the interface —
-  condensed in dense tables and the queue, normal elsewhere. Industrial,
-  signage heritage rather than startup-generic.
-- **IBM Plex Mono** for IDs, timestamps, confidence values and coordinates.
+- **Atkinson Hyperlegible Next** (variable, weights 200 to 800) for the
+  interface. Drawn by the Braille Institute so characters cannot be mistaken
+  for one another: I, l and 1 differ, and zero is slashed.
+- **Atkinson Hyperlegible Mono**, its companion, for machine data only: IDs,
+  coordinates and the timestamp over video.
+- **Approved 2026-10-16**, replacing Archivo and IBM Plex Mono after a
+  side-by-side review in the real queue layout. Those read as the generic
+  pairing of generated designs; B612 and Overpass were also measured and
+  rejected (`DESIGN_SYSTEM.md` §6).
 - **Noto Nastaliq Urdu** for Urdu prose — briefings, narration, the mobile app
   — because Nastaliq is the script Urdu readers expect.
 - **Noto Sans Arabic** for short Urdu labels, where Nastaliq's height breaks
@@ -152,7 +156,9 @@ body text, 3.0 for large text and UI shapes, 7.0 for AAA.
 - **Sound is part of the system.** Two families: a siren means act now, a
   chime means look. CRITICAL sounds a wailing siren until acknowledged; HIGH a
   two-tone chime (FR-M07-03); an alert unattended for 60 s a yelping siren
-  (FR-M06-04). Designed and measured, not a generic beep (`DESIGN_SYSTEM.md` §9).
+  (FR-M06-04). Designed and measured, not a generic beep, and quiet enough to
+  live with over a shift: a soft siren voice, and a CRITICAL that starts 6 dB
+  down and grows only if ignored (`DESIGN_SYSTEM.md` §9).
 - **Voice:** plain operational English in sentence case. 24-hour Pakistan time.
   Relative times with the absolute time on hover. No exclamation marks, no
   "Oops", no filler. **No em or en dashes and no "X, not Y" slogans in
@@ -690,6 +696,13 @@ added by §7 are entered here as they land — the CI check fails until they are
 ---
 
 ## 11. Change log
+
+- **1.4 · 2026-10-16** — **Type and sound approved on review.** Atkinson
+  Hyperlegible Next and Mono replace Archivo and IBM Plex Mono; the condensed
+  width is gone and monospace is limited to machine data. The cues were judged
+  right in pattern but too loud: the siren voice is now a low-passed triangle
+  (energy above 2 kHz down 12 dB), the CRITICAL loop rests between wails and
+  starts 6 dB down, rising only if ignored, and the chime is 5 dB quieter.
 
 - **1.3 · 2026-10-16** — **F0 revised after review.** Colour approved. Sounds
   remapped so the siren family means act now and the chime means look
