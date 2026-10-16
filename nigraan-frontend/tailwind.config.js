@@ -115,10 +115,12 @@ export default {
         data: ['"Atkinson Hyperlegible Mono Variable"', "ui-monospace", "monospace"],
         urdu: ['"Noto Nastaliq Urdu"', "serif"],
         "urdu-ui": ['"Noto Sans Arabic"', "sans-serif"],
-        // legacy, removed in F1
-        sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
-        mono: ["'JetBrains Mono'", "ui-monospace", "monospace"],
-        serif: ["Fraunces", "ui-serif", "Georgia", "serif"],
+        // The legacy screens' names, pointed at the approved faces until each
+        // screen is rebuilt. Inter and Fraunces only ever came from Google's CDN,
+        // which NFR-PART-1 forbids; `serif` goes with the landing page.
+        sans: ['"Atkinson Hyperlegible Next Variable"', "ui-sans-serif", "system-ui", "sans-serif"],
+        mono: ['"Atkinson Hyperlegible Mono Variable"', "ui-monospace", "monospace"],
+        serif: ['"Atkinson Hyperlegible Next Variable"', "ui-sans-serif", "system-ui", "sans-serif"],
       },
       fontSize: {
         caption: ["12px", { lineHeight: "16px" }],

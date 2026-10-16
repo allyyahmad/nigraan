@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { Provider } from "react-redux";
 import { Toaster } from "sonner";
 
+// Self-hosted type for every screen (DESIGN_SYSTEM.md §6); nothing from a CDN.
+import "./design-system/fonts";
 import "./index.css";
 import App from "./App";
 import { store } from "./store";

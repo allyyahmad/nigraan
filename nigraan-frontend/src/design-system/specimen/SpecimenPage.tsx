@@ -10,8 +10,6 @@
  * `import.meta.env.DEV`.
  */
 
-import "../fonts";
-
 import { Check, Moon, Siren, Sun, Volume2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
