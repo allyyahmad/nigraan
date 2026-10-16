@@ -76,14 +76,6 @@
 }
 
 @layer utilities {
-  /* Archivo's width axis (62–125 %). Condensed for queues and dense tables. */
-  .stretch-condensed {
-    font-stretch: 82%;
-  }
-  .stretch-normal {
-    font-stretch: 100%;
-  }
-
   /* Nastaliq needs roughly twice Latin's line height, or ascenders collide. */
   .urdu-prose {
     font-family: "Noto Nastaliq Urdu", serif;

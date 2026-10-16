@@ -111,8 +111,8 @@ export default {
       },
       fontFamily: {
         // F0 type (src/design-system/fonts.ts).
-        ui: ['"Archivo Variable"', "ui-sans-serif", "system-ui", "sans-serif"],
-        data: ['"IBM Plex Mono"', "ui-monospace", "monospace"],
+        ui: ['"Atkinson Hyperlegible Next Variable"', "ui-sans-serif", "system-ui", "sans-serif"],
+        data: ['"Atkinson Hyperlegible Mono Variable"', "ui-monospace", "monospace"],
         urdu: ['"Noto Nastaliq Urdu"', "serif"],
         "urdu-ui": ['"Noto Sans Arabic"', "sans-serif"],
         // legacy, removed in F1
