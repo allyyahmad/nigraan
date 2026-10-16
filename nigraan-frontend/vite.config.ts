@@ -20,6 +20,10 @@ const proxy: Record<string, ProxyOptions> = {
 
 // https://vite.dev/config/
 export default defineConfig({
+  // The browser tests run their own dev server beside the one you develop on.
+  // Sharing one dependency cache, each re-optimised after a dependency change
+  // and invalidated the other's, and the test page reloaded until it timed out.
+  cacheDir: process.env.VITE_CACHE_DIR ?? "node_modules/.vite",
   plugins: [react()],
   resolve: {
     alias: {

@@ -2,18 +2,16 @@ import { configureStore } from "@reduxjs/toolkit";
 import { setupListeners } from "@reduxjs/toolkit/query";
 import { type TypedUseSelectorHook, useDispatch, useSelector } from "react-redux";
 
-import authReducer from "./authSlice";
-import uiReducer from "./uiSlice";
+import authReducer from "@/domains/auth/authSlice";
 import { baseApi } from "./baseApi";
 
 // Endpoint slices register themselves into baseApi via injectEndpoints.
 // Importing them here ensures their endpoint definitions are loaded.
-import "./api/authApi";
+import "@/domains/auth/api";
 
 export const store = configureStore({
   reducer: {
     auth: authReducer,
-    ui: uiReducer,
     [baseApi.reducerPath]: baseApi.reducer,
   },
   middleware: (getDefault) => getDefault().concat(baseApi.middleware),

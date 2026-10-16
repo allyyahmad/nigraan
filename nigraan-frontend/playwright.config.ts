@@ -39,6 +39,8 @@ export default defineConfig({
     // Vite directly rather than through `pnpm exec`: on Windows the extra
     // process layer can outlive the run and hold the port.
     command: "node node_modules/vite/bin/vite.js --port 5198 --strictPort",
+    // Its own dependency cache, apart from the dev server's (vite.config.ts).
+    env: { VITE_CACHE_DIR: "node_modules/.vite-e2e" },
     url: "http://localhost:5198",
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

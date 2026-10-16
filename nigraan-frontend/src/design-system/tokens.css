@@ -43,6 +43,12 @@
   --n-cam-degraded: 207 174 62; /* = sev-medium: a concern, not an alarm */
   --n-cam-offline: 138 143 136; /* = ink-muted, plus a struck-through icon */
 
+  /* Footage, and text laid over it. The same in both themes: night video is
+     black whatever the page around it is, and a timestamp burned over it has
+     to read against the video, not the page. */
+  --n-video: 10 11 10; /* #0A0B0A */
+  --n-on-video: 230 227 218; /* #E6E3DA */
+
   color-scheme: dark;
 }
 
@@ -71,6 +77,12 @@
   --n-cam-healthy: 54 115 83; /* #367353 */
   --n-cam-degraded: 111 93 28;
   --n-cam-offline: 100 104 98;
+
+  /* Footage, and text laid over it. The same in both themes: night video is
+     black whatever the page around it is, and a timestamp burned over it has
+     to read against the video, not the page. */
+  --n-video: 10 11 10; /* #0A0B0A */
+  --n-on-video: 230 227 218; /* #E6E3DA */
 
   color-scheme: light;
 }

@@ -7,8 +7,8 @@ import {
 } from "@reduxjs/toolkit/query/react";
 
 import type { Session } from "../types";
-import { sessionStarted, signedOut } from "./authSlice";
-import { csrfFromCookie } from "./csrf";
+import { sessionStarted, signedOut } from "@/domains/auth/authSlice";
+import { csrfFromCookie } from "@/domains/auth/csrf";
 import type { RootState } from "./index";
 
 /**

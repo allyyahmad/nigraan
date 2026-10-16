@@ -6,11 +6,11 @@ import { Toaster } from "sonner";
 // Self-hosted type for every screen (DESIGN_SYSTEM.md §6); nothing from a CDN.
 import "./design-system/fonts";
 import "./index.css";
-import App from "./App";
+import App from "@/app/App";
 import { store } from "./store";
-import { PreferencesProvider } from "./contexts/PreferencesContext";
-import { applyTheme, getStoredTheme } from "./lib/theme";
-import { forgetLegacyTokens } from "./store/authSlice";
+import { PreferencesProvider } from "@/app/preferences/PreferencesContext";
+import { applyTheme, getStoredTheme } from "@/app/theme/theme";
+import { forgetLegacyTokens } from "@/domains/auth/authSlice";
 
 // Apply persisted theme before React mounts to avoid flash-of-wrong-theme.
 applyTheme(getStoredTheme());

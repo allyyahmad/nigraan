@@ -4,9 +4,8 @@
  * comes from the semantic tokens (`bg-canvas`, `text-sev-critical`), so a hue
  * on screen always means something.
  *
- * The legacy files below predate the rule. Each is rebuilt or deleted by a
- * later phase, and the list may only shrink: the test also fails when a listed
- * file no longer uses the palette, so the entry has to be removed.
+ * The default palette is also gone from `tailwind.config.js`, so a palette
+ * class renders as nothing; this catches it in review instead of on screen.
  */
 
 import { describe, expect, it } from "vitest";
@@ -22,28 +21,14 @@ const PALETTE = new RegExp(
   "g",
 );
 
-const F1_PRIMITIVES = "F1 replaces the shadcn primitives with the design system";
-const F2 = "F2 rebuilds the operator console";
-const F3 = "F3 rebuilds the command map and zone editor";
-
-/** Files that used the default palette when the rule arrived, and the phase that removes each. */
-const LEGACY: Record<string, string> = {
-  "/src/components/ui/alert-dialog.tsx": F1_PRIMITIVES,
-  "/src/components/ui/dialog.tsx": F1_PRIMITIVES,
-  "/src/components/ui/drawer.tsx": F1_PRIMITIVES,
-  "/src/components/ui/sheet.tsx": F1_PRIMITIVES,
-  "/src/components/ui/toast.tsx": F1_PRIMITIVES,
-  "/src/pages/LoginPage.tsx": "F1 rebuilds sign-in for cookie auth (B1)",
-  "/src/pages/LandingPage.tsx": "F1 takes the marketing page out of the console; F8 builds the project page",
-  "/src/modules/operator/AlertPopup.tsx": F2,
-  "/src/modules/operator/CameraTile.tsx": F2,
-  "/src/modules/operator/EvidencePanel.tsx": F2,
-  "/src/modules/operator/FocusedCameraDialog.tsx": F2,
-  "/src/modules/operator/zones/PolygonCanvas.tsx": F3,
-  "/src/modules/command/IncidentDetailTabs.tsx": F3,
-  "/src/modules/command/IncidentReport.tsx": F3,
-  "/src/pages/CommandPage.tsx": F3,
-};
+/**
+ * Files that used the default palette when the rule arrived, and the phase that
+ * removes each. **Empty since F1 part 3**, which took the palette out of the
+ * Tailwind config, moved footage to the `video` tokens and the last stray
+ * colour to semantic ones. It stays as the place an exception would have to be
+ * argued for, in review, by name.
+ */
+const LEGACY: Record<string, string> = {};
 
 function paletteUse(): Map<string, string[]> {
   const found = new Map<string, string[]>();
