@@ -65,13 +65,13 @@ export const Settings = () => {
               <p className="text-xs text-muted-foreground">
                 {profile?.role_title ?? "Surveillance Operator"}
               </p>
-              <p className="font-mono text-[11px] text-muted-foreground">{profile?.badge ?? "—"}</p>
+              <p className="font-mono text-[11px] text-muted-foreground">{profile?.badge ?? "No badge"}</p>
             </div>
           </div>
           <dl className="mt-3 space-y-2 text-xs">
-            <Row k="Email" v={user?.email ?? "—"} />
-            <Row k="Shift" v={profile?.shift ?? "—"} />
-            <Row k="Last sign-in" v={"—"} />
+            <Row k="Email" v={user?.email ?? "Not set"} />
+            <Row k="Shift" v={profile?.shift ?? "Not set"} />
+            <Row k="Last sign-in" v="Not recorded" />
           </dl>
           <div className="mt-4 space-y-2">
             <div>

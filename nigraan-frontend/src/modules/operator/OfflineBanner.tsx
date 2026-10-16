@@ -41,7 +41,7 @@ export function OfflineBanner({ online, queuedCount = 0, onToggle }: Props) {
                   <>
                     {" "}
                     <span className="font-mono text-foreground/85">{queuedCount}</span> notification
-                    {queuedCount === 1 ? "" : "s"} queued — will flush on reconnect.
+                    {queuedCount === 1 ? "" : "s"} queued, sent when the link returns.
                   </>
                 )}
               </span>

@@ -40,7 +40,7 @@ export function polygonProblem(points: Point[]): string | null {
   if (points.some(([x, y]) => x < 0 || x > 1 || y < 0 || y > 1))
     return "Every point must sit inside the frame.";
   for (let i = 1; i < points.length; i++) {
-    if (distance(points[i], points[i - 1]) === 0) return "Two points in a row are identical — remove one.";
+    if (distance(points[i], points[i - 1]) === 0) return "Two points in a row are identical. Remove one.";
   }
   if (distance(points[0], points[points.length - 1]) === 0)
     return "The shape closes on its own; remove the duplicated last point.";
@@ -66,7 +66,7 @@ export function scheduleProblem(schedule: ZoneSchedule[]): string | null {
   for (const [i, window] of schedule.entries()) {
     const which = schedule.length > 1 ? ` in window ${i + 1}` : "";
     if (window.days.length === 0) return `Pick at least one day${which}.`;
-    if (window.days.some((d) => d < 0 || d > 6)) return `Days must be 0–6${which}.`;
+    if (window.days.some((d) => d < 0 || d > 6)) return `Days must be 0 to 6${which}.`;
     if (!isClockTime(window.start_time) || !isClockTime(window.end_time))
       return `Times must be 24-hour HH:MM${which}.`;
     if (window.start_time === window.end_time)

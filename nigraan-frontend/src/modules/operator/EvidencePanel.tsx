@@ -118,7 +118,7 @@ export const EvidencePanel = ({ alert, onBack }: Props) => {
             <div className="flex items-center gap-2 border-t border-border bg-surface-muted px-3 py-2">
               <span className="font-mono text-[11px] text-muted-foreground">
                 {evidence?.is_partial
-                  ? "Partial clip — the buffer could not supply the whole window"
+                  ? "Partial clip: the buffer could not supply the whole window"
                   : evidence?.clip_url
                     ? "Blurred copy · pre-signed link"
                     : ""}

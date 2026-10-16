@@ -53,7 +53,8 @@ const ORDER: Array<keyof typeof NODES> = [
   "RESOLVED",
 ];
 
-const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString("en-GB", { hour12: false }) : "—");
+const fmt = (iso?: string) =>
+  iso ? new Date(iso).toLocaleTimeString("en-GB", { hour12: false }) : "Not yet";
 
 interface Props {
   events: TimelineEvent[];

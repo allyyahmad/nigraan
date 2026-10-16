@@ -63,7 +63,7 @@ export const UnmaskRequestDialog = ({ incidentId, onClose }: Props) => {
             Request original (unblurred) evidence
           </DialogTitle>
           <DialogDescription className="text-xs">
-            Bystander faces and license plates are auto-blurred. Operators cannot unmask directly — this
+            Bystander faces and license plates are auto-blurred. Operators cannot unmask directly; this
             request is forwarded to Security Command and recorded in the audit log.
           </DialogDescription>
         </DialogHeader>
@@ -76,7 +76,7 @@ export const UnmaskRequestDialog = ({ incidentId, onClose }: Props) => {
             <div>
               Requestor:{" "}
               <span className="text-foreground">
-                {profile?.badge ?? "—"} · {profile?.full_name ?? "Unknown operator"}
+                {[profile?.badge, profile?.full_name ?? "Unknown operator"].filter(Boolean).join(" · ")}
               </span>
             </div>
             <div>

@@ -203,7 +203,7 @@ export default function CommandPage() {
                 />
               ) : (
                 <p className="text-[12.5px] text-muted-foreground">
-                  Already dispatched — no further assignment from here.
+                  Already dispatched. No further assignment from here.
                 </p>
               )}
 

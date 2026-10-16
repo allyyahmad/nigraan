@@ -98,7 +98,7 @@ export function IncidentReport({ incident, camera }: Props) {
           <h2 className="mb-1 text-sm font-semibold">Suspect trail</h2>
           <p className="text-xs">
             Not available. Cross-camera Re-ID sightings (FR-M04-02) are not yet collected, so no trail exists
-            for this incident — this is an absence of data, not an absence of movement.
+            for this incident. That is an absence of data, not an absence of movement.
           </p>
         </section>
 
@@ -146,7 +146,7 @@ export function IncidentReport({ incident, camera }: Props) {
         <footer className="border-t border-black pt-2 text-[10px]">
           <p>
             Generated {new Date().toLocaleString()} · Evidence{" "}
-            {evidence?.is_partial ? "partial — the buffer did not cover the whole window" : "complete"}
+            {evidence?.is_partial ? "partial: the buffer did not cover the whole window" : "complete"}
             {evidence?.original_expires_at
               ? ` · original retained until ${new Date(evidence.original_expires_at).toLocaleDateString()}`
               : ""}

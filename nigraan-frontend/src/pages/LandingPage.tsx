@@ -453,7 +453,7 @@ function Problems() {
     {
       icon: Radar,
       title: "Night-time blindness",
-      body: "Standard cameras and motion analytics fall apart in low light — exactly when most premise crimes occur.",
+      body: "Standard cameras and motion analytics fall apart in low light, which is exactly when most premise crimes occur.",
     },
     {
       icon: Radio,
@@ -766,7 +766,7 @@ function OfflineMoment() {
         <div>
           <SectionLabel kicker="The unplug test" title="Pull the cable. Nigraan keeps detecting." />
           <p className="mt-6 max-w-md text-[15px] leading-relaxed text-foreground/65">
-            When the internet drops, every on-site function continues — detection, dashboards, mobile app on
+            When the internet drops, every on-site function continues: detection, dashboards, mobile app on
             local Wi-Fi, evidence recording. Off-site notifications queue locally and flush the moment
             connectivity returns.
           </p>
@@ -929,7 +929,7 @@ function CapabilityStrip() {
     {
       icon: Fingerprint,
       title: "No biometrics, ever",
-      body: "Cross-camera tracking uses appearance only — clothing, body shape. No face matching.",
+      body: "Cross-camera tracking uses appearance only: clothing and body shape. No face matching.",
     },
     {
       icon: Shield,
@@ -945,7 +945,7 @@ function CapabilityStrip() {
   return (
     <section className="relative border-y border-foreground/5 bg-gradient-to-b from-[#13161B] to-background py-28">
       <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
-        <SectionLabel kicker="Designed for trust" title="Privacy is the default — not a checkbox." />
+        <SectionLabel kicker="Designed for trust" title="Privacy is on by default." />
         <div className="mt-14 grid gap-px overflow-hidden rounded-3xl border border-foreground/8 bg-foreground/[0.03] sm:grid-cols-3">
           {items.map((it, i) => (
             <motion.div
@@ -1012,7 +1012,7 @@ function FinalCta() {
           transition={{ duration: 0.6, delay: 0.1 }}
           className="mx-auto mt-6 max-w-xl text-balance text-[15px] text-foreground/60"
         >
-          A 30-minute demo on your own camera feed. Bring an RTSP URL — leave with a working triage queue.
+          A 30-minute demo on your own camera feed. Bring an RTSP URL and leave with a working triage queue.
         </motion.p>
         <motion.div
           initial={{ opacity: 0, y: 14 }}

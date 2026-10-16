@@ -33,7 +33,7 @@ export function toView(incident: Incident, cameras: readonly Camera[] | undefine
   return {
     ...incident,
     cameraName: camera?.name ?? incident.camera_id.slice(0, 8),
-    zoneLabel: incident.zone_id ? incident.zone_id.slice(0, 8) : "—",
+    zoneLabel: incident.zone_id ? incident.zone_id.slice(0, 8) : "No zone",
   };
 }
 

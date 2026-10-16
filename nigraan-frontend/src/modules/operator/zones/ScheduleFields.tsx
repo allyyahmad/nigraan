@@ -66,7 +66,7 @@ export const ScheduleFields = ({ schedule, onChange }: Props) => {
 
       {schedule.length === 0 && (
         <p className="rounded-sm border border-dashed border-warning/50 bg-warning/5 px-3 py-2 text-[11px] text-warning">
-          <strong>No windows — this zone is never active.</strong> It will be saved and will raise nothing
+          <strong>No windows: this zone is never active.</strong> It will be saved and will raise nothing
           until you add one. That is a valid way to draw a zone before arming it.
         </p>
       )}

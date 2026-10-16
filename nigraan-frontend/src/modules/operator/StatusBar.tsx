@@ -67,7 +67,7 @@ export const StatusBar = ({ activeCameras, totalCameras, pendingCount, onVerify,
       <div className="ml-auto flex items-center gap-4 font-mono text-muted-foreground">
         <div className="text-right leading-tight">
           <div>
-            {profile?.badge ?? "—"} · {profile?.full_name ?? user?.email ?? "Operator"}
+            {[profile?.badge, profile?.full_name ?? user?.email ?? "Operator"].filter(Boolean).join(" · ")}
           </div>
           <div className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground/80">
             {profile?.role_title ?? "Operator"}

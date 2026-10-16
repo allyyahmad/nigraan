@@ -143,8 +143,8 @@ describe("scheduleProblem", () => {
   });
 
   it("rejects days outside 0-6", () => {
-    expect(scheduleProblem([always({ days: [7] })])).toMatch(/0–6/);
-    expect(scheduleProblem([always({ days: [-1] })])).toMatch(/0–6/);
+    expect(scheduleProblem([always({ days: [7] })])).toMatch(/0 to 6/);
+    expect(scheduleProblem([always({ days: [-1] })])).toMatch(/0 to 6/);
   });
 
   it("rejects times that are not 24-hour HH:MM", () => {

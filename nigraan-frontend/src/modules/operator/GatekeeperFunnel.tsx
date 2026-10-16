@@ -23,7 +23,7 @@ import { CASCADE_ORDER, type GatekeeperFunnelStage, type GatekeeperStage } from 
 
 const STAGE_LABELS: Record<GatekeeperStage, { label: string; detail: string }> = {
   FRAME_SKIP: { label: "Frame skip", detail: "Every nth frame · not a judgement, a decision not to look" },
-  MOTION: { label: "MOG2 motion", detail: "Inside the 2–60 % band · above it the camera moved" },
+  MOTION: { label: "MOG2 motion", detail: "Inside the 2 to 60% band · above it the camera moved" },
   PERSON: { label: "YOLOv8n person", detail: "Feeds the zone rules · no model, no Intrusion" },
   CHAOS: { label: "Optical-flow chaos", detail: "Speed × direction disagreement · gates Tier-1 only" },
   TIER1: { label: "Tier-1 screener", detail: "Binary normal / anomalous · assigns no class" },

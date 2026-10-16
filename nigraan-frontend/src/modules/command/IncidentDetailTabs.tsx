@@ -117,7 +117,7 @@ function EvidenceTab({ incident }: Props) {
       )}
       {data.is_partial && (
         <p className="text-[11px] text-warning">
-          Partial — the buffer could not supply the whole window. Do not read this as the complete event.
+          Partial: the buffer could not supply the whole window. Do not read this as the complete event.
         </p>
       )}
     </div>
@@ -130,7 +130,7 @@ function TrailTab() {
       <p className="text-[12.5px] font-medium">No suspect trail yet</p>
       <p className="mt-1 text-[11.5px] leading-snug text-muted-foreground">
         A trail is built from Re-ID sightings across cameras (FR-M04-02), which arrives with task 5.10.
-        Nothing is drawn here until then — a polyline inferred from incident timestamps would look like a
+        Nothing is drawn here until then: a polyline inferred from incident timestamps would look like a
         tracked person and would be an invention.
       </p>
     </div>

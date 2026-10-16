@@ -38,7 +38,7 @@ export const UserMenu = ({ onNavigate }: { onNavigate?: (v: "settings" | "system
           <div className="hidden flex-col items-start leading-tight md:flex">
             <span className="text-xs font-semibold">{profile?.full_name ?? user?.email}</span>
             <span className="font-mono text-[10px] text-primary-foreground/60">
-              {profile?.badge ?? "—"} · {profile?.role_title ?? "Operator"}
+              {[profile?.badge, profile?.role_title ?? "Operator"].filter(Boolean).join(" · ")}
             </span>
           </div>
         </button>

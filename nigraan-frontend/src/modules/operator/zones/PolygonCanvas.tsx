@@ -97,8 +97,8 @@ export const PolygonCanvas = ({
         <img src={imageUrl} alt="" className="block w-full" draggable={false} />
       ) : (
         <div className="flex aspect-video items-center justify-center px-6 text-center text-xs text-muted-foreground">
-          No recent frame from this camera. It may be offline, or the pipeline may not be running — either
-          way, a zone drawn here would be aimed at nothing.
+          No recent frame from this camera. It may be offline, or the pipeline may not be running. Either way,
+          a zone drawn here would be aimed at nothing.
         </div>
       )}
 

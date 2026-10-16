@@ -215,7 +215,7 @@ export default function OperatorPage() {
               }).unwrap();
               toast.success("Dismissal reversed");
             } catch {
-              toast.error("Could not reopen — the 24-hour window may have closed");
+              toast.error("Could not reopen. The 24-hour window may have closed.");
             }
           },
         },

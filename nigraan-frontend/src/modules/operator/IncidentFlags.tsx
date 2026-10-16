@@ -81,7 +81,7 @@ export const IncidentFlags = ({ incident, className }: { incident: Incident; cla
       <span
         key="stale"
         className={cn(chip, "bg-warning/20 text-warning-foreground")}
-        title="Replayed from a backlog — this is not live (FR-M06-14)"
+        title="Replayed from a backlog, so this is not live (FR-M06-14)"
       >
         <Clock className="h-3 w-3" /> Stale
       </span>,

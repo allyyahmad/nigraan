@@ -33,7 +33,7 @@ export const AlertsOverview = ({
           <h2 className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
             Incident Operations
           </h2>
-          <p className="text-lg font-bold">Alert Centre — Live AI Detections</p>
+          <p className="text-lg font-bold">Alert centre: live AI detections</p>
         </div>
         <span className="font-mono text-[11px] text-muted-foreground">
           Monitoring {cameras.filter((c) => c.status === "HEALTHY").length}/{cameras.length} feeds

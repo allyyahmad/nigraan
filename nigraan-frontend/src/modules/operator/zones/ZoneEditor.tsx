@@ -138,8 +138,8 @@ export const ZoneEditor = ({ className }: { className?: string }) => {
         <div>
           <h3 className="text-sm font-bold">Zone editor · restricted areas</h3>
           <p className="text-xs text-muted-foreground">
-            Draw a polygon and set its hours. A saved zone reaches the pipeline within five seconds — no
-            restart, and no model in the path.
+            Draw a polygon and set its hours. A saved zone reaches the pipeline within five seconds, with no
+            restart and no model in the path.
           </p>
         </div>
         <select
@@ -187,7 +187,7 @@ export const ZoneEditor = ({ className }: { className?: string }) => {
             </button>
             {snapshotError && (
               <span className="text-[11px] text-warning">
-                No frame available — the pipeline may not be running.
+                No frame available. The pipeline may not be running.
               </span>
             )}
           </div>
@@ -202,7 +202,7 @@ export const ZoneEditor = ({ className }: { className?: string }) => {
               id="zone-name"
               value={draft.name}
               onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-              placeholder="Perimeter — north wall"
+              placeholder="North wall perimeter"
               className="mt-1 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs"
             />
           </div>
@@ -292,7 +292,7 @@ export const ZoneEditor = ({ className }: { className?: string }) => {
         </h4>
         {onThisCamera.length === 0 ? (
           <p className="text-[11px] text-muted-foreground">
-            None yet. Draw one above — nothing on this camera raises an Intrusion until you do.
+            None yet. Draw one above; nothing on this camera raises an Intrusion until you do.
           </p>
         ) : (
           <ul className="space-y-1">
@@ -325,7 +325,7 @@ export const ZoneEditor = ({ className }: { className?: string }) => {
                     onClick={() => remove(zone.zone_id)}
                     className="rounded-sm border border-border p-1 text-muted-foreground hover:text-destructive"
                     aria-label={`Disarm ${zone.name}`}
-                    title="Disarm — the zone stops firing but incidents keep their reference"
+                    title="Disarm: the zone stops firing, but incidents keep their reference"
                   >
                     <Trash2 className="h-3 w-3" />
                   </button>

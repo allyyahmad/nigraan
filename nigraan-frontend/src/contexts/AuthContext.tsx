@@ -44,7 +44,7 @@ export const useAuth = () => {
                   : user.role === "SOCIETY_MANAGER"
                     ? "Society Manager"
                     : "On-Site Guard",
-          shift: "Day Shift (08:00 – 20:00)",
+          shift: "Day shift (08:00 to 20:00)",
           avatar_url: null,
         }
       : null;

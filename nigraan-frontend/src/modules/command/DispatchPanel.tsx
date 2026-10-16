@@ -67,7 +67,7 @@ export function DispatchPanel({ incident, onDispatch, pending }: Props) {
         <div className="flex items-start gap-2 rounded-md border border-border bg-muted/40 p-2.5">
           <ShieldQuestion className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <p className="text-[11.5px] leading-snug text-muted-foreground">
-            No guard has reported a recent position, so this is <strong>not</strong> ordered by distance —
+            No guard has reported a recent position, so this is <strong>not</strong> ordered by distance;
             everyone listed is simply on shift.
           </p>
         </div>
