@@ -1,7 +1,8 @@
 /**
- * Specimen data — the real `IncidentOut` shape and the seeded estate's own
- * camera and zone names, at 03:14 on a weeknight, because that is the hour
- * this design is for.
+ * Specimen data: the real `IncidentOut` shape and the seeded estate's camera
+ * and zone names, at 03:14 on a weeknight, because that is the hour this design
+ * is for. The names drop the em dashes the backend seed still uses ("Main gate
+ * — entry"); the seed follows in FRONTEND_PLAN.md item B11.
  *
  * Each row exists to exercise something specific; the comment says what.
  */
@@ -12,9 +13,9 @@ import type { Incident } from "../incident-format";
 export const NOW = new Date("2026-10-15T22:14:30Z");
 
 export const CAMERAS: Record<string, string> = {
-  "cam-01": "Main gate — entry",
-  "cam-02": "Main gate — exit",
-  "cam-03": "North wall — west",
+  "cam-01": "Main gate entry",
+  "cam-02": "Main gate exit",
+  "cam-03": "North wall west",
   "cam-05": "Children's park",
   "cam-06": "Community hall",
   "cam-07": "Street 4 junction",
@@ -22,8 +23,8 @@ export const CAMERAS: Record<string, string> = {
 };
 
 export const ZONES: Record<string, string> = {
-  "zone-north": "Perimeter — north wall",
-  "zone-park": "Children's park — after hours",
+  "zone-north": "North wall perimeter",
+  "zone-park": "Children's park after hours",
 };
 
 function incident(over: Partial<Incident> & Pick<Incident, "incident_id">): Incident {

@@ -67,7 +67,7 @@ describe("IncidentRow", () => {
 
   it("exposes every flag to assistive technology by name", () => {
     const flagged = { ...base, weapon_signal: true, unassignable: true, notification_failed: true };
-    render(<IncidentRow incident={flagged} cameraName="Main gate — exit" now={NOW} />);
+    render(<IncidentRow incident={flagged} cameraName="Main gate exit" now={NOW} />);
     for (const name of ["Weapon detected", "No on-duty guard to dispatch", "Notification failed"]) {
       expect(screen.getByRole("img", { name })).toBeInTheDocument();
     }
@@ -80,9 +80,9 @@ describe("CriticalAlertDialog — the one blocking surface", () => {
       <CriticalAlertDialog
         open
         onOpenChange={onOpenChange}
-        title="Shooting — Main gate — entry"
+        title="Shooting at Main gate entry"
         summary="Auto-verified and dispatched."
-        facts={[{ label: "Camera", value: "Main gate — entry" }]}
+        facts={[{ label: "Camera", value: "Main gate entry" }]}
         onAcknowledge={() => {}}
         onRecall={() => {}}
       />,
@@ -91,7 +91,7 @@ describe("CriticalAlertDialog — the one blocking surface", () => {
 
   it("is an alertdialog with its title and summary announced", () => {
     open();
-    const dialog = screen.getByRole("alertdialog", { name: "Shooting — Main gate — entry" });
+    const dialog = screen.getByRole("alertdialog", { name: "Shooting at Main gate entry" });
     expect(dialog).toHaveAccessibleDescription("Auto-verified and dispatched.");
   });
 

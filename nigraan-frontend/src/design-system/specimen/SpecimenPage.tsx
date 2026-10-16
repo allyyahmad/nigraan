@@ -13,7 +13,7 @@
 import "../fonts";
 
 import { Check, Moon, Siren, Sun, Volume2, X } from "lucide-react";
-import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { Banner } from "../components/Banner";
 import { Button } from "../components/Button";
@@ -26,7 +26,7 @@ import { SeverityBadge } from "../components/SeverityBadge";
 import { StateBlock } from "../components/StateBlock";
 import { contrast, toHex } from "../contrast";
 import { cx } from "../cx";
-import { INCIDENT_FLAGS } from "../incident-format";
+import { CLASS_LABEL, INCIDENT_FLAGS } from "../incident-format";
 import { PRIORITIES, SEVERITY } from "../severity";
 import { playCue, type Cue } from "../sound";
 import { themeTokens, type Theme } from "../tokens";
@@ -44,7 +44,7 @@ const TOKENS = [
   { name: "sev-critical", role: "CRITICAL only", min: 4.5 },
   { name: "sev-high", role: "HIGH", min: 4.5 },
   { name: "sev-medium", role: "MEDIUM", min: 4.5 },
-  { name: "sev-low", role: "LOW — deliberately quiet", min: 4.5 },
+  { name: "sev-low", role: "LOW, kept quiet", min: 4.5 },
   { name: "cam-healthy", role: "camera health only", min: 4.5 },
   { name: "cam-degraded", role: "degraded camera", min: 4.5 },
   { name: "cam-offline", role: "offline camera, never red", min: 4.5 },
@@ -54,13 +54,13 @@ const SURFACES = ["canvas", "panel", "raised"] as const;
 
 const ROLES = [
   { role: "display", spec: "32 / 40 · 600", sample: "03:14" },
-  { role: "headline", spec: "24 / 32 · 600", sample: "Shooting — Main gate — entry" },
+  { role: "headline", spec: "24 / 32 · 600", sample: "Shooting at Main gate entry" },
   { role: "title", spec: "20 / 28 · 600", sample: "Alert queue" },
   { role: "body-lg", spec: "16 / 24", sample: "Auto-verified and dispatched to the nearest guard on duty." },
   {
     role: "body",
     spec: "14 / 20",
-    sample: "Intrusion in Perimeter — north wall, corroborated by the classifier.",
+    sample: "Intrusion on the north wall perimeter, confirmed by the classifier.",
   },
   { role: "label", spec: "13 / 18", sample: "Camera · Zone · Detected · Source" },
   { role: "caption", spec: "12 / 16", sample: "Last frame 03:14:29 PKT" },
@@ -124,14 +124,26 @@ export default function SpecimenPage() {
   const [selected, setSelected] = useState(0);
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
 
-  const cue = useCallback((c: Cue) => {
-    if (!playCue(c)) setNoAudio(true);
+  const sound = useCallback((c: Cue, loop = false) => {
+    const stop = playCue(c, { loop });
+    if (!stop) setNoAudio(true);
+    return stop;
   }, []);
+
+  // The CRITICAL siren runs until the dialog is acknowledged or recalled.
+  const siren = useRef<(() => void) | null>(null);
+  const silence = useCallback(() => {
+    siren.current?.();
+    siren.current = null;
+  }, []);
+  useEffect(() => silence, [silence]);
 
   const act = useCallback(
     (verb: "Verified" | "Dismissed") => {
       const i = queue[selected];
-      setLastAction(`${verb}: ${i.crime_class} — ${CAMERAS[i.camera_id]} (specimen only; nothing was sent).`);
+      setLastAction(
+        `${verb} ${CLASS_LABEL[i.crime_class]} at ${CAMERAS[i.camera_id]}. Specimen only, nothing was sent.`,
+      );
     },
     [queue, selected],
   );
@@ -197,11 +209,11 @@ export default function SpecimenPage() {
 
       <main className="mx-auto max-w-[1440px] px-6 pb-24">
         <div className="max-w-3xl space-y-2 py-10">
-          <h1 className="text-display text-ink">Built for 03:14, not for a screenshot.</h1>
+          <h1 className="text-display text-ink">Nigraan design system</h1>
           <p className="text-body-lg text-ink-muted">
-            A neutral graphite room where the only colour is an alarm. Every ratio on this page is measured
-            from the live CSS; switch the theme and they are measured again. Minimum viewport 1280 × 720
-            (NFR-POR-2).
+            Colour, type, sound and components for every Nigraan screen, shown on real incident data. Contrast
+            ratios are measured from the live stylesheet and update when you switch theme. Minimum viewport
+            1280 × 720 (NFR-POR-2).
           </p>
         </div>
 
@@ -231,7 +243,9 @@ export default function SpecimenPage() {
                   <div className="space-y-1 p-3">
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="font-data text-label text-ink">{t.name}</span>
-                      <span className="font-data text-caption text-ink-muted">{v ? toHex(v) : "—"}</span>
+                      <span className="font-data text-caption text-ink-muted">
+                        {v ? toHex(v) : "missing"}
+                      </span>
                     </div>
                     <p className="text-caption text-ink-muted">{t.role}</p>
                     <ul className="space-y-0.5 pt-1">
@@ -270,18 +284,18 @@ export default function SpecimenPage() {
             <div className="space-y-4">
               <div className="rounded-soft bg-panel p-4 ring-1 ring-inset ring-line">
                 <p className="mb-2 text-caption text-ink-muted">
-                  Width axis — the same row, normal and condensed
+                  Width axis: the same row at normal and condensed width
                 </p>
                 <p className="stretch-normal text-body text-ink">
-                  Intrusion · North wall — west · Perimeter — north wall
+                  Intrusion · North wall west · North wall perimeter
                 </p>
                 <p className="stretch-condensed text-body text-ink">
-                  Intrusion · North wall — west · Perimeter — north wall
+                  Intrusion · North wall west · North wall perimeter
                 </p>
               </div>
               <div className="rounded-soft bg-panel p-4 ring-1 ring-inset ring-line">
                 <p className="mb-2 text-caption text-ink-muted">
-                  Data face — tabular, so columns of times line up
+                  Data face: tabular figures, so times line up in a column
                 </p>
                 <div className="grid grid-cols-2 gap-x-6 font-data text-label tabular-nums text-ink">
                   <span>03:14:29</span>
@@ -298,7 +312,7 @@ export default function SpecimenPage() {
           <div className="mt-8 grid gap-4 xl:grid-cols-2">
             <div className="rounded-soft bg-panel p-5 ring-1 ring-inset ring-line" lang="ur">
               <p className="mb-3 text-caption text-ink-muted" lang="en">
-                Urdu prose — Noto Nastaliq Urdu, right to left, line-height 2.2
+                Urdu prose: Noto Nastaliq Urdu, right to left, line height 2.2
               </p>
               <p className="urdu-prose text-body-lg text-ink">
                 رات کی رپورٹ: پچھلے آٹھ گھنٹوں میں تین واقعات درج ہوئے۔ مرکزی دروازے پر ایک واقعہ تصدیق کے بعد
@@ -311,7 +325,7 @@ export default function SpecimenPage() {
             </div>
             <div className="space-y-3 rounded-soft bg-panel p-5 ring-1 ring-inset ring-line">
               <p className="text-caption text-ink-muted">
-                Urdu labels — Noto Sans Arabic, where Nastaliq would break the layout
+                Urdu labels: Noto Sans Arabic, where Nastaliq is too tall for the layout
               </p>
               <div className="flex flex-wrap gap-2" lang="ur" dir="rtl">
                 <span className="urdu-ui rounded-soft bg-raised px-3 py-1.5 text-body text-ink ring-1 ring-inset ring-line-strong">
@@ -341,11 +355,11 @@ export default function SpecimenPage() {
         <Section
           id="severity"
           title="Severity and status"
-          why="Shape, label and weight carry severity together, so no single channel is load-bearing (NFR-USA-6). Salience is proportional to severity: only CRITICAL is filled."
+          why="Each priority has its own shape, word and weight, so it reads correctly without colour (NFR-USA-6). Only CRITICAL is filled."
         >
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="space-y-3 rounded-soft bg-panel p-4 ring-1 ring-inset ring-line">
-              <p className="text-caption text-ink-muted">Priority — dense and header sizes</p>
+              <p className="text-caption text-ink-muted">Priority badges, small and medium</p>
               <div className="flex flex-wrap gap-2">
                 {PRIORITIES.map((p) => (
                   <SeverityBadge key={p} priority={p} />
@@ -358,7 +372,7 @@ export default function SpecimenPage() {
               </div>
             </div>
             <div className="space-y-3 rounded-soft bg-panel p-4 ring-1 ring-inset ring-line">
-              <p className="text-caption text-ink-muted">Camera health — never red</p>
+              <p className="text-caption text-ink-muted">Camera health, never red</p>
               <div className="flex flex-wrap gap-4">
                 <CameraHealthBadge status="HEALTHY" />
                 <CameraHealthBadge status="DEGRADED" />
@@ -368,7 +382,7 @@ export default function SpecimenPage() {
             </div>
             <div className="space-y-2 rounded-soft bg-panel p-4 ring-1 ring-inset ring-line">
               <p className="text-caption text-ink-muted">
-                Incident flags — icons with names, shown on hover and to screen readers
+                Incident flags. Each icon has a name, shown on hover and read by screen readers.
               </p>
               <ul className="grid grid-cols-1 gap-1.5 text-label text-ink">
                 {INCIDENT_FLAGS.map(({ icon: Icon, label }) => (
@@ -385,7 +399,7 @@ export default function SpecimenPage() {
         <Section
           id="queue"
           title="Alert queue"
-          why="Priority first, then newest. Condensed width and tabular times so sixteen rows can be compared at a glance. Arrow keys or j / k move; v verifies, d dismisses — the same cost both ways (FR-M07-05)."
+          why="Sorted by priority, then newest first. Arrow keys or j and k move the selection; v verifies and d dismisses, one keystroke each (FR-M07-05)."
         >
           <div className="grid gap-6 xl:grid-cols-[minmax(0,560px)_1fr]">
             <div className="overflow-hidden rounded-soft bg-panel ring-1 ring-inset ring-line">
@@ -418,7 +432,7 @@ export default function SpecimenPage() {
             <div className="space-y-3">
               <div className="rounded-soft bg-panel p-4 ring-1 ring-inset ring-line">
                 <p className="mb-3 text-caption text-ink-muted">
-                  Selected incident — verify and dismiss carry equal weight
+                  Selected incident. Verify and Dismiss carry equal weight.
                 </p>
                 <div className="flex gap-2">
                   <Button
@@ -447,11 +461,11 @@ export default function SpecimenPage() {
         <Section
           id="cameras"
           title="Camera grid"
-          why="Solid caption bars rather than gradient scrims, which lower contrast exactly where the name sits. An alert outlines the tile at 2px with no glow — the queue and the dialog speak; the tile only says which camera."
+          why="Caption bars are solid, because a gradient lowers contrast under the camera name. An open CRITICAL or HIGH outlines the tile at 2px. The video area stays dark in both themes."
         >
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-            <CameraTile name="Main gate — entry" status="HEALTHY" alert="CRITICAL" timestamp="03:14:29" />
-            <CameraTile name="North wall — west" status="HEALTHY" verifying timestamp="03:14:29" />
+            <CameraTile name="Main gate entry" status="HEALTHY" alert="CRITICAL" timestamp="03:14:29" />
+            <CameraTile name="North wall west" status="HEALTHY" verifying timestamp="03:14:29" />
             <CameraTile name="Children's park" status="HEALTHY" alert="HIGH" timestamp="03:14:28" />
             <CameraTile
               name="Street 4 junction"
@@ -470,15 +484,16 @@ export default function SpecimenPage() {
         <Section
           id="alerts"
           title="Alerts and sound"
-          why="CRITICAL is the only blocking surface, and Escape does not dismiss it. HIGH is a banner with a chime. Each sound has a different shape, so it can be told apart without looking."
+          why="CRITICAL opens the only blocking dialog and sounds a siren until it is acknowledged; Escape does not close it. HIGH shows a banner with a two-tone chime. An alert left unattended for 60 seconds sounds a fast siren (FR-M06-04)."
         >
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="primary"
               icon={<Siren aria-hidden className="size-4" />}
               onClick={() => {
+                silence();
+                siren.current = sound("critical", true);
                 setCriticalOpen(true);
-                cue("critical");
               }}
             >
               Trigger CRITICAL
@@ -487,13 +502,13 @@ export default function SpecimenPage() {
               icon={<Volume2 aria-hidden className="size-4" />}
               onClick={() => {
                 setHighVisible(true);
-                cue("high");
+                sound("high");
               }}
             >
               Trigger HIGH
             </Button>
-            <Button icon={<Volume2 aria-hidden className="size-4" />} onClick={() => cue("escalation")}>
-              Play unattended-alert escalation
+            <Button icon={<Volume2 aria-hidden className="size-4" />} onClick={() => sound("escalation")}>
+              Play unattended alert
             </Button>
             {noAudio && (
               <span className="text-caption text-sev-high">
@@ -505,47 +520,52 @@ export default function SpecimenPage() {
             {highVisible && (
               <Banner
                 kind="high-alert"
-                title="HIGH — Intrusion · North wall — west"
+                title="High: Intrusion at North wall west"
                 action={
                   <Button size="sm" onClick={() => setHighVisible(false)}>
                     Go to alert
                   </Button>
                 }
               >
-                Perimeter — north wall · corroborated by the classifier · 2m 20s ago
+                North wall perimeter · confirmed by the classifier · 2m 20s ago
               </Banner>
             )}
-            <Banner kind="partition" title="Internet link down — running on the local network">
+            <Banner kind="partition" title="Internet link down. Running on the local network.">
               Detection, the console and on-site dispatch continue. Remote notifications are queued and will
               replay on reconnection.
             </Banner>
-            <Banner kind="unassignable" title="Robbery · Main gate — exit has no on-duty guard to dispatch">
+            <Banner kind="unassignable" title="No on-duty guard to dispatch for Robbery at Main gate exit">
               Verified 8 minutes ago. Assign a guard from the command map, or put someone on duty.
             </Banner>
-            <Banner kind="notification-failed" title="Notifications failed for Robbery · Main gate — exit">
+            <Banner kind="notification-failed" title="Notifications failed for Robbery at Main gate exit">
               Push and SMS both failed after three attempts.
             </Banner>
           </div>
           <CriticalAlertDialog
             open={criticalOpen}
             container={root}
-            title="Shooting — Main gate — entry"
-            summary="Auto-verified and dispatched to the nearest guard on duty. Review the clip, then acknowledge — or recall the dispatch if it is wrong."
+            title="Shooting at Main gate entry"
+            summary="Auto-verified and dispatched to the nearest guard on duty. Review the clip, then acknowledge it, or recall the dispatch if it is wrong."
             facts={[
-              { label: "Camera", value: "Main gate — entry" },
+              { label: "Camera", value: "Main gate entry" },
               { label: "Detected", value: "03:13:52 PKT · 38s ago", data: true },
               { label: "Source", value: "Model · confidence 0.94 · weapon detected", data: true },
               { label: "Dispatched to", value: "Guard on duty, 140 m away" },
             ]}
             onAcknowledge={() => {
+              silence();
               setCriticalOpen(false);
               setLastAction("Acknowledged the CRITICAL (specimen only).");
             }}
             onRecall={() => {
+              silence();
               setCriticalOpen(false);
               setLastAction("Recalled the dispatch (specimen only).");
             }}
-            onOpenIncident={() => setCriticalOpen(false)}
+            onOpenIncident={() => {
+              silence();
+              setCriticalOpen(false);
+            }}
           />
         </Section>
 
@@ -592,7 +612,7 @@ export default function SpecimenPage() {
         <Section
           id="states"
           title="Data states"
-          why="Every data surface ships all five, built once, so nothing to show never looks like could not load — the difference between a quiet night and a broken console."
+          why="Every data surface uses these five states, so an empty queue never looks like a failed one. An operator has to be able to tell a quiet night from a broken console."
         >
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3 xl:grid-cols-5">
             {(
@@ -614,8 +634,8 @@ export default function SpecimenPage() {
         </Section>
 
         <footer className="border-t border-line pt-6 text-caption text-ink-muted">
-          Refused by design: gradients, glow, glass, blur, neon, pill-shaped everything, drop-shadow cards,
-          decorative motion, emoji, sparkle icons, stock illustration. See docs/DESIGN_SYSTEM.md.
+          Not used anywhere: gradients, glow, glass, blur, neon, pill shapes, drop-shadow cards, decorative
+          motion, emoji, sparkle icons, stock illustration. Reasons in docs/DESIGN_SYSTEM.md.
         </footer>
       </main>
     </div>
