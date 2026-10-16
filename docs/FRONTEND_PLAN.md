@@ -1,10 +1,11 @@
 # Nigraan — Frontend Plan (task 6.0)
 
-> **Version:** 1.2
-> **Date:** 2026-10-15
+> **Version:** 1.3
+> **Date:** 2026-10-16
 > **Branch:** `feat/fe-restructure`
-> **Status:** F0 built, **awaiting sign-off on the specimen** (`/design`). Design
-> direction and typography approved 2026-10-14.
+> **Status:** F0 built, **awaiting sign-off on the specimen** (`/design`). Colour
+> approved on review 2026-10-16; sound and voice revised the same day; the
+> typeface is under review (`DESIGN_SYSTEM.md` §6).
 
 This is the single record for the frontend restructure. `IMPLEMENTATION_PLAN.md`
 tracks 6.0 as ten one-line rows (6.0a–6.0j, one per phase below); everything
@@ -148,12 +149,14 @@ body text, 3.0 for large text and UI shapes, 7.0 for AAA.
   icon set at one stroke weight.
 - Motion only for state change — a new alert arriving, the CRITICAL modal — at
   most 150ms, honouring `prefers-reduced-motion`. No decorative animation.
-- **Sound is part of the system.** FR-M07-03 requires a chime for HIGH and
-  NFR-PART-4 a siren; CRITICAL, HIGH and the unattended-alert escalation
-  (FR-M06-04) each get a distinct, designed tone, not a generic beep.
+- **Sound is part of the system.** Two families: a siren means act now, a
+  chime means look. CRITICAL sounds a wailing siren until acknowledged; HIGH a
+  two-tone chime (FR-M07-03); an alert unattended for 60 s a yelping siren
+  (FR-M06-04). Designed and measured, not a generic beep (`DESIGN_SYSTEM.md` §9).
 - **Voice:** plain operational English in sentence case. 24-hour Pakistan time.
   Relative times with the absolute time on hover. No exclamation marks, no
-  "Oops", no filler.
+  "Oops", no filler. **No em or en dashes and no "X, not Y" slogans in
+  interface text**, enforced by `copy.test.ts`.
 
 ### 3.5 Platform targets
 
@@ -356,6 +359,7 @@ Built alongside the frontend phases so none of them waits.
 | **B8** | Person unlink on a trail | FR-M04-10, FR-M07-14 | F3 | todo |
 | **B9** | Model-performance data: evaluation reports, shadow false-alarm rate, per-zone alert rate, dismissal trend, version history, Re-ID Rank-1 | FR-M10-01/02/04/05/06/08/10/11/12, FR-M04-08, NFR-ACC-1…6 | F6 | todo |
 | **B10** | Restart-service actions with confirmation (SHOULD) | FR-M13-14 | F5 | todo |
+| **B11** | Seed names without em dashes ("Main gate — entry" becomes "Main gate entry"), in `app/seed.py`, the assistant's name matcher and its tests, so the console shows what the specimen shows | voice rule, `DESIGN_SYSTEM.md` §10 | F2 | todo |
 
 ---
 
@@ -677,10 +681,23 @@ added by §7 are entered here as they land — the CI check fails until they are
 - ~~**O-28**~~ — no lock file → B0, **done 2026-10-14**.
 - **D38** — the zone editor never opened in a browser → F3.
 - **D58** — map search covers only the loaded page → B7 and F3.
+- **New, 2026-10-16: the SRS conflicts on HIGH's sound.** FR-M07-03 gives a
+  HIGH banner "an audible chime"; NFR-PART-4 says "an audible siren SHALL fire
+  … for HIGH alerts". Proposed reading: the chime plays on arrival, and a HIGH
+  still pending after 60 s fires the escalation siren (FR-M06-04), so every
+  unanswered HIGH reaches the siren. **Needs confirming before F2 wires it.**
 
 ---
 
 ## 11. Change log
+
+- **1.3 · 2026-10-16** — **F0 revised after review.** Colour approved. Sounds
+  remapped so the siren family means act now and the chime means look
+  (CRITICAL wail until acknowledged, HIGH two-tone chime, escalation yelp),
+  measured offline; the SRS conflict on HIGH's sound recorded in §10. Interface
+  text purged of em dashes and slogans, guarded by `copy.test.ts`; seed rename
+  added as B11. The typeface put under review, with Atkinson Hyperlegible
+  proposed.
 
 - **1.2 · 2026-10-15** — **F0 built, awaiting sign-off.** The `sev-critical`
   fix resolved (`#E7555A`, filled badge, dark text on it); `line-strong` and

@@ -1,8 +1,9 @@
-# Nigraan — Design System
+# Nigraan Design System
 
-> **Version:** 1.0 (F0, task 6.0a)
-> **Date:** 2026-10-15
-> **Status:** awaiting sign-off on the specimen
+> **Version:** 1.1 (F0, task 6.0a)
+> **Date:** 2026-10-16
+> **Status:** awaiting sign-off on the specimen. Colour, sound and voice are
+> settled; the typeface is under review (§6).
 > **Values live in:** `nigraan-frontend/src/design-system/tokens.css`. This
 > document records *why* they are what they are.
 
@@ -11,12 +12,17 @@ panel, analytics, the guard app and the project page. It was decided before any
 product screen was rebuilt, so the screens inherit one set of decisions instead
 of making their own.
 
-**To see it:** `pnpm dev` in `nigraan-frontend`, then open
+**To see it:** run `pnpm dev` in `nigraan-frontend` and open
 <http://localhost:5173/design>. The route exists in development builds only;
 the production bundle contains neither the page nor its fonts. To capture it
 without a browser, start the dev server on port 5199 and run
 `node scripts/shoot-specimen.mjs [outDir]` (both themes, every section, the
 CRITICAL dialog, and the 1280×720 minimum).
+
+A dark-mode browser extension such as Dark Reader repaints every background
+black and every text white, which hides the whole palette. Turn it off for
+`localhost` before reviewing. F1 adds `<meta name="darkreader-lock">` so the
+console opts out on its own (§13).
 
 ---
 
@@ -40,12 +46,12 @@ exists for the manager's office and for print (FR-M08-06, FR-M09-04).
   for severity, camera health and selection, so a hue on screen always means
   something. Red belongs to CRITICAL alone.
 - **Salience is proportional to severity.** CRITICAL is the only filled badge,
-  the only blocking dialog and the only repeating sound. LOW is drawn in
-  neutral grey because it has not earned attention.
+  the only blocking dialog and the only sound that runs until acknowledged. LOW
+  is drawn in neutral grey because it has not earned attention.
 - **Never by one channel alone** (NFR-USA-6). Every state is a shape, a word and
   a weight as well as a colour.
-- **Dense but legible.** Tabular numerals wherever numbers are compared, a
-  condensed width in the queue, monospace for IDs and times.
+- **Dense but legible.** Tabular figures wherever numbers are compared;
+  monospace only for machine data such as IDs and coordinates.
 - **Works with the internet link down** (NFR-PART-1). Fonts, icons and sounds
   ship with the app; nothing loads from a CDN.
 
@@ -64,9 +70,9 @@ borders and focus indicators.
 
 | Token | Value | Contrast | Use |
 |---|---|---|---|
-| `canvas` | `#0E0F0E` | — | page background |
-| `panel` | `#151715` | — | panels |
-| `raised` | `#1C1F1C` | — | raised surfaces, hover |
+| `canvas` | `#0E0F0E` | n/a | page background |
+| `panel` | `#151715` | n/a | panels |
+| `raised` | `#1C1F1C` | n/a | raised surfaces, hover |
 | `line` | `#2A2E2A` | 1.4 / 1.3 / 1.2 | decorative dividers only |
 | `line-strong` | `#676C67` | 3.58 / 3.36 / 3.10 | control borders |
 | `ink` | `#E6E3DA` | 14.97 / 14.04 / 12.97 | body text |
@@ -83,10 +89,10 @@ borders and focus indicators.
 
 Why these values:
 
-- **Warm graphite, not navy.** A blue-black base is the default look of
+- **Warm graphite instead of navy.** A blue-black base is the default look of
   dark dashboards. A warm neutral looks different and leaves blue free, so the
   steel-cyan focus colour is the only cool hue on the screen.
-- **Bone text, not white.** About 15:1 rather than 21:1. Pure white on
+- **Bone text instead of white.** About 15:1 rather than 21:1. Pure white on
   near-black glares over a long shift; 15:1 is still three times the AA bar.
 - **The focus colour is low-chroma steel-cyan**, outside every state hue, so a
   selected row never reads as an alert.
@@ -95,17 +101,17 @@ Why these values:
 - **Dark text on the CRITICAL fill.** White on `#E7555A` measures 3.6:1, which
   fails, so the filled badge uses canvas-dark text at 5.35:1.
 - **`line` is decorative and exempt** from WCAG 1.4.11; it separates panels.
-  Anything a user must find to operate — a button edge, an input border — uses
-  `line-strong`, which clears 3:1 on every surface.
+  Anything a user must find to operate, such as a button edge or an input
+  border, uses `line-strong`, which clears 3:1 on every surface.
 
 ### 3.2 Light (office and print)
 
 | Token | Value | Contrast | Note |
 |---|---|---|---|
-| `canvas` | `#F4F2EC` | — | paper, not white |
-| `panel` | `#ECE9E1` | — | |
-| `raised` | `#FFFFFF` | — | |
-| `line` | `#D6D2C8` | — | decorative |
+| `canvas` | `#F4F2EC` | n/a | paper, slightly warm |
+| `panel` | `#ECE9E1` | n/a | |
+| `raised` | `#FFFFFF` | n/a | |
+| `line` | `#D6D2C8` | n/a | decorative |
 | `line-strong` | `#7F847F` | 3.40 / 3.14 / 3.81 | |
 | `ink` | `#141513` | 16.36 / 15.10 / 18.32 | |
 | `ink-muted` | `#646862` | 5.07 / 4.68 / 5.68 | |
@@ -131,8 +137,8 @@ hues.
 - **In dark**, the two also differ strongly in luminance (5.35 vs 7.63 on
   canvas), so they separate even in greyscale.
 - **In light**, they do not (5.02 vs 5.79). There the separation comes from
-  weight — CRITICAL is a solid fill, HIGH is a tinted outline — and from the
-  octagon and triangle shapes and the printed word.
+  weight (CRITICAL is a solid fill, HIGH a tinted outline), from the octagon and
+  triangle shapes, and from the printed word.
 
 This is why severity is never carried by colour alone (§4): any one of the
 three channels can fail in some theme or for some eye, and the other two still
@@ -152,10 +158,10 @@ contrast-checked like the rest.
 
 | Priority | Shape | Weight | Interrupts? |
 |---|---|---|---|
-| CRITICAL | octagon | **filled** red, semibold | blocking dialog and siren (FR-M07-03) |
+| CRITICAL | octagon | **filled** red, semibold | blocking dialog and a siren until acknowledged (FR-M07-03) |
 | HIGH | triangle | 10% tint, 40% ring | banner and chime (FR-M07-03) |
-| MEDIUM | circle | 10% tint, 40% ring | no — queue only |
-| LOW | info mark | neutral outline | no — queue only |
+| MEDIUM | circle | 10% tint, 40% ring | no, queue only |
+| LOW | info mark | neutral outline | no, queue only |
 
 The word is always printed. The queue sorts by priority, then newest first.
 
@@ -172,22 +178,28 @@ The word is always printed. The queue sorts by priority, then newest first.
 (FR-M02-04a), and the incident carries the severity. A red tile as well would
 count the same event twice and spend red on something that is not CRITICAL.
 
-**Tiles:** 16:9, a solid caption bar rather than a gradient scrim (a scrim
-lowers contrast exactly where the camera name sits). An open CRITICAL or HIGH
-outlines the tile at 2px with no glow. The queue and the dialog raise the
-alarm; the tile only shows *which camera*.
+**Tiles:** 16:9, with a solid caption bar, because a gradient scrim lowers
+contrast exactly where the camera name sits. An open CRITICAL or HIGH outlines
+the tile at 2px with no glow. The queue and the dialog raise the alarm; the
+tile shows *which camera*.
 
 ---
 
 ## 6. Typography
 
-All four faces are OFL-licensed and self-hosted through `@fontsource`, which
-ships per-script subsets, so a page fetches only the ranges it uses.
+> **Under review (2026-10-16).** The faces below are what the specimen ships.
+> A side-by-side comparison in the real queue layout found Archivo reads as a
+> generic grotesque at interface sizes, and IBM Plex Mono is the stock
+> "technical" pairing. **Atkinson Hyperlegible Next with Atkinson Hyperlegible
+> Mono** is proposed instead and awaits sign-off. The Urdu faces stay.
+
+All faces are OFL-licensed and self-hosted through `@fontsource`, which ships
+per-script subsets, so a page fetches only the ranges it uses.
 
 | Face | Role | Why |
 |---|---|---|
-| **Archivo** (variable: weight and width) | the interface | Industrial, signage heritage; the width axis gives a true condensed cut for dense tables without a second family |
-| **IBM Plex Mono** | IDs, timestamps, confidence, coordinates | Distinct 0/O and 1/l; tabular by construction |
+| **Archivo** (variable: weight and width) | the interface | signage heritage; the width axis gives a condensed cut for dense tables |
+| **IBM Plex Mono** | IDs, timestamps, confidence, coordinates | distinct 0/O and 1/l; tabular by construction |
 | **Noto Nastaliq Urdu** | Urdu prose: briefings, narration, the guard app | Nastaliq is the script Urdu readers expect; Naskh reads as Arabic |
 | **Noto Sans Arabic** | short Urdu labels and buttons | Nastaliq's height breaks dense layouts |
 
@@ -203,25 +215,23 @@ ships per-script subsets, so a page fetches only the ranges it uses.
 | `headline` | 24 / 32 | 600 |
 | `display` | 32 / 40 | 600 |
 
-- **Condensed** (`.stretch-condensed`, 82% width) in the queue, camera names
-  and dense tables; normal width elsewhere.
-- **Tabular numerals** wherever numbers line up in a column: elapsed times,
+- **Tabular figures** wherever numbers line up in a column: elapsed times,
   confidence, counts.
-- **Urdu:** `.urdu-prose` sets Nastaliq at line-height 2.2 (it needs roughly
-  twice Latin's, or the stacked letters collide), right-to-left.
-  `.urdu-ui` sets Noto Sans Arabic at 1.6 for labels. The specimen renders the
+- **Urdu:** `.urdu-prose` sets Nastaliq at line height 2.2 (it needs roughly
+  twice Latin's, or the stacked letters collide), right to left. `.urdu-ui`
+  sets Noto Sans Arabic at 1.6 for labels. The specimen renders the
   Urdu-specific letters ٹ ڈ ڑ ں ے to prove the fonts carry them.
 
 ## 7. Shape, space and icons
 
 - **Radii:** `rounded-tight` 2px for badges, chips and key caps;
   `rounded-soft` 4px for buttons, panels and tiles. Nothing is pill-shaped.
-- **Separation by 1px lines, not shadows.** No drop-shadow cards.
+- **Separation by 1px lines.** No drop-shadow cards.
 - **A 4px spacing grid** (Tailwind's default scale).
-- **One icon set:** `lucide-react`, stroke 2 at 12–16px. An icon that carries
-  meaning on its own — an incident flag — has a name: a hover title and an
-  `aria-label`. The flag table lives in `incident-format.ts`, and both the
-  queue row and the specimen's legend render from it.
+- **One icon set:** `lucide-react`, stroke 2 at 12 to 16px. An icon that
+  carries meaning on its own, such as an incident flag, has a name: a hover
+  title and an `aria-label`. The flag table lives in `incident-format.ts`, and
+  both the queue row and the specimen's legend render from it.
 
 ## 8. Motion
 
@@ -235,35 +245,69 @@ ships per-script subsets, so a page fetches only the ranges it uses.
 
 ## 9. Sound
 
-Sound is a designed part of the system, not a stock beep. Three cues, each with
-a **different shape**, so an operator facing another screen knows which one it
-was without turning round.
+The SRS uses two words for alert sound, and they mean different things. A
+**siren** means *act now*: FR-M06-04 sounds it when an alert is left
+unattended, and NFR-PART-4 makes it the redundant channel for HIGH-priority
+alerts. A **chime** means *look*: FR-M07-03 gives a HIGH banner a chime. The
+cues keep the two families apart, so the kind of sound says what is expected
+before the operator looks.
 
-| Cue | Requirement | Shape |
-|---|---|---|
-| `critical` | NFR-PART-4 siren, FR-M07-03 | alternating 880 / 659 Hz pair, three times — the only cue that repeats |
-| `high` | FR-M07-03 chime | one rising two-note chime, 659 → 988 Hz |
-| `escalation` | FR-M06-04 unattended alert | a rising 440 → 880 Hz sweep, twice |
+| Cue | When | Sound | Plays |
+|---|---|---|---|
+| `critical` | a CRITICAL arrives | **wailing siren**: one slow rise and fall, 620 to 1240 Hz, every 1.8 s | until Acknowledge or Recall |
+| `high` | a HIGH arrives | **two-tone chime**: high then low (880, 660 Hz), twice, bell-like | once, with the banner |
+| `escalation` | an alert has waited 60 s (FR-M06-04) | **yelping siren**: the same voice, four sweeps a second | once per escalation; F2 sets the repeat |
+
+Why this shape:
+
+- **Urgency follows tempo, pitch sweep and repetition**, the properties
+  research on alarm design finds people hear as urgent. The chime has none of
+  them. The wail has a wide sweep and repeats. The yelp has all three, because
+  an escalation means the first alert has already been missed once, and the
+  next sound must be harder to miss, never softer.
+- **CRITICAL sounds until someone acknowledges it.** That is standard
+  control-room alarm practice: an alarm keeps sounding until a person owns it.
+  The blocking dialog and the siren end together.
+- **The chime is struck, not beeped.** A sine with a quieter inharmonic partial
+  and an exponential decay, so it reads as a bell and is never mistaken for
+  the siren family.
+- **Both sirens sit 5 dB above the chime.** Rendered offline and measured: the
+  sirens at −20 dB RMS (peak 0.21), the chime at −25 dB (peak 0.26), with no
+  clipping.
 
 Synthesised with Web Audio rather than shipped as files: nothing to fetch, so
 the cues work with the internet down, and tuning one is a reviewed code change.
-The specimen has a button for each.
+`scheduleCue` renders any cue on an `OfflineAudioContext`, which is how the
+levels above were measured. The specimen has a button for each.
 
-**Known gap, owned by F2:** browsers keep audio suspended until the page gets a
-user gesture. A sign-in click satisfies that, but reloading a console that is
-already signed in does not, and the first CRITICAL afterwards would be silent.
-F2 must show when sound is not armed and arm it on the operator's first
-interaction.
+**Open, for F2:**
+
+- **Arming after a reload.** Browsers keep audio suspended until the page gets
+  a user gesture. A sign-in click satisfies that, but reloading a console that
+  is already signed in does not, and the first CRITICAL afterwards would be
+  silent. F2 must show when sound is not armed and arm it on the operator's
+  first interaction.
+- **A conflict in the SRS.** FR-M07-03 gives HIGH a chime; NFR-PART-4 says a
+  siren fires "for HIGH alerts". The cues above read NFR-PART-4 as covering
+  every HIGH that goes unanswered: the chime plays on arrival, and if the alert
+  is still pending after 60 s, the escalation siren fires. This reading needs
+  confirming before F2 wires it (`FRONTEND_PLAN.md` §10).
 
 ## 10. Voice
 
-Plain operational English, sentence case, 24-hour Pakistan time. No
-exclamation marks, no "Oops", no filler. Say what happened and what the system
-has already done.
+Plain operational English, sentence case, 24-hour Pakistan time. Say what
+happened and what the system has already done.
+
+- **No em or en dashes** in anything a user reads. Use a full stop, a comma, a
+  colon or "at". The dash is the most recognisable mark of generated copy.
+- **No slogans and no "X, not Y" constructions.** State the fact.
+- No exclamation marks, no "Oops", no filler.
 
 | Write | Not |
 |---|---|
+| Shooting at Main gate entry | Shooting — Main gate — entry |
 | Camera offline | CAMERA_OFFLINE |
+| Unclassified | UNCLASSIFIED |
 | Panic button | 0% (no model ran, so there is no confidence to print) |
 | Zone rule | 0% |
 | Auto-dispatched | DISPATCHED (auto_verified) |
@@ -288,15 +332,15 @@ these rather than restyling the old primitives.
 
 | Component | What it settles |
 |---|---|
-| `SeverityBadge` | shape + word + weight per priority; two sizes |
+| `SeverityBadge` | shape, word and weight per priority; two sizes |
 | `CameraHealthBadge` | the four health states; never red |
-| `IncidentRow` | the queue entry: fixed badge column so classes align, condensed class and camera, tabular elapsed time, named flags, source instead of a false 0% |
+| `IncidentRow` | the queue entry: fixed badge column so classes align, tabular elapsed time, named flags, the source printed instead of a false 0% |
 | `CameraTile` | 16:9 dark well, solid caption, 2px alert outline drawn above the caption, in-frame degraded detail |
 | `CriticalAlertDialog` | the one blocking surface: Radix `AlertDialog`, focus trapped, Escape and outside clicks ignored, Acknowledge focused (key A), Recall (key R) |
 | `Banner` | partition (announced politely); unassignable, notification failed and HIGH (announced at once); a 3px leading bar in the state colour |
 | `Button` | three weights, no colour; Verify and Dismiss share a weight (FR-M07-05) |
 | `Kbd` | shortcut hints on the buttons that have them |
-| `StateBlock` | empty, loading, error, stale, offline — built once |
+| `StateBlock` | empty, loading, error, stale, offline, built once |
 
 The specimen's data is the real `IncidentOut` shape with the seeded estate's
 camera and zone names, at 03:14 on a weeknight. Each fixture exercises a case:
@@ -318,7 +362,11 @@ a camera going offline, a stale unclassified event, and a LOW.
 
   Three deliberate breakages each turned the test red: unreadable muted text,
   HIGH drifting into red, and a token missing from light.
-- **`primitives.test.tsx`** (15 tests): every badge has a label and an icon, the
+- **`copy.test.ts`** parses every source file in the design system and fails on
+  an em or en dash in any string, template or JSX text. A dash planted in the
+  specimen's heading turned it red, naming the file and line. F1 widens it to
+  all of `src`.
+- **`primitives.test.tsx`** (14 tests): every badge has a label and an icon, the
   icons differ per priority, only CRITICAL is filled; the row prints the source
   instead of 0% and names its flags; the CRITICAL dialog is an `alertdialog`
   with a name and description, Acknowledge has focus, and Escape never closes it.
@@ -327,31 +375,43 @@ a camera going offline, a stale unclassified event, and a LOW.
 
 ## 13. Carried forward
 
-- **F1 — configure `tailwind-merge`.** Out of the box,
+- **F1: configure `tailwind-merge`.** Out of the box,
   `twMerge("text-label text-ink-muted")` returns `"text-ink-muted"`: it treats
   the custom type roles as colours and drops them. The design system uses plain
   `clsx` (`cx.ts`) until F1 registers the roles with `extendTailwindMerge`.
-- **F1 — move the font import** (`design-system/fonts.ts`) from the specimen to
-  the app entry, and remove Inter, JetBrains Mono and the legacy tokens marked
-  "removed in F1" in `tailwind.config.js`.
-- **F1 — theme on `<html>`.** Dark needs no attribute. Light sets
+- **F1: fonts.** Move the font import (`design-system/fonts.ts`) from the
+  specimen to the app entry; remove Inter, JetBrains Mono and the legacy tokens
+  marked "removed in F1" in `tailwind.config.js`; and remove the Google Fonts
+  link (Fraunces, Inter) from `index.html`, which breaks NFR-PART-1 by loading
+  from a CDN.
+- **F1: `index.html` metadata.** Add `<meta name="darkreader-lock">`, so
+  recolouring extensions leave the console alone (a black CRITICAL badge is a
+  safety problem, not a style preference), and `<meta name="color-scheme"
+  content="dark light">`, so the page is dark before the CSS loads.
+- **F1: theme on `<html>`.** Dark needs no attribute. Light sets
   `data-theme="light"` on `<html>`, so Radix portals under `<body>` inherit it;
   the specimen passes a portal `container` only because its theme sits on a div.
-- **F2 — arm sound** after a reload (§9).
-- **F2 — new-alert arrival motion**, within the 150ms rule.
-- **F2 — live video** fills the dark well with `object-contain`, so a
-  letterbox stays dark.
-- **F7 — outdoor contrast** (NFR-USA-4) is measured on a phone in sunlight
+- **F2: sound.** Arm audio after a reload, set the escalation repeat, and wire
+  the NFR-PART-4 reading once confirmed (§9).
+- **F2: new-alert arrival motion**, within the 150ms rule.
+- **F2: live video** fills the dark well with `object-contain`, so a letterbox
+  stays dark.
+- **F7: outdoor contrast** (NFR-USA-4) is measured on a phone in sunlight
   before the guard app's values are fixed.
+- **B11: seed names.** The backend seed names cameras and zones with em dashes
+  ("Main gate — entry"); the specimen already uses the plain form ("Main gate
+  entry").
 
-## 14. Changes from the approved plan (`FRONTEND_PLAN.md` §3.2)
+## 14. Changes from the approved plan (`FRONTEND_PLAN.md` §3)
 
 | Change | Reason |
 |---|---|
-| `sev-critical` `#E5484D` → `#E7555A` | 4.25 → 4.63 on `raised` (the open fix) |
+| `sev-critical` `#E5484D` to `#E7555A` | 4.25 to 4.63 on `raised` (the open fix) |
 | `on-critical` added | white on the red fails at 3.6 |
-| `line-strong` added | `line` (1.2–1.4:1) cannot be a control border |
+| `line-strong` added | `line` (1.2 to 1.4:1) cannot be a control border |
 | Light HIGH `#914C0B`, MEDIUM `#6F5D1C` | text on its own tint measured 4.11 / 4.15 |
 | `cam-degraded` = `sev-medium` | a concern, not an alarm; one amber, not two |
 | Camera well dark in both themes | night footage in a pale frame flares |
 | Reduced motion applies to every element | first written scoped to `[data-theme]`, which would have skipped the app |
+| Sounds remapped (1.1) | CRITICAL had a beep pattern while the unattended alert had the most siren-like sound; now the siren family means act now and the chime means look |
+| No dashes in interface text (1.1) | the user's review: dashes read as generated copy; enforced by `copy.test.ts` |
