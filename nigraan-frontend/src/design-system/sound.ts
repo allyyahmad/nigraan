@@ -11,18 +11,26 @@
  * Three cues, so an operator facing another screen knows which it was without
  * turning round:
  *
- * - **critical**: a wailing siren, a slow rise and fall, sounding until the
- *   operator acknowledges. Control-room alarm practice: an alarm keeps sounding
- *   until someone owns it.
+ * - **critical**: a wailing siren, one slow rise and fall, repeating with a rest
+ *   between until the operator acknowledges. Control-room alarm practice: an
+ *   alarm keeps sounding until someone owns it.
  * - **high**: a two-tone chime, high then low, twice. Bell-like, so it reads as
  *   "look at the queue" and never as a siren.
- * - **escalation**: the same siren voice at yelp speed, four sweeps a second.
- *   The most agitated sound in the set, because the first alert has already
- *   been missed once.
+ * - **escalation**: the same siren voice at yelp speed, nearly four sweeps a
+ *   second. The most agitated sound in the set, because the first alert has
+ *   already been missed once.
  *
- * Urgency is carried by the things that research on alarm design finds people
- * hear as urgent: a faster tempo, a wider pitch sweep, and repetition. The
- * chime has none of them; the yelp has all three.
+ * **Urgent without being grating.** An operator hears these all shift, so the
+ * urgency comes from tempo, pitch movement and repetition rather than from
+ * volume or harshness:
+ *
+ * - the siren voice is a low-passed triangle wave, not a sawtooth. Most of what
+ *   makes an alarm unpleasant is energy at 2 to 4 kHz, where hearing is most
+ *   sensitive; a triangle has little there;
+ * - the sweep stays between 560 and 1000 Hz;
+ * - a looping CRITICAL rests between wails, and starts 6 dB down, rising 2 dB a
+ *   repeat to full. An operator who acknowledges at once hears it softly; one
+ *   who does not hears it grow.
  *
  * Synthesised with Web Audio rather than shipped as files: nothing to fetch,
  * so the cues work with the internet down (NFR-PART-1), and tuning one is a
@@ -36,8 +44,11 @@
 
 export type Cue = "critical" | "high" | "escalation";
 
-/** Length of one unit of each cue; a looping cue repeats at this period. */
-const UNIT_SECONDS: Record<Cue, number> = { critical: 1.8, high: 1.9, escalation: 2.2 };
+/** Period of each cue; a looping cue repeats at this interval. CRITICAL's 1.7 s wail rests 1.5 s. */
+const PERIOD_SECONDS: Record<Cue, number> = { critical: 3.2, high: 1.9, escalation: 1.8 };
+
+/** Peak amplitude of the siren voice at full level. */
+const SIREN_PEAK = 0.12;
 
 let context: AudioContext | null = null;
 
@@ -53,15 +64,15 @@ type Sources = AudioScheduledSourceNode[];
 /** One struck bell note: a sine fundamental with a quieter inharmonic partial. */
 function bell(ctx: BaseAudioContext, out: AudioNode, freq: number, at: number, sources: Sources): void {
   for (const [ratio, peak, decay] of [
-    [1, 0.2, 0.9],
-    [2.76, 0.05, 0.35],
+    [1, 0.11, 0.9],
+    [2.76, 0.02, 0.3],
   ] as const) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.frequency.setValueAtTime(freq * ratio, at);
-    // A 5 ms attack and an exponential decay: struck, with no click.
+    // An 8 ms attack and an exponential decay: struck, with no click.
     gain.gain.setValueAtTime(0.0001, at);
-    gain.gain.exponentialRampToValueAtTime(peak, at + 0.005);
+    gain.gain.exponentialRampToValueAtTime(peak, at + 0.008);
     gain.gain.exponentialRampToValueAtTime(0.0001, at + decay);
     osc.connect(gain).connect(out);
     osc.start(at);
@@ -70,10 +81,7 @@ function bell(ctx: BaseAudioContext, out: AudioNode, freq: number, at: number, s
   }
 }
 
-/**
- * A siren voice: a sawtooth, low-passed so it is urgent without being shrill,
- * swept between two pitches `sweeps` times.
- */
+/** The siren voice: a low-passed triangle swept between two pitches `sweeps` times. */
 function siren(
   ctx: BaseAudioContext,
   out: AudioNode,
@@ -82,14 +90,14 @@ function siren(
   sweeps: number,
   sources: Sources,
 ): void {
-  const low = 620;
-  const high = 1240;
+  const low = 560;
+  const high = 1000;
   const osc = ctx.createOscillator();
   const filter = ctx.createBiquadFilter();
   const gain = ctx.createGain();
-  osc.type = "sawtooth";
+  osc.type = "triangle";
   filter.type = "lowpass";
-  filter.frequency.setValueAtTime(2600, at);
+  filter.frequency.setValueAtTime(1800, at);
   const half = duration / sweeps / 2;
   osc.frequency.setValueAtTime(low, at);
   for (let i = 0; i < sweeps; i++) {
@@ -98,8 +106,8 @@ function siren(
     osc.frequency.linearRampToValueAtTime(low, t + half * 2);
   }
   gain.gain.setValueAtTime(0.0001, at);
-  gain.gain.exponentialRampToValueAtTime(0.2, at + 0.04);
-  gain.gain.setValueAtTime(0.2, at + duration - 0.05);
+  gain.gain.exponentialRampToValueAtTime(SIREN_PEAK, at + 0.06);
+  gain.gain.setValueAtTime(SIREN_PEAK, at + duration - 0.08);
   gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
   osc.connect(filter).connect(gain).connect(out);
   osc.start(at);
@@ -108,9 +116,9 @@ function siren(
 }
 
 /**
- * Schedule one unit of a cue on any audio context, from `at`. `playCue` uses it
- * live; an `OfflineAudioContext` renders it, which is how the levels are
- * checked without speakers.
+ * Schedule one unit of a cue on any audio context, from `at`, at full level.
+ * `playCue` uses it live; an `OfflineAudioContext` renders it, which is how the
+ * levels are checked without speakers.
  */
 export function scheduleCue(
   ctx: BaseAudioContext,
@@ -123,13 +131,21 @@ export function scheduleCue(
     siren(ctx, out, at, 1.7, 1, sources);
   } else if (cue === "high") {
     for (const pair of [0, 0.85]) {
-      bell(ctx, out, 880, at + pair, sources);
-      bell(ctx, out, 659.25, at + pair + 0.32, sources);
+      bell(ctx, out, 660, at + pair, sources);
+      bell(ctx, out, 495, at + pair + 0.32, sources);
     }
   } else {
-    siren(ctx, out, at, 2.0, 8, sources);
+    siren(ctx, out, at, 1.6, 6, sources);
   }
   return sources;
+}
+
+/**
+ * Level of the `n`th unit of a cue, 0 to 1. A looping CRITICAL starts at half
+ * amplitude (−6 dB) and rises about 2 dB a repeat, reaching full on the fourth.
+ */
+export function unitLevel(cue: Cue, n: number): number {
+  return cue === "critical" ? Math.min(1, 0.5 * 1.26 ** n) : 1;
 }
 
 /**
@@ -145,16 +161,18 @@ export function playCue(cue: Cue, { loop = false }: { loop?: boolean } = {}): ((
   const sources: Sources = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let next = ctx.currentTime + 0.02;
+  let n = 0;
 
   const schedule = () => {
+    master.gain.setValueAtTime(unitLevel(cue, n++), next);
     const started = sources.length;
     scheduleCue(ctx, master, cue, next, sources);
     for (const s of sources.slice(started)) {
       s.onended = () => sources.splice(sources.indexOf(s), 1);
     }
-    next += UNIT_SECONDS[cue];
-    // Queue the next unit a quarter-second before this one ends, so the loop
-    // has no gap however busy the main thread is.
+    next += PERIOD_SECONDS[cue];
+    // Queue the next unit a quarter-second early, so the loop keeps time
+    // however busy the main thread is.
     if (loop) timer = setTimeout(schedule, Math.max(0, (next - ctx.currentTime - 0.25) * 1000));
   };
   schedule();
@@ -165,6 +183,7 @@ export function playCue(cue: Cue, { loop = false }: { loop?: boolean } = {}): ((
     stopped = true;
     clearTimeout(timer);
     const now = ctx.currentTime;
+    master.gain.cancelScheduledValues(now);
     master.gain.setTargetAtTime(0, now, 0.03);
     for (const s of [...sources]) {
       try {
