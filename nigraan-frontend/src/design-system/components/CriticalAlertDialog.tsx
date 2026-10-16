@@ -8,7 +8,7 @@ import { SeverityBadge } from "./SeverityBadge";
 interface Fact {
   label: string;
   value: ReactNode;
-  /** IDs, times and coordinates are set in the data face. */
+  /** IDs and coordinates are set in the data face; everything else, times included, in the interface face. */
   data?: boolean;
 }
 
@@ -75,7 +75,7 @@ export function CriticalAlertDialog({
                 <div key={f.label} className="contents">
                   <dt className="text-label text-ink-muted">{f.label}</dt>
                   <dd
-                    className={f.data ? "font-data text-label tabular-nums text-ink" : "text-label text-ink"}
+                    className={f.data ? "font-data text-label text-ink" : "text-label tabular-nums text-ink"}
                   >
                     {f.value}
                   </dd>

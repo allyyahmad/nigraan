@@ -67,13 +67,13 @@ export function CameraTile({
             tile taller than its neighbours and left empty strips across the
             whole grid row. */}
         {status === "DEGRADED" && detail && !verifying && (
-          <span className="absolute bottom-1.5 right-2 rounded-tight bg-canvas/80 px-1 font-data text-caption tabular-nums text-cam-degraded">
+          <span className="absolute bottom-1.5 right-2 rounded-tight bg-canvas/80 px-1 text-caption tabular-nums text-cam-degraded">
             {detail}
           </span>
         )}
       </div>
       <figcaption className="flex items-center justify-between gap-2 border-t border-line bg-panel px-2 py-1.5">
-        <span className="stretch-condensed truncate text-label font-medium text-ink">{name}</span>
+        <span className="truncate text-label font-medium text-ink">{name}</span>
         <CameraHealthBadge status={status} verifying={verifying} />
       </figcaption>
       {/* The outline is drawn last, as an overlay. As an inset ring on the

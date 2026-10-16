@@ -25,8 +25,8 @@ interface IncidentRowProps {
 
 /**
  * One entry in the alert queue (FR-M07-02): priority badge, class, camera,
- * elapsed time and source. Condensed width, tabular numerals — sixteen of these
- * stack in the queue and the times have to line up to be compared at a glance.
+ * elapsed time and source. Tabular figures: sixteen of these stack in the
+ * queue, and the times have to line up to be compared at a glance.
  */
 export function IncidentRow({
   incident,
@@ -66,16 +66,14 @@ export function IncidentRow({
 
       <div className="min-w-0">
         <div className="flex items-baseline gap-2">
-          <span className="stretch-condensed truncate text-body font-medium text-ink">
-            {CLASS_LABEL[incident.crime_class]}
-          </span>
+          <span className="truncate text-body font-medium text-ink">{CLASS_LABEL[incident.crime_class]}</span>
           {status && (
             <span className="text-caption text-ink-muted">
               {incident.auto_verified && incident.status === "DISPATCHED" ? "Auto-dispatched" : status}
             </span>
           )}
         </div>
-        <div className="stretch-condensed truncate text-caption text-ink-muted">
+        <div className="truncate text-caption text-ink-muted">
           {cameraName}
           {zoneName ? ` · ${zoneName}` : ""}
         </div>
@@ -85,7 +83,7 @@ export function IncidentRow({
         <time
           dateTime={incident.detection_time}
           title={new Date(incident.detection_time).toLocaleString("en-GB", { timeZone: "Asia/Karachi" })}
-          className="font-data text-label tabular-nums text-ink"
+          className="text-label font-medium tabular-nums text-ink"
         >
           {elapsed(incident.detection_time, now)}
         </time>
@@ -95,7 +93,7 @@ export function IncidentRow({
               <title>{label}</title>
             </Icon>
           ))}
-          <span className="font-data text-caption tabular-nums text-ink-muted">{sourceLabel(incident)}</span>
+          <span className="text-caption tabular-nums text-ink-muted">{sourceLabel(incident)}</span>
         </div>
       </div>
     </div>

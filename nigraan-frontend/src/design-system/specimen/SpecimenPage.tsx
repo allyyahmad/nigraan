@@ -76,6 +76,19 @@ const ROLE_CLASS: Record<(typeof ROLES)[number]["role"], string> = {
   caption: "text-caption",
 };
 
+/** Requirement IDs such as FR-M07-05 never break at their hyphens. */
+function keepIds(text: string): ReactNode[] {
+  return text.split(/((?:FR|NFR)-[A-Z0-9-]*[A-Z0-9])/).map((part, i) =>
+    i % 2 ? (
+      <span key={i} className="whitespace-nowrap">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
+
 function Section({
   id,
   title,
@@ -93,7 +106,7 @@ function Section({
         <h2 id={`${id}-h`} className="text-title text-ink">
           {title}
         </h2>
-        <p className="text-label text-ink-muted">{why}</p>
+        <p className="text-pretty text-label text-ink-muted">{keepIds(why)}</p>
       </div>
       {children}
     </section>
@@ -210,10 +223,10 @@ export default function SpecimenPage() {
       <main className="mx-auto max-w-[1440px] px-6 pb-24">
         <div className="max-w-3xl space-y-2 py-10">
           <h1 className="text-display text-ink">Nigraan design system</h1>
-          <p className="text-body-lg text-ink-muted">
+          <p className="text-pretty text-body-lg text-ink-muted">
             Colour, type, sound and components for every Nigraan screen, shown on real incident data. Contrast
             ratios are measured from the live stylesheet and update when you switch theme. Minimum viewport
-            1280 × 720 (NFR-POR-2).
+            1280 × 720 <span className="whitespace-nowrap">(NFR-POR-2)</span>.
           </p>
         </div>
 
@@ -242,7 +255,7 @@ export default function SpecimenPage() {
                   />
                   <div className="space-y-1 p-3">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="font-data text-label text-ink">{t.name}</span>
+                      <span className="text-label font-medium text-ink">{t.name}</span>
                       <span className="font-data text-caption text-ink-muted">
                         {v ? toHex(v) : "missing"}
                       </span>
@@ -250,7 +263,7 @@ export default function SpecimenPage() {
                     <p className="text-caption text-ink-muted">{t.role}</p>
                     <ul className="space-y-0.5 pt-1">
                       {ratios.map(({ on, r, min }) => (
-                        <li key={on} className="flex justify-between font-data text-caption tabular-nums">
+                        <li key={on} className="flex justify-between text-caption tabular-nums">
                           <span className="text-ink-muted">{on}</span>
                           <span className={r >= min ? "text-ink" : "text-sev-critical"}>
                             {r.toFixed(2)}:1 {r >= min ? "✓" : `✗ < ${min}`}
@@ -268,14 +281,14 @@ export default function SpecimenPage() {
         <Section
           id="type"
           title="Type"
-          why="Archivo for the interface, with a real width axis; IBM Plex Mono for anything an operator compares or copies; Noto Nastaliq Urdu for prose, Noto Sans Arabic for short labels. All self-hosted."
+          why="Atkinson Hyperlegible Next for the interface, drawn by the Braille Institute so no two characters can be mistaken for each other. Its mono companion only for IDs and coordinates. Noto Nastaliq Urdu for prose, Noto Sans Arabic for short labels. All self-hosted."
         >
           <div className="grid gap-8 xl:grid-cols-[1.4fr_1fr]">
             <div className="divide-y divide-line rounded-soft bg-panel ring-1 ring-inset ring-line">
               {ROLES.map((r) => (
                 <div key={r.role} className="grid grid-cols-[110px_110px_1fr] items-baseline gap-4 px-4 py-3">
-                  <span className="font-data text-caption text-ink-muted">{r.role}</span>
-                  <span className="font-data text-caption text-ink-muted">{r.spec}</span>
+                  <span className="text-caption text-ink-muted">{r.role}</span>
+                  <span className="text-caption tabular-nums text-ink-muted">{r.spec}</span>
                   <span className={cx(ROLE_CLASS[r.role], "text-ink")}>{r.sample}</span>
                 </div>
               ))}
@@ -283,27 +296,28 @@ export default function SpecimenPage() {
 
             <div className="space-y-4">
               <div className="rounded-soft bg-panel p-4 ring-1 ring-inset ring-line">
-                <p className="mb-2 text-caption text-ink-muted">
-                  Width axis: the same row at normal and condensed width
-                </p>
-                <p className="stretch-normal text-body text-ink">
-                  Intrusion · North wall west · North wall perimeter
-                </p>
-                <p className="stretch-condensed text-body text-ink">
-                  Intrusion · North wall west · North wall perimeter
-                </p>
+                <p className="mb-2 text-caption text-ink-muted">Characters an operator must never confuse</p>
+                <p className="text-headline text-ink">Il1 O0 rn m 5S 8B</p>
+                <p className="mt-1 text-body text-ink">cam-01 · cam-0l · Gate 10 · Gate IO</p>
               </div>
               <div className="rounded-soft bg-panel p-4 ring-1 ring-inset ring-line">
                 <p className="mb-2 text-caption text-ink-muted">
-                  Data face: tabular figures, so times line up in a column
+                  Mono, for machine data only: IDs, coordinates, the video timestamp
                 </p>
-                <div className="grid grid-cols-2 gap-x-6 font-data text-label tabular-nums text-ink">
+                <div className="grid grid-cols-2 gap-x-6 gap-y-0.5 font-data text-label text-ink">
+                  <span>9f2c41d0-0001-4a1b</span>
+                  <span>33.68440, 73.04790</span>
+                  <span>cam-01</span>
                   <span>03:14:29</span>
-                  <span>INC-9F2C41D0</span>
-                  <span>03:11:05</span>
-                  <span>33.6844, 73.0479</span>
-                  <span>02:48:00</span>
-                  <span>confidence 0.94</span>
+                </div>
+                <p className="mb-2 mt-4 text-caption text-ink-muted">
+                  Everything else in the interface face, with tabular figures so times line up
+                </p>
+                <div className="w-24 space-y-0.5 text-right text-label font-medium tabular-nums text-ink">
+                  <div>38s</div>
+                  <div>3m 25s</div>
+                  <div>12m 30s</div>
+                  <div>1h 05m</div>
                 </div>
               </div>
             </div>
@@ -405,9 +419,7 @@ export default function SpecimenPage() {
             <div className="overflow-hidden rounded-soft bg-panel ring-1 ring-inset ring-line">
               <div className="flex items-center justify-between border-b border-line px-3 py-2">
                 <span className="text-label font-medium text-ink">Alert queue</span>
-                <span className="font-data text-caption tabular-nums text-ink-muted">
-                  {queue.length} pending
-                </span>
+                <span className="text-caption tabular-nums text-ink-muted">{queue.length} pending</span>
               </div>
               <div role="listbox" aria-label="Alert queue" onKeyDown={onQueueKey}>
                 {queue.map((inc, i) => (
@@ -548,9 +560,10 @@ export default function SpecimenPage() {
             summary="Auto-verified and dispatched to the nearest guard on duty. Review the clip, then acknowledge it, or recall the dispatch if it is wrong."
             facts={[
               { label: "Camera", value: "Main gate entry" },
-              { label: "Detected", value: "03:13:52 PKT · 38s ago", data: true },
-              { label: "Source", value: "Model · confidence 0.94 · weapon detected", data: true },
+              { label: "Detected", value: "03:13:52 PKT · 38s ago" },
+              { label: "Source", value: "Model, 94% confidence, weapon detected" },
               { label: "Dispatched to", value: "Guard on duty, 140 m away" },
+              { label: "Incident", value: "9f2c41d0", data: true },
             ]}
             onAcknowledge={() => {
               silence();
@@ -591,7 +604,7 @@ export default function SpecimenPage() {
                   Quiet
                 </Button>
                 <span className="text-caption text-ink-muted">
-                  Shortcut hint <Kbd>⌘K</Kbd>
+                  Shortcut hint <Kbd>Ctrl K</Kbd>
                 </span>
               </div>
             </div>
