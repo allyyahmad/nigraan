@@ -1,10 +1,7 @@
-import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
 import type { Role } from "../types";
 
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
+/** The design system's class joiner, which knows its type roles and radii (`design-system/cx.ts`). */
+export { cx as cn } from "../design-system/cx";
 
 /** Role → default landing route. Matches WORKFLOW_v2 §A1. */
 export const HOME_ROUTE_BY_ROLE: Record<Role, string> = {
