@@ -1,3 +1,8 @@
+/* F0 design tokens (docs/FRONTEND_PLAN.md §3). Imported first: `@import` must
+   precede every other statement, and the tokens' utility layer only joins
+   Tailwind's when it is inlined ahead of the directives below. */
+@import "./design-system/tokens.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

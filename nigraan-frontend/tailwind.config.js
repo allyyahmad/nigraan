@@ -10,6 +10,28 @@ export default {
     },
     extend: {
       colors: {
+        // ── F0 design-system tokens (src/design-system/tokens.css) ──────────
+        // Final names: F1 keeps these and removes everything else in this
+        // block, along with Tailwind's default palette.
+        canvas: "rgb(var(--n-canvas) / <alpha-value>)",
+        panel: "rgb(var(--n-panel) / <alpha-value>)",
+        raised: "rgb(var(--n-raised) / <alpha-value>)",
+        line: { DEFAULT: "rgb(var(--n-line) / <alpha-value>)", strong: "rgb(var(--n-line-strong) / <alpha-value>)" },
+        ink: { DEFAULT: "rgb(var(--n-ink) / <alpha-value>)", muted: "rgb(var(--n-ink-muted) / <alpha-value>)" },
+        focus: "rgb(var(--n-focus) / <alpha-value>)",
+        sev: {
+          critical: "rgb(var(--n-sev-critical) / <alpha-value>)",
+          "on-critical": "rgb(var(--n-on-critical) / <alpha-value>)",
+          high: "rgb(var(--n-sev-high) / <alpha-value>)",
+          medium: "rgb(var(--n-sev-medium) / <alpha-value>)",
+          low: "rgb(var(--n-sev-low) / <alpha-value>)",
+        },
+        cam: {
+          healthy: "rgb(var(--n-cam-healthy) / <alpha-value>)",
+          degraded: "rgb(var(--n-cam-degraded) / <alpha-value>)",
+          offline: "rgb(var(--n-cam-offline) / <alpha-value>)",
+        },
+        // ── legacy tokens, removed in F1 ─────────────────────────────────────
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
@@ -72,6 +94,8 @@ export default {
         },
       },
       borderRadius: {
+        tight: "2px", // F0
+        soft: "4px", // F0
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
@@ -86,9 +110,24 @@ export default {
         popup: "var(--shadow-popup)",
       },
       fontFamily: {
+        // F0 type (src/design-system/fonts.ts).
+        ui: ['"Archivo Variable"', "ui-sans-serif", "system-ui", "sans-serif"],
+        data: ['"IBM Plex Mono"', "ui-monospace", "monospace"],
+        urdu: ['"Noto Nastaliq Urdu"', "serif"],
+        "urdu-ui": ['"Noto Sans Arabic"', "sans-serif"],
+        // legacy, removed in F1
         sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
         mono: ["'JetBrains Mono'", "ui-monospace", "monospace"],
         serif: ["Fraunces", "ui-serif", "Georgia", "serif"],
+      },
+      fontSize: {
+        caption: ["12px", { lineHeight: "16px" }],
+        label: ["13px", { lineHeight: "18px" }],
+        body: ["14px", { lineHeight: "20px" }],
+        "body-lg": ["16px", { lineHeight: "24px" }],
+        title: ["20px", { lineHeight: "28px", fontWeight: "600" }],
+        headline: ["24px", { lineHeight: "32px", fontWeight: "600" }],
+        display: ["32px", { lineHeight: "40px", fontWeight: "600" }],
       },
       keyframes: {
         "accordion-down": {

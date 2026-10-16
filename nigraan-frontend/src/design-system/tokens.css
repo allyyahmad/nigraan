@@ -1,0 +1,111 @@
+/*
+ * Nigraan design tokens — F0 of the frontend restructure (docs/FRONTEND_PLAN.md §3).
+ *
+ * Colour means something or it is not there. The chrome is neutral graphite;
+ * hue is reserved for severity, camera health and selection. Red belongs to
+ * CRITICAL alone. Every value below was measured before it was written —
+ * `tokens.contrast.test.ts` re-measures them in CI, so a token cannot be
+ * changed into an unreadable one without the build saying so.
+ *
+ * Values are RGB channel triplets so Tailwind's opacity modifiers work:
+ * `bg-sev-high/10` is the HIGH hue at 10 % over whatever is beneath it.
+ * (Tailwind 3's opacity scale runs in steps of 5; `/12` does not exist.)
+ *
+ * Dark is the default (SRS §4.1: dark-themed control room). Light exists for
+ * the society manager's office and for print (FR-M08-06, FR-M09-04).
+ */
+
+:root,
+[data-theme="dark"] {
+  /* Surfaces — warm graphite, not navy. Separated by 1px lines, not shadows. */
+  --n-canvas: 14 15 14; /* #0E0F0E */
+  --n-panel: 21 23 21; /* #151715 */
+  --n-raised: 28 31 28; /* #1C1F1C */
+  --n-line: 42 46 42; /* #2A2E2A  decorative dividers (exempt from 1.4.11) */
+  --n-line-strong: 103 108 103; /* #676C67  control borders, ≥ 3.1:1 */
+
+  /* Text — bone, not white: ~14:1 rather than the 21:1 that glares over a shift. */
+  --n-ink: 230 227 218; /* #E6E3DA */
+  --n-ink-muted: 138 143 136; /* #8A8F88 */
+
+  /* Selection and focus only — a low-chroma steel-cyan outside every state hue. */
+  --n-focus: 141 184 200; /* #8DB8C8 */
+
+  /* Severity. CRITICAL was #E5484D (4.25:1 on raised); lightened to clear 4.6. */
+  --n-sev-critical: 231 85 90; /* #E7555A */
+  --n-on-critical: 14 15 14; /* dark ink on the red fill: 5.35:1 */
+  --n-sev-high: 239 138 43; /* #EF8A2B */
+  --n-sev-medium: 207 174 62; /* #CFAE3E */
+  --n-sev-low: 138 143 136; /* = ink-muted. LOW has not earned attention. */
+
+  /* Camera health. Never red — offline cameras arrive as incidents already. */
+  --n-cam-healthy: 74 158 115; /* #4A9E73 */
+  --n-cam-degraded: 207 174 62; /* = sev-medium: a concern, not an alarm */
+  --n-cam-offline: 138 143 136; /* = ink-muted, plus a struck-through icon */
+
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --n-canvas: 244 242 236; /* #F4F2EC paper */
+  --n-panel: 236 233 225; /* #ECE9E1 */
+  --n-raised: 255 255 255; /* #FFFFFF */
+  --n-line: 214 210 200; /* #D6D2C8 */
+  --n-line-strong: 127 132 127; /* #7F847F */
+
+  --n-ink: 20 21 19; /* #141513 */
+  --n-ink-muted: 100 104 98; /* #646862 */
+
+  --n-focus: 62 110 129; /* #3E6E81 */
+
+  /* The same hues, darkened until each clears 4.6:1 on paper, panel and raised —
+     and HIGH / MEDIUM further, because their badges put the text on its own
+     10 % tint, and a dark tint over light paper lowers contrast: #9E530C and
+     #79651E measured 4.11 and 4.15 there. The contrast test caught it. */
+  --n-sev-critical: 203 29 34; /* #CB1D22 */
+  --n-on-critical: 255 255 255;
+  --n-sev-high: 145 76 11; /* #914C0B */
+  --n-sev-medium: 111 93 28; /* #6F5D1C */
+  --n-sev-low: 100 104 98;
+
+  --n-cam-healthy: 54 115 83; /* #367353 */
+  --n-cam-degraded: 111 93 28;
+  --n-cam-offline: 100 104 98;
+
+  color-scheme: light;
+}
+
+@layer utilities {
+  /* Archivo's width axis (62–125 %). Condensed for queues and dense tables. */
+  .stretch-condensed {
+    font-stretch: 82%;
+  }
+  .stretch-normal {
+    font-stretch: 100%;
+  }
+
+  /* Nastaliq needs roughly twice Latin's line height, or ascenders collide. */
+  .urdu-prose {
+    font-family: "Noto Nastaliq Urdu", serif;
+    line-height: 2.2;
+    direction: rtl;
+    text-align: right;
+  }
+  .urdu-ui {
+    font-family: "Noto Sans Arabic", sans-serif;
+    line-height: 1.6;
+    direction: rtl;
+  }
+}
+
+/* Motion only for state change, and never for anyone who has asked for none.
+   Every element, not `[data-theme] *`: the app's dark theme comes from `:root`
+   with no attribute, and a scoped rule would have skipped the whole console. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
