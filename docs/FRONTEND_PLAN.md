@@ -1,9 +1,10 @@
 # Nigraan — Frontend Plan (task 6.0)
 
-> **Version:** 1.1
-> **Date:** 2026-10-14
+> **Version:** 1.2
+> **Date:** 2026-10-15
 > **Branch:** `feat/fe-restructure`
-> **Status:** F0 not started. Design direction and typography **approved 2026-10-14**.
+> **Status:** F0 built, **awaiting sign-off on the specimen** (`/design`). Design
+> direction and typography approved 2026-10-14.
 
 This is the single record for the frontend restructure. `IMPLEMENTATION_PLAN.md`
 tracks 6.0 as ten one-line rows (6.0a–6.0j, one per phase below); everything
@@ -101,7 +102,7 @@ body text, 3.0 for large text and UI shapes, 7.0 for AAA.
 | `text` | `#E6E3DA` | 15.0 / 14.0 / 13.0 | body text (bone, not white) |
 | `text-muted` | `#8A8F88` | 5.8 / 5.5 / 5.0 | secondary text |
 | `focus` | `#8DB8C8` | 9.0 / 8.4 / 7.8 | selection and focus **only** |
-| `sev-critical` | `#E5484D` | 4.9 / 4.6 / **4.3** | CRITICAL only |
+| `sev-critical` | `#E7555A` | 5.35 / 5.02 / 4.63 | CRITICAL only (was `#E5484D`, 4.3 on raised) |
 | `sev-high` | `#EF8A2B` | 7.6 / 7.2 / 6.6 | HIGH |
 | `sev-medium` | `#CFAE3E` | 8.9 / 8.4 / 7.7 | MEDIUM |
 | `sev-low` | = `text-muted` | 5.8 / 5.5 / 5.0 | LOW, deliberately quiet |
@@ -109,15 +110,21 @@ body text, 3.0 for large text and UI shapes, 7.0 for AAA.
 | `cam-degraded` | amber ring + "Degraded" | — | never colour alone |
 | `cam-offline` | `text-muted` + struck icon | — | red is reserved |
 
-- **Open fix for F0:** `sev-critical` measures **4.3:1 on `surface-raised`**,
-  under 4.5 for small text. F0 resolves it — a slightly lighter text variant,
-  or CRITICAL drawn as a filled badge with `text` on it.
+- **Resolved in F0:** `sev-critical` measured 4.3:1 on `surface-raised`. Both
+  remedies were taken: the red is lightened to `#E7555A` (4.63), and CRITICAL
+  is the only filled badge, with dark text on it (5.35; white measured 3.6). F0
+  also added `line-strong` for control borders (≥ 3.1:1; `line` is decorative)
+  and `on-critical`. Final values for both themes, measured:
+  `DESIGN_SYSTEM.md` §3.
 - **Colour-blind safety:** CRITICAL and HIGH look alike to red-green
-  colour-blind users, but differ strongly in luminance (4.9 vs 7.6), and every
-  state also carries an icon and label (NFR-USA-6).
+  colour-blind users. In dark they differ strongly in luminance (5.35 vs 7.63);
+  in light they do not (5.02 vs 5.79), and there the filled-versus-outlined
+  weight, the shape and the label separate them. Every state carries an icon and
+  label (NFR-USA-6).
 - **Light theme** for the society manager's office and for print (FR-M08-06,
   FR-M09-04): paper `#F4F2EC`, ink `#141513` (16.4:1), with the state colours
-  darkened to hold contrast.
+  darkened to hold contrast — HIGH and MEDIUM further than plain contrast
+  needed, because their badges set text on its own 10% tint.
 
 ### 3.3 Typography (all OFL, self-hosted)
 
@@ -233,6 +240,13 @@ checklist (§4) passes, and its rows in §8 are marked `done`.
 - `docs/DESIGN_SYSTEM.md` records each decision and its reason — it doubles as
   design rationale for the FYP report.
 - **Exit:** sign-off on the specimen. Nothing else starts before it.
+- **Status (2026-10-15):** built, awaiting sign-off. Tokens, Tailwind roles and
+  self-hosted fonts in `src/design-system/`; nine primitives; the `/design`
+  route (development builds only); a contrast test that re-measures
+  `tokens.css` and keeps red to CRITICAL; 15 primitive tests;
+  `scripts/shoot-specimen.mjs` for both-theme screenshots. Open items it hands
+  on are in `DESIGN_SYSTEM.md` §13 — among them **F2 must arm alert sound after
+  a reload**, which browsers otherwise keep silent.
 
 ### F1 — Foundation (architecture, no new screens) · 6.0b
 
@@ -667,6 +681,12 @@ added by §7 are entered here as they land — the CI check fails until they are
 ---
 
 ## 11. Change log
+
+- **1.2 · 2026-10-15** — **F0 built, awaiting sign-off.** The `sev-critical`
+  fix resolved (`#E7555A`, filled badge, dark text on it); `line-strong` and
+  `on-critical` added; light HIGH and MEDIUM darkened after the contrast test
+  caught them at 4.11 and 4.15 on their own tint; the colour-blind note
+  corrected for the light theme; `DESIGN_SYSTEM.md` written.
 
 - **1.1 · 2026-10-14** — **B0 done.** `nigraan-backend/requirements.lock` pins the 98
   packages the stack and CI actually ran; CI and the Dockerfile install it, then the
