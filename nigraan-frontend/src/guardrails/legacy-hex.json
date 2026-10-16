@@ -1,0 +1,6 @@
+{
+  "src/modules/command/CommandMap.tsx": "F3 rebuilds the command map",
+  "src/modules/command/markers.ts": "F3 rebuilds the command map's markers from the severity tokens",
+  "src/modules/operator/Header.tsx": "F2 rebuilds the operator console",
+  "src/pages/LandingPage.tsx": "F1 takes the marketing page out of the console; F8 builds the project page"
+}
