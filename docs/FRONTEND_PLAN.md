@@ -1,10 +1,10 @@
 # Nigraan — Frontend Plan (task 6.0)
 
-> **Version:** 1.4
+> **Version:** 1.5
 > **Date:** 2026-10-16
 > **Branch:** `feat/fe-restructure`
-> **Status:** F0 built, **awaiting final sign-off on the specimen** (`/design`).
-> Colour, type, sound and voice approved on review 2026-10-16.
+> **Status:** **F0 done 2026-10-16**, signed off on the specimen (`/design`).
+> Next: F1, the foundation (6.0b).
 
 This is the single record for the frontend restructure. `IMPLEMENTATION_PLAN.md`
 tracks 6.0 as ten one-line rows (6.0a–6.0j, one per phase below); everything
@@ -249,13 +249,16 @@ checklist (§4) passes, and its rows in §8 are marked `done`.
 - `docs/DESIGN_SYSTEM.md` records each decision and its reason — it doubles as
   design rationale for the FYP report.
 - **Exit:** sign-off on the specimen. Nothing else starts before it.
-- **Status (2026-10-15):** built, awaiting sign-off. Tokens, Tailwind roles and
-  self-hosted fonts in `src/design-system/`; nine primitives; the `/design`
-  route (development builds only); a contrast test that re-measures
-  `tokens.css` and keeps red to CRITICAL; 15 primitive tests;
-  `scripts/shoot-specimen.mjs` for both-theme screenshots. Open items it hands
-  on are in `DESIGN_SYSTEM.md` §13 — among them **F2 must arm alert sound after
-  a reload**, which browsers otherwise keep silent.
+- **Done 2026-10-16**, signed off on the specimen after two rounds of review
+  that changed the typeface (Atkinson Hyperlegible), the sounds (softer, a
+  CRITICAL that grows only if ignored) and the copy (no dashes or slogans).
+  Delivered in `src/design-system/`: tokens for both themes, Tailwind roles,
+  self-hosted fonts, nine primitives, the `/design` route (development builds
+  only) and `scripts/shoot-specimen.mjs`. **axe-core: 0 violations** (WCAG 2.2
+  AA and best practice) in both themes and with the CRITICAL dialog open. 139
+  frontend tests, including guards for contrast, interface copy and sound
+  levels. Hand-offs are in `DESIGN_SYSTEM.md` §13, among them **F2 arming alert
+  sound after a reload** and **F1 opting the console out of Dark Reader**.
 
 ### F1 — Foundation (architecture, no new screens) · 6.0b
 
@@ -602,7 +605,7 @@ maintained by hand since; the CI check keeps it complete.
 | NFR-USA-3 | NFR | The mobile app SHALL be glanceable: crime type, location and suspect description visible… | F7 | Glanceable incident card on a 5.5-inch screen | todo |
 | NFR-USA-4 | NFR | Mobile touch targets ≥ 44 × 44 px with high-contrast text for outdoor readability. | F7 | 44 px touch targets, outdoor contrast | todo |
 | NFR-USA-5 | NFR | The mobile app and assistant output SHALL support Urdu with right-to-left layout. Web… | F4, F7 | Urdu right-to-left in assistant output and the mobile app | todo |
-| NFR-USA-6 | NFR | Status and priority SHALL NOT be conveyed by colour alone; an icon or text label SHALL… | F0 | Every state colour paired with an icon and label | todo |
+| NFR-USA-6 | NFR | Status and priority SHALL NOT be conveyed by colour alone; an icon or text label SHALL… | F0 | Every state colour paired with an icon and label | done |
 | NFR-USA-7 | NFR | The operator alert workflow SHALL be operable by keyboard, and modal dialogs SHALL trap… | F2 | Keyboard-operable workflow; focus trap; aria-live | todo |
 | NFR-MAI-1 | NFR | All backend endpoints SHALL be documented via FastAPI's auto-generated OpenAPI… | F1 | Generated API types consume the OpenAPI schema | todo |
 | NFR-MAI-2 | NFR | The detection model SHALL be independently replaceable without modifying pipeline code… | — | no UI surface — backend | n/a |
@@ -613,7 +616,7 @@ maintained by hand since; the CI check keeps it complete.
 | NFR-MAI-7 | NFR | An RTSP simulator SHALL be available as a development fixture so no surface requires… | — | RTSP simulator exists; F2's Playwright journeys use it | n/a |
 | NFR-MAI-8 | NFR | A runbook SHALL document restart, restore, camera-health check and log inspection… | — | no UI surface — backend | n/a |
 | NFR-POR-1 | NFR | Backend fully containerised (Docker Compose), deployable on any Ubuntu 22.04 host with… | — | no UI surface — backend | n/a |
-| NFR-POR-2 | NFR | React dashboards function on Chrome / Firefox / Edge at minimum 1280×720. | F0, F9 | Chrome, Firefox, Edge at 1280×720 and above | todo |
+| NFR-POR-2 | NFR | React dashboards function on Chrome / Firefox / Edge at minimum 1280×720. | F0, F9 | Chrome, Firefox, Edge at 1280×720 and above | in progress |
 | NFR-POR-3 | NFR | React Native app targets Android 10+ and iOS 14+. | F7 | Android 10+ and iOS 14+ | todo |
 | NFR-SCA-1 | NFR | AI worker pool SHALL support horizontal scaling by adding worker containers without code… | — | no UI surface — backend | n/a |
 | NFR-SCA-2 | NFR | Docker Compose deployment SHALL be upgradeable to Kubernetes without architectural change… | — | no UI surface — backend | n/a |
@@ -687,15 +690,20 @@ added by §7 are entered here as they land — the CI check fails until they are
 - ~~**O-28**~~ — no lock file → B0, **done 2026-10-14**.
 - **D38** — the zone editor never opened in a browser → F3.
 - **D58** — map search covers only the loaded page → B7 and F3.
-- **New, 2026-10-16: the SRS conflicts on HIGH's sound.** FR-M07-03 gives a
-  HIGH banner "an audible chime"; NFR-PART-4 says "an audible siren SHALL fire
-  … for HIGH alerts". Proposed reading: the chime plays on arrival, and a HIGH
+- ~~**The SRS conflicts on HIGH's sound**~~ — **decided 2026-10-16.**
+  FR-M07-03 gives a HIGH banner "an audible chime"; NFR-PART-4 says "an audible
+  siren SHALL fire … for HIGH alerts". The chime plays on arrival, and a HIGH
   still pending after 60 s fires the escalation siren (FR-M06-04), so every
-  unanswered HIGH reaches the siren. **Needs confirming before F2 wires it.**
+  unanswered HIGH reaches the siren. F2 wires it.
 
 ---
 
 ## 11. Change log
+
+- **1.5 · 2026-10-16** — **F0 done.** Signed off on the specimen; axe-core
+  clean in both themes and with the CRITICAL dialog open. NFR-USA-6 done;
+  NFR-POR-2 in progress (1280×720 verified in Chromium, the other browsers are
+  F9). The HIGH-sound conflict decided as proposed.
 
 - **1.4 · 2026-10-16** — **Type and sound approved on review.** Atkinson
   Hyperlegible Next and Mono replace Archivo and IBM Plex Mono; the condensed

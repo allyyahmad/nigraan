@@ -1,9 +1,8 @@
 # Nigraan Design System
 
-> **Version:** 1.2 (F0, task 6.0a)
+> **Version:** 1.3 (F0, task 6.0a)
 > **Date:** 2026-10-16
-> **Status:** awaiting final sign-off on the specimen. Colour, type, sound and
-> voice were approved on review.
+> **Status:** **signed off 2026-10-16.** F0 is done; F1 onwards builds on this.
 > **Values live in:** `nigraan-frontend/src/design-system/tokens.css`. This
 > document records *why* they are what they are.
 
@@ -334,11 +333,11 @@ levels above were measured. The specimen has a button for each.
   alert sound. The chime can be turned off; CRITICAL and the escalation siren
   can be turned down but never off, because NFR-PART-4 makes the siren the
   redundant channel.
-- **A conflict in the SRS.** FR-M07-03 gives HIGH a chime; NFR-PART-4 says a
-  siren fires "for HIGH alerts". The cues above read NFR-PART-4 as covering
-  every HIGH that goes unanswered: the chime plays on arrival, and if the alert
-  is still pending after 60 s, the escalation siren fires. This reading needs
-  confirming before F2 wires it (`FRONTEND_PLAN.md` §10).
+- **The SRS conflict on HIGH's sound, decided 2026-10-16.** FR-M07-03 gives
+  HIGH a chime; NFR-PART-4 says a siren fires "for HIGH alerts". NFR-PART-4 is
+  read as covering every HIGH that goes unanswered: the chime plays on arrival,
+  and if the alert is still pending after 60 s, the escalation siren fires.
+  F2 wires it.
 
 ## 10. Voice
 
@@ -420,6 +419,9 @@ a camera going offline, a stale unclassified event, and a LOW.
   icons differ per priority, only CRITICAL is filled; the row prints the source
   instead of 0% and names its flags; the CRITICAL dialog is an `alertdialog`
   with a name and description, Acknowledge has focus, and Escape never closes it.
+- **axe-core** (WCAG 2.2 AA and best practice) found **0 violations** on the
+  specimen in both themes and with the CRITICAL dialog open, at sign-off. F1's
+  Playwright harness makes this a CI check on every screen.
 - **Coming in F1** (`FRONTEND_PLAN.md` §4): Tailwind's default palette removed
   and a lint rule rejecting raw hex in components.
 
