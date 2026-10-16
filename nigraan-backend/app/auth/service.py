@@ -3,7 +3,9 @@ Auth service: password hashing, JWT creation/verification, Redis refresh tokens.
 """
 
 import secrets
+import time
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
@@ -156,3 +158,66 @@ async def revoke_refresh_token(redis_client, token: str) -> None:
         from app.auth.revocation import unindex_refresh_token
 
         await unindex_refresh_token(redis_client, user_id, token)
+
+
+# --------------------------------------------------------------------------- #
+# Rotation — FR-M01-07                                                          #
+# --------------------------------------------------------------------------- #
+#
+# **Until F1 this rotated by revoking and never issuing.** `/auth/refresh`
+# deleted the presented token and returned an access token alone, so the client
+# kept a refresh token that no longer existed: the second refresh failed and the
+# operator was signed out about thirty minutes into an eight-hour shift. A
+# rotation hands back a successor; that is what the word means.
+
+
+@dataclass(frozen=True, slots=True)
+class Superseded:
+    """A refresh token that was valid once and has already been rotated."""
+
+    user_id: uuid.UUID
+    seconds_ago: float
+
+
+def _superseded_key(token: str) -> str:
+    return f"refresh_superseded:{token}"
+
+
+async def claim_refresh_token(redis_client, token: str) -> uuid.UUID | Superseded | None:
+    """Take a refresh token out of circulation, atomically.
+
+    `GETDEL`, not a read then a delete: two requests presenting the same token at
+    once must not both succeed, or one parent issues two live successors and a
+    replay can never be detected. Exactly one caller gets the owner; the other
+    finds the token gone and falls through to the superseded record.
+
+    Returns the owner for a live token, a `Superseded` for one already rotated,
+    and None for anything else: expired, signed out, or never issued.
+    """
+    raw = await redis_client.getdel(f"refresh:{token}")
+    if raw is not None:
+        user_id = uuid.UUID(raw.decode() if isinstance(raw, bytes) else raw)
+        from app.auth.revocation import unindex_refresh_token
+
+        await unindex_refresh_token(redis_client, user_id, token)
+        return user_id
+
+    seen = await redis_client.get(_superseded_key(token))
+    if seen is None:
+        return None
+    owner, _, rotated_at = (seen.decode() if isinstance(seen, bytes) else seen).partition("|")
+    return Superseded(user_id=uuid.UUID(owner), seconds_ago=time.time() - float(rotated_at))
+
+
+async def rotate_refresh_token(redis_client, user_id: uuid.UUID, old_token: str) -> str:
+    """Record `old_token` as superseded and issue its successor.
+
+    The record is FR-M01-07's blacklist entry. It keeps the owner and the moment
+    of rotation for as long as the token could otherwise have lived, so a replay
+    days later is still recognised as a replay rather than dismissed as garbage.
+    """
+    ttl = settings.REFRESH_TOKEN_EXPIRE_DAYS * 86_400
+    await redis_client.setex(_superseded_key(old_token), ttl, f"{user_id}|{time.time()}")
+    new_token = generate_refresh_token()
+    await store_refresh_token(redis_client, user_id, new_token)
+    return new_token

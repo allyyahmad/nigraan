@@ -1,14 +1,36 @@
 """
 Auth endpoints — /auth/*
+
+Two clients, two credential carriers (NFR-SEC-4):
+
+- **The web console** uses `/auth/session`: sign-in, refresh and sign-out set
+  and clear `HttpOnly` cookies (`app/auth/cookies.py`), and the body carries
+  the user, the CSRF token and the access expiry, never a token.
+- **The mobile app** uses `/auth/login`, `/auth/refresh` and `/auth/logout`:
+  bearer tokens in the body, kept on the phone in `expo-secure-store`.
+
+Both share one credential check and one rotation, below, so a defence added to
+either reaches both.
 """
 
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.cookies import (
+    ACCESS_COOKIE,
+    CSRF_COOKIE,
+    REFRESH_COOKIE,
+    access_expiry,
+    clear_session_cookies,
+    csrf_ok,
+    new_csrf_token,
+    set_csrf_cookie,
+    set_session_cookies,
+)
 from app.auth.deps import get_current_user
 from app.auth.ratelimit import (
     clear_failed_logins,
@@ -18,20 +40,24 @@ from app.auth.ratelimit import (
 )
 from app.auth.revocation import revoke_sessions
 from app.auth.service import (
+    Superseded,
+    claim_refresh_token,
     create_access_token,
     generate_refresh_token,
     revoke_refresh_token,
+    rotate_refresh_token,
     store_refresh_token,
     validate_refresh_token,
+    verify_access_token,
     verify_password,
 )
 from app.core.config import settings
 from app.db.session import get_db
 from app.models.user import User, UserRole
 from app.schemas.auth import (
-    AccessTokenResponse,
     LoginRequest,
     RefreshRequest,
+    SessionOut,
     TokenPair,
     UserOut,
 )
@@ -54,26 +80,24 @@ async def _rate_limit(request: Request, redis=Depends(get_redis)) -> None:
 router = APIRouter(prefix="/auth", tags=["auth"], dependencies=[Depends(_rate_limit)])
 
 
+def _unauthorised(detail: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail)
+
+
 # --------------------------------------------------------------------------- #
-# POST /auth/login                                                             #
+# The shared credential check                                                  #
 # --------------------------------------------------------------------------- #
 
 
-@router.post("/login", response_model=TokenPair)
-async def login(
-    body: LoginRequest,
-    request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
-    redis=Depends(get_redis),
-):
-    ip = client_ip(request)
+async def _check_credentials(body: LoginRequest, ip: str, db: AsyncSession, redis) -> User:
+    """Email and password to a user, or the refusal; every failure is audited.
 
-    # The per-IP budget has already been charged by the router-level
-    # `_rate_limit` dependency, before this handler was entered and before the
-    # account below is looked up. That ordering is FR-M01-04's actual
-    # requirement: counting failures per account and locking it is not a
-    # brute-force defence, it hands the attacker a way to disable the control
-    # room (M01-R3).
+    The per-IP budget has already been charged by the router-level
+    `_rate_limit` dependency, before this runs and before the account below is
+    looked up. That ordering is FR-M01-04's actual requirement: counting
+    failures per account and locking it is not a brute-force defence, it hands
+    the attacker a way to disable the control room (M01-R3).
+    """
     result = await db.execute(select(User).where(User.email == body.email))
     user: User | None = result.scalar_one_or_none()
 
@@ -86,10 +110,7 @@ async def login(
             details={"email": body.email, "reason": "user_not_found"},
         )
         await db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid credentials",
-        )
+        raise _unauthorised("Invalid credentials")
 
     # --- account locked
     if user.locked_until and user.locked_until > datetime.now(timezone.utc):
@@ -157,10 +178,7 @@ async def login(
             },
         )
         await db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid credentials",
-        )
+        raise _unauthorised("Invalid credentials")
 
     # --- inactive account
     if not user.is_active:
@@ -174,57 +192,75 @@ async def login(
     user.locked_until = None
     user.last_login = datetime.now(timezone.utc)
     await clear_failed_logins(redis, user.user_id)
+    return user
 
+
+async def _issue(user: User, ip: str, client: str, db: AsyncSession, redis) -> tuple[str, str]:
+    """A fresh access and refresh token for a user who just proved who they are."""
     access_token = create_access_token(user.user_id, user.role.value)
     refresh_token = generate_refresh_token()
     await store_refresh_token(redis, user.user_id, refresh_token)
-
     await audit_log(
         db,
         action="LOGIN",
         user_id=user.user_id,
         ip_address=ip,
-        details={"email": user.email},
+        details={"email": user.email, "client": client},
     )
     await db.commit()
-
-    return TokenPair(
-        access_token=access_token,
-        refresh_token=refresh_token,
-    )
+    return access_token, refresh_token
 
 
 # --------------------------------------------------------------------------- #
-# POST /auth/refresh                                                           #
+# The shared rotation — FR-M01-07                                              #
 # --------------------------------------------------------------------------- #
 
 
-@router.post("/refresh", response_model=AccessTokenResponse)
-async def refresh(
-    body: RefreshRequest,
-    request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
-    redis=Depends(get_redis),
-):
-    user_id = await validate_refresh_token(redis, body.refresh_token)
-    if user_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired refresh token",
-        )
+async def _rotate(
+    token: str | None, ip: str, client: str, db: AsyncSession, redis
+) -> tuple[User, str, str]:
+    """Spend a refresh token on a new access token and its own successor.
 
-    result = await db.execute(select(User).where(User.user_id == user_id))
-    user: User | None = result.scalar_one_or_none()
+    **A replayed token is an alarm, not just a refusal** (OAuth 2.0 Security
+    BCP §4.14.2). Rotation means a legitimate client never presents the same
+    refresh token twice, so a token that comes back after it was rotated is in
+    two hands, and nothing tells which hand is the owner's. Every session for
+    that user is revoked; the owner signs in again, the thief does not.
 
+    The exception is the race: two tabs refreshing in the same second, where
+    the slower one presents the token the faster one just rotated. Inside
+    `REFRESH_REUSE_GRACE_SECONDS` that is refused without revoking anything.
+    """
+    claimed = await claim_refresh_token(redis, token) if token else None
+
+    if isinstance(claimed, Superseded):
+        if claimed.seconds_ago > settings.REFRESH_REUSE_GRACE_SECONDS:
+            await revoke_sessions(
+                db,
+                redis,
+                target_user_id=claimed.user_id,
+                reason="refresh_token_reuse",
+                ip_address=ip,
+            )
+            await audit_log(
+                db,
+                action="REFRESH_TOKEN_REUSE",
+                user_id=claimed.user_id,
+                ip_address=ip,
+                details={"seconds_after_rotation": round(claimed.seconds_ago), "client": client},
+            )
+            await db.commit()
+        raise _unauthorised("Refresh token already used")
+
+    if claimed is None:
+        raise _unauthorised("Invalid or expired refresh token")
+
+    user = (await db.execute(select(User).where(User.user_id == claimed))).scalar_one_or_none()
     if user is None or not user.is_active:
-        await revoke_refresh_token(redis, body.refresh_token)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found or inactive",
-        )
+        # The token was already taken out of circulation by the claim.
+        raise _unauthorised("User not found or inactive")
 
-    # Rotate: revoke old, issue new
-    await revoke_refresh_token(redis, body.refresh_token)
+    new_refresh = await rotate_refresh_token(redis, user.user_id, token)
     new_access = create_access_token(user.user_id, user.role.value)
 
     # **FR-M01-03 counts a refresh as an event worth recording**, and it was
@@ -238,16 +274,42 @@ async def refresh(
         db,
         action="TOKEN_REFRESHED",
         user_id=user.user_id,
-        ip_address=client_ip(request),
+        ip_address=ip,
+        details={"client": client},
     )
     await db.commit()
-
-    return AccessTokenResponse(access_token=new_access)
+    return user, new_access, new_refresh
 
 
 # --------------------------------------------------------------------------- #
-# POST /auth/logout                                                            #
+# Bearer clients: POST /auth/login, /auth/refresh, /auth/logout                #
 # --------------------------------------------------------------------------- #
+
+
+@router.post("/login", response_model=TokenPair)
+async def login(
+    body: LoginRequest,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    redis=Depends(get_redis),
+):
+    ip = client_ip(request)
+    user = await _check_credentials(body, ip, db, redis)
+    access_token, refresh_token = await _issue(user, ip, "bearer", db, redis)
+    return TokenPair(access_token=access_token, refresh_token=refresh_token)
+
+
+@router.post("/refresh", response_model=TokenPair)
+async def refresh(
+    body: RefreshRequest,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    redis=Depends(get_redis),
+):
+    _, access_token, refresh_token = await _rotate(
+        body.refresh_token, client_ip(request), "bearer", db, redis
+    )
+    return TokenPair(access_token=access_token, refresh_token=refresh_token)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -259,14 +321,139 @@ async def logout(
     redis=Depends(get_redis),
 ):
     await revoke_refresh_token(redis, body.refresh_token)
-    ip = client_ip(request)
     await audit_log(
         db,
         action="LOGOUT",
         user_id=current_user.user_id,
-        ip_address=ip,
+        ip_address=client_ip(request),
+        details={"client": "bearer"},
     )
     await db.commit()
+
+
+# --------------------------------------------------------------------------- #
+# The web session: /auth/session                                               #
+# --------------------------------------------------------------------------- #
+
+
+def _session(user: User, csrf_token: str, expires_at: datetime) -> SessionOut:
+    return SessionOut(
+        user=UserOut.model_validate(user), csrf_token=csrf_token, access_expires_at=expires_at
+    )
+
+
+@router.post("/session", response_model=SessionOut)
+async def sign_in(
+    body: LoginRequest,
+    request: Request,
+    response: Response,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    redis=Depends(get_redis),
+):
+    """Sign in to the web console; the tokens go into `HttpOnly` cookies.
+
+    A refresh cookie left over from an earlier session on this browser is
+    revoked first, so signing in as somebody else on a shared control-room PC
+    does not leave the previous person's session alive behind the new one.
+    """
+    ip = client_ip(request)
+    user = await _check_credentials(body, ip, db, redis)
+    previous = request.cookies.get(REFRESH_COOKIE)
+    if previous:
+        await revoke_refresh_token(redis, previous)
+    access_token, refresh_token = await _issue(user, ip, "web", db, redis)
+    csrf_token = new_csrf_token()
+    set_session_cookies(
+        response, access_token=access_token, refresh_token=refresh_token, csrf_token=csrf_token
+    )
+    return _session(user, csrf_token, access_expiry())
+
+
+@router.get("/session", response_model=SessionOut)
+async def current_session(
+    request: Request,
+    response: Response,
+    current_user: Annotated[User, Depends(get_current_user)],
+):
+    """The signed-in user, for a page that has just loaded.
+
+    401 when there is no live access cookie; the page then tries
+    `POST /auth/session/refresh`, and signs in if that fails too.
+    """
+    token = request.cookies.get(ACCESS_COOKIE)
+    if not token:
+        # Authenticated by a bearer header: a valid caller, but not a web session.
+        raise _unauthorised("No web session")
+    expires_at = datetime.fromtimestamp(verify_access_token(token)["exp"], tz=timezone.utc)
+    csrf_token = request.cookies.get(CSRF_COOKIE)
+    if not csrf_token:
+        csrf_token = new_csrf_token()
+        set_csrf_cookie(response, csrf_token)
+    return _session(current_user, csrf_token, expires_at)
+
+
+@router.post("/session/refresh", response_model=SessionOut)
+async def refresh_session(
+    request: Request,
+    response: Response,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    redis=Depends(get_redis),
+):
+    """Rotate the web session's refresh cookie and renew its access cookie.
+
+    State-changing, so it needs the CSRF token like any other (FR-M01-09). The
+    refresh cookie's path already keeps it off every other request, and
+    `SameSite=Strict` keeps it off cross-site ones; the token is the third
+    lock, for when one of the others is missing.
+    """
+    if not csrf_ok(request):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="CSRF token missing or invalid"
+        )
+    user, access_token, refresh_token = await _rotate(
+        request.cookies.get(REFRESH_COOKIE), client_ip(request), "web", db, redis
+    )
+    csrf_token = request.cookies.get(CSRF_COOKIE, "")
+    set_session_cookies(
+        response, access_token=access_token, refresh_token=refresh_token, csrf_token=csrf_token
+    )
+    return _session(user, csrf_token, access_expiry())
+
+
+@router.delete("/session", status_code=status.HTTP_204_NO_CONTENT)
+async def sign_out(
+    request: Request,
+    response: Response,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    redis=Depends(get_redis),
+):
+    """Sign out of the web console: revoke the refresh token, clear the cookies.
+
+    Works with an expired access cookie, because an operator walking away at the
+    end of a shift must be able to sign out of a session that has gone idle.
+    Signing out with no session at all is a no-op rather than an error.
+    """
+    refresh_token = request.cookies.get(REFRESH_COOKIE)
+    if not refresh_token and not request.cookies.get(ACCESS_COOKIE):
+        clear_session_cookies(response)
+        return
+    if not csrf_ok(request):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="CSRF token missing or invalid"
+        )
+
+    user_id = await validate_refresh_token(redis, refresh_token) if refresh_token else None
+    if refresh_token:
+        await revoke_refresh_token(redis, refresh_token)
+    await audit_log(
+        db,
+        action="LOGOUT",
+        user_id=user_id,
+        ip_address=client_ip(request),
+        details={"client": "web"},
+    )
+    await db.commit()
+    clear_session_cookies(response)
 
 
 # --------------------------------------------------------------------------- #

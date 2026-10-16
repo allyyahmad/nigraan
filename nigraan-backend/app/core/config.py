@@ -5,7 +5,13 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env")
 
     DEBUG: bool = True
-    ALLOWED_ORIGINS: list[str] = ["http://localhost:5173"]
+    # The browser origins allowed to call the API and open its socket: the dev
+    # server, and the Playwright suite's own dev server on 5198. Since F1 the
+    # web console reaches the API through its origin's proxy, so CORS barely
+    # applies to it; the Socket.IO handshake still checks `Origin` against
+    # this list, and that check is half of the defence against cross-site
+    # WebSocket hijacking now that the handshake carries a cookie.
+    ALLOWED_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:5198"]
 
     DATABASE_URL: str = "postgresql+asyncpg://nigraan:nigraan@localhost:5432/nigraan"
     REDIS_URL: str = "redis://localhost:6379/0"
@@ -30,6 +36,21 @@ class Settings(BaseSettings):
     CAMERA_KEY_PATH: str = "/run/secrets/camera_key"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+
+    # ── Web session cookies (NFR-SEC-4, FR-M01-09; app/auth/cookies.py) ──────
+    # The `Secure` flag. Browsers treat http://localhost as a secure context, so
+    # development works with it on. A deployment served over plain HTTP on a LAN
+    # address must turn it off or the browser silently drops every cookie, and
+    # sign-in "succeeds" into a page that is still signed out; the real fix
+    # there is TLS (F9), not this flag.
+    COOKIE_SECURE: bool = True
+
+    # FR-M01-07: a rotated refresh token is remembered, so presenting it again
+    # can be told apart from presenting a token that never existed. Within this
+    # many seconds of its rotation that is a benign race (two tabs refreshing
+    # at once, and the slower one lost); after it, somebody is replaying a token
+    # the owner has already used, and every session for that user is revoked.
+    REFRESH_REUSE_GRACE_SECONDS: int = 20
 
     # Bcrypt cost factor (NFR-SEC-1: cost >= 12)
     BCRYPT_ROUNDS: int = 12

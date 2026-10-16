@@ -3,10 +3,12 @@ import { io, type Socket } from "socket.io-client";
 /**
  * The Socket.IO client.
  *
- * **The token goes in the handshake auth payload**, which is the one shape the
- * server accepts (`MODULES_v2.md` §M01, FR-M01-08). Not a header, and
- * emphatically not a query parameter — that would put a bearer token in the
- * server's access log and the browser's history.
+ * **The browser presents the session cookie** (FR-M01-08, NFR-SEC-4). The
+ * access token is an `HttpOnly` cookie this code cannot read, which is the
+ * point, so the handshake carries it the way every same-origin request does:
+ * by itself. The server accepts that or a token in the auth payload, which is
+ * the mobile app's way in; never a query parameter, which would put a token in
+ * access logs and browser history.
  *
  * The server derives rooms from the identity behind that token: `role:{ROLE}`
  * for everyone, plus `guard:{user_id}` for field guards. A client cannot ask to
@@ -49,9 +51,12 @@ let socket: Socket | null = null;
 
 export function getSocket(): Socket {
   if (!socket) {
-    const url = import.meta.env.VITE_SOCKET_URL ?? "http://localhost:8000";
+    // Same origin by default: the dev server (and, in deployment, the reverse
+    // proxy) forwards `/socket.io` to the API, so the cookie is first-party.
+    const url: string | undefined = import.meta.env.VITE_SOCKET_URL;
     socket = io(url, {
       autoConnect: false,
+      withCredentials: true,
       // The server refuses an unauthenticated handshake, so a client that
       // reconnected forever without a token would hammer it pointlessly. The
       // cap keeps a genuinely-down server from being retried every second.
@@ -66,26 +71,13 @@ export function getSocket(): Socket {
 }
 
 /**
- * Connect, or reconnect with a different token.
- *
- * Re-authenticating means a full disconnect: the server derives room
- * membership at handshake, so a socket that merely swapped its stored token
- * would keep the rooms it was granted under the old identity until the
- * five-minute re-authorisation sweep noticed (FR-M01-14).
+ * Connect, if not already. The cookie the browser holds at that moment is the
+ * credential; the server derives room membership from it at handshake, and
+ * re-derives it every five minutes (FR-M01-14).
  */
-export function connectSocket(token: string | null): void {
+export function connectSocket(): void {
   const s = getSocket();
-  if (!token) {
-    disconnectSocket();
-    return;
-  }
-
-  const current = (s.auth as { token?: string } | undefined)?.token;
-  if (s.connected && current === token) return;
-  if (s.connected) s.disconnect();
-
-  s.auth = { token };
-  s.connect();
+  if (!s.connected) s.connect();
 }
 
 export function disconnectSocket(): void {

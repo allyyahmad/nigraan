@@ -1,6 +1,6 @@
 import { LogOut, Construction } from "lucide-react";
-import { useAppDispatch, useAppSelector } from "../store";
-import { logout } from "../store/authSlice";
+import { useAppSelector } from "../store";
+import { useSignOutMutation } from "../store/api/authApi";
 
 interface Props {
   title: string;
@@ -10,7 +10,7 @@ interface Props {
 
 export default function PlaceholderPage({ title, moduleId, description }: Props) {
   const user = useAppSelector((s) => s.auth.user);
-  const dispatch = useAppDispatch();
+  const [signOut] = useSignOutMutation();
 
   return (
     <div className="min-h-full flex flex-col bg-background">
@@ -27,7 +27,7 @@ export default function PlaceholderPage({ title, moduleId, description }: Props)
             <div className="text-xs text-muted-foreground">{user?.role}</div>
           </div>
           <button
-            onClick={() => dispatch(logout())}
+            onClick={() => void signOut()}
             className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-accent"
           >
             <LogOut className="h-4 w-4" />

@@ -3,9 +3,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
 import { motion } from "framer-motion";
 
-import { useLazyMeQuery, useLoginMutation } from "../store/api/authApi";
-import { setTokens, setUser } from "../store/authSlice";
-import { useAppDispatch } from "../store";
+import { useSignInMutation } from "../store/api/authApi";
 import { HOME_ROUTE_BY_ROLE } from "../lib/utils";
 import { ThemeToggle } from "../components/ThemeToggle";
 
@@ -74,9 +72,7 @@ export default function LoginPage() {
   const [showPwd, setShowPwd] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [login, { isLoading }] = useLoginMutation();
-  const [fetchMe] = useLazyMeQuery();
-  const dispatch = useAppDispatch();
+  const [signIn, { isLoading }] = useSignInMutation();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -84,16 +80,11 @@ export default function LoginPage() {
     e.preventDefault();
     setError(null);
     try {
-      // Two calls, because that is the contract: login returns tokens, and the
-      // identity comes from `/auth/me`. The role gating every route is read
-      // from the database row rather than cached inside a login response, so a
-      // token minted before a demotion cannot carry the old role around
-      // (FR-M01-14).
-      const tokens = await login({ email, password }).unwrap();
-      dispatch(setTokens(tokens));
-
-      const profile = await fetchMe().unwrap();
-      dispatch(setUser(profile));
+      // One call: the session's tokens arrive as `HttpOnly` cookies the page
+      // never sees, and the body carries the user (NFR-SEC-4). The role that
+      // gates every request is still read from the database row each time,
+      // so this copy is for routing, not authorisation (FR-M01-14).
+      const { user: profile } = await signIn({ email, password }).unwrap();
 
       const intended = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
       const target = intended && intended !== "/login" ? intended : HOME_ROUTE_BY_ROLE[profile.role];

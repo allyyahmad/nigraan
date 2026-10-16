@@ -10,9 +10,11 @@ import App from "./App";
 import { store } from "./store";
 import { PreferencesProvider } from "./contexts/PreferencesContext";
 import { applyTheme, getStoredTheme } from "./lib/theme";
+import { forgetLegacyTokens } from "./store/authSlice";
 
 // Apply persisted theme before React mounts to avoid flash-of-wrong-theme.
 applyTheme(getStoredTheme());
+forgetLegacyTokens();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

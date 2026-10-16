@@ -10,6 +10,7 @@ import {
   getSocket,
   type IncidentEventPayload,
 } from "@/lib/socket";
+import { authApi } from "@/store/api/authApi";
 import { camerasApi } from "@/store/api/camerasApi";
 import { incidentsApi } from "@/store/api/incidentsApi";
 import { useAppDispatch, useAppSelector } from "@/store";
@@ -43,7 +44,10 @@ interface Options {
  */
 export function useLiveIncidents({ onIncident, onEscalated }: Options = {}) {
   const dispatch = useAppDispatch();
-  const accessToken = useAppSelector((s) => s.auth.accessToken);
+  const signedIn = useAppSelector((s) => s.auth.status === "signedIn");
+  // When the last refused handshake was retried, so a refusal that persists
+  // (a revoked session, an origin the server does not allow) cannot loop.
+  const lastRetry = useRef(0);
   /**
    * Connection state read **from the socket**, not mirrored into React state.
    *
@@ -79,13 +83,27 @@ export function useLiveIncidents({ onIncident, onEscalated }: Options = {}) {
   }, [onIncident, onEscalated]);
 
   useEffect(() => {
-    if (!accessToken) {
+    if (!signedIn) {
       disconnectSocket();
       return;
     }
 
     const s = getSocket();
-    connectSocket(accessToken);
+    connectSocket();
+
+    // A refused handshake usually means the access cookie ran out while the
+    // socket was down, and socket.io does not retry a refusal by itself. Renew
+    // the session (which signs the page out if it cannot be renewed), then try
+    // once more; at most every thirty seconds.
+    const onConnectError = () => {
+      const now = Date.now();
+      if (now - lastRetry.current < 30_000) return;
+      lastRetry.current = now;
+      void dispatch(authApi.endpoints.currentSession.initiate(undefined, { forceRefetch: true }))
+        .unwrap()
+        .then(() => s.connect())
+        .catch(() => undefined);
+    };
 
     const onConnect = () => {
       // Anything that happened while the socket was down was missed: the
@@ -120,6 +138,7 @@ export function useLiveIncidents({ onIncident, onEscalated }: Options = {}) {
     };
 
     s.on("connect", onConnect);
+    s.on("connect_error", onConnectError);
     s.on(INCIDENT_CREATED, handleCreated);
     s.on(INCIDENT_STATUS_CHANGED, handleChanged);
     s.on(INCIDENT_ESCALATED, handleEscalated);
@@ -127,12 +146,13 @@ export function useLiveIncidents({ onIncident, onEscalated }: Options = {}) {
 
     return () => {
       s.off("connect", onConnect);
+      s.off("connect_error", onConnectError);
       s.off(INCIDENT_CREATED, handleCreated);
       s.off(INCIDENT_STATUS_CHANGED, handleChanged);
       s.off(INCIDENT_ESCALATED, handleEscalated);
       s.off(CAMERA_HEALTH_CHANGED, handleCameraHealth);
     };
-  }, [accessToken, dispatch]);
+  }, [signedIn, dispatch]);
 
   return { connected };
 }

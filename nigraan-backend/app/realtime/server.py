@@ -27,6 +27,7 @@ from app.auth.socket_auth import (
     HandshakeRejected,
     SocketIdentity,
     authenticate,
+    handshake_auth,
     reconcile_rooms,
     rooms_for,
 )
@@ -75,6 +76,8 @@ async def connect(sid: str, environ: dict[str, Any], auth: Any = None) -> None:
     requires and what the M01 NFR means by "rejected connections closed
     immediately".
     """
+    # The payload for the mobile app, the access cookie for the web console.
+    auth = handshake_auth(auth, environ)
     async with SessionLocal() as db:
         try:
             identity = await authenticate(auth, db)

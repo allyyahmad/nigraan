@@ -133,9 +133,12 @@ export type RefreshRequest = S["RefreshRequest"];
  */
 export type TokenPair = S["TokenPair"];
 
-/** `POST /auth/refresh` returns a fresh access token; the refresh token
- * rotates separately. */
-export type AccessTokenResponse = S["AccessTokenResponse"];
+/**
+ * The web session (`/auth/session`, NFR-SEC-4). The tokens are `HttpOnly`
+ * cookies the page never sees; this is what it gets instead: the user, the
+ * CSRF token to echo on every state-changing request, and when to refresh.
+ */
+export type Session = S["SessionOut"];
 
 // ─── Zones (M03/M13) ──────────────────────────────────────────────────────
 

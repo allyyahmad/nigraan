@@ -55,6 +55,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Current Session
+         * @description The signed-in user, for a page that has just loaded.
+         *
+         *     401 when there is no live access cookie; the page then tries
+         *     `POST /auth/session/refresh`, and signs in if that fails too.
+         */
+        get: operations["current_session_api_v1_auth_session_get"];
+        put?: never;
+        /**
+         * Sign In
+         * @description Sign in to the web console; the tokens go into `HttpOnly` cookies.
+         *
+         *     A refresh cookie left over from an earlier session on this browser is
+         *     revoked first, so signing in as somebody else on a shared control-room PC
+         *     does not leave the previous person's session alive behind the new one.
+         */
+        post: operations["sign_in_api_v1_auth_session_post"];
+        /**
+         * Sign Out
+         * @description Sign out of the web console: revoke the refresh token, clear the cookies.
+         *
+         *     Works with an expired access cookie, because an operator walking away at the
+         *     end of a shift must be able to sign out of a session that has gone idle.
+         *     Signing out with no session at all is a no-op rather than an error.
+         */
+        delete: operations["sign_out_api_v1_auth_session_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/session/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh Session
+         * @description Rotate the web session's refresh cookie and renew its access cookie.
+         *
+         *     State-changing, so it needs the CSRF token like any other (FR-M01-09). The
+         *     refresh cookie's path already keeps it off every other request, and
+         *     `SameSite=Strict` keeps it off cross-site ones; the token is the third
+         *     lock, for when one of the others is missing.
+         */
+        post: operations["refresh_session_api_v1_auth_session_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/me": {
         parameters: {
             query?: never;
@@ -935,16 +999,6 @@ export interface components {
             reid_embedding_interval_seconds?: number | null;
             /** Cloud Generation Enabled */
             cloud_generation_enabled?: boolean | null;
-        };
-        /** AccessTokenResponse */
-        AccessTokenResponse: {
-            /** Access Token */
-            access_token: string;
-            /**
-             * Token Type
-             * @default bearer
-             */
-            token_type: string;
         };
         /** AnswerOut */
         AnswerOut: {
@@ -1929,7 +1983,29 @@ export interface components {
          * @enum {string}
          */
         RejectionReason: "ALREADY_ENGAGED" | "TOO_FAR" | "OFF_DUTY" | "NEEDS_BACKUP" | "OTHER";
-        /** TokenPair */
+        /**
+         * SessionOut
+         * @description The web session (NFR-SEC-4). The tokens travel in `HttpOnly` cookies and
+         *     never in this body; it carries what the page needs instead: who is signed
+         *     in, the CSRF token to echo on state-changing requests, and when to refresh.
+         */
+        SessionOut: {
+            user: components["schemas"]["UserOut"];
+            /** Csrf Token */
+            csrf_token: string;
+            /**
+             * Access Expires At
+             * Format: date-time
+             */
+            access_expires_at: string;
+        };
+        /**
+         * TokenPair
+         * @description The bearer client's credentials: the mobile app, which keeps them in
+         *     `expo-secure-store` (NFR-SEC-4). Returned by `/auth/login` and, rotated, by
+         *     `/auth/refresh`; `AccessTokenResponse`, the access token alone, went with
+         *     the rotation that never issued a successor.
+         */
         TokenPair: {
             /** Access Token */
             access_token: string;
@@ -2252,7 +2328,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AccessTokenResponse"];
+                    "application/json": components["schemas"]["TokenPair"];
                 };
             };
             /** @description Validation Error */
@@ -2293,6 +2369,97 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    current_session_api_v1_auth_session_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionOut"];
+                };
+            };
+        };
+    };
+    sign_in_api_v1_auth_session_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sign_out_api_v1_auth_session_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    refresh_session_api_v1_auth_session_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionOut"];
                 };
             };
         };

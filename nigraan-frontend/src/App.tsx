@@ -7,6 +7,7 @@ import OperatorPage from "./pages/OperatorPage";
 import CommandPage from "./pages/CommandPage";
 import PlaceholderPage from "./pages/PlaceholderPage";
 import { RequireAuth } from "./components/RequireAuth";
+import { useSessionKeepAlive, useSessionRestore } from "./hooks/useSession";
 import { useAppSelector } from "./store";
 import { HOME_ROUTE_BY_ROLE } from "./lib/utils";
 
@@ -16,11 +17,17 @@ import { HOME_ROUTE_BY_ROLE } from "./lib/utils";
 const SpecimenPage = import.meta.env.DEV ? lazy(() => import("./design-system/specimen/SpecimenPage")) : null;
 
 function RootRedirect() {
+  const status = useAppSelector((s) => s.auth.status);
   const user = useAppSelector((s) => s.auth.user);
+  if (status === "checking") return null;
   return <Navigate to={user ? HOME_ROUTE_BY_ROLE[user.role] : "/login"} replace />;
 }
 
 export default function App() {
+  // The session lives in HttpOnly cookies: ask the server whether one survived
+  // the reload, and keep it renewed while the console is open.
+  useSessionRestore();
+  useSessionKeepAlive();
   return (
     <BrowserRouter>
       <Routes>

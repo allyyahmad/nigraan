@@ -11,6 +11,7 @@ from jose import JWTError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.cookies import ACCESS_COOKIE, SAFE_METHODS, csrf_ok
 from app.auth.revocation import is_token_revoked
 from app.auth.service import verify_access_token
 from app.db.rls import Actor, adopt
@@ -33,21 +34,36 @@ _bearer = HTTPBearer(auto_error=False)
 
 
 async def get_current_user(
+    request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> User:
     """
-    Extract and validate Bearer JWT.  Raises 401 on invalid token,
-    403 if the user account is inactive.
+    Validate the request's JWT. Raises 401 on a missing or invalid token, 403
+    if the account is inactive or a cookie request fails the CSRF check.
+
+    **Two ways in (NFR-SEC-4).** A bearer header is the mobile app's; the
+    `nigraan_access` cookie is the web session's. The header wins when both
+    are present, since it is the explicit one.
+
+    **Every cookie request that changes state must carry the CSRF token**
+    (FR-M01-09). Checked here, in the one dependency every protected route
+    already runs, so a new state-changing route is covered the moment it
+    requires a user, rather than when somebody remembers. Bearer requests are
+    exempt: a cross-site page cannot make a browser attach a header, which is
+    precisely why bearer tokens are immune to CSRF and cookies are not.
     """
-    if credentials is None:
+    from_cookie = credentials is None
+    token = (
+        credentials.credentials if credentials is not None else request.cookies.get(ACCESS_COOKIE)
+    )
+    if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Not authenticated",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    token = credentials.credentials
     try:
         payload = verify_access_token(token)
     except JWTError as err:
@@ -95,6 +111,27 @@ async def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is disabled",
+        )
+
+    # After the token is known good, so the refusal can say whose session it
+    # was: a CSRF failure on a real session is somebody else's page trying to
+    # act as this user, which is exactly what the audit log is for (FR-M01-03).
+    if from_cookie and request.method not in SAFE_METHODS and not csrf_ok(request):
+        await audit_log(
+            db,
+            action="CSRF_REJECTED",
+            user_id=user.user_id,
+            ip_address=client_ip(request),
+            details={
+                "path": request.url.path,
+                "method": request.method,
+                "origin": request.headers.get("origin"),
+            },
+        )
+        await db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="CSRF token missing or invalid",
         )
 
     # **FR-M01-02: tell the database who this is.** Until this line the request

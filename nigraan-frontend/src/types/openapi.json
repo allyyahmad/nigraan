@@ -69,7 +69,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AccessTokenResponse"
+                  "$ref": "#/components/schemas/TokenPair"
                 }
               }
             }
@@ -124,6 +124,108 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/api/v1/auth/session": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Current Session",
+        "description": "The signed-in user, for a page that has just loaded.\n\n401 when there is no live access cookie; the page then tries\n`POST /auth/session/refresh`, and signs in if that fails too.",
+        "operationId": "current_session_api_v1_auth_session_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Sign In",
+        "description": "Sign in to the web console; the tokens go into `HttpOnly` cookies.\n\nA refresh cookie left over from an earlier session on this browser is\nrevoked first, so signing in as somebody else on a shared control-room PC\ndoes not leave the previous person's session alive behind the new one.",
+        "operationId": "sign_in_api_v1_auth_session_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Sign Out",
+        "description": "Sign out of the web console: revoke the refresh token, clear the cookies.\n\nWorks with an expired access cookie, because an operator walking away at the\nend of a shift must be able to sign out of a session that has gone idle.\nSigning out with no session at all is a no-op rather than an error.",
+        "operationId": "sign_out_api_v1_auth_session_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/session/refresh": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Refresh Session",
+        "description": "Rotate the web session's refresh cookie and renew its access cookie.\n\nState-changing, so it needs the CSRF token like any other (FR-M01-09). The\nrefresh cookie's path already keeps it off every other request, and\n`SameSite=Strict` keeps it off cross-site ones; the token is the third\nlock, for when one of the others is missing.",
+        "operationId": "refresh_session_api_v1_auth_session_refresh_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOut"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/auth/me": {
@@ -2339,24 +2441,6 @@
         "title": "AIConfigUpdate",
         "description": "A partial update. Every field optional; at least one required.\n\n**No `config_id`.** There is one row and the endpoint knows which."
       },
-      "AccessTokenResponse": {
-        "properties": {
-          "access_token": {
-            "type": "string",
-            "title": "Access Token"
-          },
-          "token_type": {
-            "type": "string",
-            "title": "Token Type",
-            "default": "bearer"
-          }
-        },
-        "type": "object",
-        "required": [
-          "access_token"
-        ],
-        "title": "AccessTokenResponse"
-      },
       "AnswerOut": {
         "properties": {
           "intent": {
@@ -4494,6 +4578,30 @@
         "title": "RejectionReason",
         "description": "Why a guard declined an assignment (FR-M06-17, FR-M11-05).\n\n**These values are a proposal, not a transcription.** Both requirements say\nthe reason must be \"bounded\", and no document in the chain enumerates the\nset \u2014 so this is the one enum here invented rather than copied, and it wants\nteam confirmation before the guard app builds a picker on it.\n\nIt is stored on the `incident_events` row rather than on the incident: the\nERD has no column for it, and FR-M06-17 asks only that the rejection be\n\"recorded in `incident_events`\". If analytics later needs to group by\nreason, that is the point to add a column and a migration."
       },
+      "SessionOut": {
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/UserOut"
+          },
+          "csrf_token": {
+            "type": "string",
+            "title": "Csrf Token"
+          },
+          "access_expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Access Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user",
+          "csrf_token",
+          "access_expires_at"
+        ],
+        "title": "SessionOut",
+        "description": "The web session (NFR-SEC-4). The tokens travel in `HttpOnly` cookies and\nnever in this body; it carries what the page needs instead: who is signed\nin, the CSRF token to echo on state-changing requests, and when to refresh."
+      },
       "TokenPair": {
         "properties": {
           "access_token": {
@@ -4515,7 +4623,8 @@
           "access_token",
           "refresh_token"
         ],
-        "title": "TokenPair"
+        "title": "TokenPair",
+        "description": "The bearer client's credentials: the mobile app, which keeps them in\n`expo-secure-store` (NFR-SEC-4). Returned by `/auth/login` and, rotated, by\n`/auth/refresh`; `AccessTokenResponse`, the access token alone, went with\nthe rotation that never issued a successor."
       },
       "TrailOut": {
         "properties": {

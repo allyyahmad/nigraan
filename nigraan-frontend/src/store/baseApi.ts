@@ -6,8 +6,9 @@ import {
   type FetchBaseQueryError,
 } from "@reduxjs/toolkit/query/react";
 
-import type { AccessTokenResponse } from "../types";
-import { logout, tokenRefreshed } from "./authSlice";
+import type { Session } from "../types";
+import { sessionStarted, signedOut } from "./authSlice";
+import { csrfFromCookie } from "./csrf";
 import type { RootState } from "./index";
 
 /**
@@ -19,53 +20,81 @@ import type { RootState } from "./index";
  * without anybody noticing (D34). A toggle that is never flipped is not a
  * safety net; it is an untested second code path that quietly becomes the only
  * one anybody runs.
+ *
+ * **Same origin, cookies, CSRF (NFR-SEC-4, FR-M01-09).** The page calls its
+ * own origin's `/api/v1`, which the dev server (and, in deployment, the
+ * reverse proxy) forwards to the API. The session's `HttpOnly` cookies then
+ * travel by themselves as first-party cookies, and no token ever passes
+ * through script. Every state-changing request echoes the CSRF token in
+ * `X-CSRF-Token`, added here so no call site can forget it.
  */
 
+const UNSAFE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
 const rawBaseQuery = fetchBaseQuery({
-  // The API mounts every router under `/api/v1` (backend `app/main.py`).
-  baseUrl: import.meta.env.VITE_API_URL ?? "http://localhost:8000/api/v1",
-  prepareHeaders: (headers, { getState }) => {
-    const token = (getState() as RootState).auth.accessToken;
-    if (token) headers.set("Authorization", `Bearer ${token}`);
-    return headers;
-  },
+  baseUrl: import.meta.env.VITE_API_URL ?? "/api/v1",
+  credentials: "include",
 });
+
+const baseQueryWithCsrf: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> = (
+  args,
+  api,
+  extra,
+) => {
+  const request: FetchArgs = typeof args === "string" ? { url: args } : args;
+  if (!UNSAFE.has((request.method ?? "GET").toUpperCase())) return rawBaseQuery(request, api, extra);
+
+  const token = (api.getState() as RootState).auth.csrfToken ?? csrfFromCookie();
+  const headers = new Headers(request.headers as HeadersInit | undefined);
+  if (token) headers.set("X-CSRF-Token", token);
+  return rawBaseQuery({ ...request, headers }, api, extra);
+};
 
 /**
  * A single in-flight refresh, shared by every request that hits a 401 at once.
  *
  * Without this, a dashboard that fires six queries on mount sends six refreshes
- * the moment the access token expires. Five of them lose: refresh tokens
- * **rotate**, so the first response invalidates the token the other five are
- * still holding, and the user is logged out during a routine token renewal.
+ * the moment the access cookie expires. Refresh tokens **rotate**, and since F1
+ * the server treats a rotated token presented again as theft once a short grace
+ * window has passed, so concurrent refreshes from one tab are worse than
+ * wasteful.
  */
-let refreshInFlight: Promise<string | null> | null = null;
+let refreshInFlight: Promise<boolean> | null = null;
 
-async function refreshAccessToken(
-  api: Parameters<BaseQueryFn>[1],
-  extraOptions: object,
-): Promise<string | null> {
-  const state = api.getState() as RootState;
-  const refreshToken = state.auth.refreshToken;
-  if (!refreshToken) return null;
+async function refreshSession(api: Parameters<BaseQueryFn>[1], extraOptions: object): Promise<boolean> {
+  // Without a CSRF token there is no session to refresh, and the request would
+  // only spend the per-IP auth budget (FR-M01-04) on a certain 403.
+  if (!(api.getState() as RootState).auth.csrfToken && !csrfFromCookie()) return false;
 
-  const result = await rawBaseQuery(
-    { url: "/auth/refresh", method: "POST", body: { refresh_token: refreshToken } },
-    api,
-    extraOptions,
-  );
+  const result = await baseQueryWithCsrf({ url: "/auth/session/refresh", method: "POST" }, api, extraOptions);
+  if (!result.error) {
+    api.dispatch(sessionStarted(result.data as Session));
+    return true;
+  }
+  // "Already used" means another tab refreshed with the same cookie a moment
+  // earlier and won: the browser already holds the successor. Ask before
+  // giving up; any other refusal is final.
+  const detail = (result.error.data as { detail?: unknown } | undefined)?.detail;
+  if (detail !== "Refresh token already used") return false;
+  const current = await rawBaseQuery("/auth/session", api, extraOptions);
+  if (current.error) return false;
+  api.dispatch(sessionStarted(current.data as Session));
+  return true;
+}
 
-  if (result.error) return null;
-  const { access_token } = result.data as AccessTokenResponse;
-  api.dispatch(tokenRefreshed(access_token));
-  return access_token;
+/** Calls that must never trigger a refresh themselves: signing in, refreshing, signing out. */
+function isSessionWrite(args: string | FetchArgs): boolean {
+  if (typeof args === "string") return false;
+  const method = (args.method ?? "GET").toUpperCase();
+  return args.url.startsWith("/auth/session") && method !== "GET";
 }
 
 /**
  * `401 → refresh → retry once`.
  *
- * Access tokens live fifteen minutes and a night shift is eight hours, so this
- * path runs roughly thirty times a shift. It has to be invisible.
+ * Access cookies live fifteen minutes and a night shift is eight hours. The
+ * page also refreshes ahead of expiry (`useSessionKeepAlive`), so this path is
+ * the backstop rather than the routine.
  *
  * **Retries exactly once.** A second 401 after a successful refresh means the
  * session is genuinely gone — revoked, deactivated, role changed (FR-M01-13) —
@@ -76,31 +105,23 @@ export const baseQueryWithReauth: BaseQueryFn<string | FetchArgs, unknown, Fetch
   api,
   extraOptions,
 ) => {
-  let result = await rawBaseQuery(args, api, extraOptions);
-
-  if (result.error?.status !== 401) return result;
-
-  // Never try to refresh the refresh call itself.
-  const url = typeof args === "string" ? args : args.url;
-  if (url.includes("/auth/refresh") || url.includes("/auth/login")) return result;
+  const epoch = (api.getState() as RootState).auth.epoch;
+  let result = await baseQueryWithCsrf(args, api, extraOptions);
+  if (result.error?.status !== 401 || isSessionWrite(args)) return result;
 
   if (!refreshInFlight) {
-    refreshInFlight = refreshAccessToken(api, extraOptions ?? {}).finally(() => {
+    refreshInFlight = refreshSession(api, extraOptions ?? {}).finally(() => {
       refreshInFlight = null;
     });
   }
-  const fresh = await refreshInFlight;
 
-  if (!fresh) {
-    // The session is over. Clearing it here rather than leaving a dead token in
-    // place means the next render redirects to login instead of retrying
-    // forever against a 401.
-    api.dispatch(logout());
+  if (!(await refreshInFlight)) {
+    api.dispatch(signedOut({ epoch }));
     return result;
   }
 
-  result = await rawBaseQuery(args, api, extraOptions);
-  if (result.error?.status === 401) api.dispatch(logout());
+  result = await baseQueryWithCsrf(args, api, extraOptions);
+  if (result.error?.status === 401) api.dispatch(signedOut({ epoch }));
   return result;
 };
 

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
-import { useAppDispatch, useAppSelector } from "@/store";
-import { logout } from "@/store/authSlice";
+import { useAppSelector } from "@/store";
+import { useSignOutMutation } from "@/store/api/authApi";
 
 /**
  * Compatibility shim for components migrated from the operator-dashboard
@@ -24,9 +24,8 @@ export interface OperatorProfile {
 }
 
 export const useAuth = () => {
-  const dispatch = useAppDispatch();
   const user = useAppSelector((s) => s.auth.user);
-  const accessToken = useAppSelector((s) => s.auth.accessToken);
+  const [endSession] = useSignOutMutation();
 
   return useMemo(() => {
     const profile: OperatorProfile | null = user
@@ -51,15 +50,17 @@ export const useAuth = () => {
 
     return {
       user: user ? { id: user.user_id, email: user.email } : null,
-      session: accessToken ? { access_token: accessToken } : null,
       profile,
       loading: false,
+      // Server-side: the refresh token is revoked and the cookies expired. Until
+      // F1 this only cleared the tab's state and left the refresh token live
+      // for seven days.
       signOut: async () => {
-        dispatch(logout());
+        await endSession().catch(() => undefined);
       },
       refreshProfile: async () => {
         // No-op in mock mode; real implementation will refetch via RTK Query.
       },
     };
-  }, [user, accessToken, dispatch]);
+  }, [user, endSession]);
 };

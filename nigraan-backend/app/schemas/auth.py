@@ -12,14 +12,13 @@ class LoginRequest(BaseModel):
 
 
 class TokenPair(BaseModel):
+    """The bearer client's credentials: the mobile app, which keeps them in
+    `expo-secure-store` (NFR-SEC-4). Returned by `/auth/login` and, rotated, by
+    `/auth/refresh`; `AccessTokenResponse`, the access token alone, went with
+    the rotation that never issued a successor."""
+
     access_token: str
     refresh_token: str
-    # noqa justified: "bearer" is the OAuth2 token *type* literal, not a secret.
-    token_type: str = "bearer"  # noqa: S105
-
-
-class AccessTokenResponse(BaseModel):
-    access_token: str
     # noqa justified: "bearer" is the OAuth2 token *type* literal, not a secret.
     token_type: str = "bearer"  # noqa: S105
 
@@ -42,6 +41,17 @@ class UserOut(BaseModel):
     last_login: datetime | None
 
     model_config = {"from_attributes": True}
+
+
+class SessionOut(BaseModel):
+    """The web session (NFR-SEC-4). The tokens travel in `HttpOnly` cookies and
+    never in this body; it carries what the page needs instead: who is signed
+    in, the CSRF token to echo on state-changing requests, and when to refresh.
+    """
+
+    user: UserOut
+    csrf_token: str
+    access_expires_at: datetime
 
 
 # `UserCreate` was removed here. It had no endpoint, and user management belongs
