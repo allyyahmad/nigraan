@@ -1,6 +1,6 @@
 # Nigraan Design System
 
-> **Version:** 1.3 (F0, task 6.0a)
+> **Version:** 1.4 (F0, task 6.0a; enforcement updated in F1)
 > **Date:** 2026-10-16
 > **Status:** **signed off 2026-10-16.** F0 is done; F1 onwards builds on this.
 > **Values live in:** `nigraan-frontend/src/design-system/tokens.css`. This
@@ -408,10 +408,16 @@ a camera going offline, a stale unclassified event, and a LOW.
 
   Three deliberate breakages each turned the test red: unreadable muted text,
   HIGH drifting into red, and a token missing from light.
-- **`copy.test.ts`** parses every source file in the design system and fails on
-  an em or en dash in any string, template or JSX text. A dash planted in the
-  specimen's heading turned it red, naming the file and line. F1 widens it to
-  all of `src`.
+- **`src/guardrails/`** checks the whole app, not only the design system:
+  - `copy.test.ts`: no em or en dash in any string, template or JSX text, or
+    in the page title and description;
+  - `offline.test.ts`: nothing loaded from another origin (NFR-PART-1);
+  - `palette.test.ts`: no Tailwind default-palette colours;
+  - `hex.test.ts`, with the ESLint rule in `eslint.config.js`: no raw hex.
+
+  Files that predate a rule are listed with the phase that removes them, and
+  each list may only shrink: a test fails when a listed file no longer needs
+  its entry. Every guard was shown to fail on a planted violation.
 - **`sound.test.ts`** (3 tests): a looping CRITICAL starts at half amplitude,
   rises to full on the fourth wail, and never exceeds full however long it is
   ignored.
@@ -419,32 +425,29 @@ a camera going offline, a stale unclassified event, and a LOW.
   icons differ per priority, only CRITICAL is filled; the row prints the source
   instead of 0% and names its flags; the CRITICAL dialog is an `alertdialog`
   with a name and description, Acknowledge has focus, and Escape never closes it.
-- **axe-core** (WCAG 2.2 AA and best practice) found **0 violations** on the
-  specimen in both themes and with the CRITICAL dialog open, at sign-off. F1's
-  Playwright harness makes this a CI check on every screen.
-- **Coming in F1** (`FRONTEND_PLAN.md` §4): Tailwind's default palette removed
-  and a lint rule rejecting raw hex in components.
+- **`cx.test.ts`**: the class joiner keeps a type role beside a colour, lets a
+  later class of the same kind win, and knows every type role and radius in
+  `tailwind.config.js`.
+- **axe-core in Playwright** (`e2e/`, `pnpm e2e`, a CI step): WCAG 2.2 AA at
+  1280×720 with reduced motion. The specimen is also held to axe's
+  best-practice rules, in both themes and with the CRITICAL dialog open.
+- **Coming in F1 part 3:** Tailwind's default palette removed from the config,
+  once the legacy files on the palette list are rebuilt.
 
 ## 13. Carried forward
 
-- **F1: configure `tailwind-merge`.** Out of the box,
-  `twMerge("text-label text-ink-muted")` returns `"text-ink-muted"`: it treats
-  the custom type roles as colours and drops them. The design system uses plain
-  `clsx` (`cx.ts`) until F1 registers the roles with `extendTailwindMerge`.
-- **F1: fonts.** Move the font import (`design-system/fonts.ts`) from the
-  specimen to the app entry; remove Inter, JetBrains Mono and the legacy tokens
-  marked "removed in F1" in `tailwind.config.js`; and remove the Google Fonts
-  link (Fraunces, Inter) from `index.html`, which breaks NFR-PART-1 by loading
-  from a CDN.
-- **F1: `index.html` metadata.** Add `<meta name="darkreader-lock">`, so
-  recolouring extensions leave the console alone (a black CRITICAL badge is a
-  safety problem, not a style preference), and `<meta name="color-scheme"
-  content="dark light">`, so the page is dark before the CSS loads.
+- ~~**F1: configure `tailwind-merge`**~~ done in F1 part 1: `cx` registers the
+  type roles and radii, and the app's `cn` is the same function.
+- ~~**F1: fonts**~~ done in F1 part 1: the fonts load from the app entry, the
+  Google Fonts link is gone, and Inter and JetBrains Mono are removed. The
+  legacy tokens marked "removed in F1" go in part 3, with the palette.
+- ~~**F1: `index.html` metadata**~~ done in F1 part 1: `darkreader-lock` and
+  `color-scheme`.
 - **F1: theme on `<html>`.** Dark needs no attribute. Light sets
   `data-theme="light"` on `<html>`, so Radix portals under `<body>` inherit it;
   the specimen passes a portal `container` only because its theme sits on a div.
 - **F2: sound.** Arm audio after a reload, set the escalation repeat, and wire
-  the NFR-PART-4 reading once confirmed (§9).
+  the NFR-PART-4 reading decided in §9.
 - **F2: new-alert arrival motion**, within the 150ms rule.
 - **F2: live video** fills the dark well with `object-contain`, so a letterbox
   stays dark.

@@ -1,10 +1,10 @@
 # Nigraan — Frontend Plan (task 6.0)
 
-> **Version:** 1.5
+> **Version:** 1.6
 > **Date:** 2026-10-16
 > **Branch:** `feat/fe-restructure`
-> **Status:** **F0 done 2026-10-16**, signed off on the specimen (`/design`).
-> Next: F1, the foundation (6.0b).
+> **Status:** **F0 done 2026-10-16.** F1, the foundation (6.0b), in progress:
+> part 1 of 3, the checks, done; part 2 is cookie auth (B1).
 
 This is the single record for the frontend restructure. `IMPLEMENTATION_PLAN.md`
 tracks 6.0 as ten one-line rows (6.0a–6.0j, one per phase below); everything
@@ -277,6 +277,35 @@ checklist (§4) passes, and its rows in §8 are marked `done`.
 - Self-hosted fonts and icons; no CDN anywhere.
 - Playwright harness against the stack.
 - **Exit:** login to role home works end to end on cookies.
+- **Part 1 of 3 done 2026-10-16: the checks, before any code moves.**
+  - **API drift check.** `make openapi` dumps the schema from the running API
+    into `src/types/openapi.json` and regenerates `api.ts` from it.
+    `test_openapi_snapshot.py` fails when the API changes without the snapshot,
+    and `api.drift.test.ts` when the types fall behind it. Neither needs a
+    server, so both run in CI. The committed types had drifted to **23 of the
+    34 paths**, and the old `types:check` script could never pass: the
+    pre-commit hook reformatted the generated file it compared against.
+    Generated files are now excluded from Prettier.
+  - **Guardrails in `src/guardrails/`**, each with a legacy list that may only
+    shrink and names the phase that empties it: no dashes in any interface
+    string or the page title (all 37 legacy strings rewritten); nothing loaded
+    from the internet (the command map's OpenStreetMap tiles listed for F3); no
+    default-palette colours (15 legacy files); no raw hex, as an ESLint rule (4
+    legacy files). Each was shown to fail on a planted violation.
+  - **`tailwind-merge` knows the type roles and radii**, and `cn` and `cx` are
+    one function. Not one class changed across the specimen's 2,640 elements.
+  - **No CDN.** The Google Fonts link is gone; the approved fonts load from the
+    app entry for every screen, with the legacy font names pointed at them, and
+    the unused Inter and JetBrains Mono packages are removed. `index.html` opts
+    out of Dark Reader and declares its colour scheme.
+  - **Browser tests**: Playwright with axe-core (`pnpm e2e`, and a CI step), at
+    1280×720 with reduced motion, so audits read colours at rest rather than
+    mid-fade. Four tests: the specimen in both themes, the CRITICAL dialog, and
+    sign-in. They found a real contrast failure on the legacy sign-in footer
+    (4.16:1), now fixed.
+  - **Left for parts 2 and 3:** cookie auth (B1); structure by domain, the app
+    shell and shared states; generated types replacing the hand-written ones;
+    removing the default palette and legacy tokens; theme on `<html>`.
 
 ### F2 — Operator console (M07) · 6.0c
 
@@ -699,6 +728,12 @@ added by §7 are entered here as they land — the CI check fails until they are
 ---
 
 ## 11. Change log
+
+- **1.6 · 2026-10-16** — **F1 part 1, the checks.** API drift check (snapshot,
+  `make openapi`, a test on each side); guardrails for copy, offline loading,
+  palette and raw hex, each with a shrink-only legacy list; `tailwind-merge`
+  configured; fonts self-hosted for every screen and the Google CDN removed;
+  Playwright with axe-core in CI.
 
 - **1.5 · 2026-10-16** — **F0 done.** Signed off on the specimen; axe-core
   clean in both themes and with the CRITICAL dialog open. NFR-USA-6 done;
