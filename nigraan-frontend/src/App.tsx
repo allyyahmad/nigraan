@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import LandingPage from "./pages/LandingPage";
@@ -8,6 +9,11 @@ import PlaceholderPage from "./pages/PlaceholderPage";
 import { RequireAuth } from "./components/RequireAuth";
 import { useAppSelector } from "./store";
 import { HOME_ROUTE_BY_ROLE } from "./lib/utils";
+
+// F0's design specimen (docs/FRONTEND_PLAN.md, 6.0a). Development builds only:
+// the condition is evaluated at build time, so in production the dynamic
+// import is dead code and no specimen chunk is emitted.
+const SpecimenPage = import.meta.env.DEV ? lazy(() => import("./design-system/specimen/SpecimenPage")) : null;
 
 function RootRedirect() {
   const user = useAppSelector((s) => s.auth.user);
@@ -20,6 +26,16 @@ export default function App() {
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
+        {SpecimenPage && (
+          <Route
+            path="/design"
+            element={
+              <Suspense fallback={null}>
+                <SpecimenPage />
+              </Suspense>
+            }
+          />
+        )}
 
         <Route element={<RequireAuth allow={["OPERATOR", "ADMIN"]} />}>
           <Route path="/operator" element={<OperatorPage />} />
