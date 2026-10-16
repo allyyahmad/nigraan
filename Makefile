@@ -29,7 +29,7 @@ COMPOSE := docker compose
 
 .DEFAULT_GOAL := help
 
-.PHONY: help lock demo up down stop restart ps logs migrate downgrade revision \
+.PHONY: help lock openapi openapi-schema demo up down stop restart ps logs migrate downgrade revision \
         keys seed reseed unlock locked test lint shell psql redis ping urls clean nuke
 
 # ── Everyday ──────────────────────────────────────────────────────────────────
@@ -60,6 +60,7 @@ help:
 	@echo test      pytest inside the api container
 	@echo lint      ruff check inside the api container
 	@echo ping      round-trip a task through the Celery worker
+	@echo openapi   refresh the API schema snapshot and the frontend types from it
 	@echo ------------------------------------------------------------------
 	@echo SHELLS AND CLEANUP
 	@echo shell     bash prompt inside the api container
@@ -128,6 +129,18 @@ weights:
 # purpose, with the suite run against it, is the whole point.
 lock:
 	docker run --rm -v "$(CURDIR)/nigraan-backend:/src" -w /src python:3.11-slim sh -c "pip install -q pip-tools && pip-compile --quiet --extra=dev --extra=pipeline --strip-extras --output-file=requirements.lock $(UPGRADE) pyproject.toml"
+
+# **Refresh the frontend's API types (FRONTEND_PLAN.md F1).** The schema is
+# dumped from the running api container, which mounts the live backend code,
+# into a committed snapshot; the types are generated from that file, not from a
+# server. A backend test fails when the API changes and the snapshot does not,
+# and a frontend test fails when the types fall behind the snapshot. Run this
+# after changing a route or a response model, and commit both files.
+openapi: openapi-schema
+	pnpm -C nigraan-frontend types:api
+
+openapi-schema:
+	$(COMPOSE) exec -T api python -m app.openapi_snapshot > nigraan-frontend/src/types/openapi.json
 
 restart:
 	$(COMPOSE) restart api worker triage beat pipeline

@@ -4,2442 +4,3488 @@
  */
 
 export interface paths {
-  "/api/v1/auth/login": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Login */
+        post: operations["login_api_v1_auth_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Login */
-    post: operations["login_api_v1_auth_login_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/auth/refresh": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/auth/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh */
+        post: operations["refresh_api_v1_auth_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Refresh */
-    post: operations["refresh_api_v1_auth_refresh_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/auth/logout": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Logout */
+        post: operations["logout_api_v1_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Logout */
-    post: operations["logout_api_v1_auth_logout_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/auth/me": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Me */
+        get: operations["me_api_v1_auth_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Me */
-    get: operations["me_api_v1_auth_me_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/incidents": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Incidents */
+        get: operations["list_incidents_api_v1_incidents_get"];
+        put?: never;
+        /** Create Incident Endpoint */
+        post: operations["create_incident_endpoint_api_v1_incidents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** List Incidents */
-    get: operations["list_incidents_api_v1_incidents_get"];
-    put?: never;
-    /** Create Incident Endpoint */
-    post: operations["create_incident_endpoint_api_v1_incidents_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/incidents/{incident_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/incidents/{incident_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Incident */
+        get: operations["get_incident_api_v1_incidents__incident_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Get Incident */
-    get: operations["get_incident_api_v1_incidents__incident_id__get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/incidents/{incident_id}/transitions": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/incidents/{incident_id}/transitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transition Incident
+         * @description Move an incident to `body.to`.
+         *
+         *     Role permission is decided by the state machine per (from, to) pair rather
+         *     than by a decorator, because the same endpoint serves every target and the
+         *     permitted roles differ for each.
+         *
+         *     The actor is always `current_user`. Any `actor_id` in the request body is
+         *     ignored — see `TransitionRequest`.
+         *
+         *     **Every outcome is audited** — success, replay and refusal alike (D29,
+         *     NFR-SEC-11). The refusals are the entries a security review most wants: "a
+         *     guard tried to dismiss an incident" is worth more than the successes around
+         *     it, and it is exactly the record that disappears when auditing only happens
+         *     on the happy path.
+         */
+        post: operations["transition_incident_api_v1_incidents__incident_id__transitions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Transition Incident
-     * @description Move an incident to `body.to`.
-     *
-     *     Role permission is decided by the state machine per (from, to) pair rather
-     *     than by a decorator, because the same endpoint serves every target and the
-     *     permitted roles differ for each.
-     *
-     *     The actor is always `current_user`. Any `actor_id` in the request body is
-     *     ignored — see `TransitionRequest`.
-     *
-     *     **Every outcome is audited** — success, replay and refusal alike (D29,
-     *     NFR-SEC-11). The refusals are the entries a security review most wants: "a
-     *     guard tried to dismiss an incident" is worth more than the successes around
-     *     it, and it is exactly the record that disappears when auditing only happens
-     *     on the happy path.
-     */
-    post: operations["transition_incident_api_v1_incidents__incident_id__transitions_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/incidents/{incident_id}/events": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/incidents/{incident_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Incident Events */
+        get: operations["get_incident_events_api_v1_incidents__incident_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Get Incident Events */
-    get: operations["get_incident_events_api_v1_incidents__incident_id__events_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/cameras": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/cameras": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Cameras */
+        get: operations["list_cameras_api_v1_cameras_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** List Cameras */
-    get: operations["list_cameras_api_v1_cameras_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/cameras/{camera_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/cameras/{camera_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Camera */
+        get: operations["get_camera_api_v1_cameras__camera_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Get Camera */
-    get: operations["get_camera_api_v1_cameras__camera_id__get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/cameras/{camera_id}/snapshot": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/cameras/{camera_id}/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Camera Snapshot
+         * @description A still frame to draw zone polygons on — FR-M07-09, closes **D35**.
+         *
+         *     **Served from what the pipeline already decoded**, not from a connection
+         *     this handler opens. Opening RTSP here would double the stream load on the
+         *     camera and put a blocking decode inside a request handler; M03 holds a
+         *     current frame for every camera and republishes it on its heartbeat.
+         *
+         *     **404 rather than a placeholder when there is no frame.** The zone editor
+         *     must be able to tell "this camera is down" from "this is what the camera
+         *     sees" — drawing a polygon on a grey rectangle produces a zone aimed at
+         *     nothing, and nothing about the result would look wrong.
+         */
+        get: operations["camera_snapshot_api_v1_cameras__camera_id__snapshot_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Camera Snapshot
-     * @description A still frame to draw zone polygons on — FR-M07-09, closes **D35**.
-     *
-     *     **Served from what the pipeline already decoded**, not from a connection
-     *     this handler opens. Opening RTSP here would double the stream load on the
-     *     camera and put a blocking decode inside a request handler; M03 holds a
-     *     current frame for every camera and republishes it on its heartbeat.
-     *
-     *     **404 rather than a placeholder when there is no frame.** The zone editor
-     *     must be able to tell "this camera is down" from "this is what the camera
-     *     sees" — drawing a polygon on a grey rectangle produces a zone aimed at
-     *     nothing, and nothing about the result would look wrong.
-     */
-    get: operations["camera_snapshot_api_v1_cameras__camera_id__snapshot_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/coverage/gaps": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/coverage/gaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Coverage Gaps
+         * @description Gaps overlapping a window, and the arithmetic that answers the question.
+         *
+         *     `until` defaults to now, which is the common case: "have we been blind since
+         *     the incident?"
+         */
+        get: operations["coverage_gaps_api_v1_coverage_gaps_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Coverage Gaps
-     * @description Gaps overlapping a window, and the arithmetic that answers the question.
-     *
-     *     `until` defaults to now, which is the common case: "have we been blind since
-     *     the incident?"
-     */
-    get: operations["coverage_gaps_api_v1_coverage_gaps_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/zones": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/zones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Zones
+         * @description Every zone. Inactive ones are excluded unless asked for — the editor
+         *     wants them, the rule engine never does.
+         */
+        get: operations["list_zones_api_v1_zones_get"];
+        put?: never;
+        /**
+         * Create Zone
+         * @description Geometry and hours are validated by `ZoneCreate` before reaching here.
+         *
+         *     That validation is the only cheap place to catch a malformed zone: after
+         *     this point a wrong polygon is a stream of false intrusions that nothing
+         *     downstream can distinguish from real ones.
+         */
+        post: operations["create_zone_api_v1_zones_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List Zones
-     * @description Every zone. Inactive ones are excluded unless asked for — the editor
-     *     wants them, the rule engine never does.
-     */
-    get: operations["list_zones_api_v1_zones_get"];
-    put?: never;
-    /**
-     * Create Zone
-     * @description Geometry and hours are validated by `ZoneCreate` before reaching here.
-     *
-     *     That validation is the only cheap place to catch a malformed zone: after
-     *     this point a wrong polygon is a stream of false intrusions that nothing
-     *     downstream can distinguish from real ones.
-     */
-    post: operations["create_zone_api_v1_zones_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/zones/{zone_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/zones/{zone_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Zone */
+        get: operations["get_zone_api_v1_zones__zone_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Deactivate Zone
+         * @description Soft delete: the zone stops arming, and history keeps its reference.
+         *
+         *     Returns the zone rather than 204 so the client can show it as disarmed
+         *     without a second request.
+         */
+        delete: operations["deactivate_zone_api_v1_zones__zone_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Zone */
+        patch: operations["update_zone_api_v1_zones__zone_id__patch"];
+        trace?: never;
     };
-    /** Get Zone */
-    get: operations["get_zone_api_v1_zones__zone_id__get"];
-    put?: never;
-    post?: never;
-    /**
-     * Deactivate Zone
-     * @description Soft delete: the zone stops arming, and history keeps its reference.
-     *
-     *     Returns the zone rather than 204 so the client can show it as disarmed
-     *     without a second request.
-     */
-    delete: operations["deactivate_zone_api_v1_zones__zone_id__delete"];
-    options?: never;
-    head?: never;
-    /** Update Zone */
-    patch: operations["update_zone_api_v1_zones__zone_id__patch"];
-    trace?: never;
-  };
-  "/api/v1/analytics/gatekeeper-funnel": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/analytics/gatekeeper-funnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Gatekeeper Funnel
+         * @description Frames in and out of every stage over a window.
+         *
+         *     `shadow_mode` selects **either** the live funnel or a candidate's, never
+         *     both: FR-M10-07 runs a candidate alongside the live pipeline, and mixing
+         *     the two would produce a chart that is a weighted average of two different
+         *     configurations and looks like neither.
+         */
+        get: operations["gatekeeper_funnel_api_v1_analytics_gatekeeper_funnel_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Gatekeeper Funnel
-     * @description Frames in and out of every stage over a window.
-     *
-     *     `shadow_mode` selects **either** the live funnel or a candidate's, never
-     *     both: FR-M10-07 runs a candidate alongside the live pipeline, and mixing
-     *     the two would produce a chart that is a weighted average of two different
-     *     configurations and looks like neither.
-     */
-    get: operations["gatekeeper_funnel_api_v1_analytics_gatekeeper_funnel_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/incidents/{incident_id}/evidence": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/incidents/{incident_id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Evidence
+         * @description The blurred clip and stills, behind pre-signed URLs (FR-M05-04).
+         *
+         *     **Nothing is signed unless the record says it was blurred.** Not because
+         *     `presign` would refuse — the public keys are not restricted, so it would
+         *     happily sign them — but because a record that is not blurred has no public
+         *     keys at all. Asserting it here as well makes the guarantee independent of
+         *     that: if a future writer ever puts a public key on an unblurred row, this
+         *     still hands out nothing.
+         */
+        get: operations["get_evidence_api_v1_incidents__incident_id__evidence_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Get Evidence
-     * @description The blurred clip and stills, behind pre-signed URLs (FR-M05-04).
-     *
-     *     **Nothing is signed unless the record says it was blurred.** Not because
-     *     `presign` would refuse — the public keys are not restricted, so it would
-     *     happily sign them — but because a record that is not blurred has no public
-     *     keys at all. Asserting it here as well makes the guarantee independent of
-     *     that: if a future writer ever puts a public key on an unblurred row, this
-     *     still hands out nothing.
-     */
-    get: operations["get_evidence_api_v1_incidents__incident_id__evidence_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/incidents/{incident_id}/evidence/unmask": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/incidents/{incident_id}/evidence/unmask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unmask Evidence
+         * @description The unblurred original, recorded before it is handed over (FR-M05-05).
+         *
+         *     Order of operations, and each step is load-bearing:
+         *
+         *     1. Role check — `SECURITY_COMMAND` or `ADMIN`, enforced by the dependency.
+         *     2. Reason — enforced by the schema's minimum length, so an empty string
+         *        never reaches the audit log.
+         *     3. **410 if the original is gone**, with the deletion timestamp rather than
+         *        a generic error, so a reviewer learns *when* it expired instead of
+         *        wondering whether they lack permission.
+         *     4. Audit, **committed**.
+         *     5. Only then, the URL.
+         */
+        post: operations["unmask_evidence_api_v1_incidents__incident_id__evidence_unmask_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Unmask Evidence
-     * @description The unblurred original, recorded before it is handed over (FR-M05-05).
-     *
-     *     Order of operations, and each step is load-bearing:
-     *
-     *     1. Role check — `SECURITY_COMMAND` or `ADMIN`, enforced by the dependency.
-     *     2. Reason — enforced by the schema's minimum length, so an empty string
-     *        never reaches the audit log.
-     *     3. **410 if the original is gone**, with the deletion timestamp rather than
-     *        a generic error, so a reviewer learns *when* it expired instead of
-     *        wondering whether they lack permission.
-     *     4. Audit, **committed**.
-     *     5. Only then, the URL.
-     */
-    post: operations["unmask_evidence_api_v1_incidents__incident_id__evidence_unmask_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/missed-detections": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/missed-detections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Missed Detections
+         * @description Newest first — what the system has been told it missed.
+         */
+        get: operations["list_missed_detections_api_v1_missed_detections_get"];
+        put?: never;
+        /**
+         * Report Missed Detection
+         * @description Record a real event the system did not alert on, and ask for its clip.
+         */
+        post: operations["report_missed_detection_api_v1_missed_detections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List Missed Detections
-     * @description Newest first — what the system has been told it missed.
-     */
-    get: operations["list_missed_detections_api_v1_missed_detections_get"];
-    put?: never;
-    /**
-     * Report Missed Detection
-     * @description Record a real event the system did not alert on, and ask for its clip.
-     */
-    post: operations["report_missed_detection_api_v1_missed_detections_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/missed-detections/{missed_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/missed-detections/{missed_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Missed Detection
+         * @description One report — what a client polls while the clip is being cut.
+         */
+        get: operations["get_missed_detection_api_v1_missed_detections__missed_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Get Missed Detection
-     * @description One report — what a client polls while the clip is being cut.
-     */
-    get: operations["get_missed_detection_api_v1_missed_detections__missed_id__get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/guards/me/duty": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/guards/me/duty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Duty
+         * @description A guard's own shift state. Anyone may ask about themselves.
+         */
+        get: operations["my_duty_api_v1_guards_me_duty_get"];
+        put?: never;
+        /**
+         * Set My Duty
+         * @description Go on or off shift — FR-M11-03's toggle.
+         *
+         *     Going **off** duty clears the stored position. A guard who has finished
+         *     their shift should not still be a dot on a map, and a stale fix left behind
+         *     is exactly the kind of thing that ranks somebody "nearest" an hour after
+         *     they went home.
+         */
+        post: operations["set_my_duty_api_v1_guards_me_duty_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * My Duty
-     * @description A guard's own shift state. Anyone may ask about themselves.
-     */
-    get: operations["my_duty_api_v1_guards_me_duty_get"];
-    put?: never;
-    /**
-     * Set My Duty
-     * @description Go on or off shift — FR-M11-03's toggle.
-     *
-     *     Going **off** duty clears the stored position. A guard who has finished
-     *     their shift should not still be a dot on a map, and a stale fix left behind
-     *     is exactly the kind of thing that ranks somebody "nearest" an hour after
-     *     they went home.
-     */
-    post: operations["set_my_duty_api_v1_guards_me_duty_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/guards/me/location": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/guards/me/location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report My Location
+         * @description A GPS ping — FR-M08-02, every 30 seconds while on duty.
+         *
+         *     **Refused off duty**, and that is a privacy position rather than a
+         *     validation nicety: a guard who has gone home is not being tracked by this
+         *     system, and the surest way to guarantee that is to have nowhere to put the
+         *     reading.
+         */
+        post: operations["report_my_location_api_v1_guards_me_location_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Report My Location
-     * @description A GPS ping — FR-M08-02, every 30 seconds while on duty.
-     *
-     *     **Refused off duty**, and that is a privacy position rather than a
-     *     validation nicety: a guard who has gone home is not being tracked by this
-     *     system, and the surest way to guarantee that is to have nowhere to put the
-     *     reading.
-     */
-    post: operations["report_my_location_api_v1_guards_me_location_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/guards/on-duty": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/guards/on-duty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Guards On Duty
+         * @description FR-M08-02's badges: everyone on shift, with how old their fix is.
+         */
+        get: operations["guards_on_duty_api_v1_guards_on_duty_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Guards On Duty
-     * @description FR-M08-02's badges: everyone on shift, with how old their fix is.
-     */
-    get: operations["guards_on_duty_api_v1_guards_on_duty_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/guards/nearest": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/guards/nearest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Nearest Guard
+         * @description FR-M08-04 and FR-M07-16's pre-selection, with the full ranking behind it.
+         *
+         *     The whole list comes back, not just the winner: FR-M08-04 says the operator
+         *     "may override", and an override is a choice between people rather than a
+         *     free-text box. `by_distance` says whether the ordering was a measurement —
+         *     an operator overriding a guess deserves to know it was one.
+         */
+        get: operations["nearest_guard_api_v1_guards_nearest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Nearest Guard
-     * @description FR-M08-04 and FR-M07-16's pre-selection, with the full ranking behind it.
-     *
-     *     The whole list comes back, not just the winner: FR-M08-04 says the operator
-     *     "may override", and an override is a choice between people rather than a
-     *     free-text box. `by_distance` says whether the ordering was a measurement —
-     *     an operator overriding a guess deserves to know it was one.
-     */
-    get: operations["nearest_guard_api_v1_guards_nearest_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/health": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/guards/me/incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Incidents
+         * @description The incidents assigned to *this* guard — FR-M11-03, FR-M11-04.
+         *
+         *     **Scoped by the token, never by a parameter.** A `guard_id` in the query
+         *     string would let any guard read any other's assignments, and the guard app's
+         *     mock has been passing one since it was written.
+         */
+        get: operations["my_incidents_api_v1_guards_me_incidents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Health */
-    get: operations["health_health_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/.well-known/nigraan.json": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/guards/me/panic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Panic
+         * @description FR-M11-07: a guard calling for help.
+         *
+         *     **The alert row is written before the incident**, and if incident creation
+         *     then fails the row still stands. The fact that somebody pressed the button
+         *     is the part that must not be lost; the incident is the response to it.
+         *
+         *     **The incident is CRITICAL and enters `VERIFIED`** — FR-M06-02a's fast path,
+         *     with no human asked to confirm that a guard pressing panic meant it. That
+         *     also auto-dispatches it, and the guard who pressed is **excluded from the
+         *     candidates**: FR-M11-07a fans this out to *other* guards, and the nearest
+         *     on-duty guard to a panicking guard is, by construction, themselves.
+         *
+         *     Idempotent on `client_action_id`, because FR-M11-08's offline queue replays
+         *     and a pressed button must not become two CRITICAL incidents.
+         */
+        post: operations["panic_api_v1_guards_me_panic_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Discovery
-     * @description How a guard's phone confirms what it has found — BDR-009, FR-M06-09a.
-     *
-     *     **Unauthenticated by necessity**: the app reads this *before* it can log in.
-     *     A well-known URI rather than a path under `/api/v1` for the same reason —
-     *     the client does not yet know where the API lives, which is one of the things
-     *     this tells it.
-     *
-     *     Without this, "configured host" means typing an address and hoping: a
-     *     captive portal, the wrong site's server, or a router's admin page all answer
-     *     on port 8000 and none of them say so.
-     */
-    get: operations["discovery__well_known_nigraan_json_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
+    "/api/v1/admin/ai-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Ai Config
+         * @description The live configuration, and which fields currently reach the pipeline.
+         */
+        get: operations["read_ai_config_api_v1_admin_ai_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Ai Config
+         * @description Change one or more values. Applies to a running pipeline within 5 s.
+         *
+         *     Order matters: validate, write, **audit, commit**, and only then publish.
+         *     Publishing before the commit would let a pipeline re-read the row and find
+         *     the old values — a change that reported success and did nothing, which is
+         *     the failure this endpoint exists to remove.
+         */
+        patch: operations["update_ai_config_api_v1_admin_ai_config_patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Backup Status
+         * @description What is on the secondary disk, and whether it is fresh enough to trust.
+         *
+         *     **Off the event loop, for the reason `/admin/exports` records.** `snapshots`
+         *     and `age_of_newest` both walk a directory; the linter cannot see that
+         *     through a function call, so this one was blocking the loop silently until
+         *     the export endpoint made the same mistake visibly.
+         */
+        get: operations["backup_status_api_v1_admin_backups_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Status
+         * @description What the export directory holds, and how much disk it is using.
+         *
+         *     **The filesystem walk runs in a thread.** `total_bytes` is an `rglob` over
+         *     a directory that grows for 180 days; doing that on the event loop stalls
+         *     every other request on this process for its duration. Ruff's ASYNC240
+         *     caught the direct `iterdir` here — it could not see the same blocking walk
+         *     inside `total_bytes`, which is why both are moved together rather than only
+         *     the one that was flagged.
+         */
+        get: operations["export_status_api_v1_admin_exports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Capabilities
+         * @description What it can answer — FR-M12-11's example chips come from here.
+         *
+         *     Served from the same registry the router matches against, so the examples a
+         *     user is shown cannot drift from the questions that actually work.
+         */
+        get: operations["capabilities_api_v1_assistant_capabilities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask
+         * @description Answer one question from the incident record.
+         *
+         *     Rate limited **before** anything else runs (FR-M12-08): a limit applied
+         *     after the query has executed has already spent what it was protecting.
+         */
+        post: operations["ask_api_v1_assistant_ask_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/narrate/{incident_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Narrate
+         * @description FR-M12-03: a plain-English narrative of one incident.
+         *
+         *     **The narrator is handed a payload and nothing else** — no session, no
+         *     incident id it could look anything else up with. See `payloads.py`: that
+         *     bound is the requirement, not an optimisation, and narration is the other
+         *     door into the data that BDR-005 closed for the query skill.
+         */
+        get: operations["narrate_api_v1_assistant_narrate__incident_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/briefing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Briefing
+         * @description FR-M12-04: the overnight shift briefing.
+         *
+         *     **Serves what Beat generated, rather than recomputing.** A handover is a
+         *     shared document: two operators opening the dashboard ten minutes apart must
+         *     read the same one, or neither can refer to it in a conversation. `fresh=true`
+         *     forces a regeneration for the case where Beat has not run yet — a stack
+         *     brought up mid-morning, or a demo.
+         */
+        get: operations["briefing_api_v1_assistant_briefing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents/{incident_id}/trail/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trail Candidates
+         * @description Who was in frame around this incident — FR-M04-04a's explicit choice.
+         *
+         *     Returns an empty list where Re-ID has recorded nothing, which is the normal
+         *     state today: there are no OSNet weights, so `build_embedder()` declines and
+         *     no sightings are written. An empty list is the honest answer, and the
+         *     surface is expected to say "no candidates" rather than to hide the feature.
+         */
+        get: operations["trail_candidates_api_v1_incidents__incident_id__trail_candidates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents/{incident_id}/trail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Incident Trail
+         * @description The chosen person's movements across the estate — FR-M04-04.
+         *
+         *     **The subject is a required query parameter with no default.** There is no
+         *     "pick one for me" path, by design; see the module note.
+         */
+        get: operations["incident_trail_api_v1_incidents__incident_id__trail_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Health */
+        get: operations["health_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/.well-known/nigraan.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Discovery
+         * @description How a guard's phone confirms what it has found — BDR-009, FR-M06-09a.
+         *
+         *     **Unauthenticated by necessity**: the app reads this *before* it can log in.
+         *     A well-known URI rather than a path under `/api/v1` for the same reason —
+         *     the client does not yet know where the API lives, which is one of the things
+         *     this tells it.
+         *
+         *     Without this, "configured host" means typing an address and hoping: a
+         *     captive portal, the wrong site's server, or a router's admin page all answer
+         *     on port 8000 and none of them say so.
+         */
+        get: operations["discovery__well_known_nigraan_json_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-  schemas: {
-    /** AccessTokenResponse */
-    AccessTokenResponse: {
-      /** Access Token */
-      access_token: string;
-      /**
-       * Token Type
-       * @default bearer
-       */
-      token_type: string;
+    schemas: {
+        /**
+         * AIConfigOut
+         * @description The live configuration, plus which of it currently reaches anything.
+         */
+        AIConfigOut: {
+            /** Motion Min Ratio */
+            motion_min_ratio: number;
+            /** Motion Max Ratio */
+            motion_max_ratio: number;
+            /** Person Conf Threshold */
+            person_conf_threshold: number;
+            /** Chaos Threshold */
+            chaos_threshold: number;
+            /** Tier1 Confidence */
+            tier1_confidence: number;
+            /** Aggregator K */
+            aggregator_k: number;
+            /** Aggregator N */
+            aggregator_n: number;
+            /** Weapon Detector Fps */
+            weapon_detector_fps: number;
+            /** Low Light Enabled */
+            low_light_enabled: boolean;
+            /** Reid Similarity Threshold */
+            reid_similarity_threshold: number;
+            /** Reid Embedding Interval Seconds */
+            reid_embedding_interval_seconds: number;
+            /**
+             * Cloud Generation Enabled
+             * @default false
+             */
+            cloud_generation_enabled: boolean;
+            /**
+             * Generation Locality
+             * @default
+             */
+            generation_locality: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By */
+            updated_by?: string | null;
+            /** Applied Today */
+            applied_today?: string[];
+        };
+        /**
+         * AIConfigUpdate
+         * @description A partial update. Every field optional; at least one required.
+         *
+         *     **No `config_id`.** There is one row and the endpoint knows which.
+         */
+        AIConfigUpdate: {
+            /** Motion Min Ratio */
+            motion_min_ratio?: number | null;
+            /** Motion Max Ratio */
+            motion_max_ratio?: number | null;
+            /** Person Conf Threshold */
+            person_conf_threshold?: number | null;
+            /** Chaos Threshold */
+            chaos_threshold?: number | null;
+            /** Tier1 Confidence */
+            tier1_confidence?: number | null;
+            /** Aggregator K */
+            aggregator_k?: number | null;
+            /** Aggregator N */
+            aggregator_n?: number | null;
+            /** Weapon Detector Fps */
+            weapon_detector_fps?: number | null;
+            /** Low Light Enabled */
+            low_light_enabled?: boolean | null;
+            /** Reid Similarity Threshold */
+            reid_similarity_threshold?: number | null;
+            /** Reid Embedding Interval Seconds */
+            reid_embedding_interval_seconds?: number | null;
+            /** Cloud Generation Enabled */
+            cloud_generation_enabled?: boolean | null;
+        };
+        /** AccessTokenResponse */
+        AccessTokenResponse: {
+            /** Access Token */
+            access_token: string;
+            /**
+             * Token Type
+             * @default bearer
+             */
+            token_type: string;
+        };
+        /** AnswerOut */
+        AnswerOut: {
+            /** Intent */
+            intent: string;
+            /** Template Id */
+            template_id?: string | null;
+            /** Explanation */
+            explanation: string;
+            /** Columns */
+            columns?: string[];
+            /** Rows */
+            rows?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Row Count
+             * @default 0
+             */
+            row_count: number;
+            /** Parameters */
+            parameters?: {
+                [key: string]: unknown;
+            };
+            /** Capabilities */
+            capabilities?: {
+                [key: string]: unknown;
+            }[] | null;
+        };
+        /** AskRequest */
+        AskRequest: {
+            /** Question */
+            question: string;
+        };
+        /**
+         * BackupStatusOut
+         * @description What the secondary disk holds, and whether to worry about it.
+         *
+         *     `stale` is computed here rather than left to the client, so the web console
+         *     and the mobile app cannot disagree about when a backup has been missed —
+         *     and so "no backups at all" reads as stale rather than as an empty list
+         *     somebody has to interpret.
+         */
+        BackupStatusOut: {
+            /**
+             * Snapshots
+             * @description Snapshot dates, newest first
+             */
+            snapshots: string[];
+            /**
+             * Newest
+             * @description The most recent snapshot, if any
+             */
+            newest: string | null;
+            /**
+             * Age Hours
+             * @description How old the newest snapshot is
+             */
+            age_hours: number | null;
+            /**
+             * Stale
+             * @description True when the newest is missing or overdue
+             */
+            stale: boolean;
+            /**
+             * Evidence Included
+             * @description FR-M13-08a — whether MinIO objects are mirrored alongside the dump
+             */
+            evidence_included: boolean;
+            /** Keep Daily */
+            keep_daily: number;
+            /** Keep Weekly */
+            keep_weekly: number;
+            /** Root */
+            root: string;
+        };
+        /** BriefingOut */
+        BriefingOut: {
+            /** Briefing */
+            briefing: string;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            generation?: components["schemas"]["GenerationInfo"] | null;
+            /** Scheduled */
+            scheduled: boolean;
+        };
+        /** CameraOut */
+        CameraOut: {
+            /**
+             * Camera Id
+             * Format: uuid
+             */
+            camera_id: string;
+            /** Name */
+            name: string;
+            /** Gps Lat */
+            gps_lat: number;
+            /** Gps Lng */
+            gps_lng: number;
+            /** Area */
+            area: string | null;
+            /** Frame Skip */
+            frame_skip: number;
+            status: components["schemas"]["CameraStatus"];
+            /** Last Heartbeat */
+            last_heartbeat: string | null;
+            /** Prefer Substream */
+            prefer_substream: boolean;
+            /** Is Active */
+            is_active: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * CameraStatus
+         * @enum {string}
+         */
+        CameraStatus: "HEALTHY" | "DEGRADED" | "OFFLINE";
+        /**
+         * CandidateOut
+         * @description One person who was in frame when the incident was raised.
+         *
+         *     **No score.** These are not matches against anything — they are everybody
+         *     the camera saw, and the operator is choosing among them. A number here
+         *     would imply the system had already formed an opinion about which of them is
+         *     the suspect, which is exactly what FR-M04-04a forbids.
+         */
+        CandidateOut: {
+            /**
+             * Sighting Id
+             * Format: uuid
+             */
+            sighting_id: string;
+            /**
+             * Person Id
+             * Format: uuid
+             */
+            person_id: string;
+            /**
+             * Camera Id
+             * Format: uuid
+             */
+            camera_id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * Bbox
+             * @description [x, y, w, h] in the frame this crop came from
+             */
+            bbox: unknown[] | null;
+            /** Snapshot Url */
+            snapshot_url: string | null;
+            /**
+             * Is New Identity
+             * @description True when this sighting started a new identity rather than joining one
+             */
+            is_new_identity: boolean;
+        };
+        /** CapabilitiesOut */
+        CapabilitiesOut: {
+            /** Capabilities */
+            capabilities: {
+                [key: string]: unknown;
+            }[];
+        };
+        /**
+         * CoverageAnswer
+         * @description The answer to "were we blind here?" for one window.
+         *
+         *     Deliberately more than a list. The question is asked while reviewing an
+         *     incident — "was the adjacent camera dark when this happened?" — and a bare
+         *     array makes the reader do the arithmetic that decides it.
+         */
+        CoverageAnswer: {
+            /**
+             * Window Start
+             * Format: date-time
+             */
+            window_start: string;
+            /**
+             * Window End
+             * Format: date-time
+             */
+            window_end: string;
+            /** Camera Id */
+            camera_id: string | null;
+            /** Blind */
+            blind: boolean;
+            /** Blind Seconds */
+            blind_seconds: number;
+            /** Ongoing */
+            ongoing: number;
+            /** Gaps */
+            gaps: components["schemas"]["CoverageGapOut"][];
+        };
+        /**
+         * CoverageGapOut
+         * @description One period during which a camera was not watching at full rate.
+         *
+         *     `gap_end` is null while the gap is still open, which is the state an
+         *     operator most needs to see — "we are blind *now*" rather than "we were".
+         */
+        CoverageGapOut: {
+            /**
+             * Gap Id
+             * Format: uuid
+             */
+            gap_id: string;
+            /**
+             * Camera Id
+             * Format: uuid
+             */
+            camera_id: string;
+            /**
+             * Gap Start
+             * Format: date-time
+             */
+            gap_start: string;
+            /** Gap End */
+            gap_end: string | null;
+            cause: components["schemas"]["GapCause"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * CrimeClass
+         * @description What an incident is about — from three different places.
+         *
+         *     The **learned classifier has four classes** (BDR-002/003): Fighting,
+         *     Assault, Robbery, Shooting. The rest are not model outputs and must never
+         *     be treated as such:
+         *
+         *     - `INTRUSION` comes from the deterministic zone-and-schedule rule.
+         *     - `UNCLASSIFIED` is what Tier-2 leaves behind when it cannot name a class
+         *       (FR-M03-17). It exists so a failed classification stays an incident
+         *       instead of being silently dropped or mislabelled as a real class.
+         *     - `CAMERA_OFFLINE` is a camera-loss security event (FR-M02-04a) — losing
+         *       sight of a place is a security fact, not a maintenance ticket.
+         *
+         *     Read `Incident.source` to tell them apart. The mixed casing is deliberate
+         *     and matches the ERD: the four learned classes and Intrusion carry their
+         *     dataset-facing names, the two system sentinels are upper-case.
+         * @enum {string}
+         */
+        CrimeClass: "Fighting" | "Assault" | "Robbery" | "Shooting" | "Intrusion" | "UNCLASSIFIED" | "CAMERA_OFFLINE";
+        /**
+         * DismissalReason
+         * @description Bounded set, per FR-M07-06. Free text is not permitted.
+         *
+         *     Not a UI nicety: dismissals feed the active-learning export, and free text
+         *     cannot be grouped, counted or turned into training labels.
+         * @enum {string}
+         */
+        DismissalReason: "FRIENDS_PLAYFUL" | "CAMERA_ARTEFACT" | "ANIMAL_VEHICLE" | "LOW_VIDEO_QUALITY" | "OTHER";
+        /**
+         * DutyState
+         * @description A guard's own view of their shift.
+         */
+        DutyState: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Full Name */
+            full_name: string;
+            duty_status: components["schemas"]["DutyStatus"];
+            /** Duty Changed At */
+            duty_changed_at?: string | null;
+            /** Last Lat */
+            last_lat?: number | null;
+            /** Last Lng */
+            last_lng?: number | null;
+            /** Last Position At */
+            last_position_at?: string | null;
+            /**
+             * Position Fresh
+             * @default false
+             */
+            position_fresh: boolean;
+        };
+        /**
+         * DutyStatus
+         * @description Where a guard is in their shift — FR-M11-03, closing drift item **D33**.
+         *
+         *     **Three states, not a boolean**, because FR-M11-03's toggle has three and
+         *     the middle one carries real dispatch meaning: `ON_SCENE` is a guard who is
+         *     on shift *and already at an incident*. Collapsing that into "on duty" is how
+         *     the second alert of the night gets sent to the person handling the first.
+         *
+         *     FR-M11-05 says "a guard already handling an incident must be able to
+         *     decline", so `ON_SCENE` is not excluded from assignment outright — it is
+         *     ranked below `ON_DUTY`. Being offered work you can refuse is the
+         *     requirement; being the *default* pick while someone free stands idle is not.
+         * @enum {string}
+         */
+        DutyStatus: "OFF_DUTY" | "ON_DUTY" | "ON_SCENE";
+        /**
+         * DutyUpdate
+         * @description What a guard sends when they go on or off shift.
+         *
+         *     **No `guard_id`.** The mock the guard app is written against has one, and
+         *     task 4.9 is scheduled to stop sending it — a body-supplied identity would
+         *     let any guard put another on duty, or take them off it mid-incident. The
+         *     server reads the subject from the token.
+         */
+        DutyUpdate: {
+            status: components["schemas"]["DutyStatus"];
+            /** Lat */
+            lat?: number | null;
+            /** Lng */
+            lng?: number | null;
+        };
+        /**
+         * EvidenceOut
+         * @description The operator-facing view of one incident's evidence.
+         *
+         *     `clip_url` and `keyframe_urls` are **pre-signed and time-limited**
+         *     (FR-M05-04), not storage keys — a caller cannot keep one and come back
+         *     tomorrow.
+         *
+         *     They are `None`/empty whenever `is_blurred` is false, and that is the
+         *     invariant rather than an accident of the data: an unblurred record has no
+         *     operator-facing object, so there is nothing to sign.
+         */
+        EvidenceOut: {
+            /**
+             * Evidence Id
+             * Format: uuid
+             */
+            evidence_id: string;
+            /**
+             * Incident Id
+             * Format: uuid
+             */
+            incident_id: string;
+            /** Clip Url */
+            clip_url?: string | null;
+            /** Keyframe Urls */
+            keyframe_urls?: string[];
+            /** Is Blurred */
+            is_blurred: boolean;
+            /** Is Partial */
+            is_partial: boolean;
+            /** Event Onset Time */
+            event_onset_time?: string | null;
+            /**
+             * Uploaded At
+             * Format: date-time
+             */
+            uploaded_at: string;
+            /** Original Expires At */
+            original_expires_at?: string | null;
+            /**
+             * Original Available
+             * @default false
+             */
+            original_available: boolean;
+        };
+        /**
+         * ExportStatusOut
+         * @description What the active-learning export directory holds.
+         *
+         *     `total_bytes` is the field FR-M10-09b actually asks for; `total_mb` exists
+         *     because a status page reads better in megabytes and rounding it client-side
+         *     invites two surfaces to round differently.
+         */
+        ExportStatusOut: {
+            /**
+             * Exports
+             * @description Export dates, newest first
+             */
+            exports: string[];
+            /** Newest */
+            newest: string | null;
+            /**
+             * Total Bytes
+             * @description FR-M10-09b — the size an unbounded writer would grow
+             */
+            total_bytes: number;
+            /** Total Mb */
+            total_mb: number;
+            /** Keep Days */
+            keep_days: number;
+            /**
+             * Sources
+             * @description FR-M10-09's three label sources; an export missing positives is refused
+             */
+            sources: string[];
+            /** Root */
+            root: string;
+        };
+        /** FunnelResponse */
+        FunnelResponse: {
+            /** Window Hours */
+            window_hours: number;
+            /** Camera Id */
+            camera_id: string | null;
+            /** Shadow Mode */
+            shadow_mode: boolean;
+            /** Frames In */
+            frames_in: number;
+            /** Reaching Tier1 */
+            reaching_tier1: number;
+            /** Reaching Tier1 Ratio */
+            reaching_tier1_ratio: number;
+            /** Stages */
+            stages: components["schemas"]["FunnelStage"][];
+        };
+        /**
+         * FunnelStage
+         * @description One stage of the cascade over the requested window.
+         */
+        FunnelStage: {
+            stage: components["schemas"]["GatekeeperStage"];
+            /** Frames In */
+            frames_in: number;
+            /** Frames Passed */
+            frames_passed: number;
+            /** Pass Rate */
+            pass_rate: number;
+        };
+        /**
+         * GapCause
+         * @description Why coverage was lost.
+         *
+         *     The distinction matters when reading a gap back: DISABLED was a decision
+         *     somebody made, the other two were failures. An operator asking "were we
+         *     blind here?" is owed that difference.
+         * @enum {string}
+         */
+        GapCause: "OFFLINE" | "DEGRADED" | "DISABLED";
+        /**
+         * GatekeeperStage
+         * @description The stages of the cascade, in the order frames meet them.
+         *
+         *     The three Bouncers are the cascade proper (SRS_v2 §3.2). TIER1 and TIER2
+         *     are included because the funnel is only readable end to end — knowing that
+         *     Bouncer 2 passed 10% of frames says nothing useful without knowing what
+         *     Tier-1 did with them.
+         *
+         *     Deliberately absent: the weapon detector, the zone rule engine and Re-ID.
+         *     Those are **parallel branches, not cascade stages** (FR-M03-08/09), and
+         *     recording them here would imply a funnel position they do not occupy.
+         * @enum {string}
+         */
+        GatekeeperStage: "FRAME_SKIP" | "MOTION" | "PERSON" | "CHAOS" | "TIER1" | "TIER2";
+        /**
+         * GenerationInfo
+         * @description FR-M12-05's two required disclosures, on every generated response.
+         *
+         *     The requirement asks for an **expected-duration indicator** and for the
+         *     no-interactive-chat limitation to be *stated in the UI*. Both travel with
+         *     the payload rather than living in front-end copy, so a client cannot show a
+         *     stale promise about a model it is not running.
+         */
+        GenerationInfo: {
+            /** Generated By */
+            generated_by: string;
+            /** Reason */
+            reason: string;
+            /** Expected Seconds */
+            expected_seconds: number;
+            /** Limitation */
+            limitation: string;
+        };
+        /**
+         * GuardIncident
+         * @description An incident as the guard app needs it — FR-M11-03, FR-M11-04.
+         *
+         *     **`allowed_transitions` comes from the server's own state machine**, so the
+         *     app never keeps a second copy. See `state_machine.transitions_for`: the copy
+         *     the guard app carried had already lost FR-M06-17's decline path.
+         */
+        GuardIncident: {
+            /**
+             * Incident Id
+             * Format: uuid
+             */
+            incident_id: string;
+            /**
+             * Camera Id
+             * Format: uuid
+             */
+            camera_id: string;
+            /** Crime Class */
+            crime_class: string;
+            /** Priority */
+            priority: string;
+            /** Status */
+            status: string;
+            /** Source */
+            source: string;
+            /**
+             * Detection Time
+             * Format: date-time
+             */
+            detection_time: string;
+            /** Guard Id */
+            guard_id?: string | null;
+            /** Allowed Transitions */
+            allowed_transitions?: string[];
+        };
+        /**
+         * GuardOnDuty
+         * @description What M08 draws on the map — FR-M08-02's badges.
+         */
+        GuardOnDuty: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Full Name */
+            full_name: string;
+            /** Badge Number */
+            badge_number?: string | null;
+            duty_status: components["schemas"]["DutyStatus"];
+            /** Lat */
+            lat?: number | null;
+            /** Lng */
+            lng?: number | null;
+            /** Last Position At */
+            last_position_at?: string | null;
+            /**
+             * Position Fresh
+             * @default false
+             */
+            position_fresh: boolean;
+            /** Position Age Seconds */
+            position_age_seconds?: number | null;
+        };
+        /**
+         * GuardOutcome
+         * @description What the guard actually found.
+         *
+         *     The only ground truth the system ever gets from the field, which makes it
+         *     the most valuable column in this table for measuring real precision.
+         * @enum {string}
+         */
+        GuardOutcome: "REAL_INCIDENT" | "NOTHING_FOUND" | "ALREADY_RESOLVED";
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
+        };
+        /** IncidentCreate */
+        IncidentCreate: {
+            crime_class: components["schemas"]["CrimeClass"];
+            source: components["schemas"]["IncidentSource"];
+            /** Confidence */
+            confidence: number;
+            /**
+             * Weapon Signal
+             * @default false
+             */
+            weapon_signal: boolean;
+            /**
+             * Camera Id
+             * Format: uuid
+             */
+            camera_id: string;
+            /** Zone Id */
+            zone_id?: string | null;
+            /**
+             * Detection Time
+             * Format: date-time
+             */
+            detection_time: string;
+            /** Event Onset Time */
+            event_onset_time?: string | null;
+            priority: components["schemas"]["IncidentPriority"];
+            /** Correlation Id */
+            correlation_id?: string | null;
+        };
+        /** IncidentDetail */
+        IncidentDetail: {
+            /**
+             * Incident Id
+             * Format: uuid
+             */
+            incident_id: string;
+            crime_class: components["schemas"]["CrimeClass"];
+            source: components["schemas"]["IncidentSource"];
+            /** Confidence */
+            confidence: number;
+            /** Weapon Signal */
+            weapon_signal: boolean;
+            /**
+             * Camera Id
+             * Format: uuid
+             */
+            camera_id: string;
+            /** Zone Id */
+            zone_id: string | null;
+            /**
+             * Detection Time
+             * Format: date-time
+             */
+            detection_time: string;
+            /** Event Onset Time */
+            event_onset_time: string | null;
+            priority: components["schemas"]["IncidentPriority"];
+            status: components["schemas"]["IncidentStatus"];
+            /** Contributing Sources */
+            contributing_sources: components["schemas"]["IncidentSource"][] | null;
+            /** Auto Verified */
+            auto_verified: boolean;
+            /** Is Stale */
+            is_stale: boolean;
+            /** Unassignable */
+            unassignable: boolean;
+            /** Operator Id */
+            operator_id: string | null;
+            /** Guard Id */
+            guard_id: string | null;
+            guard_outcome: components["schemas"]["GuardOutcome"] | null;
+            dismissal_reason: components["schemas"]["DismissalReason"] | null;
+            /** Reopened At */
+            reopened_at: string | null;
+            /** Notification Failed */
+            notification_failed: boolean;
+            /** Correlation Id */
+            correlation_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Events
+             * @default []
+             */
+            events: components["schemas"]["IncidentEventOut"][];
+        };
+        /** IncidentEventOut */
+        IncidentEventOut: {
+            /**
+             * Event Id
+             * Format: uuid
+             */
+            event_id: string;
+            /**
+             * Incident Id
+             * Format: uuid
+             */
+            incident_id: string;
+            /** Event Type */
+            event_type: string;
+            /** Actor Id */
+            actor_id: string | null;
+            /** Actor Role */
+            actor_role: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Prev Status */
+            prev_status: string | null;
+            /** New Status */
+            new_status: string;
+            /** Client Action Id */
+            client_action_id: string | null;
+            /** Correlation Id */
+            correlation_id: string | null;
+            /** Notes */
+            notes: string | null;
+        };
+        /** IncidentOut */
+        IncidentOut: {
+            /**
+             * Incident Id
+             * Format: uuid
+             */
+            incident_id: string;
+            crime_class: components["schemas"]["CrimeClass"];
+            source: components["schemas"]["IncidentSource"];
+            /** Confidence */
+            confidence: number;
+            /** Weapon Signal */
+            weapon_signal: boolean;
+            /**
+             * Camera Id
+             * Format: uuid
+             */
+            camera_id: string;
+            /** Zone Id */
+            zone_id: string | null;
+            /**
+             * Detection Time
+             * Format: date-time
+             */
+            detection_time: string;
+            /** Event Onset Time */
+            event_onset_time: string | null;
+            priority: components["schemas"]["IncidentPriority"];
+            status: components["schemas"]["IncidentStatus"];
+            /** Contributing Sources */
+            contributing_sources: components["schemas"]["IncidentSource"][] | null;
+            /** Auto Verified */
+            auto_verified: boolean;
+            /** Is Stale */
+            is_stale: boolean;
+            /** Unassignable */
+            unassignable: boolean;
+            /** Operator Id */
+            operator_id: string | null;
+            /** Guard Id */
+            guard_id: string | null;
+            guard_outcome: components["schemas"]["GuardOutcome"] | null;
+            dismissal_reason: components["schemas"]["DismissalReason"] | null;
+            /** Reopened At */
+            reopened_at: string | null;
+            /** Notification Failed */
+            notification_failed: boolean;
+            /** Correlation Id */
+            correlation_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * IncidentPriority
+         * @enum {string}
+         */
+        IncidentPriority: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
+        /**
+         * IncidentSource
+         * @description What raised the incident.
+         *
+         *     Without this column nothing can distinguish a rule-raised Intrusion from a
+         *     model detection (BDR-003), and `confidence` is meaningless for three of the
+         *     four values.
+         * @enum {string}
+         */
+        IncidentSource: "MODEL" | "ZONE_RULE" | "PANIC" | "SYSTEM";
+        /**
+         * IncidentStatus
+         * @enum {string}
+         */
+        IncidentStatus: "DETECTED" | "PENDING_VERIFICATION" | "VERIFIED" | "DISPATCHED" | "ACKNOWLEDGED" | "ON_SCENE" | "RESOLVED" | "DISMISSED";
+        /**
+         * Language
+         * @description UI language. BO-7 — the guard app ships Urdu.
+         *
+         *     A property of the person, not the device, so a guard signing in on a
+         *     replacement handset keeps their language.
+         * @enum {string}
+         */
+        Language: "EN" | "UR";
+        /** LoginRequest */
+        LoginRequest: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /** Password */
+            password: string;
+        };
+        /**
+         * MissedDetectionCreate
+         * @description FR-M07-08: camera, approximate time (defaulting to now), and class.
+         */
+        MissedDetectionCreate: {
+            /**
+             * Camera Id
+             * Format: uuid
+             */
+            camera_id: string;
+            /** Event Ts */
+            event_ts?: string | null;
+            crime_class: components["schemas"]["CrimeClass"];
+        };
+        /** MissedDetectionOut */
+        MissedDetectionOut: {
+            /**
+             * Missed Id
+             * Format: uuid
+             */
+            missed_id: string;
+            /**
+             * Camera Id
+             * Format: uuid
+             */
+            camera_id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /**
+             * Event Ts
+             * Format: date-time
+             */
+            event_ts: string;
+            crime_class: components["schemas"]["CrimeClass"];
+            /**
+             * Reported At
+             * Format: date-time
+             */
+            reported_at: string;
+            /** Clip Url */
+            clip_url?: string | null;
+            /**
+             * Exported
+             * @default false
+             */
+            exported: boolean;
+            /**
+             * Clip Expected
+             * @default false
+             */
+            clip_expected: boolean;
+        };
+        /** MissedDetectionPage */
+        MissedDetectionPage: {
+            /** Items */
+            items?: components["schemas"]["MissedDetectionOut"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * NarrationOut
+         * @description FR-M12-03's output, and who produced it.
+         *
+         *     `generated_by` names the narrator so a reader can tell a deterministic
+         *     rendering from a model's prose. Task 6.3 adds a second implementation, and
+         *     an operator reviewing a report should know which one wrote it — the model's
+         *     version reads better and is, for that reason, easier to over-trust.
+         */
+        NarrationOut: {
+            /**
+             * Incident Id
+             * Format: uuid
+             */
+            incident_id: string;
+            /** Narrative */
+            narrative: string;
+            /** Generated By */
+            generated_by: string;
+            generation?: components["schemas"]["GenerationInfo"] | null;
+        };
+        /**
+         * NearestGuard
+         * @description FR-M08-04 / FR-M07-16's pre-selection, with its own caveat attached.
+         */
+        NearestGuard: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Full Name */
+            full_name: string;
+            duty_status: components["schemas"]["DutyStatus"];
+            /** Metres */
+            metres?: number | null;
+            /**
+             * By Distance
+             * @default false
+             */
+            by_distance: boolean;
+        };
+        /** NearestGuardResponse */
+        NearestGuardResponse: {
+            /**
+             * Camera Id
+             * Format: uuid
+             */
+            camera_id: string;
+            nearest?: components["schemas"]["NearestGuard"] | null;
+            /** Candidates */
+            candidates?: components["schemas"]["NearestGuard"][];
+        };
+        /** PaginatedIncidents */
+        PaginatedIncidents: {
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Items */
+            items: components["schemas"]["IncidentOut"][];
+        };
+        /** PanicOut */
+        PanicOut: {
+            /**
+             * Panic Id
+             * Format: uuid
+             */
+            panic_id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Incident Id */
+            incident_id?: string | null;
+            /** Lat */
+            lat?: number | null;
+            /** Lng */
+            lng?: number | null;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+        };
+        /**
+         * PanicRequest
+         * @description FR-M11-07's button press.
+         *
+         *     **No `user_id`.** The guard is the token, for the same reason the duty
+         *     endpoints take none: a body-supplied identity would let anyone raise a
+         *     CRITICAL incident in somebody else's name.
+         */
+        PanicRequest: {
+            /** Camera Id */
+            camera_id?: string | null;
+            /** Lat */
+            lat?: number | null;
+            /** Lng */
+            lng?: number | null;
+            /** Client Action Id */
+            client_action_id?: string | null;
+        };
+        /**
+         * PositionUpdate
+         * @description A GPS ping. FR-M08-02 expects one every 30 seconds while on duty.
+         */
+        PositionUpdate: {
+            /** Lat */
+            lat: number;
+            /** Lng */
+            lng: number;
+        };
+        /** RefreshRequest */
+        RefreshRequest: {
+            /** Refresh Token */
+            refresh_token: string;
+        };
+        /**
+         * RejectionReason
+         * @description Why a guard declined an assignment (FR-M06-17, FR-M11-05).
+         *
+         *     **These values are a proposal, not a transcription.** Both requirements say
+         *     the reason must be "bounded", and no document in the chain enumerates the
+         *     set — so this is the one enum here invented rather than copied, and it wants
+         *     team confirmation before the guard app builds a picker on it.
+         *
+         *     It is stored on the `incident_events` row rather than on the incident: the
+         *     ERD has no column for it, and FR-M06-17 asks only that the rejection be
+         *     "recorded in `incident_events`". If analytics later needs to group by
+         *     reason, that is the point to add a column and a migration.
+         * @enum {string}
+         */
+        RejectionReason: "ALREADY_ENGAGED" | "TOO_FAR" | "OFF_DUTY" | "NEEDS_BACKUP" | "OTHER";
+        /** TokenPair */
+        TokenPair: {
+            /** Access Token */
+            access_token: string;
+            /** Refresh Token */
+            refresh_token: string;
+            /**
+             * Token Type
+             * @default bearer
+             */
+            token_type: string;
+        };
+        /**
+         * TrailOut
+         * @description A chosen person's movements, and the gaps in them.
+         */
+        TrailOut: {
+            /**
+             * Incident Id
+             * Format: uuid
+             */
+            incident_id: string;
+            /**
+             * Subject Sighting Id
+             * Format: uuid
+             */
+            subject_sighting_id: string;
+            /**
+             * Threshold
+             * @description The cosine floor every link had to clear
+             */
+            threshold: number;
+            /** Window Minutes */
+            window_minutes: number;
+            /** Summary */
+            summary: string;
+            /** Points */
+            points: components["schemas"]["TrailPointOut"][];
+            /** Blind Spots */
+            blind_spots: {
+                [key: string]: unknown;
+            }[];
+        };
+        /**
+         * TrailPointOut
+         * @description One stop on a trail.
+         */
+        TrailPointOut: {
+            /**
+             * Sighting Id
+             * Format: uuid
+             */
+            sighting_id: string;
+            /**
+             * Camera Id
+             * Format: uuid
+             */
+            camera_id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Score */
+            score: number;
+            /** Is Subject */
+            is_subject: boolean;
+        };
+        /**
+         * TransitionRequest
+         * @description Body of `POST /incidents/{id}/transitions` (FR-M06-05).
+         *
+         *     One request shape for every state change, because the state machine is
+         *     enforced at exactly one point. The fields that only matter for some targets
+         *     are optional here and required by the endpoint per target — a `DISMISSED`
+         *     without a reason and a `DISPATCHED` without a guard are both rejected.
+         *
+         *     **`actor_id` is deliberately absent.** The actor comes from the bearer
+         *     token. Accepting it from the client would let a guard attribute a
+         *     transition to another user on an append-only audit record, and the mobile
+         *     mock contract does exactly that — it is corrected at task 4.9, and ignored
+         *     here regardless of what a client sends.
+         */
+        TransitionRequest: {
+            to: components["schemas"]["IncidentStatus"];
+            reason?: components["schemas"]["DismissalReason"] | null;
+            /** Guard Id */
+            guard_id?: string | null;
+            guard_outcome?: components["schemas"]["GuardOutcome"] | null;
+            rejection_reason?: components["schemas"]["RejectionReason"] | null;
+            /** Client Action Id */
+            client_action_id?: string | null;
+            /** Notes */
+            notes?: string | null;
+        };
+        /**
+         * UnmaskOut
+         * @description The unblurred original, behind a shorter-lived URL than the public copy.
+         *
+         *     **Shorter on purpose.** FR-M05-04b already establishes that the original is
+         *     the larger liability — it expires in 30 days against the blurred copy's 90.
+         *     The same reasoning applies to the link: a URL that outlives the review it
+         *     was requested for is an unaudited second copy.
+         */
+        UnmaskOut: {
+            /**
+             * Incident Id
+             * Format: uuid
+             */
+            incident_id: string;
+            /** Original Clip Url */
+            original_clip_url?: string | null;
+            /** Original Keyframe Urls */
+            original_keyframe_urls?: string[];
+            /** Expires In */
+            expires_in: number;
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * UnmaskRequest
+         * @description FR-M05-05's "stated reason", which is the whole point of the endpoint.
+         *
+         *     **A minimum length, because "a stated reason" is not a checkbox.** The audit
+         *     entry exists so a committee can later ask why a bystander's face was
+         *     revealed; `"x"` satisfies a non-empty check and answers nothing. Ten
+         *     characters is roughly "CCTV review" — low enough not to obstruct a
+         *     legitimate request, high enough that the field cannot be clicked through.
+         */
+        UnmaskRequest: {
+            /** Reason */
+            reason: string;
+        };
+        /** UserOut */
+        UserOut: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Email */
+            email: string;
+            role: components["schemas"]["UserRole"];
+            /** Full Name */
+            full_name: string;
+            /** Badge Number */
+            badge_number: string | null;
+            language: components["schemas"]["Language"];
+            /** Is Active */
+            is_active: boolean;
+            /** Last Login */
+            last_login: string | null;
+        };
+        /**
+         * UserRole
+         * @enum {string}
+         */
+        UserRole: "OPERATOR" | "SECURITY_COMMAND" | "FIELD_GUARD" | "ADMIN" | "SOCIETY_MANAGER";
+        /** ValidationError */
+        ValidationError: {
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
+        };
+        /** ZoneCreate */
+        ZoneCreate: {
+            /** Name */
+            name: string;
+            /** Camera Id */
+            camera_id?: string | null;
+            /** Polygon */
+            polygon: [
+                number,
+                number
+            ][];
+            /** Active Schedule */
+            active_schedule?: components["schemas"]["ZoneSchedule"][];
+            /** @default MEDIUM */
+            default_priority: components["schemas"]["IncidentPriority"];
+            /**
+             * Is Guard Zone
+             * @default false
+             */
+            is_guard_zone: boolean;
+        };
+        /** ZoneOut */
+        ZoneOut: {
+            /** Name */
+            name: string;
+            /** Camera Id */
+            camera_id?: string | null;
+            /** Polygon */
+            polygon: [
+                number,
+                number
+            ][];
+            /** Active Schedule */
+            active_schedule?: components["schemas"]["ZoneSchedule"][];
+            /** @default MEDIUM */
+            default_priority: components["schemas"]["IncidentPriority"];
+            /**
+             * Is Guard Zone
+             * @default false
+             */
+            is_guard_zone: boolean;
+            /**
+             * Zone Id
+             * Format: uuid
+             */
+            zone_id: string;
+            /** Is Active */
+            is_active: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * ZoneSchedule
+         * @description One active window: a set of weekdays plus a start and end time.
+         *
+         *     A zone's `active_schedule` is a list of these, and the zone is active when
+         *     *any* window matches. That is what makes "weeknights and all weekend"
+         *     expressible as two entries rather than one awkward one.
+         */
+        ZoneSchedule: {
+            /** Days */
+            days: number[];
+            /** Start Time */
+            start_time: string;
+            /** End Time */
+            end_time: string;
+        };
+        /**
+         * ZoneUpdate
+         * @description Every field optional — the editor saves whatever the user touched.
+         *
+         *     `is_active` is settable here but not on create: a zone is born active, and
+         *     deactivating is a later decision.
+         */
+        ZoneUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Camera Id */
+            camera_id?: string | null;
+            /** Polygon */
+            polygon?: [
+                number,
+                number
+            ][] | null;
+            /** Active Schedule */
+            active_schedule?: components["schemas"]["ZoneSchedule"][] | null;
+            default_priority?: components["schemas"]["IncidentPriority"] | null;
+            /** Is Guard Zone */
+            is_guard_zone?: boolean | null;
+            /** Is Active */
+            is_active?: boolean | null;
+        };
     };
-    /** CameraOut */
-    CameraOut: {
-      /**
-       * Camera Id
-       * Format: uuid
-       */
-      camera_id: string;
-      /** Name */
-      name: string;
-      /** Gps Lat */
-      gps_lat: number;
-      /** Gps Lng */
-      gps_lng: number;
-      /** Area */
-      area: string | null;
-      /** Frame Skip */
-      frame_skip: number;
-      status: components["schemas"]["CameraStatus"];
-      /** Last Heartbeat */
-      last_heartbeat: string | null;
-      /** Prefer Substream */
-      prefer_substream: boolean;
-      /** Is Active */
-      is_active: boolean;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
-    /**
-     * CameraStatus
-     * @enum {string}
-     */
-    CameraStatus: "HEALTHY" | "DEGRADED" | "OFFLINE";
-    /**
-     * CoverageAnswer
-     * @description The answer to "were we blind here?" for one window.
-     *
-     *     Deliberately more than a list. The question is asked while reviewing an
-     *     incident — "was the adjacent camera dark when this happened?" — and a bare
-     *     array makes the reader do the arithmetic that decides it.
-     */
-    CoverageAnswer: {
-      /**
-       * Window Start
-       * Format: date-time
-       */
-      window_start: string;
-      /**
-       * Window End
-       * Format: date-time
-       */
-      window_end: string;
-      /** Camera Id */
-      camera_id: string | null;
-      /** Blind */
-      blind: boolean;
-      /** Blind Seconds */
-      blind_seconds: number;
-      /** Ongoing */
-      ongoing: number;
-      /** Gaps */
-      gaps: components["schemas"]["CoverageGapOut"][];
-    };
-    /**
-     * CoverageGapOut
-     * @description One period during which a camera was not watching at full rate.
-     *
-     *     `gap_end` is null while the gap is still open, which is the state an
-     *     operator most needs to see — "we are blind *now*" rather than "we were".
-     */
-    CoverageGapOut: {
-      /**
-       * Gap Id
-       * Format: uuid
-       */
-      gap_id: string;
-      /**
-       * Camera Id
-       * Format: uuid
-       */
-      camera_id: string;
-      /**
-       * Gap Start
-       * Format: date-time
-       */
-      gap_start: string;
-      /** Gap End */
-      gap_end: string | null;
-      cause: components["schemas"]["GapCause"];
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
-    /**
-     * CrimeClass
-     * @description What an incident is about — from three different places.
-     *
-     *     The **learned classifier has four classes** (BDR-002/003): Fighting,
-     *     Assault, Robbery, Shooting. The rest are not model outputs and must never
-     *     be treated as such:
-     *
-     *     - `INTRUSION` comes from the deterministic zone-and-schedule rule.
-     *     - `UNCLASSIFIED` is what Tier-2 leaves behind when it cannot name a class
-     *       (FR-M03-17). It exists so a failed classification stays an incident
-     *       instead of being silently dropped or mislabelled as a real class.
-     *     - `CAMERA_OFFLINE` is a camera-loss security event (FR-M02-04a) — losing
-     *       sight of a place is a security fact, not a maintenance ticket.
-     *
-     *     Read `Incident.source` to tell them apart. The mixed casing is deliberate
-     *     and matches the ERD: the four learned classes and Intrusion carry their
-     *     dataset-facing names, the two system sentinels are upper-case.
-     * @enum {string}
-     */
-    CrimeClass:
-      "Fighting" | "Assault" | "Robbery" | "Shooting" | "Intrusion" | "UNCLASSIFIED" | "CAMERA_OFFLINE";
-    /**
-     * DismissalReason
-     * @description Bounded set, per FR-M07-06. Free text is not permitted.
-     *
-     *     Not a UI nicety: dismissals feed the active-learning export, and free text
-     *     cannot be grouped, counted or turned into training labels.
-     * @enum {string}
-     */
-    DismissalReason: "FRIENDS_PLAYFUL" | "CAMERA_ARTEFACT" | "ANIMAL_VEHICLE" | "LOW_VIDEO_QUALITY" | "OTHER";
-    /**
-     * DutyState
-     * @description A guard's own view of their shift.
-     */
-    DutyState: {
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** Full Name */
-      full_name: string;
-      duty_status: components["schemas"]["DutyStatus"];
-      /** Duty Changed At */
-      duty_changed_at?: string | null;
-      /** Last Lat */
-      last_lat?: number | null;
-      /** Last Lng */
-      last_lng?: number | null;
-      /** Last Position At */
-      last_position_at?: string | null;
-      /**
-       * Position Fresh
-       * @default false
-       */
-      position_fresh: boolean;
-    };
-    /**
-     * DutyStatus
-     * @description Where a guard is in their shift — FR-M11-03, closing drift item **D33**.
-     *
-     *     **Three states, not a boolean**, because FR-M11-03's toggle has three and
-     *     the middle one carries real dispatch meaning: `ON_SCENE` is a guard who is
-     *     on shift *and already at an incident*. Collapsing that into "on duty" is how
-     *     the second alert of the night gets sent to the person handling the first.
-     *
-     *     FR-M11-05 says "a guard already handling an incident must be able to
-     *     decline", so `ON_SCENE` is not excluded from assignment outright — it is
-     *     ranked below `ON_DUTY`. Being offered work you can refuse is the
-     *     requirement; being the *default* pick while someone free stands idle is not.
-     * @enum {string}
-     */
-    DutyStatus: "OFF_DUTY" | "ON_DUTY" | "ON_SCENE";
-    /**
-     * DutyUpdate
-     * @description What a guard sends when they go on or off shift.
-     *
-     *     **No `guard_id`.** The mock the guard app is written against has one, and
-     *     task 4.9 is scheduled to stop sending it — a body-supplied identity would
-     *     let any guard put another on duty, or take them off it mid-incident. The
-     *     server reads the subject from the token.
-     */
-    DutyUpdate: {
-      status: components["schemas"]["DutyStatus"];
-      /** Lat */
-      lat?: number | null;
-      /** Lng */
-      lng?: number | null;
-    };
-    /**
-     * EvidenceOut
-     * @description The operator-facing view of one incident's evidence.
-     *
-     *     `clip_url` and `keyframe_urls` are **pre-signed and time-limited**
-     *     (FR-M05-04), not storage keys — a caller cannot keep one and come back
-     *     tomorrow.
-     *
-     *     They are `None`/empty whenever `is_blurred` is false, and that is the
-     *     invariant rather than an accident of the data: an unblurred record has no
-     *     operator-facing object, so there is nothing to sign.
-     */
-    EvidenceOut: {
-      /**
-       * Evidence Id
-       * Format: uuid
-       */
-      evidence_id: string;
-      /**
-       * Incident Id
-       * Format: uuid
-       */
-      incident_id: string;
-      /** Clip Url */
-      clip_url?: string | null;
-      /** Keyframe Urls */
-      keyframe_urls?: string[];
-      /** Is Blurred */
-      is_blurred: boolean;
-      /** Is Partial */
-      is_partial: boolean;
-      /** Event Onset Time */
-      event_onset_time?: string | null;
-      /**
-       * Uploaded At
-       * Format: date-time
-       */
-      uploaded_at: string;
-      /** Original Expires At */
-      original_expires_at?: string | null;
-      /**
-       * Original Available
-       * @default false
-       */
-      original_available: boolean;
-    };
-    /** FunnelResponse */
-    FunnelResponse: {
-      /** Window Hours */
-      window_hours: number;
-      /** Camera Id */
-      camera_id: string | null;
-      /** Shadow Mode */
-      shadow_mode: boolean;
-      /** Frames In */
-      frames_in: number;
-      /** Reaching Tier1 */
-      reaching_tier1: number;
-      /** Reaching Tier1 Ratio */
-      reaching_tier1_ratio: number;
-      /** Stages */
-      stages: components["schemas"]["FunnelStage"][];
-    };
-    /**
-     * FunnelStage
-     * @description One stage of the cascade over the requested window.
-     */
-    FunnelStage: {
-      stage: components["schemas"]["GatekeeperStage"];
-      /** Frames In */
-      frames_in: number;
-      /** Frames Passed */
-      frames_passed: number;
-      /** Pass Rate */
-      pass_rate: number;
-    };
-    /**
-     * GapCause
-     * @description Why coverage was lost.
-     *
-     *     The distinction matters when reading a gap back: DISABLED was a decision
-     *     somebody made, the other two were failures. An operator asking "were we
-     *     blind here?" is owed that difference.
-     * @enum {string}
-     */
-    GapCause: "OFFLINE" | "DEGRADED" | "DISABLED";
-    /**
-     * GatekeeperStage
-     * @description The stages of the cascade, in the order frames meet them.
-     *
-     *     The three Bouncers are the cascade proper (SRS_v2 §3.2). TIER1 and TIER2
-     *     are included because the funnel is only readable end to end — knowing that
-     *     Bouncer 2 passed 10% of frames says nothing useful without knowing what
-     *     Tier-1 did with them.
-     *
-     *     Deliberately absent: the weapon detector, the zone rule engine and Re-ID.
-     *     Those are **parallel branches, not cascade stages** (FR-M03-08/09), and
-     *     recording them here would imply a funnel position they do not occupy.
-     * @enum {string}
-     */
-    GatekeeperStage: "FRAME_SKIP" | "MOTION" | "PERSON" | "CHAOS" | "TIER1" | "TIER2";
-    /**
-     * GuardOnDuty
-     * @description What M08 draws on the map — FR-M08-02's badges.
-     */
-    GuardOnDuty: {
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** Full Name */
-      full_name: string;
-      /** Badge Number */
-      badge_number?: string | null;
-      duty_status: components["schemas"]["DutyStatus"];
-      /** Lat */
-      lat?: number | null;
-      /** Lng */
-      lng?: number | null;
-      /** Last Position At */
-      last_position_at?: string | null;
-      /**
-       * Position Fresh
-       * @default false
-       */
-      position_fresh: boolean;
-      /** Position Age Seconds */
-      position_age_seconds?: number | null;
-    };
-    /**
-     * GuardOutcome
-     * @description What the guard actually found.
-     *
-     *     The only ground truth the system ever gets from the field, which makes it
-     *     the most valuable column in this table for measuring real precision.
-     * @enum {string}
-     */
-    GuardOutcome: "REAL_INCIDENT" | "NOTHING_FOUND" | "ALREADY_RESOLVED";
-    /** HTTPValidationError */
-    HTTPValidationError: {
-      /** Detail */
-      detail?: components["schemas"]["ValidationError"][];
-    };
-    /** IncidentCreate */
-    IncidentCreate: {
-      crime_class: components["schemas"]["CrimeClass"];
-      source: components["schemas"]["IncidentSource"];
-      /** Confidence */
-      confidence: number;
-      /**
-       * Weapon Signal
-       * @default false
-       */
-      weapon_signal: boolean;
-      /**
-       * Camera Id
-       * Format: uuid
-       */
-      camera_id: string;
-      /** Zone Id */
-      zone_id?: string | null;
-      /**
-       * Detection Time
-       * Format: date-time
-       */
-      detection_time: string;
-      /** Event Onset Time */
-      event_onset_time?: string | null;
-      priority: components["schemas"]["IncidentPriority"];
-      /** Correlation Id */
-      correlation_id?: string | null;
-    };
-    /** IncidentDetail */
-    IncidentDetail: {
-      /**
-       * Incident Id
-       * Format: uuid
-       */
-      incident_id: string;
-      crime_class: components["schemas"]["CrimeClass"];
-      source: components["schemas"]["IncidentSource"];
-      /** Confidence */
-      confidence: number;
-      /** Weapon Signal */
-      weapon_signal: boolean;
-      /**
-       * Camera Id
-       * Format: uuid
-       */
-      camera_id: string;
-      /** Zone Id */
-      zone_id: string | null;
-      /**
-       * Detection Time
-       * Format: date-time
-       */
-      detection_time: string;
-      /** Event Onset Time */
-      event_onset_time: string | null;
-      priority: components["schemas"]["IncidentPriority"];
-      status: components["schemas"]["IncidentStatus"];
-      /** Contributing Sources */
-      contributing_sources: components["schemas"]["IncidentSource"][] | null;
-      /** Auto Verified */
-      auto_verified: boolean;
-      /** Is Stale */
-      is_stale: boolean;
-      /** Unassignable */
-      unassignable: boolean;
-      /** Operator Id */
-      operator_id: string | null;
-      /** Guard Id */
-      guard_id: string | null;
-      guard_outcome: components["schemas"]["GuardOutcome"] | null;
-      dismissal_reason: components["schemas"]["DismissalReason"] | null;
-      /** Reopened At */
-      reopened_at: string | null;
-      /** Notification Failed */
-      notification_failed: boolean;
-      /** Correlation Id */
-      correlation_id: string | null;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-      /**
-       * Updated At
-       * Format: date-time
-       */
-      updated_at: string;
-      /**
-       * Events
-       * @default []
-       */
-      events: components["schemas"]["IncidentEventOut"][];
-    };
-    /** IncidentEventOut */
-    IncidentEventOut: {
-      /**
-       * Event Id
-       * Format: uuid
-       */
-      event_id: string;
-      /**
-       * Incident Id
-       * Format: uuid
-       */
-      incident_id: string;
-      /** Event Type */
-      event_type: string;
-      /** Actor Id */
-      actor_id: string | null;
-      /** Actor Role */
-      actor_role: string;
-      /**
-       * Ts
-       * Format: date-time
-       */
-      ts: string;
-      /** Prev Status */
-      prev_status: string | null;
-      /** New Status */
-      new_status: string;
-      /** Client Action Id */
-      client_action_id: string | null;
-      /** Correlation Id */
-      correlation_id: string | null;
-      /** Notes */
-      notes: string | null;
-    };
-    /** IncidentOut */
-    IncidentOut: {
-      /**
-       * Incident Id
-       * Format: uuid
-       */
-      incident_id: string;
-      crime_class: components["schemas"]["CrimeClass"];
-      source: components["schemas"]["IncidentSource"];
-      /** Confidence */
-      confidence: number;
-      /** Weapon Signal */
-      weapon_signal: boolean;
-      /**
-       * Camera Id
-       * Format: uuid
-       */
-      camera_id: string;
-      /** Zone Id */
-      zone_id: string | null;
-      /**
-       * Detection Time
-       * Format: date-time
-       */
-      detection_time: string;
-      /** Event Onset Time */
-      event_onset_time: string | null;
-      priority: components["schemas"]["IncidentPriority"];
-      status: components["schemas"]["IncidentStatus"];
-      /** Contributing Sources */
-      contributing_sources: components["schemas"]["IncidentSource"][] | null;
-      /** Auto Verified */
-      auto_verified: boolean;
-      /** Is Stale */
-      is_stale: boolean;
-      /** Unassignable */
-      unassignable: boolean;
-      /** Operator Id */
-      operator_id: string | null;
-      /** Guard Id */
-      guard_id: string | null;
-      guard_outcome: components["schemas"]["GuardOutcome"] | null;
-      dismissal_reason: components["schemas"]["DismissalReason"] | null;
-      /** Reopened At */
-      reopened_at: string | null;
-      /** Notification Failed */
-      notification_failed: boolean;
-      /** Correlation Id */
-      correlation_id: string | null;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-      /**
-       * Updated At
-       * Format: date-time
-       */
-      updated_at: string;
-    };
-    /**
-     * IncidentPriority
-     * @enum {string}
-     */
-    IncidentPriority: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
-    /**
-     * IncidentSource
-     * @description What raised the incident.
-     *
-     *     Without this column nothing can distinguish a rule-raised Intrusion from a
-     *     model detection (BDR-003), and `confidence` is meaningless for three of the
-     *     four values.
-     * @enum {string}
-     */
-    IncidentSource: "MODEL" | "ZONE_RULE" | "PANIC" | "SYSTEM";
-    /**
-     * IncidentStatus
-     * @enum {string}
-     */
-    IncidentStatus:
-      | "DETECTED"
-      | "PENDING_VERIFICATION"
-      | "VERIFIED"
-      | "DISPATCHED"
-      | "ACKNOWLEDGED"
-      | "ON_SCENE"
-      | "RESOLVED"
-      | "DISMISSED";
-    /**
-     * Language
-     * @description UI language. BO-7 — the guard app ships Urdu.
-     *
-     *     A property of the person, not the device, so a guard signing in on a
-     *     replacement handset keeps their language.
-     * @enum {string}
-     */
-    Language: "EN" | "UR";
-    /** LoginRequest */
-    LoginRequest: {
-      /**
-       * Email
-       * Format: email
-       */
-      email: string;
-      /** Password */
-      password: string;
-    };
-    /**
-     * MissedDetectionCreate
-     * @description FR-M07-08: camera, approximate time (defaulting to now), and class.
-     */
-    MissedDetectionCreate: {
-      /**
-       * Camera Id
-       * Format: uuid
-       */
-      camera_id: string;
-      /** Event Ts */
-      event_ts?: string | null;
-      crime_class: components["schemas"]["CrimeClass"];
-    };
-    /** MissedDetectionOut */
-    MissedDetectionOut: {
-      /**
-       * Missed Id
-       * Format: uuid
-       */
-      missed_id: string;
-      /**
-       * Camera Id
-       * Format: uuid
-       */
-      camera_id: string;
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /**
-       * Event Ts
-       * Format: date-time
-       */
-      event_ts: string;
-      crime_class: components["schemas"]["CrimeClass"];
-      /**
-       * Reported At
-       * Format: date-time
-       */
-      reported_at: string;
-      /** Clip Url */
-      clip_url?: string | null;
-      /**
-       * Exported
-       * @default false
-       */
-      exported: boolean;
-      /**
-       * Clip Expected
-       * @default false
-       */
-      clip_expected: boolean;
-    };
-    /** MissedDetectionPage */
-    MissedDetectionPage: {
-      /** Items */
-      items?: components["schemas"]["MissedDetectionOut"][];
-      /** Total */
-      total: number;
-    };
-    /**
-     * NearestGuard
-     * @description FR-M08-04 / FR-M07-16's pre-selection, with its own caveat attached.
-     */
-    NearestGuard: {
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** Full Name */
-      full_name: string;
-      duty_status: components["schemas"]["DutyStatus"];
-      /** Metres */
-      metres?: number | null;
-      /**
-       * By Distance
-       * @default false
-       */
-      by_distance: boolean;
-    };
-    /** NearestGuardResponse */
-    NearestGuardResponse: {
-      /**
-       * Camera Id
-       * Format: uuid
-       */
-      camera_id: string;
-      nearest?: components["schemas"]["NearestGuard"] | null;
-      /** Candidates */
-      candidates?: components["schemas"]["NearestGuard"][];
-    };
-    /** PaginatedIncidents */
-    PaginatedIncidents: {
-      /** Total */
-      total: number;
-      /** Page */
-      page: number;
-      /** Page Size */
-      page_size: number;
-      /** Items */
-      items: components["schemas"]["IncidentOut"][];
-    };
-    /**
-     * PositionUpdate
-     * @description A GPS ping. FR-M08-02 expects one every 30 seconds while on duty.
-     */
-    PositionUpdate: {
-      /** Lat */
-      lat: number;
-      /** Lng */
-      lng: number;
-    };
-    /** RefreshRequest */
-    RefreshRequest: {
-      /** Refresh Token */
-      refresh_token: string;
-    };
-    /**
-     * RejectionReason
-     * @description Why a guard declined an assignment (FR-M06-17, FR-M11-05).
-     *
-     *     **These values are a proposal, not a transcription.** Both requirements say
-     *     the reason must be "bounded", and no document in the chain enumerates the
-     *     set — so this is the one enum here invented rather than copied, and it wants
-     *     team confirmation before the guard app builds a picker on it.
-     *
-     *     It is stored on the `incident_events` row rather than on the incident: the
-     *     ERD has no column for it, and FR-M06-17 asks only that the rejection be
-     *     "recorded in `incident_events`". If analytics later needs to group by
-     *     reason, that is the point to add a column and a migration.
-     * @enum {string}
-     */
-    RejectionReason: "ALREADY_ENGAGED" | "TOO_FAR" | "OFF_DUTY" | "NEEDS_BACKUP" | "OTHER";
-    /** TokenPair */
-    TokenPair: {
-      /** Access Token */
-      access_token: string;
-      /** Refresh Token */
-      refresh_token: string;
-      /**
-       * Token Type
-       * @default bearer
-       */
-      token_type: string;
-    };
-    /**
-     * TransitionRequest
-     * @description Body of `POST /incidents/{id}/transitions` (FR-M06-05).
-     *
-     *     One request shape for every state change, because the state machine is
-     *     enforced at exactly one point. The fields that only matter for some targets
-     *     are optional here and required by the endpoint per target — a `DISMISSED`
-     *     without a reason and a `DISPATCHED` without a guard are both rejected.
-     *
-     *     **`actor_id` is deliberately absent.** The actor comes from the bearer
-     *     token. Accepting it from the client would let a guard attribute a
-     *     transition to another user on an append-only audit record, and the mobile
-     *     mock contract does exactly that — it is corrected at task 4.9, and ignored
-     *     here regardless of what a client sends.
-     */
-    TransitionRequest: {
-      to: components["schemas"]["IncidentStatus"];
-      reason?: components["schemas"]["DismissalReason"] | null;
-      /** Guard Id */
-      guard_id?: string | null;
-      guard_outcome?: components["schemas"]["GuardOutcome"] | null;
-      rejection_reason?: components["schemas"]["RejectionReason"] | null;
-      /** Client Action Id */
-      client_action_id?: string | null;
-      /** Notes */
-      notes?: string | null;
-    };
-    /**
-     * UnmaskOut
-     * @description The unblurred original, behind a shorter-lived URL than the public copy.
-     *
-     *     **Shorter on purpose.** FR-M05-04b already establishes that the original is
-     *     the larger liability — it expires in 30 days against the blurred copy's 90.
-     *     The same reasoning applies to the link: a URL that outlives the review it
-     *     was requested for is an unaudited second copy.
-     */
-    UnmaskOut: {
-      /**
-       * Incident Id
-       * Format: uuid
-       */
-      incident_id: string;
-      /** Original Clip Url */
-      original_clip_url?: string | null;
-      /** Original Keyframe Urls */
-      original_keyframe_urls?: string[];
-      /** Expires In */
-      expires_in: number;
-      /** Reason */
-      reason: string;
-    };
-    /**
-     * UnmaskRequest
-     * @description FR-M05-05's "stated reason", which is the whole point of the endpoint.
-     *
-     *     **A minimum length, because "a stated reason" is not a checkbox.** The audit
-     *     entry exists so a committee can later ask why a bystander's face was
-     *     revealed; `"x"` satisfies a non-empty check and answers nothing. Ten
-     *     characters is roughly "CCTV review" — low enough not to obstruct a
-     *     legitimate request, high enough that the field cannot be clicked through.
-     */
-    UnmaskRequest: {
-      /** Reason */
-      reason: string;
-    };
-    /** UserOut */
-    UserOut: {
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /** Email */
-      email: string;
-      role: components["schemas"]["UserRole"];
-      /** Full Name */
-      full_name: string;
-      /** Badge Number */
-      badge_number: string | null;
-      language: components["schemas"]["Language"];
-      /** Is Active */
-      is_active: boolean;
-      /** Last Login */
-      last_login: string | null;
-    };
-    /**
-     * UserRole
-     * @enum {string}
-     */
-    UserRole: "OPERATOR" | "SECURITY_COMMAND" | "FIELD_GUARD" | "ADMIN" | "SOCIETY_MANAGER";
-    /** ValidationError */
-    ValidationError: {
-      /** Location */
-      loc: (string | number)[];
-      /** Message */
-      msg: string;
-      /** Error Type */
-      type: string;
-    };
-    /** ZoneCreate */
-    ZoneCreate: {
-      /** Name */
-      name: string;
-      /** Camera Id */
-      camera_id?: string | null;
-      /** Polygon */
-      polygon: [number, number][];
-      /** Active Schedule */
-      active_schedule?: components["schemas"]["ZoneSchedule"][];
-      /** @default MEDIUM */
-      default_priority: components["schemas"]["IncidentPriority"];
-      /**
-       * Is Guard Zone
-       * @default false
-       */
-      is_guard_zone: boolean;
-    };
-    /** ZoneOut */
-    ZoneOut: {
-      /** Name */
-      name: string;
-      /** Camera Id */
-      camera_id?: string | null;
-      /** Polygon */
-      polygon: [number, number][];
-      /** Active Schedule */
-      active_schedule?: components["schemas"]["ZoneSchedule"][];
-      /** @default MEDIUM */
-      default_priority: components["schemas"]["IncidentPriority"];
-      /**
-       * Is Guard Zone
-       * @default false
-       */
-      is_guard_zone: boolean;
-      /**
-       * Zone Id
-       * Format: uuid
-       */
-      zone_id: string;
-      /** Is Active */
-      is_active: boolean;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
-    /**
-     * ZoneSchedule
-     * @description One active window: a set of weekdays plus a start and end time.
-     *
-     *     A zone's `active_schedule` is a list of these, and the zone is active when
-     *     *any* window matches. That is what makes "weeknights and all weekend"
-     *     expressible as two entries rather than one awkward one.
-     */
-    ZoneSchedule: {
-      /** Days */
-      days: number[];
-      /** Start Time */
-      start_time: string;
-      /** End Time */
-      end_time: string;
-    };
-    /**
-     * ZoneUpdate
-     * @description Every field optional — the editor saves whatever the user touched.
-     *
-     *     `is_active` is settable here but not on create: a zone is born active, and
-     *     deactivating is a later decision.
-     */
-    ZoneUpdate: {
-      /** Name */
-      name?: string | null;
-      /** Camera Id */
-      camera_id?: string | null;
-      /** Polygon */
-      polygon?: [number, number][] | null;
-      /** Active Schedule */
-      active_schedule?: components["schemas"]["ZoneSchedule"][] | null;
-      default_priority?: components["schemas"]["IncidentPriority"] | null;
-      /** Is Guard Zone */
-      is_guard_zone?: boolean | null;
-      /** Is Active */
-      is_active?: boolean | null;
-    };
-  };
-  responses: never;
-  parameters: never;
-  requestBodies: never;
-  headers: never;
-  pathItems: never;
+    responses: never;
+    parameters: never;
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
 }
 export type $defs = Record<string, never>;
 export interface operations {
-  login_api_v1_auth_login_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["LoginRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TokenPair"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  refresh_api_v1_auth_refresh_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["RefreshRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AccessTokenResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  logout_api_v1_auth_logout_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["RefreshRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  me_api_v1_auth_me_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["UserOut"];
-        };
-      };
-    };
-  };
-  list_incidents_api_v1_incidents_get: {
-    parameters: {
-      query?: {
-        page?: number;
-        page_size?: number;
-        status?: components["schemas"]["IncidentStatus"] | null;
-        priority?: components["schemas"]["IncidentPriority"] | null;
-        camera_id?: string | null;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["PaginatedIncidents"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  create_incident_endpoint_api_v1_incidents_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["IncidentCreate"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["IncidentOut"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_incident_api_v1_incidents__incident_id__get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        incident_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["IncidentDetail"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  transition_incident_api_v1_incidents__incident_id__transitions_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        incident_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["TransitionRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["IncidentOut"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_incident_events_api_v1_incidents__incident_id__events_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        incident_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["IncidentEventOut"][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_cameras_api_v1_cameras_get: {
-    parameters: {
-      query?: {
-        include_inactive?: boolean;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["CameraOut"][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_camera_api_v1_cameras__camera_id__get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        camera_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["CameraOut"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  camera_snapshot_api_v1_cameras__camera_id__snapshot_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        camera_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The camera's most recent frame */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "image/jpeg": unknown;
-        };
-      };
-      /** @description No camera, or no recent frame from it */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  coverage_gaps_api_v1_coverage_gaps_get: {
-    parameters: {
-      query: {
-        since: string;
-        until?: string | null;
-        camera_id?: string | null;
-        limit?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["CoverageAnswer"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_zones_api_v1_zones_get: {
-    parameters: {
-      query?: {
-        include_inactive?: boolean;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ZoneOut"][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  create_zone_api_v1_zones_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["ZoneCreate"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ZoneOut"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_zone_api_v1_zones__zone_id__get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        zone_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ZoneOut"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  deactivate_zone_api_v1_zones__zone_id__delete: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        zone_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ZoneOut"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  update_zone_api_v1_zones__zone_id__patch: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        zone_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["ZoneUpdate"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ZoneOut"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  gatekeeper_funnel_api_v1_analytics_gatekeeper_funnel_get: {
-    parameters: {
-      query?: {
-        hours?: number;
-        camera_id?: string | null;
-        shadow_mode?: boolean;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["FunnelResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_evidence_api_v1_incidents__incident_id__evidence_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        incident_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["EvidenceOut"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  unmask_evidence_api_v1_incidents__incident_id__evidence_unmask_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        incident_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["UnmaskRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["UnmaskOut"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_missed_detections_api_v1_missed_detections_get: {
-    parameters: {
-      query?: {
-        camera_id?: string | null;
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["MissedDetectionPage"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  report_missed_detection_api_v1_missed_detections_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["MissedDetectionCreate"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["MissedDetectionOut"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_missed_detection_api_v1_missed_detections__missed_id__get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        missed_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["MissedDetectionOut"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  my_duty_api_v1_guards_me_duty_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DutyState"];
-        };
-      };
-    };
-  };
-  set_my_duty_api_v1_guards_me_duty_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["DutyUpdate"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DutyState"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  report_my_location_api_v1_guards_me_location_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["PositionUpdate"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DutyState"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  guards_on_duty_api_v1_guards_on_duty_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["GuardOnDuty"][];
-        };
-      };
-    };
-  };
-  nearest_guard_api_v1_guards_nearest_get: {
-    parameters: {
-      query: {
-        camera_id: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["NearestGuardResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  health_health_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": unknown;
-        };
-      };
-    };
-  };
-  discovery__well_known_nigraan_json_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": unknown;
-        };
-      };
-    };
-  };
+    login_api_v1_auth_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPair"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_api_v1_auth_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessTokenResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    logout_api_v1_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    me_api_v1_auth_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+        };
+    };
+    list_incidents_api_v1_incidents_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                status?: components["schemas"]["IncidentStatus"] | null;
+                priority?: components["schemas"]["IncidentPriority"] | null;
+                camera_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedIncidents"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_incident_endpoint_api_v1_incidents_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncidentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_incident_api_v1_incidents__incident_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transition_incident_api_v1_incidents__incident_id__transitions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransitionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_incident_events_api_v1_incidents__incident_id__events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentEventOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_cameras_api_v1_cameras_get: {
+        parameters: {
+            query?: {
+                include_inactive?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CameraOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_camera_api_v1_cameras__camera_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                camera_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CameraOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    camera_snapshot_api_v1_cameras__camera_id__snapshot_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                camera_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The camera's most recent frame */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description No camera, or no recent frame from it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    coverage_gaps_api_v1_coverage_gaps_get: {
+        parameters: {
+            query: {
+                since: string;
+                until?: string | null;
+                camera_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverageAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_zones_api_v1_zones_get: {
+        parameters: {
+            query?: {
+                include_inactive?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZoneOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_zone_api_v1_zones_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ZoneCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZoneOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_zone_api_v1_zones__zone_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                zone_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZoneOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deactivate_zone_api_v1_zones__zone_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                zone_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZoneOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_zone_api_v1_zones__zone_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                zone_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ZoneUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZoneOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    gatekeeper_funnel_api_v1_analytics_gatekeeper_funnel_get: {
+        parameters: {
+            query?: {
+                hours?: number;
+                camera_id?: string | null;
+                shadow_mode?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunnelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_evidence_api_v1_incidents__incident_id__evidence_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unmask_evidence_api_v1_incidents__incident_id__evidence_unmask_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnmaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnmaskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_missed_detections_api_v1_missed_detections_get: {
+        parameters: {
+            query?: {
+                camera_id?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissedDetectionPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_missed_detection_api_v1_missed_detections_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MissedDetectionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissedDetectionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_missed_detection_api_v1_missed_detections__missed_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                missed_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissedDetectionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_duty_api_v1_guards_me_duty_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DutyState"];
+                };
+            };
+        };
+    };
+    set_my_duty_api_v1_guards_me_duty_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DutyUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DutyState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_my_location_api_v1_guards_me_location_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PositionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DutyState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    guards_on_duty_api_v1_guards_on_duty_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuardOnDuty"][];
+                };
+            };
+        };
+    };
+    nearest_guard_api_v1_guards_nearest_get: {
+        parameters: {
+            query: {
+                camera_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NearestGuardResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_incidents_api_v1_guards_me_incidents_get: {
+        parameters: {
+            query?: {
+                active_only?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuardIncident"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    panic_api_v1_guards_me_panic_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PanicRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanicOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_ai_config_api_v1_admin_ai_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIConfigOut"];
+                };
+            };
+        };
+    };
+    update_ai_config_api_v1_admin_ai_config_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIConfigUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIConfigOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backup_status_api_v1_admin_backups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupStatusOut"];
+                };
+            };
+        };
+    };
+    export_status_api_v1_admin_exports_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportStatusOut"];
+                };
+            };
+        };
+    };
+    capabilities_api_v1_assistant_capabilities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapabilitiesOut"];
+                };
+            };
+        };
+    };
+    ask_api_v1_assistant_ask_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    narrate_api_v1_assistant_narrate__incident_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NarrationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    briefing_api_v1_assistant_briefing_get: {
+        parameters: {
+            query?: {
+                fresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trail_candidates_api_v1_incidents__incident_id__trail_candidates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    incident_trail_api_v1_incidents__incident_id__trail_get: {
+        parameters: {
+            query: {
+                /** @description Which person to follow */
+                subject_sighting_id: string;
+            };
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    health_health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    discovery__well_known_nigraan_json_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
 }
