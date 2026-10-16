@@ -1,11 +1,13 @@
 # Nigraan — Frontend Plan (task 6.0)
 
-> **Version:** 1.7
+> **Version:** 1.8
 > **Date:** 2026-10-16
 > **Branch:** `feat/fe-restructure`
 > **Status:** **F0 done 2026-10-16.** F1, the foundation (6.0b), in progress:
-> parts 1 (the checks) and 2 (cookie auth, B1) done; part 3 is the structure,
-> the app shell and the shared states.
+> parts 1 (the checks), 2 (cookie auth, B1) and 3a (dead code out, default
+> palette removed, sign-in rebuilt, structure by domain, one realtime service)
+> done; 3b is the app shell, its banners and the load budget, which need
+> backend items B12 and B13.
 
 This is the single record for the frontend restructure. `IMPLEMENTATION_PLAN.md`
 tracks 6.0 as ten one-line rows (6.0a–6.0j, one per phase below); everything
@@ -334,6 +336,36 @@ checklist (§4) passes, and its rows in §8 are marked `done`.
   - **For deployment (F9):** a reverse proxy must serve the app and forward
     `/api` and `/socket.io` on one origin, as the dev server does; and
     `COOKIE_SECURE` stays on, which needs TLS for anything but localhost.
+- **Part 3a done 2026-10-16: the clean-up, the palette, sign-in, the structure
+  and the realtime service.**
+  - **Dead code out.** 31 shadcn primitives nothing imported (the plan said
+    "30"), four dead components, nine stock images, an unused Redux slice, and
+    25 npm packages that only that code used, found by walking the import
+    graph from `main.tsx` rather than by grepping names.
+  - **The default palette is gone** from the Tailwind config, not just
+    discouraged: `bg-blue-500` and `bg-black` generate nothing. The legacy
+    colour names (`bg-background`, `bg-primary`…) are aliases of the semantic
+    tokens, so every old screen now draws from the measured palette in both
+    themes; `video` and `on-video` carry footage and its overlays. The theme is
+    one attribute on `<html>`. The palette guard's legacy list is empty.
+  - **Sign-in rebuilt** on the design system, and the landing page removed (no
+    marketing page in the console; F8 builds the project page). Sign-in now
+    names the lockout time and the rate limit (FR-M01-04, NFR-SEC-6) instead of
+    one generic failure, lists the real seeded accounts in development, and
+    turns a field guard to the mobile app instead of looping.
+  - **Structure by domain.** `src/domains/{auth,incidents,cameras,zones,guards,
+    evidence,analytics}` hold each domain's API slice and logic; `src/app/` the
+    shell, theme and preferences; `src/realtime/` the socket; and the screens a
+    later phase replaces live under `src/legacy/`, so new code and code waiting
+    to be replaced cannot be confused. 77 files moved by a script that rewrote
+    every import; TypeScript passed on the first run.
+  - **One realtime service**, mounted once by the shell: connected while signed
+    in, recovered when the server drops the socket (re-authorisation, FR-M01-14;
+    revocation, FR-M01-13), and keeping every screen's cache live. A browser
+    test shows a guard's panic reaching the operator's console as
+    `incident:created` (FR-M06-07). **For F2:** the event arrived 2.7 s after
+    the press and the queue refetch took another 1.4 s on a loaded machine;
+    FR-M07-02's one second wants the queue to render from the event itself.
 
 ### F2 — Operator console (M07) · 6.0c
 
@@ -425,6 +457,8 @@ Built alongside the frontend phases so none of them waits.
 | **B8** | Person unlink on a trail | FR-M04-10, FR-M07-14 | F3 | todo |
 | **B9** | Model-performance data: evaluation reports, shadow false-alarm rate, per-zone alert rate, dismissal trend, version history, Re-ID Rank-1 | FR-M10-01/02/04/05/06/08/10/11/12, FR-M04-08, NFR-ACC-1…6 | F6 | todo |
 | **B10** | Restart-service actions with confirmation (SHOULD) | FR-M13-14 | F5 | todo |
+| **B12** | **Partition signal**, found missing in F1: nothing on the server knows whether the internet link is up, so FR-M07-11's partition banner and NFR-PART-3 have nothing real to show (the legacy console's "offline" banner was a local toggle). An uplink probe on a schedule, its state in Redis, a socket event when it changes, and a status endpoint for a page that has just loaded | FR-M07-11, NFR-PART-3 | F1 | todo |
+| **B13** | **Incident filters for the persistent banners**: `notification_failed` and `unassignable` on `GET /incidents`, so FR-M06-11's banner shows every affected incident, not those that happen to be in the latest page | FR-M06-11, NFR-REL-4 | F1 | todo |
 | **B11** | Seed names without em dashes ("Main gate — entry" becomes "Main gate entry"), in `app/seed.py`, the assistant's name matcher and its tests, so the console shows what the specimen shows | voice rule, `DESIGN_SYSTEM.md` §10 | F2 | todo |
 
 ---
@@ -437,17 +471,17 @@ maintained by hand since; the CI check keeps it complete.
 | ID | Priority | Requirement (abridged) | Phase | Surface | Status |
 |---|---|---|---|---|---|
 | FR-M01-01 | MUST | Authenticate users with email + password and return a signed JWT access token (15-min TTL)… | F1 | Login; session on HttpOnly cookies | done |
-| FR-M01-02 | MUST | Enforce 5 roles via JWT role claim and Postgres RLS: OPERATOR, SECURITY_COMMAND… | F1 | Role-based routing and navigation; RLS enforced server-side | todo |
+| FR-M01-02 | MUST | Enforce 5 roles via JWT role claim and Postgres RLS: OPERATOR, SECURITY_COMMAND… | F1 | Role-based routing and navigation; RLS enforced server-side | in progress |
 | FR-M01-03 | MUST | Write an immutable audit-log entry for every login, logout, refresh, and permission denial… | — | no UI surface — backend, done | n/a |
-| FR-M01-04 | MUST | Apply per-IP rate limiting on all /auth/* endpoints before any per-account lockout is… | F1 | Login shows progressive delay and lockout plainly | todo |
+| FR-M01-04 | MUST | Apply per-IP rate limiting on all /auth/* endpoints before any per-account lockout is… | F1 | Login shows progressive delay and lockout plainly | done |
 | FR-M01-05 | MUST | Provide an administrator unlock path that does not itself require a working login (local… | — | console command `make unlock`, done | n/a |
 | FR-M01-06 | MUST | Passwords SHALL be stored as bcrypt hashes with cost factor ≥ 12. Plaintext storage… | — | no UI surface — backend, done | n/a |
 | FR-M01-07 | MUST | Rotate the refresh token on every refresh; add the superseded token to a Redis blacklist. | F1 | Auth client survives refresh-token rotation | done |
-| FR-M01-08 | MUST | Authenticate the Socket.IO handshake by validating a JWT presented at connect time, and… | F1 | Realtime service authenticates the socket handshake | in progress |
+| FR-M01-08 | MUST | Authenticate the Socket.IO handshake by validating a JWT presented at connect time, and… | F1 | Realtime service authenticates the socket handshake | done |
 | FR-M01-09 | MUST | Protect all state-changing HTTP routes against CSRF via SameSite=Strict cookies plus a… | F1 | Auth client sends the CSRF double-submit token | done |
 | FR-M01-10 | MUST | Apply the role guard as a FastAPI dependency at router level for the /admin/*, /operator/*… | — | no UI surface — backend, done | n/a |
-| FR-M01-13 | MUST | Immediate revocation. When an account is deactivated, locked, deleted, or has its role… | F1 | Forced sign-out on revocation: 401 to login, socket closed | todo |
-| FR-M01-14 | MUST | Re-authorise long-lived connections. Socket.IO sessions SHALL revalidate the bearer token… | F1 | Realtime service handles re-authorisation drops | todo |
+| FR-M01-13 | MUST | Immediate revocation. When an account is deactivated, locked, deleted, or has its role… | F1 | Forced sign-out on revocation: 401 to login, socket closed | in progress |
+| FR-M01-14 | MUST | Re-authorise long-lived connections. Socket.IO sessions SHALL revalidate the bearer token… | F1 | Realtime service handles re-authorisation drops | in progress |
 | FR-M01-15 | MUST | Every revocation event SHALL be written to audit_logs as SESSION_REVOKED with… | — | no UI surface — backend, done | n/a |
 | FR-M01-11 | SHOULD | Support biometric login on mobile (Face ID / fingerprint) on sessions after the initial… | F7 | Mobile biometric re-login | todo |
 | FR-M01-12 | COULD | Support TOTP-based MFA without schema migration. | — | TOTP MFA is COULD; schema already allows it later | deferred |
@@ -517,13 +551,13 @@ maintained by hand since; the CI check keeps it complete.
 | FR-M06-04b | MUST | No on-duty guard available. If auto-assignment finds no on-duty guard, the incident SHALL… | F1 | Persistent UNASSIGNABLE banner, operator and command | todo |
 | FR-M06-05 | MUST | Expose transitions through a single endpoint POST /api/v1/incidents/{id}/transitions with… | F2 | Every incident action uses the transitions endpoint | todo |
 | FR-M06-06 | MUST | Idempotent transitions. When client_action_id is supplied, a repeated request with the same… | F2 | Client sends client_action_id with every action | todo |
-| FR-M06-07 | MUST | Emit Socket.IO event incident:created to authorised subscribers within 500 ms of incident… | F1 | Realtime service delivers incident:created | todo |
+| FR-M06-07 | MUST | Emit Socket.IO event incident:created to authorised subscribers within 500 ms of incident… | F1 | Realtime service delivers incident:created | done |
 | FR-M06-08 | MUST | Record every state transition in incident_events with actor_id, actor_role, prev_status… | F3 | Response Log tab from incident_events | todo |
 | FR-M06-09 | MUST | On VERIFIED, fan out notifications in parallel via Celery. FCM Push and SMS ship as live… | — | no UI surface — backend | n/a |
 | FR-M06-09a | MUST | LAN-primary guard dispatch (BDR-009). Dispatch to a guard SHALL be delivered over the… | F7 | Mobile receives dispatch over LAN Socket.IO | todo |
 | FR-M06-09b | MUST | Dispatch delivery acknowledgement. The mobile app SHALL acknowledge receipt of a dispatch… | F7 | Mobile acknowledges dispatch delivery | todo |
 | FR-M06-10 | MUST | When the link is unavailable, ALL outbound notifications SHALL persist to a durable Redis… | — | no UI surface — backend | n/a |
-| FR-M06-11 | MUST | If all channels fail after retries, flag the incident NOTIFICATION_FAILED and emit a… | F1 | Persistent NOTIFICATION_FAILED banner, operator and command | todo |
+| FR-M06-11 | MUST | If all channels fail after retries, flag the incident NOTIFICATION_FAILED and emit a… | F1 | Persistent NOTIFICATION_FAILED banner, operator and command | needs B13 |
 | FR-M06-12 | MUST | On DISPATCHED, delivery to the assigned guard SHALL arrive within 10 seconds — over LAN… | F7 | Dispatch reaches the guard's device within 10 s | todo |
 | FR-M06-13 | MUST | Reopening a dismissal. A DISMISSED incident SHALL be reopenable to PENDING_VERIFICATION by… | F2 | Reopen a dismissal within 24 h, with reason | todo |
 | FR-M06-14 | MUST | Stale-event handling. If the Triage Consumer processes an event whose detection timestamp… | F2 | Stale incidents marked as stale in the queue | todo |
@@ -540,7 +574,7 @@ maintained by hand since; the CI check keeps it complete.
 | FR-M07-08 | MUST | Provide missed-detection reporting: an action allowing the operator to record that a real… | F2 | Missed-detection reporting | todo |
 | FR-M07-09 | MUST | Provide a zone / tripwire editor: draw, edit and delete polygons over a still frame from… | F3 | Zone editor over a camera still (D38) | todo |
 | FR-M07-10 | MUST | The evidence panel SHALL play the pre-incident clip with controls… | F2 | Evidence player, keyframes, trail timeline | todo |
-| FR-M07-11 | MUST | Display a system-status header: connection state, partition banner when the link is down… | F1 | System-status header in the app shell | todo |
+| FR-M07-11 | MUST | Display a system-status header: connection state, partition banner when the link is down… | F1 | System-status header in the app shell | needs B12 |
 | FR-M07-12 | SHOULD | Indicate a verification-in-progress state on the relevant camera tile while Tier-2 is… | F2 | 'Verifying' state on the camera tile | todo |
 | FR-M07-13 | SHOULD | Provide keyboard shortcuts for the alert workflow (verify, dismiss, next/previous alert).… | F2 | Keyboard shortcuts for the alert workflow | todo |
 | FR-M07-14 | SHOULD | Provide a manual person-unlink action on the suspect trail for incorrectly merged… | F3 | Person unlink on the suspect trail | needs B8 |
@@ -603,7 +637,7 @@ maintained by hand since; the CI check keeps it complete.
 | FR-M12-12 | MUST | Incident specifics SHALL NOT leave the premises by default. Result phrasing, narration and… | F4 | Engine that answered (local or cloud) disclosed | todo |
 | FR-M12-13 | MUST | Cloud generation MAY be enabled as an explicit, admin-controlled, off-by-default setting.… | F5 | Cloud-generation setting with plain-language disclosure | todo |
 | FR-M12-14 | MUST | Every assistant request SHALL record which engine served it (LOCAL / CLOUD / NONE) in… | — | no UI surface — backend, done | n/a |
-| FR-M13-01 | MUST | All /admin/* endpoints SHALL require ADMIN role; non-admin requests receive HTTP 403. | F1 | Admin routes gated in the client; the server enforces | todo |
+| FR-M13-01 | MUST | All /admin/* endpoints SHALL require ADMIN role; non-admin requests receive HTTP 403. | F1 | Admin routes gated in the client; the server enforces | done |
 | FR-M13-02 | MUST | Provide CRUD for users (role assignment, lock/unlock, password reset), each write producing… | F5 | Users: create, role, lock and unlock, reset | needs B2 |
 | FR-M13-03 | MUST | Provide CRUD for cameras (RTSP URL encrypted at rest, GPS, sub-stream preference… | F5 | Cameras with Test Connection | needs B3 |
 | FR-M13-04 | MUST | Provide CRUD for zones — polygon, active schedule, default priority, guard-zone flag — with… | F3 | Zones list and editor | todo |
@@ -615,7 +649,7 @@ maintained by hand since; the CI check keeps it complete.
 | FR-M13-09 | MUST | Provide a non-technical status page showing camera count online, detection running, link… | F5 | Plain-language status page for every role | needs B5 |
 | FR-M13-10 | MUST | The OpenAPI documentation endpoints (/docs, /redoc) SHALL be disabled or restricted to… | — | no UI surface — backend, done | n/a |
 | FR-M13-11 | MUST | Emit structured JSON logs with a correlation_id propagated from frame batch through… | — | no UI surface — backend, done | n/a |
-| FR-M13-12 | MUST | Maintain a CI pipeline running tests, lint and type-check on every push, with status… | F1 | Frontend CI: typecheck, lint, tests, API-type drift | todo |
+| FR-M13-12 | MUST | Maintain a CI pipeline running tests, lint and type-check on every push, with status… | F1 | Frontend CI: typecheck, lint, tests, API-type drift | done |
 | FR-M13-13 | MUST | Provide a one-command bring-up of the full stack with seed data covering all five roles, so… | — | no UI surface — backend, done | n/a |
 | FR-M13-14 | SHOULD | Provide manual "restart service" actions with confirmation for each container. | F5 | Restart-service actions with confirmation | needs B10 |
 | FR-M13-15 | SHOULD | Integrate the UPS shutdown hook so the host powers down cleanly on sustained power loss… | — | deployment: UPS shutdown hook | n/a |
@@ -636,7 +670,7 @@ maintained by hand since; the CI check keeps it complete.
 | NFR-REL-1 | NFR | Stream health SHALL detect a dropped RTSP connection within 30 seconds and notify operators. | F2 | Camera loss shown within 30 s and raised as an incident | todo |
 | NFR-REL-2 | NFR | The rolling buffer SHALL be flushed to disk on stream disconnection to preserve evidence. | — | no UI surface — backend | n/a |
 | NFR-REL-3 | NFR | Notification tasks SHALL retry 3 times with 10-second back-off. | — | no UI surface — backend | n/a |
-| NFR-REL-4 | NFR | If all channels fail after retries, the incident SHALL be flagged NOTIFICATION_FAILED with… | F1 | Persistent NOTIFICATION_FAILED banner | todo |
+| NFR-REL-4 | NFR | If all channels fail after retries, the incident SHALL be flagged NOTIFICATION_FAILED with… | F1 | Persistent NOTIFICATION_FAILED banner | needs B13 |
 | NFR-REL-5 | NFR | Service supervision SHALL recover crashed containers within 30 seconds via restart policies. | — | no UI surface — backend | n/a |
 | NFR-REL-6 | NFR | Nightly backup SHALL run automatically, and the restore procedure SHALL have been executed… | F5 | Backups view shows the newest snapshot | todo |
 | NFR-REL-7 | NFR | Detection events SHALL NOT be lost across a consumer restart — the durable stream and… | — | no UI surface — backend | n/a |
@@ -645,8 +679,8 @@ maintained by hand since; the CI check keeps it complete.
 | NFR-SEC-2 | NFR | All evidence served via pre-signed URLs (1-hour expiry). No public object-storage URLs. | F2 | Evidence only via pre-signed URLs; expiry handled | todo |
 | NFR-SEC-3 | NFR | The assistant SHALL access the database exclusively through parameterised templates… | — | no UI surface — backend, done | n/a |
 | NFR-SEC-4 | NFR | JWTs stored in HttpOnly, SameSite=Strict cookies (web) or expo-secure-store (mobile), with… | F1, F7 | Web on HttpOnly cookies with CSRF; mobile on secure-store | in progress |
-| NFR-SEC-5 | NFR | Socket.IO connections SHALL be authenticated and room membership role-gated (FR-M01-08).… | F1 | Realtime service authenticated and room-scoped | todo |
-| NFR-SEC-6 | NFR | Per-IP rate limiting SHALL apply to all authentication endpoints, and an administrator… | F1 | Login messaging for rate limit and lockout | todo |
+| NFR-SEC-5 | NFR | Socket.IO connections SHALL be authenticated and room membership role-gated (FR-M01-08).… | F1 | Realtime service authenticated and room-scoped | done |
+| NFR-SEC-6 | NFR | Per-IP rate limiting SHALL apply to all authentication endpoints, and an administrator… | F1 | Login messaging for rate limit and lockout | done |
 | NFR-SEC-7 | NFR | Inter-service and client traffic over HTTPS / TLS 1.3, using an internal CA on isolated… | — | deployment (O-20c); Secure cookies depend on it | n/a |
 | NFR-SEC-8 | NFR | RTSP camera URLs encrypted AES-256 (Fernet) at rest and never logged. | — | no UI surface — backend, done | n/a |
 | NFR-SEC-9 | NFR | Re-ID embeddings SHALL contain no facial features. | — | no UI surface — backend, done | n/a |
@@ -664,11 +698,11 @@ maintained by hand since; the CI check keeps it complete.
 | NFR-USA-5 | NFR | The mobile app and assistant output SHALL support Urdu with right-to-left layout. Web… | F4, F7 | Urdu right-to-left in assistant output and the mobile app | todo |
 | NFR-USA-6 | NFR | Status and priority SHALL NOT be conveyed by colour alone; an icon or text label SHALL… | F0 | Every state colour paired with an icon and label | done |
 | NFR-USA-7 | NFR | The operator alert workflow SHALL be operable by keyboard, and modal dialogs SHALL trap… | F2 | Keyboard-operable workflow; focus trap; aria-live | todo |
-| NFR-MAI-1 | NFR | All backend endpoints SHALL be documented via FastAPI's auto-generated OpenAPI… | F1 | Generated API types consume the OpenAPI schema | todo |
+| NFR-MAI-1 | NFR | All backend endpoints SHALL be documented via FastAPI's auto-generated OpenAPI… | F1 | Generated API types consume the OpenAPI schema | done |
 | NFR-MAI-2 | NFR | The detection model SHALL be independently replaceable without modifying pipeline code… | — | no UI surface — backend | n/a |
 | NFR-MAI-3 | NFR | Minimum 80 % PyTest coverage across backend and AI worker modules, enforced by CI on every… | — | no UI surface — backend | n/a |
 | NFR-MAI-4 | NFR | Frontend tests SHALL cover every alert-action flow (verify, dismiss, undo, missed-detection… | F2 | Tests for verify, dismiss, undo, missed report, dispatch | todo |
-| NFR-MAI-5 | NFR | A CI pipeline SHALL run tests, lint and type-check on every push, with status visible in… | F1 | Frontend CI steps | todo |
+| NFR-MAI-5 | NFR | A CI pipeline SHALL run tests, lint and type-check on every push, with status visible in… | F1 | Frontend CI steps | done |
 | NFR-MAI-6 | NFR | The full stack SHALL start from a clean checkout with a single command, with seed data… | — | no UI surface — backend | n/a |
 | NFR-MAI-7 | NFR | An RTSP simulator SHALL be available as a development fixture so no surface requires… | — | RTSP simulator exists; F2's Playwright journeys use it | n/a |
 | NFR-MAI-8 | NFR | A runbook SHALL document restart, restore, camera-health check and log inspection… | — | no UI surface — backend | n/a |
@@ -678,9 +712,9 @@ maintained by hand since; the CI check keeps it complete.
 | NFR-SCA-1 | NFR | AI worker pool SHALL support horizontal scaling by adding worker containers without code… | — | no UI surface — backend | n/a |
 | NFR-SCA-2 | NFR | Docker Compose deployment SHALL be upgradeable to Kubernetes without architectural change… | — | no UI surface — backend | n/a |
 | NFR-SCA-3 | NFR | Stream capacity beyond the measured reference figure SHALL be achieved by adding worker… | — | no UI surface — backend | n/a |
-| NFR-PART-1 | NFR | Detection, operator dashboard, command dashboard, mobile app on LAN, and evidence recording… | F1, F3 | No CDN: fonts, icons and map tiles served locally | todo |
+| NFR-PART-1 | NFR | Detection, operator dashboard, command dashboard, mobile app on LAN, and evidence recording… | F1, F3 | No CDN: fonts, icons and map tiles served locally | in progress |
 | NFR-PART-2 | NFR | All outbound notifications SHALL persist in a durable queue when the link is down and SHALL… | — | no UI surface — backend | n/a |
-| NFR-PART-3 | NFR | A persistent UI banner SHALL indicate the partitioned state on the operator and command… | F1, F7 | Persistent partition banner, web and mobile | todo |
+| NFR-PART-3 | NFR | A persistent UI banner SHALL indicate the partitioned state on the operator and command… | F1, F7 | Persistent partition banner, web and mobile | needs B12 |
 | NFR-PART-4 | NFR | An audible siren SHALL fire on the Operator Dashboard for HIGH alerts as the redundant… | F2 | Audible siren for HIGH alerts | todo |
 | NFR-PART-5 | NFR | The assistant SHALL remain able to execute templated queries and generate briefings while… | F4 | Assistant states its partitioned mode | todo |
 
@@ -760,6 +794,14 @@ added by §7 are entered here as they land — the CI check fails until they are
 ---
 
 ## 11. Change log
+
+- **1.8 · 2026-10-16** — **F1 part 3a.** 35 dead files and 25 unused packages
+  removed; Tailwind's default palette replaced by the tokens, with the legacy
+  colour names aliased to them; `video` and `on-video` tokens for footage; the
+  theme on `<html>`; the landing page removed and sign-in rebuilt on the design
+  system; the source organised by domain with the old screens under
+  `src/legacy/`; one realtime service in the app shell. B12 and B13 added: the
+  partition banner and the persistent incident banners had no backend support.
 
 - **1.7 · 2026-10-16** — **F1 part 2, B1 done.** Web session on `HttpOnly`
   cookies with CSRF; rotation that issues a successor, with replay detection;

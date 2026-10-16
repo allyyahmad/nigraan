@@ -1,6 +1,6 @@
 # Nigraan Design System
 
-> **Version:** 1.4 (F0, task 6.0a; enforcement updated in F1)
+> **Version:** 1.5 (F0, task 6.0a; updated through F1)
 > **Date:** 2026-10-16
 > **Status:** **signed off 2026-10-16.** F0 is done; F1 onwards builds on this.
 > **Values live in:** `nigraan-frontend/src/design-system/tokens.css`. This
@@ -150,6 +150,26 @@ its caption bar follows the page. Night footage is mostly black, and a light
 letterbox around it would flare. The timestamp chip, the degraded detail and
 the "No signal" text inside the well therefore use dark values, which are
 contrast-checked like the rest.
+
+### 3.5 Footage tokens (F1)
+
+| Token | Value | Contrast | Use |
+|---|---|---|---|
+| `video` | `#0A0B0A` | n/a | the well behind footage |
+| `on-video` | `#E6E3DA` | 15.36 on `video`; 4.05 on a 60% `video` scrim over white | text and chips laid over footage |
+
+The same values in both themes, for the reason in §3.4: night footage is black
+whatever the page around it is. They replaced the legacy screens' `bg-black`
+and `text-white` when Tailwind's default palette was removed.
+
+### 3.6 Legacy colour names
+
+The screens built before F0 say `bg-background`, `text-muted-foreground`,
+`bg-primary`. Since F1 each is an alias of a semantic token in
+`tailwind.config.js` (`background` is `canvas`, `primary` is `ink`,
+`destructive` is `sev-critical`, and so on), so every old screen draws from the
+measured palette in both themes without being rewritten first. A rebuilt screen
+uses the token names; the aliases go with the last screen that needs them.
 
 ---
 
@@ -431,8 +451,9 @@ a camera going offline, a stale unclassified event, and a LOW.
 - **axe-core in Playwright** (`e2e/`, `pnpm e2e`, a CI step): WCAG 2.2 AA at
   1280×720 with reduced motion. The specimen is also held to axe's
   best-practice rules, in both themes and with the CRITICAL dialog open.
-- **Coming in F1 part 3:** Tailwind's default palette removed from the config,
-  once the legacy files on the palette list are rebuilt.
+- **Tailwind's default palette is removed from the config** (F1 part 3a):
+  `bg-blue-500` and `bg-black` generate nothing, and `palette.test.ts` still
+  rejects them in source, with an empty legacy list.
 
 ## 13. Carried forward
 
@@ -443,9 +464,9 @@ a camera going offline, a stale unclassified event, and a LOW.
   legacy tokens marked "removed in F1" go in part 3, with the palette.
 - ~~**F1: `index.html` metadata**~~ done in F1 part 1: `darkreader-lock` and
   `color-scheme`.
-- **F1: theme on `<html>`.** Dark needs no attribute. Light sets
-  `data-theme="light"` on `<html>`, so Radix portals under `<body>` inherit it;
-  the specimen passes a portal `container` only because its theme sits on a div.
+- ~~**F1: theme on `<html>`**~~ done in F1 part 3a: `data-theme="light"` on
+  `<html>`, or no attribute for dark (`src/app/theme/theme.ts`), so portals
+  inherit it. The legacy `.light` class and its HSL variables are gone.
 - **F2: sound.** Arm audio after a reload, set the escalation repeat, and wire
   the NFR-PART-4 reading decided in §9.
 - **F2: new-alert arrival motion**, within the 150ms rule.
@@ -469,6 +490,8 @@ a camera going offline, a stale unclassified event, and a LOW.
 | Camera well dark in both themes | night footage in a pale frame flares |
 | Reduced motion applies to every element | first written scoped to `[data-theme]`, which would have skipped the app |
 | Sounds remapped (1.1) | CRITICAL had a beep pattern while the unattended alert had the most siren-like sound; now the siren family means act now and the chime means look |
+| `video` and `on-video` tokens (F1) | footage needed a meaning, not `bg-black` |
+| Legacy colour names aliased to tokens (F1) | the old screens adopt the measured palette before they are rebuilt |
 | No dashes in interface text (1.1) | the user's review: dashes read as generated copy; enforced by `copy.test.ts` |
 | Atkinson Hyperlegible replaces Archivo and IBM Plex Mono (1.2) | the user's review: the first pair read as generic; Atkinson won a side-by-side test on lookalike characters (§6) |
 | Sounds softened (1.2) | the user's review: right pattern, too loud; harshness down 10 to 13 dB, CRITICAL starts 6 dB down (§9) |
