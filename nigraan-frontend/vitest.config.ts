@@ -1,5 +1,5 @@
 import path from "node:path";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
 export default defineConfig({
@@ -11,6 +11,8 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    // `e2e/` is Playwright's: browser tests against a running dev server.
+    exclude: [...configDefaults.exclude, "e2e/**"],
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     css: true,

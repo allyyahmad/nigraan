@@ -247,7 +247,7 @@ export default function LoginPage() {
           </p>
         </div>
 
-        <p className="self-stretch text-center font-mono text-[10.5px] uppercase tracking-[0.18em] text-muted-foreground/70">
+        <p className="self-stretch text-center font-mono text-[10.5px] uppercase tracking-[0.18em] text-muted-foreground">
           © {new Date().getFullYear()} Nigraan · Built for bounded premises
         </p>
       </div>
