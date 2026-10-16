@@ -1,10 +1,11 @@
 # Nigraan — Frontend Plan (task 6.0)
 
-> **Version:** 1.6
+> **Version:** 1.7
 > **Date:** 2026-10-16
 > **Branch:** `feat/fe-restructure`
 > **Status:** **F0 done 2026-10-16.** F1, the foundation (6.0b), in progress:
-> part 1 of 3, the checks, done; part 2 is cookie auth (B1).
+> parts 1 (the checks) and 2 (cookie auth, B1) done; part 3 is the structure,
+> the app shell and the shared states.
 
 This is the single record for the frontend restructure. `IMPLEMENTATION_PLAN.md`
 tracks 6.0 as ten one-line rows (6.0a–6.0j, one per phase below); everything
@@ -306,6 +307,33 @@ checklist (§4) passes, and its rows in §8 are marked `done`.
   - **Left for parts 2 and 3:** cookie auth (B1); structure by domain, the app
     shell and shared states; generated types replacing the hand-written ones;
     removing the default palette and legacy tokens; theme on `<html>`.
+- **Part 2 of 3 done 2026-10-16: the web session on cookies (B1).**
+  - **Server.** `/auth/session` signs in, restores, refreshes and signs out,
+    setting `HttpOnly`, `SameSite=Strict` cookies; the body carries the user,
+    the CSRF token and the access expiry, never a token. The CSRF check lives
+    in `get_current_user`, so every protected state-changing route has it, and
+    a refusal is audited. The mobile app keeps `/auth/login` and friends.
+  - **Two bugs this fixed.** `/auth/refresh` revoked the old refresh token and
+    never issued a new one, so every session ended about thirty minutes in; it
+    now rotates, and a replayed token after a 20-second grace revokes every
+    session for that user. And signing out only cleared the tab: the refresh
+    token stayed live for seven days.
+  - **Client.** No tokens in the store or in `localStorage` (and the old key
+    is deleted); the page talks to its own origin through the dev proxy; the
+    CSRF header is added to every state-changing request; the session is
+    restored on load and renewed a minute before expiry; the socket connects on
+    the cookie.
+  - **Found by the browser tests:** a signed-out page's reload check finished
+    after a quick sign-in and signed the new session back out. Fixed with a
+    session epoch, and by not asking the server at all when no CSRF cookie
+    exists.
+  - **Verified:** 23 backend tests against the running stack, the full suite
+    green, and 4 browser journeys (sign-in with the tokens out of script's
+    reach, reload and expired-cookie restore, socket on the cookie, server-side
+    sign-out).
+  - **For deployment (F9):** a reverse proxy must serve the app and forward
+    `/api` and `/socket.io` on one origin, as the dev server does; and
+    `COOKIE_SECURE` stays on, which needs TLS for anything but localhost.
 
 ### F2 — Operator console (M07) · 6.0c
 
@@ -387,7 +415,7 @@ Built alongside the frontend phases so none of them waits.
 | Item | Scope | Requirements | Needed by | Status |
 |---|---|---|---|---|
 | **B0** | Lock file for the backend's Python dependencies (O-28), installed by CI and the Dockerfile. **Done 2026-10-14**: 98 pins, each the version the 1,443-test suite ran on; all six images rebuilt from it with zero differences; `test_dependency_lock.py` keeps it in step with `pyproject.toml` | O-28 | everything | done |
-| **B1** | HttpOnly `SameSite=Strict` cookies + CSRF double-submit for the web; a bearer-token path kept for the mobile app; socket auth working with both | FR-M01-01/07/09, NFR-SEC-4, O-19 | F1 | todo |
+| **B1** | HttpOnly `SameSite=Strict` cookies + CSRF double-submit for the web; a bearer-token path kept for the mobile app; socket auth working with both. **Done 2026-10-16**: `/auth/session` for the web (sign in, restore, refresh, sign out), CSRF enforced in the one dependency every protected route runs, rotation that issues a successor with replay detection, the socket accepting the cookie; 23 live tests and 4 browser journeys | FR-M01-01/07/09, NFR-SEC-4, O-19 | F1 | done |
 | **B2** | Users: create, update role, lock/unlock, password reset, each audited | FR-M13-02 | F5 | todo |
 | **B3** | Cameras: create, update, delete, Test Connection (RTSP + one frame) | FR-M13-03, FR-M02-05 | F5 | todo |
 | **B4** | Audit log query by date, action and actor, with CSV | FR-M13-06 | F5 | todo |
@@ -408,15 +436,15 @@ maintained by hand since; the CI check keeps it complete.
 
 | ID | Priority | Requirement (abridged) | Phase | Surface | Status |
 |---|---|---|---|---|---|
-| FR-M01-01 | MUST | Authenticate users with email + password and return a signed JWT access token (15-min TTL)… | F1 | Login; session on HttpOnly cookies | needs B1 |
+| FR-M01-01 | MUST | Authenticate users with email + password and return a signed JWT access token (15-min TTL)… | F1 | Login; session on HttpOnly cookies | done |
 | FR-M01-02 | MUST | Enforce 5 roles via JWT role claim and Postgres RLS: OPERATOR, SECURITY_COMMAND… | F1 | Role-based routing and navigation; RLS enforced server-side | todo |
 | FR-M01-03 | MUST | Write an immutable audit-log entry for every login, logout, refresh, and permission denial… | — | no UI surface — backend, done | n/a |
 | FR-M01-04 | MUST | Apply per-IP rate limiting on all /auth/* endpoints before any per-account lockout is… | F1 | Login shows progressive delay and lockout plainly | todo |
 | FR-M01-05 | MUST | Provide an administrator unlock path that does not itself require a working login (local… | — | console command `make unlock`, done | n/a |
 | FR-M01-06 | MUST | Passwords SHALL be stored as bcrypt hashes with cost factor ≥ 12. Plaintext storage… | — | no UI surface — backend, done | n/a |
-| FR-M01-07 | MUST | Rotate the refresh token on every refresh; add the superseded token to a Redis blacklist. | F1 | Auth client survives refresh-token rotation | needs B1 |
-| FR-M01-08 | MUST | Authenticate the Socket.IO handshake by validating a JWT presented at connect time, and… | F1 | Realtime service authenticates the socket handshake | todo |
-| FR-M01-09 | MUST | Protect all state-changing HTTP routes against CSRF via SameSite=Strict cookies plus a… | F1 | Auth client sends the CSRF double-submit token | needs B1 |
+| FR-M01-07 | MUST | Rotate the refresh token on every refresh; add the superseded token to a Redis blacklist. | F1 | Auth client survives refresh-token rotation | done |
+| FR-M01-08 | MUST | Authenticate the Socket.IO handshake by validating a JWT presented at connect time, and… | F1 | Realtime service authenticates the socket handshake | in progress |
+| FR-M01-09 | MUST | Protect all state-changing HTTP routes against CSRF via SameSite=Strict cookies plus a… | F1 | Auth client sends the CSRF double-submit token | done |
 | FR-M01-10 | MUST | Apply the role guard as a FastAPI dependency at router level for the /admin/*, /operator/*… | — | no UI surface — backend, done | n/a |
 | FR-M01-13 | MUST | Immediate revocation. When an account is deactivated, locked, deleted, or has its role… | F1 | Forced sign-out on revocation: 401 to login, socket closed | todo |
 | FR-M01-14 | MUST | Re-authorise long-lived connections. Socket.IO sessions SHALL revalidate the bearer token… | F1 | Realtime service handles re-authorisation drops | todo |
@@ -616,7 +644,7 @@ maintained by hand since; the CI check keeps it complete.
 | NFR-SEC-1 | NFR | Passwords stored as bcrypt hashes (cost ≥ 12). | — | no UI surface — backend, done | n/a |
 | NFR-SEC-2 | NFR | All evidence served via pre-signed URLs (1-hour expiry). No public object-storage URLs. | F2 | Evidence only via pre-signed URLs; expiry handled | todo |
 | NFR-SEC-3 | NFR | The assistant SHALL access the database exclusively through parameterised templates… | — | no UI surface — backend, done | n/a |
-| NFR-SEC-4 | NFR | JWTs stored in HttpOnly, SameSite=Strict cookies (web) or expo-secure-store (mobile), with… | F1, F7 | Web on HttpOnly cookies with CSRF; mobile on secure-store | needs B1 |
+| NFR-SEC-4 | NFR | JWTs stored in HttpOnly, SameSite=Strict cookies (web) or expo-secure-store (mobile), with… | F1, F7 | Web on HttpOnly cookies with CSRF; mobile on secure-store | in progress |
 | NFR-SEC-5 | NFR | Socket.IO connections SHALL be authenticated and room membership role-gated (FR-M01-08).… | F1 | Realtime service authenticated and room-scoped | todo |
 | NFR-SEC-6 | NFR | Per-IP rate limiting SHALL apply to all authentication endpoints, and an administrator… | F1 | Login messaging for rate limit and lockout | todo |
 | NFR-SEC-7 | NFR | Inter-service and client traffic over HTTPS / TLS 1.3, using an internal CA on isolated… | — | deployment (O-20c); Secure cookies depend on it | n/a |
@@ -675,10 +703,14 @@ added by §7 are entered here as they land — the CI check fails until they are
 | `GET /assistant/briefing` | F4 | Shift briefing | todo |
 | `GET /assistant/capabilities` | F4 | Assistant panel | todo |
 | `GET /assistant/narrate/{incident_id}` | F4 | Narration on incident detail | todo |
-| `POST /auth/login` | F1 | Login | todo |
-| `POST /auth/logout` | F1 | User menu | todo |
-| `GET /auth/me` | F1 | App shell session | todo |
-| `POST /auth/refresh` | F1 | Auth client | todo |
+| `POST /auth/login` | F7 | Mobile sign-in (bearer; the web signs in through `/auth/session`) | todo |
+| `POST /auth/logout` | F7 | Mobile sign-out | todo |
+| `GET /auth/me` | F1, F7 | Current user, for a bearer or a cookie caller | todo |
+| `POST /auth/refresh` | F7 | Mobile token rotation | todo |
+| `DELETE /auth/session` | F1 | Web sign-out | done |
+| `GET /auth/session` | F1 | Session restore on load | done |
+| `POST /auth/session` | F1 | Web sign-in | done |
+| `POST /auth/session/refresh` | F1 | Session renewal ahead of expiry | done |
 | `GET /cameras` | F2 | Camera grid; command map | todo |
 | `GET /cameras/{camera_id}` | F2 | Focused camera | todo |
 | `GET /cameras/{camera_id}/snapshot` | F2, F3 | Camera tile; zone-editor still | todo |
@@ -715,7 +747,7 @@ added by §7 are entered here as they land — the CI check fails until they are
 
 - **O-7** — the assistant has no UI → F4.
 - **O-17** — backups have no UI → F5.
-- **O-19** — tokens in localStorage instead of HttpOnly cookies → B1 and F1.
+- ~~**O-19**~~ — tokens in localStorage instead of HttpOnly cookies → B1, **done 2026-10-16**.
 - ~~**O-28**~~ — no lock file → B0, **done 2026-10-14**.
 - **D38** — the zone editor never opened in a browser → F3.
 - **D58** — map search covers only the loaded page → B7 and F3.
@@ -728,6 +760,11 @@ added by §7 are entered here as they land — the CI check fails until they are
 ---
 
 ## 11. Change log
+
+- **1.7 · 2026-10-16** — **F1 part 2, B1 done.** Web session on `HttpOnly`
+  cookies with CSRF; rotation that issues a successor, with replay detection;
+  server-side sign-out; socket on the cookie. Endpoint matrix gains the four
+  `/auth/session` operations and moves the bearer routes to F7. O-19 closed.
 
 - **1.6 · 2026-10-16** — **F1 part 1, the checks.** API drift check (snapshot,
   `make openapi`, a test on each side); guardrails for copy, offline loading,

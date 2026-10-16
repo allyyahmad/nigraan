@@ -1,8 +1,8 @@
 # Nigraan — Module Specifications
 
 > **Document type:** Implementation-ready module specification
-> **Version:** 2.4
-> **Date:** 2026-09-05
+> **Version:** 2.5
+> **Date:** 2026-10-16
 > **Status:** CURRENT — supersedes MODULES v2.0 (2026-05-04) and `SRS_MODULES.md` v1.0
 > **Source-of-truth:** `IDEA.md` v1.3 + `SCOPE_v2.md` v2.3 + `SRS_v2.md` v2.5 (decisions BDR-001 … BDR-009)
 > **Total modules:** 13 (M01–M13)
@@ -169,15 +169,20 @@ flowchart LR
 
 | Method | Path | Purpose | Roles |
 |---|---|---|---|
-| POST | `/api/v1/auth/login` | Email + password → token pair | Anonymous |
-| POST | `/api/v1/auth/refresh` | Rotate refresh → new access token | Authenticated |
+| POST | `/api/v1/auth/login` | Email + password → token pair (bearer clients: the mobile app) | Anonymous |
+| POST | `/api/v1/auth/refresh` | Rotate refresh → new token pair | Holder of a refresh token |
 | POST | `/api/v1/auth/logout` | Revoke refresh token | Authenticated |
 | GET | `/api/v1/auth/me` | Current user profile | Authenticated |
-| GET | `/api/v1/auth/csrf` | Issue CSRF token for the session | Authenticated |
+| POST | `/api/v1/auth/session` | Web sign-in: tokens set as `HttpOnly` cookies; body is the user, the CSRF token and the access expiry | Anonymous |
+| GET | `/api/v1/auth/session` | The web session, for a page that has just loaded | Authenticated (cookie) |
+| POST | `/api/v1/auth/session/refresh` | Rotate the refresh cookie, renew the access cookie | Holder of the refresh cookie + CSRF |
+| DELETE | `/api/v1/auth/session` | Web sign-out: revoke and expire the cookies | CSRF |
 | POST | `/api/v1/auth/forgot-password` | Send reset email (24-hour token) | Anonymous |
 | POST | `/api/v1/auth/reset-password` | Consume reset token, set new password | Anonymous |
 
-**Socket.IO:** `connect` handler validates the JWT supplied in the handshake auth payload and joins the socket to `role:{ROLE}` plus, for guards, `guard:{user_id}`.
+**Socket.IO:** `connect` handler validates the JWT supplied in the handshake auth payload (the mobile app) or, absent that, in the `nigraan_access` cookie (the web console, whose token is `HttpOnly` and cannot be put in a payload), and joins the socket to `role:{ROLE}` plus, for guards, `guard:{user_id}`.
+
+*v2.5:* the planned `GET /auth/csrf` was folded into the session resource: every `/auth/session` answer carries the CSRF token, and the CSRF cookie is readable so a reloaded page can echo it.
 
 ### 5. Pydantic Schemas (key)
 
@@ -1754,7 +1759,8 @@ CI runs tests, lint and type-check on every push. **No module is complete until 
 | **2.2** | 2026-09-05 | *(Backfilled — this row and 2.3 were never recorded at the time.)* **M06:** four requirements sharing two numbers, corrected | The version advanced twice with no history entry, so the document could not explain its own state |
 | **2.3** | 2026-09-05 | *(Backfilled.)* Realignment to the SRS v2.4 chain | As above |
 | **2.4** | 2026-09-05 | **Requirement-id audit against `SRS_v2.md`.** `FR-M07-11/12` and `FR-M12-09/10/11` were each defined twice, the newer requirements having been inserted at the top of a block over numbers already taken below; renumbered to **M07 16/17** and **M12 12/13/14**. `FR-M06-12a` was `FR-M06-09b` under a second name — the same 10-second transport acknowledgement — and is merged. `FR-M13-12` contradiction with the SRS resolved in this document's favour. Version removed from the H1, which said v2.1 while the version line said 2.3 | A duplicate id silently overwrites one of the two requirements in every reader's head, and the checklist that tracks it |
+| **2.5** | 2026-10-16 | **M01's web session (F1, B1).** `/auth/session` added for the browser on `HttpOnly` cookies with a double-submit CSRF token; `/auth/csrf` folded into it; `/auth/refresh` now returns the rotated pair; the socket handshake accepts the session cookie | NFR-SEC-4 had been unimplemented (O-19); the auth flow was rewritten in the frontend restructure |
 
 ---
 
-*End of MODULES_v2.md — version 2.4, 2026-09-05. All 13 modules locked. No overlap, no cycles, panel-defensible.*
+*End of MODULES_v2.md — version 2.5, 2026-10-16. All 13 modules locked. No overlap, no cycles, panel-defensible.*
