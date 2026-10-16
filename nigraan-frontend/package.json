@@ -11,14 +11,12 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "types:api": "openapi-typescript http://localhost:8000/openapi.json -o src/types/api.ts",
-    "types:check": "openapi-typescript http://localhost:8000/openapi.json -o /tmp/api.check.ts && diff -q /tmp/api.check.ts src/types/api.ts"
+    "e2e": "playwright test",
+    "types:api": "openapi-typescript src/types/openapi.json -o src/types/api.ts"
   },
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-mono": "5.3.0",
     "@fontsource-variable/atkinson-hyperlegible-next": "5.3.0",
-    "@fontsource/inter": "^5.2.8",
-    "@fontsource/jetbrains-mono": "^5.2.8",
     "@fontsource/noto-nastaliq-urdu": "5.3.0",
     "@fontsource/noto-sans-arabic": "5.3.0",
     "@hookform/resolvers": "^5.2.2",
@@ -77,7 +75,9 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.11.3",
     "@eslint/js": "^9.39.1",
+    "@playwright/test": "1.63.0",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.1.0",
     "@testing-library/user-event": "^14.5.2",
