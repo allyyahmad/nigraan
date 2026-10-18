@@ -128,7 +128,7 @@ export const HOME: Record<Account, RegExp> = {
   operator: /\/operator$/,
   command: /\/command$/,
   manager: /\/analytics$/,
-  admin: /\/admin$/,
+  admin: /\/admin\/accounts$/,
 };
 
 /** How long a sign-in may take: bcrypt on a machine also running the stack. */

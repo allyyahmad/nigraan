@@ -51,17 +51,15 @@ test("an empty estate is set up end to end: authenticator, accounts, a camera, a
   await expect(page.getByRole("list", { name: "Recovery codes" }).getByRole("listitem")).toHaveCount(10);
   await page.getByLabel("I have saved these codes").check();
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page).toHaveURL(/\/admin$/, { timeout: SIGN_IN_TIMEOUT });
+  await expect(page).toHaveURL(/\/admin\/accounts$/, { timeout: SIGN_IN_TIMEOUT });
 
-  // ── The overview says what is missing ───────────────────────────────────────
+  // ── Accounts, where Admin opens, says which roles nobody holds yet ──────────
   await expect(
     main.getByText(/No active operator, security command, field guard, society \w+ account yet/),
   ).toBeVisible();
-  await expect(main.getByText("No cameras yet.")).toBeVisible();
   await expectAccessible(page, [], ["main"]);
 
   // ── The accounts ────────────────────────────────────────────────────────────
-  await main.getByRole("link", { name: "Manage accounts" }).click();
   for (const [name, email, role] of [
     ["Ayesha Khan", "operator@nigraan.example", "OPERATOR"],
     ["Bilal Ahmed", "command@nigraan.example", "SECURITY_COMMAND"],

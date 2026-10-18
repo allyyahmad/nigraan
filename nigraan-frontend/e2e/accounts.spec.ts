@@ -87,11 +87,20 @@ test("an account made on screen, its first sign-in, a lock that signs it out, an
   });
 
   // ── The administrator locks it; the open console signs out by itself ───────
+  // The lock is counted on the Accounts tab and in the header's Admin total.
+  const accountsTab = page.getByRole("navigation", { name: "Administration" }).getByRole("link", {
+    name: /^Accounts/,
+  });
+  const adminTab = page.getByRole("navigation", { name: "Screens" }).getByRole("link", { name: /^Admin/ });
+  const before = await needing(accountsTab);
+  const totalBefore = await needing(adminTab);
   await row.getByRole("button", { name: `Manage ${name}` }).click();
   await page.getByRole("menuitem", { name: "Lock" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Lock account" }).click();
   await expect(main.getByRole("status")).toContainText("locked");
   await expect(row).toContainText("Locked");
+  await expect.poll(() => needing(accountsTab)).toBe(before + 1);
+  await expect.poll(() => needing(adminTab)).toBe(totalBefore + 1);
   await expect(person).toHaveURL(/\/login$/, { timeout: 5_000 });
 
   await person.getByLabel("Email").fill(email);
@@ -106,6 +115,7 @@ test("an account made on screen, its first sign-in, a lock that signs it out, an
   await row.getByRole("button", { name: `Manage ${name}` }).click();
   await page.getByRole("menuitem", { name: "Unlock" }).click();
   await expect(main.getByRole("status")).toContainText("unlocked");
+  await expect.poll(() => needing(accountsTab)).toBe(before);
   await row.getByRole("button", { name: `Manage ${name}` }).click();
   await page.getByRole("menuitem", { name: "Deactivate" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Deactivate" }).click();
@@ -115,15 +125,28 @@ test("an account made on screen, its first sign-in, a lock that signs it out, an
   await expect(main.getByRole("row", { name: byEmail })).toContainText("Deactivated");
 });
 
-test("the overview shows how the estate stands and leads to accounts", async ({ page }) => {
+test("admin opens on accounts, its tabs counting what needs the administrator", async ({ page }) => {
   await page.goto("/admin");
-  const main = page.getByRole("main");
-  await expect(main.getByRole("heading", { name: "Overview" })).toBeVisible();
-  await expect(main.getByText(/\d+ active accounts?:/)).toBeVisible();
-  await expectAccessible(page, [], ["main"]);
-  await main.getByRole("link", { name: "Manage accounts" }).click();
   await expect(page).toHaveURL(/\/admin\/accounts$/);
+  const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "Accounts" })).toBeVisible();
+  const tabs = page.getByRole("navigation", { name: "Administration" }).getByRole("link");
+  await expect(tabs).toHaveText([/^Accounts/, /^Cameras/, "Zones", "AI settings", /^System/, "Audit log"]);
+
+  // Each count is the server's: locked or paused accounts, offline cameras.
+  const accounts = (await (await page.request.get("/api/v1/admin/users")).json()) as {
+    is_active: boolean;
+    locked_by_admin: boolean;
+    paused_until: string | null;
+  }[];
+  const cameras = (await (await page.request.get("/api/v1/cameras")).json()) as { status: string }[];
+  const needAccounts = accounts.filter((a) => a.is_active && (a.locked_by_admin || a.paused_until)).length;
+  const needCameras = cameras.filter((c) => c.status === "OFFLINE").length;
+  await expect.poll(() => needing(tabs.nth(0))).toBe(needAccounts);
+  await expect.poll(() => needing(tabs.nth(1))).toBe(needCameras);
+  const adminTab = page.getByRole("navigation", { name: "Screens" }).getByRole("link", { name: /^Admin/ });
+  await expect.poll(() => needing(adminTab)).toBe(needAccounts + needCameras);
+  await expectAccessible(page, [], ["main"]);
 });
 
 test("the seeded development password cannot be given to a new account", async ({ page }) => {
@@ -136,3 +159,9 @@ test("the seeded development password cannot be given to a new account", async (
   await dialog.getByRole("button", { name: "Create account" }).click();
   await expect(dialog.getByRole("alert")).toContainText("commonly used");
 });
+
+/** The count a tab carries, read from the words its accessible name ends with; 0 without one. */
+async function needing(tab: import("@playwright/test").Locator): Promise<number> {
+  const text = (await tab.textContent()) ?? "";
+  return Number(/(\d+) \w+ needs? attention/.exec(text)?.[1] ?? 0);
+}

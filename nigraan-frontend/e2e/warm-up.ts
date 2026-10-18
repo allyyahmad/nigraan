@@ -11,7 +11,6 @@ import { chromium, type FullConfig } from "@playwright/test";
 const SCREENS = [
   "/src/domains/operator/OperatorConsole.tsx",
   "/src/domains/command/CommandConsole.tsx",
-  "/src/domains/admin/AdminHome.tsx",
   "/src/domains/analytics/AnalyticsPage.tsx",
 ];
 export default async function warmUp(config: FullConfig): Promise<void> {

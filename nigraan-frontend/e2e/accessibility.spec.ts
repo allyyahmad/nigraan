@@ -107,10 +107,9 @@ test.describe("security command's screens", () => {
 test.describe("the administrator's screens", () => {
   needsStack();
   test.use({ account: "admin" });
-  test("overview, accounts, cameras, zones, AI settings, system, audit log", async ({ page }) => {
+  test("accounts, cameras, zones, AI settings, system, audit log", async ({ page }) => {
     test.setTimeout(300_000);
     const screens: [string, string][] = [
-      ["/admin", "Overview"],
       ["/admin/accounts", "Accounts"],
       ["/admin/cameras", "Cameras"],
       ["/admin/zones", "Zones"],
