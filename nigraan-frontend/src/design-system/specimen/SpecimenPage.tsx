@@ -19,6 +19,7 @@ import { CameraHealthBadge } from "../components/CameraHealthBadge";
 import { CameraTile } from "../components/CameraTile";
 import { CriticalAlertDialog } from "../components/CriticalAlertDialog";
 import { IncidentRow } from "../components/IncidentRow";
+import { AttentionCount } from "../components/AttentionCount";
 import { Kbd } from "../components/Kbd";
 import { SeverityBadge } from "../components/SeverityBadge";
 import { StateBlock } from "../components/StateBlock";
@@ -609,6 +610,12 @@ export default function SpecimenPage() {
                 </Button>
                 <span className="text-caption text-ink-muted">
                   Shortcut hint <Kbd>Ctrl K</Kbd>
+                </span>
+                <span className="flex items-center gap-1.5 text-label text-ink-muted">
+                  Accounts <AttentionCount count={2} />
+                </span>
+                <span className="flex items-center gap-1.5 text-label text-ink-muted">
+                  System <AttentionCount />
                 </span>
               </div>
             </div>

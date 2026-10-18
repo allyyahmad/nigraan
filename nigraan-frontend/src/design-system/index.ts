@@ -3,6 +3,7 @@
  * Decisions and their reasons: docs/DESIGN_SYSTEM.md.
  */
 
+export { AttentionCount } from "./components/AttentionCount";
 export { Banner, type BannerKind } from "./components/Banner";
 export { Button } from "./components/Button";
 export { CameraHealthBadge, type CameraStatus } from "./components/CameraHealthBadge";
