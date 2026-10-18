@@ -1,132 +1,58 @@
 /**
- * Auth slice — manages logged-in user, tokens, and duty status for M11.
+ * Who is signed in, and whether the screen is locked (FR-M11-02, FR-M01-11).
  *
- * Tokens are persisted to expo-secure-store by the async thunks; the slice
- * itself only holds the runtime state.
+ * The lock is a screen, not a sign-out: while it is up the socket stays
+ * connected and a new assignment still sounds, so a locked phone in a pocket
+ * still reaches its guard. Opening it takes the phone's biometric or the
+ * password.
  */
 
-import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
-import type { User, DutyStatus } from '../types';
-import { saveToken, saveRefreshToken, getToken, getUser, clearTokens } from './secureStore';
+import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
-// ---------------------------------------------------------------------------
-// State
-// ---------------------------------------------------------------------------
+import type { User } from '../types';
+
+type Status = 'restoring' | 'signedOut' | 'signedIn';
+
 interface AuthState {
+  status: Status;
   user: User | null;
-  accessToken: string | null;
-  dutyStatus: DutyStatus;
-  isLoading: boolean;
-  error: string | null;
-  biometricOptIn: boolean;
+  locked: boolean;
+  /** Why the last session ended, shown once on the sign-in screen. */
+  notice: 'ended' | null;
 }
 
-const initialState: AuthState = {
-  user: null,
-  accessToken: null,
-  dutyStatus: 'OFF_DUTY',
-  isLoading: false,
-  error: null,
-  biometricOptIn: false,
-};
+const initialState: AuthState = { status: 'restoring', user: null, locked: false, notice: null };
 
-// ---------------------------------------------------------------------------
-// Thunks
-// ---------------------------------------------------------------------------
-
-/**
- * Restore session from secure store on app launch.
- * Returns the token if present so the root layout can decide to skip login.
- */
-export const restoreSession = createAsyncThunk('auth/restoreSession', async () => {
-  const [token, user] = await Promise.all([getToken(), getUser()]);
-  return { token, user };
-});
-
-/**
- * Persist tokens after a successful login.
- */
-export const persistTokens = createAsyncThunk(
-  'auth/persistTokens',
-  async ({ accessToken, refreshToken }: { accessToken: string; refreshToken: string }) => {
-    await saveToken(accessToken);
-    await saveRefreshToken(refreshToken);
-    return accessToken;
-  },
-);
-
-/**
- * Clear tokens on logout.
- */
-export const logoutAndClear = createAsyncThunk('auth/logoutAndClear', async () => {
-  await clearTokens();
-});
-
-// ---------------------------------------------------------------------------
-// Slice
-// ---------------------------------------------------------------------------
 const authSlice = createSlice({
   name: 'auth',
   initialState,
   reducers: {
-    setUser(state, action: PayloadAction<User>) {
+    /** At launch: a remembered guard opens on the lock; nobody remembered, on sign-in. */
+    restored(state, action: PayloadAction<User | null>) {
       state.user = action.payload;
+      state.status = action.payload ? 'signedIn' : 'signedOut';
+      state.locked = action.payload !== null;
     },
-    setAccessToken(state, action: PayloadAction<string>) {
-      state.accessToken = action.payload;
+    signedIn(state, action: PayloadAction<User>) {
+      state.user = action.payload;
+      state.status = 'signedIn';
+      state.locked = false;
+      state.notice = null;
     },
-    setDutyStatus(state, action: PayloadAction<DutyStatus>) {
-      state.dutyStatus = action.payload;
+    locked(state) {
+      if (state.status === 'signedIn') state.locked = true;
     },
-    setBiometricOptIn(state, action: PayloadAction<boolean>) {
-      state.biometricOptIn = action.payload;
+    unlocked(state) {
+      state.locked = false;
     },
-    clearAuth(state) {
-      state.user = null;
-      state.accessToken = null;
-      state.dutyStatus = 'OFF_DUTY';
-      state.error = null;
+    signedOut(state, action: PayloadAction<'ended' | undefined>) {
+      state.status = 'signedOut';
+      state.locked = false;
+      state.notice = action.payload ?? null;
+      if (!action.payload) state.user = null;
     },
-  },
-  extraReducers: (builder) => {
-    builder
-      // restoreSession
-      .addCase(restoreSession.pending, (state) => {
-        state.isLoading = true;
-      })
-      .addCase(restoreSession.fulfilled, (state, action) => {
-        state.isLoading = false;
-        if (action.payload.token) {
-          state.accessToken = action.payload.token;
-          state.user = action.payload.user;
-        }
-      })
-      .addCase(restoreSession.rejected, (state) => {
-        state.isLoading = false;
-      })
-      // persistTokens
-      .addCase(persistTokens.fulfilled, (state, action) => {
-        state.accessToken = action.payload;
-      })
-      // logoutAndClear
-      .addCase(logoutAndClear.fulfilled, (state) => {
-        state.user = null;
-        state.accessToken = null;
-        state.dutyStatus = 'OFF_DUTY';
-        state.error = null;
-      });
   },
 });
 
-export const { setUser, setAccessToken, setDutyStatus, setBiometricOptIn, clearAuth } = authSlice.actions;
-
+export const { restored, signedIn, locked, unlocked, signedOut } = authSlice.actions;
 export default authSlice.reducer;
-
-// ---------------------------------------------------------------------------
-// Selectors
-// ---------------------------------------------------------------------------
-export const selectUser = (state: { auth: AuthState }) => state.auth.user;
-export const selectToken = (state: { auth: AuthState }) => state.auth.accessToken;
-export const selectDutyStatus = (state: { auth: AuthState }) => state.auth.dutyStatus;
-export const selectBiometricOptIn = (state: { auth: AuthState }) => state.auth.biometricOptIn;
-export const selectAuthLoading = (state: { auth: AuthState }) => state.auth.isLoading;

@@ -1,151 +1,113 @@
 /**
- * RTK Query API slice for nigraan-mobile — task 4.9.
+ * What the guard app asks the edge server (F3, scene 5).
  *
- * **This talked to a mock for three phases, and every route it named was
- * wrong.** `/incidents/my`, `/incidents/transition` and `/guards/panic` did not
- * exist on the server and never had; the mock answered all three, so the app
- * looked finished and would have failed on first contact with the real API.
- * The routes are now the ones the backend actually serves, and the payloads are
- * the shapes it actually accepts:
- *
- * | was | is |
- * | --- | --- |
- * | `POST /incidents/transition` with `incident_id` in the body | `POST /incidents/{id}/transitions` |
- * | `new_status` | `to` |
- * | `notes` | `reason` |
- * | `actor_id` in the body | **nothing** — the server reads the token |
- * | `GET /incidents/my` | `GET /guards/me/incidents` |
- * | `POST /guards/duty-status` | `POST /guards/me/duty` |
- * | `POST /guards/panic` | `POST /guards/me/panic` |
- *
- * **`actor_id` is gone rather than renamed.** A client-supplied actor is a
- * client claiming to be somebody; the server takes it from the bearer token,
- * and sending one would at best be ignored and at worst be believed.
- *
- * **The base URL is resolved, not constant** — see `serverUrl.ts`. BDR-009
- * makes the LAN socket the primary dispatch channel precisely because it works
- * during an internet partition, and an app pinned to a public hostname would
- * lose the one path that survives the outage.
+ * The base address is resolved at call time (`serverUrl.ts`, BDR-009: the
+ * server is a box on the estate's LAN, reachable when the internet is not).
+ * The bearer token comes from the secure store; a 401 renews it once and
+ * retries, and a refused renewal ends the session (`session.ts`).
  */
 
 import { createApi, fetchBaseQuery, type BaseQueryFn, type FetchArgs } from '@reduxjs/toolkit/query/react';
-import type {
-  LoginRequest,
-  LoginResponse,
-  Incident,
-  PanicAlert,
-  PanicRequest,
-  IncidentTransition,
-  DutyStatusUpdate,
-} from '../types';
-import { getToken } from './secureStore';
-import { getServerUrl } from './serverUrl';
+import type { FetchBaseQueryError } from '@reduxjs/toolkit/query';
 
-/**
- * A `fetchBaseQuery` whose base URL is discovered at call time.
- *
- * RTK Query wants `baseUrl` up front; this app cannot know it until the device
- * has read its configuration, so the real query is built per request and the
- * token is attached from secure storage rather than from Redux — a token in the
- * store is a token in any state snapshot that gets logged.
- */
-const dynamicBaseQuery: BaseQueryFn<string | FetchArgs, unknown, unknown> = async (
-  args,
-  apiArg,
-  extraOptions,
-) => {
+import { accessToken, renew } from './session';
+import { getServerUrl } from './serverUrl';
+import type { Assignment, DutyState, DutyStatus, PanicAlert, PanicRequest, Transition } from '../types';
+
+const baseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> = async (args, api, extra) => {
   const baseUrl = await getServerUrl();
-  const raw = fetchBaseQuery({
-    baseUrl,
-    prepareHeaders: async (headers) => {
-      const token = await getToken();
-      if (token) headers.set('authorization', `Bearer ${token}`);
-      return headers;
-    },
-  });
-  return raw(args, apiArg, extraOptions);
+  const send = async (token: string | null) =>
+    fetchBaseQuery({
+      baseUrl,
+      prepareHeaders: (headers) => {
+        if (token) headers.set('authorization', `Bearer ${token}`);
+        return headers;
+      },
+    })(args, api, extra);
+
+  let result = await send(await accessToken());
+  if (result.error?.status === 401) {
+    let fresh: string | null = null;
+    try {
+      fresh = await renew();
+    } catch {
+      // Unreachable: report the original refusal; the session may yet be alive.
+      return result;
+    }
+    if (fresh) result = await send(fresh);
+  }
+  return result;
 };
 
 export const nigraanApi = createApi({
   reducerPath: 'nigraanApi',
-  baseQuery: dynamicBaseQuery,
-  tagTypes: ['Incident', 'Guard'],
+  baseQuery,
+  tagTypes: ['Assignment', 'Duty', 'System'],
   endpoints: (builder) => ({
-    // ── Auth ──────────────────────────────────────────────────────────────
-    login: builder.mutation<LoginResponse, LoginRequest>({
-      query: (body) => ({ url: '/auth/login', method: 'POST', body }),
-    }),
-
-    logout: builder.mutation<{ ok: boolean }, void>({
-      query: () => ({ url: '/auth/logout', method: 'POST' }),
-    }),
-
-    // ── Incidents ─────────────────────────────────────────────────────────
-    getMyIncidents: builder.query<Incident[], void>({
-      // The guard's own assignments. A field guard gets 403 on `/incidents`,
-      // which is correct — and is why this endpoint exists.
-      query: () => ({ url: '/guards/me/incidents', method: 'GET' }),
-      providesTags: (result) =>
-        result
-          ? [
-              ...result.map(({ incident_id }) => ({
-                type: 'Incident' as const,
-                id: incident_id,
-              })),
-              { type: 'Incident', id: 'LIST' },
-            ]
-          : [{ type: 'Incident', id: 'LIST' }],
-    }),
-
-    getIncident: builder.query<Incident, string>({
-      query: (id) => ({ url: `/incidents/${id}`, method: 'GET' }),
-      providesTags: (_result, _err, id) => [{ type: 'Incident', id }],
-    }),
-
-    // `getIncidentEvents` was removed with the mock. No screen used it, and a
-    // guard gets **403** on `/incidents/{id}/events` — the response log is a
-    // control-room view. A hook that nothing calls and that would fail if
-    // anything did is a trap for whoever wires it up next.
-
-    transitionIncident: builder.mutation<Incident, IncidentTransition>({
-      // The id goes in the path, and `actor_id` is not sent at all: the server
-      // reads the actor from the bearer token, and a client-supplied one is a
-      // client claiming to be somebody.
-      query: ({ incident_id, new_status, notes, client_action_id }) => ({
-        url: `/incidents/${incident_id}/transitions`,
-        method: 'POST',
-        body: { to: new_status, reason: notes, client_action_id },
+    assignments: builder.query<Assignment[], { activeOnly: boolean; limit?: number }>({
+      query: ({ activeOnly, limit }) => ({
+        url: '/guards/me/incidents',
+        params: { active_only: activeOnly, ...(limit ? { limit } : {}) },
       }),
-      invalidatesTags: (_result, _err, arg) => [
-        { type: 'Incident', id: arg.incident_id },
-        { type: 'Incident', id: 'LIST' },
+      providesTags: (result) => [
+        ...(result ?? []).map((a) => ({ type: 'Assignment' as const, id: a.incident_id })),
+        { type: 'Assignment' as const, id: 'LIST' },
       ],
     }),
 
-    // ── Guard ─────────────────────────────────────────────────────────────
-    updateDutyStatus: builder.mutation<DutyStatusUpdate & { accepted: boolean }, DutyStatusUpdate>({
-      // No `guard_id` — the server derives it from the token, so one guard
-      // cannot put another on duty or take them off it mid-incident.
-      query: ({ status, lat, lng }) => ({
-        url: '/guards/me/duty',
-        method: 'POST',
-        body: { status, lat, lng },
-      }),
-      invalidatesTags: [{ type: 'Guard', id: 'STATUS' }],
+    /** The estate's internet link (B12), refreshed on the socket's `system:uplink`. */
+    systemStatus: builder.query<
+      { uplink: { state: 'up' | 'down' | 'unknown'; since?: string | null } },
+      void
+    >({
+      query: () => '/system/status',
+      providesTags: ['System'],
     }),
 
-    sendPanicAlert: builder.mutation<PanicAlert, PanicRequest>({
+    duty: builder.query<DutyState, void>({
+      query: () => '/guards/me/duty',
+      providesTags: [{ type: 'Duty', id: 'ME' }],
+    }),
+
+    setDuty: builder.mutation<DutyState, { status: DutyStatus; lat?: number; lng?: number }>({
+      query: (body) => ({ url: '/guards/me/duty', method: 'POST', body }),
+      invalidatesTags: [{ type: 'Duty', id: 'ME' }],
+    }),
+
+    reportPosition: builder.mutation<DutyState, { lat: number; lng: number }>({
+      query: (body) => ({ url: '/guards/me/location', method: 'POST', body }),
+    }),
+
+    transition: builder.mutation<unknown, Transition>({
+      query: ({ incident_id, ...body }) => ({
+        url: `/incidents/${incident_id}/transitions`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: (_r, _e, { incident_id }) => [
+        { type: 'Assignment', id: incident_id },
+        { type: 'Assignment', id: 'LIST' },
+        { type: 'Duty', id: 'ME' },
+      ],
+    }),
+
+    panic: builder.mutation<PanicAlert, PanicRequest>({
       query: (body) => ({ url: '/guards/me/panic', method: 'POST', body }),
+    }),
+
+    pushToken: builder.mutation<void, { token: string | null }>({
+      query: (body) => ({ url: '/guards/me/push-token', method: 'PUT', body }),
     }),
   }),
 });
 
 export const {
-  useLoginMutation,
-  useLogoutMutation,
-  useGetMyIncidentsQuery,
-  useGetIncidentQuery,
-  useTransitionIncidentMutation,
-  useUpdateDutyStatusMutation,
-  useSendPanicAlertMutation,
+  useSystemStatusQuery,
+  useAssignmentsQuery,
+  useDutyQuery,
+  useSetDutyMutation,
+  useReportPositionMutation,
+  useTransitionMutation,
+  usePanicMutation,
+  usePushTokenMutation,
 } = nigraanApi;

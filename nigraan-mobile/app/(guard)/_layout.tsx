@@ -1,110 +1,70 @@
 /**
- * Guard group layout — authenticated guard screens with bottom tab navigation.
- *
- * Tabs: Home | Panic | History | Settings
- * The Panic tab uses a large red circle to match the full-screen-red design spec.
+ * The signed-in guard's tabs: home, panic, history, settings. Panic is a tab
+ * of its own, always one tap away, in the one colour reserved for it.
  */
 
-import React from 'react';
-import { Tabs } from 'expo-router';
-import { View, StyleSheet, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { Redirect, Tabs } from 'expo-router';
+import React from 'react';
 
-function TabBarIcon({ name, focused }: { name: keyof typeof Ionicons.glyphMap; focused: boolean }) {
-  return <Ionicons name={name} size={24} color={focused ? '#F9FAFB' : '#4B5563'} />;
-}
-
-function PanicTabIcon({ focused }: { focused: boolean }) {
-  return (
-    <View style={[styles.panicDot, focused && styles.panicDotFocused]}>
-      <Ionicons name="alert" size={19} color={focused ? '#FFFFFF' : '#DC2626'} />
-    </View>
-  );
-}
+import { useT } from '../../lib/i18n';
+import { useAppSelector } from '../../lib/store';
+import { size, usePalette } from '../../lib/theme';
 
 export default function GuardLayout() {
+  const { t } = useT();
+  const p = usePalette();
+  const status = useAppSelector((s) => s.auth.status);
+  if (status === 'signedOut') return <Redirect href="/(auth)/login" />;
+
   return (
     <Tabs
+      sceneContainerStyle={{ backgroundColor: p.canvas }}
       screenOptions={{
         headerShown: false,
-        tabBarStyle: styles.tabBar,
-        tabBarActiveTintColor: '#F9FAFB',
-        tabBarInactiveTintColor: '#4B5563',
-        tabBarLabelStyle: styles.tabLabel,
+        tabBarStyle: {
+          backgroundColor: p.panel,
+          borderTopColor: p.line,
+          height: 64,
+          paddingBottom: 8,
+          paddingTop: 6,
+        },
+        tabBarActiveTintColor: p.ink,
+        tabBarInactiveTintColor: p.inkMuted,
+        tabBarLabelStyle: { fontSize: size.caption, fontWeight: '600' },
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Home',
-          tabBarIcon: ({ focused }) => <TabBarIcon name="home" focused={focused} />,
+          title: t('tabs.home'),
+          tabBarIcon: ({ color }) => <Ionicons name="home-outline" size={24} color={color} />,
         }}
       />
       <Tabs.Screen
         name="panic"
         options={{
-          title: 'PANIC',
-          tabBarIcon: ({ focused }) => <PanicTabIcon focused={focused} />,
-          tabBarActiveTintColor: '#DC2626',
-          tabBarInactiveTintColor: '#DC2626',
-          tabBarLabelStyle: [styles.tabLabel, styles.panicLabel],
+          title: t('tabs.panic'),
+          tabBarActiveTintColor: p.critical,
+          tabBarInactiveTintColor: p.critical,
+          tabBarIcon: ({ color }) => <Ionicons name="alert-circle" size={26} color={color} />,
         }}
       />
       <Tabs.Screen
         name="history"
         options={{
-          title: 'History',
-          tabBarIcon: ({ focused }) => <TabBarIcon name="list" focused={focused} />,
+          title: t('tabs.history'),
+          tabBarIcon: ({ color }) => <Ionicons name="list-outline" size={24} color={color} />,
         }}
       />
       <Tabs.Screen
         name="settings"
         options={{
-          title: 'Settings',
-          tabBarIcon: ({ focused }) => <TabBarIcon name="settings" focused={focused} />,
+          title: t('tabs.settings'),
+          tabBarIcon: ({ color }) => <Ionicons name="settings-outline" size={24} color={color} />,
         }}
       />
-      {/* Incident detail is a modal stack pushed from HomeScreen — hide from tabs */}
-      <Tabs.Screen
-        name="incident/[id]"
-        options={{
-          href: null, // not shown in tab bar
-        }}
-      />
+      <Tabs.Screen name="incident/[id]" options={{ href: null }} />
     </Tabs>
   );
 }
-
-const styles = StyleSheet.create({
-  tabBar: {
-    backgroundColor: '#0F1117',
-    borderTopColor: '#1F2937',
-    borderTopWidth: 1,
-    height: Platform.OS === 'ios' ? 84 : 64,
-    paddingBottom: Platform.OS === 'ios' ? 20 : 8,
-    paddingTop: 8,
-  },
-  tabLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  panicLabel: {
-    color: '#DC2626',
-    fontWeight: '800',
-    letterSpacing: 0.8,
-  },
-  panicDot: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#1F0000',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#7F1D1D',
-  },
-  panicDotFocused: {
-    backgroundColor: '#DC2626',
-    borderColor: '#EF4444',
-  },
-});

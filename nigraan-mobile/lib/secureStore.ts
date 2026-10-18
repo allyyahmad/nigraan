@@ -21,7 +21,7 @@ function webStorage() {
   return localStorage;
 }
 
-async function setItem(key: string, value: string): Promise<void> {
+export async function setItem(key: string, value: string): Promise<void> {
   if (Platform.OS === 'web') {
     webStorage()?.setItem(key, value);
     return;
@@ -29,7 +29,7 @@ async function setItem(key: string, value: string): Promise<void> {
   await SecureStore.setItemAsync(key, value);
 }
 
-async function getItem(key: string): Promise<string | null> {
+export async function getItem(key: string): Promise<string | null> {
   if (Platform.OS === 'web') {
     return webStorage()?.getItem(key) ?? null;
   }
@@ -60,8 +60,13 @@ export async function getRefreshToken(): Promise<string | null> {
   return getItem(REFRESH_TOKEN_KEY);
 }
 
+/** The user record stays, so the lock screen can greet them and re-sign in by password. */
 export async function clearTokens(): Promise<void> {
-  await Promise.all([deleteItem(TOKEN_KEY), deleteItem(REFRESH_TOKEN_KEY), deleteItem(USER_KEY)]);
+  await Promise.all([deleteItem(TOKEN_KEY), deleteItem(REFRESH_TOKEN_KEY)]);
+}
+
+export async function forgetUser(): Promise<void> {
+  await deleteItem(USER_KEY);
 }
 
 export async function saveUser(user: User): Promise<void> {
