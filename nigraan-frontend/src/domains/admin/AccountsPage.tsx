@@ -5,7 +5,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { PAGE, ROLE_LABEL } from "@/app/shell/screens";
 import { QueryState } from "@/app/states/QueryState";
 import { pakistanDateTime, pakistanTime } from "@/app/time";
-import { Button, ConfirmDialog, FIELD, Select, cx } from "@/design-system";
+import { Button, ConfirmDialog, FIELD, MultiSelect, cx } from "@/design-system";
 import { useAppSelector } from "@/store";
 import type { Account, Role } from "@/types";
 
@@ -43,26 +43,54 @@ function statesOf(a: Account): State[] {
   return states.length ? states : ["active"];
 }
 
-/**
- * The status filter. Deactivated accounts stay for the audit log's sake (never
- * deleted), so an estate with staff turnover gathers them; the default leaves
- * them out.
- */
-const STATUS_FILTERS = [
-  { value: "current", label: "Current accounts", keep: (a: Account) => a.is_active },
-  { value: "active", label: "Active", keep: (a: Account) => statesOf(a)[0] === "active" },
-  {
-    value: "pending",
-    label: "Password change pending",
-    keep: (a: Account) => statesOf(a).includes("pending"),
-  },
-  { value: "locked", label: "Locked", keep: (a: Account) => statesOf(a).includes("locked") },
-  { value: "paused", label: "Paused", keep: (a: Account) => statesOf(a).includes("paused") },
-  { value: "deactivated", label: "Deactivated", keep: (a: Account) => !a.is_active },
-  { value: "all", label: "All accounts", keep: () => true },
-] as const;
+/** Each state in words, for the filter and, `paused` aside, the board. */
+const STATE_WORDS: Record<State, string> = {
+  active: "Active",
+  pending: "Password change pending",
+  noAuthenticator: "Authenticator set up at next sign-in",
+  paused: "Paused",
+  locked: "Locked",
+  deactivated: "Deactivated",
+};
 
-type StatusFilter = (typeof STATUS_FILTERS)[number]["value"];
+/**
+ * The status filter, several states at once. Deactivated accounts stay for the
+ * audit log's sake (never deleted), so an estate with staff turnover gathers
+ * them; the default ticks every state but that one. A deactivated account
+ * shows only when *Deactivated* is ticked, whatever else it owed.
+ */
+const STATUS_ORDER: State[] = ["active", "pending", "noAuthenticator", "locked", "paused", "deactivated"];
+const CURRENT: State[] = STATUS_ORDER.filter((s) => s !== "deactivated");
+
+function hasStatus(a: Account, wanted: readonly State[]): boolean {
+  if (wanted.length === 0) return true;
+  const states = statesOf(a);
+  if (states.includes("deactivated")) return wanted.includes("deactivated");
+  return states.some((s) => wanted.includes(s));
+}
+
+function same<T>(a: readonly T[], b: readonly T[]): boolean {
+  return a.length === b.length && a.every((v) => b.includes(v));
+}
+
+function statusSummary(wanted: readonly State[]): string {
+  if (same(wanted, CURRENT)) return "Current accounts";
+  if (wanted.length === 0 || wanted.length === STATUS_ORDER.length) return "All accounts";
+  if (wanted.length <= 2)
+    return STATUS_ORDER.filter((s) => wanted.includes(s))
+      .map((s) => STATE_WORDS[s])
+      .join(", ");
+  return `${wanted.length} statuses`;
+}
+
+function roleSummary(wanted: readonly Role[]): string {
+  if (wanted.length === 0 || wanted.length === ROLES.length) return "All roles";
+  if (wanted.length <= 2)
+    return ROLES.filter((r) => wanted.includes(r))
+      .map((r) => ROLE_LABEL[r])
+      .join(", ");
+  return `${wanted.length} roles`;
+}
 
 type Confirming = { account: Account; action: Extract<AccountAction, "lock" | "deactivate" | "totp/reset"> };
 
@@ -98,8 +126,8 @@ export default function AccountsPage() {
   const accounts = useAccountsQuery();
   const myId = useAppSelector((s) => s.auth.user?.user_id);
   const [find, setFind] = useState("");
-  const [roleFilter, setRoleFilter] = useState<Role | "ALL">("ALL");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("current");
+  const [roleFilter, setRoleFilter] = useState<Role[]>([]);
+  const [statusFilter, setStatusFilter] = useState<State[]>(CURRENT);
   const [notice, setNotice] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Account | null>(null);
@@ -110,11 +138,10 @@ export default function AccountsPage() {
 
   const shown = useMemo(() => {
     const needle = find.trim().toLowerCase();
-    const keep = STATUS_FILTERS.find((f) => f.value === statusFilter)!.keep;
     return (accounts.data ?? []).filter(
       (a) =>
-        keep(a) &&
-        (roleFilter === "ALL" || a.role === roleFilter) &&
+        hasStatus(a, statusFilter) &&
+        (roleFilter.length === 0 || roleFilter.includes(a.role)) &&
         (!needle ||
           a.full_name.toLowerCase().includes(needle) ||
           a.email.includes(needle) ||
@@ -203,37 +230,33 @@ export default function AccountsPage() {
             className={cx(FIELD, "pl-9")}
           />
         </div>
-        <label htmlFor="role-filter" className="sr-only">
-          Role
-        </label>
-        <Select
-          id="role-filter"
-          value={roleFilter}
-          onChange={(e) => setRoleFilter(e.target.value as Role | "ALL")}
-          className="w-[200px]"
-        >
-          <option value="ALL">All roles</option>
-          {ROLES.map((r) => (
-            <option key={r} value={r}>
-              {ROLE_LABEL[r]}
-            </option>
-          ))}
-        </Select>
-        <label htmlFor="status-filter" className="sr-only">
-          Status
-        </label>
-        <Select
-          id="status-filter"
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+        <MultiSelect
+          label="Role"
+          options={ROLES.map((r) => ({
+            value: r,
+            label: ROLE_LABEL[r],
+            count: (accounts.data ?? []).filter((a) => a.role === r && hasStatus(a, statusFilter)).length,
+          }))}
+          selected={roleFilter}
+          onChange={setRoleFilter}
+          summary={roleSummary(roleFilter)}
+          className="w-[270px]"
+        />
+        <MultiSelect
+          label="Status"
+          options={STATUS_ORDER.map((st) => ({
+            value: st,
+            label: STATE_WORDS[st],
+            count: (accounts.data ?? []).filter(
+              (a) => hasStatus(a, [st]) && (roleFilter.length === 0 || roleFilter.includes(a.role)),
+            ).length,
+          }))}
+          selected={statusFilter}
+          onChange={setStatusFilter}
+          summary={statusSummary(statusFilter)}
+          reset={CURRENT}
           className="w-[260px]"
-        >
-          {STATUS_FILTERS.map((f) => (
-            <option key={f.value} value={f.value}>
-              {f.label} ({(accounts.data ?? []).filter(f.keep).length})
-            </option>
-          ))}
-        </Select>
+        />
       </div>
 
       <div className="mt-4">
@@ -451,12 +474,8 @@ const STATE_LOOK: Record<State, { dot: string; text?: string }> = {
 /** Each state as a word beside a dot, never a colour alone (NFR-USA-6). */
 function Status({ account: a }: { account: Account }) {
   const words: Record<State, string> = {
-    active: "Active",
-    pending: "Password change pending",
-    noAuthenticator: "Authenticator not set up",
+    ...STATE_WORDS,
     paused: a.paused_until ? `Paused until ${pakistanTime(new Date(a.paused_until)).slice(0, 5)}` : "Paused",
-    locked: "Locked",
-    deactivated: "Deactivated",
   };
   return (
     <ul className="space-y-1">
