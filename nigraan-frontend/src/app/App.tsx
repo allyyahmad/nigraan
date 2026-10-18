@@ -19,7 +19,6 @@ const loadOperatorConsole = () => import("@/domains/operator/OperatorConsole");
 const loadCommandConsole = () => import("@/domains/command/CommandConsole");
 const OperatorConsole = lazy(loadOperatorConsole);
 const CommandConsole = lazy(loadCommandConsole);
-const AdminHome = lazy(() => import("@/domains/admin/AdminHome"));
 const AccountsPage = lazy(() => import("@/domains/admin/AccountsPage"));
 const CamerasPage = lazy(() => import("@/domains/admin/CamerasPage"));
 const ZonesPage = lazy(() => import("@/domains/admin/ZonesPage"));
@@ -127,7 +126,7 @@ export default function App() {
               <Route path="/command" element={<CommandConsole />} />
             </Route>
             <Route element={<RequireAuth allow={screen("/admin").allow} />}>
-              <Route path="/admin" element={<AdminHome />} />
+              <Route path="/admin" element={<Navigate to="/admin/accounts" replace />} />
               <Route path="/admin/accounts" element={<AccountsPage />} />
               <Route path="/admin/cameras" element={<CamerasPage />} />
               <Route path="/admin/zones" element={<ZonesPage />} />

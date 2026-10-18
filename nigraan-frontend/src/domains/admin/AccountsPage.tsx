@@ -122,6 +122,10 @@ export default function AccountsPage() {
     );
   }, [accounts.data, find, roleFilter, statusFilter]);
 
+  // A role nobody holds is not a count on the tab (FR-M13-16); it is said here.
+  const all = accounts.data;
+  const missingRoles = all ? ROLES.filter((r) => !all.some((a) => a.is_active && a.role === r)) : [];
+
   const run = async (account: Account, action: AccountAction, message: string) => {
     try {
       await act({ id: account.user_id, action }).unwrap();
@@ -164,6 +168,13 @@ export default function AccountsPage() {
           New account
         </Button>
       </header>
+
+      {missingRoles.length > 0 && (
+        <p className="mt-5 flex items-center gap-2 text-body">
+          <span aria-hidden className="size-2 shrink-0 rounded-full bg-sev-high" />
+          No active {missingRoles.map((r) => ROLE_LABEL[r].toLowerCase()).join(", ")} account yet.
+        </p>
+      )}
 
       {notice && (
         <p

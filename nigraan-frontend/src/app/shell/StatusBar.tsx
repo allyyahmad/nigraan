@@ -2,7 +2,8 @@ import { NavLink } from "react-router-dom";
 
 import { ThemeToggle } from "@/app/theme/ThemeToggle";
 import { pakistanTime, useNow } from "@/app/time";
-import { Button, cx } from "@/design-system";
+import { AttentionCount, Button, cx } from "@/design-system";
+import { attentionLabel, useAdminAttention } from "@/domains/admin/attention";
 import { useSignOutMutation } from "@/domains/auth/api";
 import { useIncidentsQuery } from "@/domains/incidents/api";
 import { useRealtimeStatus } from "@/realtime/useRealtime";
@@ -25,6 +26,7 @@ export function StatusBar() {
     { status: ["PENDING_VERIFICATION"], page_size: 1 },
     { skip: !seesIncidents },
   );
+  const attention = useAdminAttention(user?.role === "ADMIN");
   if (!user) return null;
 
   return (
@@ -43,12 +45,18 @@ export function StatusBar() {
               to={s.path}
               className={({ isActive }) =>
                 cx(
-                  "rounded-soft px-2.5 py-1 text-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus",
+                  "flex items-center gap-1.5 rounded-soft px-2.5 py-1 text-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus",
                   isActive ? "bg-raised font-medium text-ink" : "text-ink-muted hover:text-ink",
                 )
               }
             >
               {s.label}
+              {s.path === "/admin" && attention.total > 0 && (
+                <>
+                  <AttentionCount count={attention.total} />
+                  <span className="sr-only">{attentionLabel(attention.total, "thing")}</span>
+                </>
+              )}
             </NavLink>
           ))}
       </nav>
