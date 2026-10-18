@@ -1,9 +1,10 @@
-import { BellOff, TriangleAlert, UserX, WifiOff, type LucideIcon } from "lucide-react";
+import { AlarmClock, BellOff, TriangleAlert, UserCheck, UserX, WifiOff, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cx } from "../cx";
 
-export type BannerKind = "partition" | "unassignable" | "notification-failed" | "high-alert";
+export type BannerKind =
+  "partition" | "unassignable" | "notification-failed" | "high-alert" | "unattended" | "auto-assigned";
 
 const KINDS: Record<
   BannerKind,
@@ -16,6 +17,10 @@ const KINDS: Record<
   "notification-failed": { icon: BellOff, bar: "bg-sev-high", icon_: "text-sev-high", live: "assertive" },
   // FR-M07-03: HIGH is a prominent banner, never a modal. CRITICAL is never a banner.
   "high-alert": { icon: TriangleAlert, bar: "bg-sev-high", icon_: "text-sev-high", live: "assertive" },
+  // FR-M06-04: an alert nobody has looked at in a minute. HIGH's urgency.
+  unattended: { icon: AlarmClock, bar: "bg-sev-high", icon_: "text-sev-high", live: "assertive" },
+  // FR-M06-04a: the system dispatched what nobody did. Information, not alarm.
+  "auto-assigned": { icon: UserCheck, bar: "bg-ink-muted", icon_: "text-ink-muted", live: "polite" },
 };
 
 interface BannerProps {

@@ -59,6 +59,23 @@ function audio(): AudioContext | null {
   return context;
 }
 
+/**
+ * Whether a cue would be heard now. False until the page has had a gesture
+ * since it loaded (a reload of a signed-in console has had none), so the
+ * console can say so and ask for one click (F3; DESIGN_SYSTEM.md §13).
+ */
+export function soundArmed(): boolean {
+  return typeof window !== "undefined" && "AudioContext" in window && context?.state === "running";
+}
+
+/** Arm sound from inside a user gesture's handler; resolves once it runs. */
+export async function armSound(): Promise<boolean> {
+  const ctx = audio();
+  if (!ctx) return false;
+  if (ctx.state !== "running") await ctx.resume().catch(() => undefined);
+  return ctx.state === "running";
+}
+
 type Sources = AudioScheduledSourceNode[];
 
 /** One struck bell note: a sine fundamental with a quieter inharmonic partial. */

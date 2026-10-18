@@ -110,6 +110,9 @@
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    /* A spinner looping every 0.01ms would flicker; one pass leaves it still. */
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -550,6 +550,12 @@ export default function SpecimenPage() {
             <Banner kind="notification-failed" title="Notifications failed for Robbery at Main gate exit">
               Push and SMS both failed after three attempts.
             </Banner>
+            <Banner kind="unattended" title="Unattended for over a minute: Robbery at Main gate exit">
+              Security command has been told as well.
+            </Banner>
+            <Banner kind="auto-assigned" title="Nobody dispatched Fighting at Community hall in 90 seconds">
+              The nearest guard on duty was assigned automatically.
+            </Banner>
           </div>
           <CriticalAlertDialog
             open={criticalOpen}
