@@ -11,6 +11,7 @@ pass by being empty, and is restored afterwards.
 from __future__ import annotations
 
 import os
+from datetime import datetime
 
 import httpx
 import pytest
@@ -104,3 +105,52 @@ async def test_without_the_filters_nothing_changes(session_factory):
         headers = await _token(client)
         r = await client.get("/incidents", params={"page_size": 1}, headers=headers)
     assert r.json()["total"] == await _db_count(session_factory)
+
+
+async def test_the_queue_order_puts_the_highest_priority_first(session_factory):
+    """FR-M07-02: `order=priority` ranks CRITICAL, HIGH, MEDIUM, LOW, newest
+    first within each, over the whole set rather than one page of it."""
+    rank = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}
+    async with httpx.AsyncClient(base_url=E2E_URL, timeout=20) as client:
+        headers = await _token(client)
+        items = (
+            await client.get(
+                "/incidents", params={"order": "priority", "page_size": 100}, headers=headers
+            )
+        ).json()["items"]
+    keys = [
+        (rank[i["priority"]], -datetime.fromisoformat(i["detection_time"]).timestamp())
+        for i in items
+    ]
+    assert keys == sorted(keys)
+    criticals = await _db_count(session_factory, Incident.priority == "CRITICAL")
+    if criticals:
+        assert items[0]["priority"] == "CRITICAL", "a CRITICAL anywhere in the set comes first"
+
+
+async def test_several_statuses_at_once(session_factory):
+    wanted = [IncidentStatus.VERIFIED, IncidentStatus.DISPATCHED, IncidentStatus.ON_SCENE]
+    async with httpx.AsyncClient(base_url=E2E_URL, timeout=20) as client:
+        headers = await _token(client)
+        r = await client.get(
+            "/incidents",
+            params=[("status", s.value) for s in wanted] + [("page_size", "100")],
+            headers=headers,
+        )
+    body = r.json()
+    assert body["total"] == await _db_count(session_factory, Incident.status.in_(wanted))
+    assert {i["status"] for i in body["items"]} <= {s.value for s in wanted}
+
+
+async def test_the_map_counts_every_open_incident_by_camera(session_factory):
+    """FR-M08-01's pins, counted over the whole open set: the totals per status
+    equal the database's, not a page's."""
+    async with httpx.AsyncClient(base_url=E2E_URL, timeout=20) as client:
+        headers = await _token(client)
+        r = await client.get("/incidents/by-camera", headers=headers)
+    assert r.status_code == 200, r.text
+    rows = r.json()
+    for status in ("PENDING_VERIFICATION", "VERIFIED", "DISPATCHED", "ACKNOWLEDGED", "ON_SCENE"):
+        api = sum(row["count"] for row in rows if row["status"] == status)
+        assert api == await _db_count(session_factory, Incident.status == status), status
+    assert not {row["status"] for row in rows} & {"RESOLVED", "DISMISSED"}

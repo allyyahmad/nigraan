@@ -33,6 +33,12 @@ class PositionUpdate(BaseModel):
     lng: float = Field(ge=-180, le=180)
 
 
+class PushToken(BaseModel):
+    """The phone's push address, for FR-M11-01's FCM dispatch. `None` forgets it."""
+
+    token: str | None = Field(default=None, max_length=512)
+
+
 class DutyState(BaseModel):
     """A guard's own view of their shift."""
 
@@ -139,3 +145,9 @@ class GuardIncident(BaseModel):
     detection_time: datetime
     guard_id: uuid.UUID | None = None
     allowed_transitions: list[str] = Field(default_factory=list)
+    # Where to go (F3, scene 5): a guard cannot read `/cameras`, and an
+    # assignment that names no place sends them to ask on the radio.
+    camera_name: str | None = None
+    camera_area: str | None = None
+    lat: float | None = None
+    lng: float | None = None

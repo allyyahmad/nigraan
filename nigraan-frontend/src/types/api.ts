@@ -75,9 +75,8 @@ export interface paths {
          * Sign In
          * @description Sign in to the web console; the tokens go into `HttpOnly` cookies.
          *
-         *     A refresh cookie left over from an earlier session on this browser is
-         *     revoked first, so signing in as somebody else on a shared control-room PC
-         *     does not leave the previous person's session alive behind the new one.
+         *     For an account with a second factor (FR-M01-12) the right password answers
+         *     with the step still to take instead, and the session begins when it is.
          */
         post: operations["sign_in_api_v1_auth_session_post"];
         /**
@@ -89,6 +88,93 @@ export interface paths {
          *     Signing out with no session at all is a no-op rather than an error.
          */
         delete: operations["sign_out_api_v1_auth_session_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/session/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign In Code
+         * @description The second factor (FR-M01-12): an authenticator code or a recovery code.
+         */
+        post: operations["sign_in_code_api_v1_auth_session_code_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/session/enrol": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enrol Start
+         * @description A new authenticator secret for an account that has none (FR-M01-12).
+         *
+         *     Held in Redis, not on the account, until a code from it confirms the phone
+         *     really has it: an enrolment abandoned halfway must not lock the person out.
+         */
+        post: operations["enrol_start_api_v1_auth_session_enrol_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/session/enrol/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enrol Confirm
+         * @description The first code from the new authenticator: enrolment is kept, the
+         *     recovery codes are shown this once, and the session begins.
+         */
+        post: operations["enrol_confirm_api_v1_auth_session_enrol_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/session/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Session Activity
+         * @description The person did something on the page (FR-M01-17): the idle clock starts
+         *     again. The page calls this at most once a minute, and only after a key
+         *     press, click, touch or scroll; requests the page makes on its own never
+         *     count. Answers with the session's limits as they now stand.
+         */
+        post: operations["session_activity_api_v1_auth_session_activity_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -305,6 +391,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/users/{user_id}/totp/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Authenticator
+         * @description Forget a person's authenticator, for a lost or replaced phone (FR-M01-12).
+         *
+         *     They set a new one up at their next sign-in. Ends their sessions, since
+         *     whoever has the phone may have the account. Not for the administrator's
+         *     own: that is the console's (`make reset-totp`), so a stolen session cannot
+         *     strip its owner's second factor.
+         */
+        post: operations["reset_authenticator_api_v1_admin_users__user_id__totp_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users/{user_id}/password": {
         parameters: {
             query?: never;
@@ -326,6 +437,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Audit Logs
+         * @description A page of the log, newest first, with how many rows match in all.
+         */
+        get: operations["list_audit_logs_api_v1_admin_audit_logs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/audit-logs/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Audit Actions
+         * @description Every action name the log holds, for the filter.
+         */
+        get: operations["audit_actions_api_v1_admin_audit_logs_actions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/audit-logs/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Audit Logs
+         * @description The matching rows as CSV, newest first, at most `EXPORT_LIMIT` of them.
+         */
+        get: operations["export_audit_logs_api_v1_admin_audit_logs_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Health */
+        get: operations["admin_health_api_v1_admin_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/incidents": {
         parameters: {
             query?: never;
@@ -338,6 +526,31 @@ export interface paths {
         put?: never;
         /** Create Incident Endpoint */
         post: operations["create_incident_endpoint_api_v1_incidents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents/by-camera": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open By Camera
+         * @description Open incidents per camera and status — the command map's pins (FR-M08-01).
+         *
+         *     Counted here, over every open incident, because a page of the queue is not
+         *     the estate: the map once drew pins from the hundred most urgent, where old
+         *     CRITICALs crowded out a HIGH dispatched a minute ago, and its camera showed
+         *     nothing in progress.
+         */
+        get: operations["open_by_camera_api_v1_incidents_by_camera_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -411,6 +624,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cameras/test-connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test New Connection
+         * @description Test Connection for an address not yet saved: one frame, or why not.
+         */
+        post: operations["test_new_connection_api_v1_cameras_test_connection_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cameras": {
         parameters: {
             query?: never;
@@ -421,7 +654,8 @@ export interface paths {
         /** List Cameras */
         get: operations["list_cameras_api_v1_cameras_get"];
         put?: never;
-        post?: never;
+        /** Create Camera */
+        post: operations["create_camera_api_v1_cameras_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -437,6 +671,62 @@ export interface paths {
         };
         /** Get Camera */
         get: operations["get_camera_api_v1_cameras__camera_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Retire Camera
+         * @description Take a camera out of service. Kept, not deleted: its incidents and
+         *     evidence still name it. `PATCH` with `is_active` brings it back.
+         */
+        delete: operations["retire_camera_api_v1_cameras__camera_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Camera
+         * @description Only the fields sent change. A new address, or a change of stream,
+         *     restarts that camera's pipeline; nothing else does.
+         */
+        patch: operations["update_camera_api_v1_cameras__camera_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/cameras/{camera_id}/test-connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Saved Connection
+         * @description Test Connection for a saved camera, on the stream it ingests, with the
+         *     stored address the administrator never has to see or type again.
+         */
+        post: operations["test_saved_connection_api_v1_cameras__camera_id__test_connection_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cameras/{camera_id}/live/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Camera Live
+         * @description Live video, relayed from the video gateway as HLS (B14, FR-M07-01).
+         *
+         *     Start at `index.m3u8`; the playlists name their own segments relatively,
+         *     so a player that loads this address fetches the rest through here too, on
+         *     the page's own origin and session. The camera's address never leaves the
+         *     server: the gateway pulls it, under a path named by the camera's id.
+         */
+        get: operations["camera_live_api_v1_cameras__camera_id__live__file__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -569,6 +859,87 @@ export interface paths {
          *     configurations and looks like neither.
          */
         get: operations["gatekeeper_funnel_api_v1_analytics_gatekeeper_funnel_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/heatmap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Heatmap
+         * @description Verified incidents per camera position, for the map (FR-M09-01, FR-M08-07).
+         */
+        get: operations["heatmap_api_v1_analytics_heatmap_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/trends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trends
+         * @description When verified incidents happen: by hour, weekday and month, with peaks (FR-M09-02).
+         */
+        get: operations["trends_api_v1_analytics_trends_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/patrol": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Patrol
+         * @description Where and when to walk: the busiest three-hour windows and places, by
+         *     count and how recently, with no risk score (FR-M09-03).
+         */
+        get: operations["patrol_api_v1_analytics_patrol_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/model-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Model Review
+         * @description What the estate records about how the AI is doing (FR-M10-06, -11, -12).
+         */
+        get: operations["model_review_api_v1_analytics_model_review_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -733,6 +1104,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/guards/me/push-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Register Push Token
+         * @description Where FCM reaches this guard's phone — FR-M11-01, the app's half.
+         *
+         *     The guard app sends it after signing in and whenever the platform rotates
+         *     it, and sends `null` on signing out, so a phone handed to the next shift
+         *     does not keep receiving the last guard's dispatches. Sending through FCM
+         *     needs a Firebase service account this deployment does not have yet
+         *     (`notifications/channels.py`); the LAN socket is the primary path either
+         *     way (BDR-009).
+         */
+        put: operations["register_push_token_api_v1_guards_me_push_token_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/guards/on-duty": {
         parameters: {
             query?: never;
@@ -861,7 +1259,8 @@ export interface paths {
         };
         /**
          * Read Ai Config
-         * @description The live configuration, and which fields currently reach the pipeline.
+         * @description The live configuration, which fields currently reach the pipeline, and
+         *     whether the running pipeline has applied it.
          */
         get: operations["read_ai_config_api_v1_admin_ai_config_get"];
         put?: never;
@@ -948,6 +1347,27 @@ export interface paths {
          *     user is shown cannot drift from the questions that actually work.
          */
         get: operations["capabilities_api_v1_assistant_capabilities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Usage
+         * @description How much of FR-M12-08's hourly limit this reader has used, so the panel
+         *     can say so before a question is refused rather than after.
+         */
+        get: operations["usage_api_v1_assistant_usage_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1174,6 +1594,18 @@ export interface components {
             updated_by?: string | null;
             /** Applied Today */
             applied_today?: string[];
+            /**
+             * Pipeline Running
+             * @default false
+             */
+            pipeline_running: boolean;
+            /**
+             * Pipeline Current
+             * @default false
+             */
+            pipeline_current: boolean;
+            /** Pipeline Applied At */
+            pipeline_applied_at?: string | null;
         };
         /**
          * AIConfigUpdate
@@ -1245,6 +1677,8 @@ export interface components {
             paused_until: string | null;
             /** Must Change Password */
             must_change_password: boolean;
+            /** Totp Enabled */
+            totp_enabled: boolean;
             /** Last Login */
             last_login: string | null;
             /**
@@ -1292,6 +1726,40 @@ export interface components {
         AskRequest: {
             /** Question */
             question: string;
+        };
+        /** AuditEntry */
+        AuditEntry: {
+            /**
+             * Log Id
+             * Format: uuid
+             */
+            log_id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Action */
+            action: string;
+            /** Actor Id */
+            actor_id: string | null;
+            /** Actor Name */
+            actor_name: string | null;
+            /** Actor Email */
+            actor_email: string | null;
+            /** Ip Address */
+            ip_address: string | null;
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** AuditPage */
+        AuditPage: {
+            /** Total */
+            total: number;
+            /** Items */
+            items: components["schemas"]["AuditEntry"][];
         };
         /**
          * BackupStatusOut
@@ -1348,6 +1816,44 @@ export interface components {
             /** Scheduled */
             scheduled: boolean;
         };
+        /**
+         * CameraCreate
+         * @description A new camera (B3). The addresses are write-only: encrypted on the way
+         *     in and never returned (FR-M02-05).
+         */
+        CameraCreate: {
+            /** Name */
+            name: string;
+            /** Rtsp Url */
+            rtsp_url: string;
+            /** Rtsp Substream Url */
+            rtsp_substream_url?: string | null;
+            /** Gps Lat */
+            gps_lat: number;
+            /** Gps Lng */
+            gps_lng: number;
+            /** Area */
+            area?: string | null;
+            /**
+             * Prefer Substream
+             * @default false
+             */
+            prefer_substream: boolean;
+        };
+        /**
+         * CameraOpenCount
+         * @description How many incidents in one open status at one camera — the command map's pins.
+         */
+        CameraOpenCount: {
+            /**
+             * Camera Id
+             * Format: uuid
+             */
+            camera_id: string;
+            status: components["schemas"]["IncidentStatus"];
+            /** Count */
+            count: number;
+        };
         /** CameraOut */
         CameraOut: {
             /**
@@ -1370,6 +1876,8 @@ export interface components {
             last_heartbeat: string | null;
             /** Prefer Substream */
             prefer_substream: boolean;
+            /** Has Substream */
+            has_substream: boolean;
             /** Is Active */
             is_active: boolean;
             /**
@@ -1383,6 +1891,36 @@ export interface components {
          * @enum {string}
          */
         CameraStatus: "HEALTHY" | "DEGRADED" | "OFFLINE";
+        /**
+         * CameraUpdate
+         * @description Only the fields sent change. An address sent replaces the stored one; a
+         *     sub-stream address sent empty removes it.
+         */
+        CameraUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Rtsp Url */
+            rtsp_url?: string | null;
+            /** Rtsp Substream Url */
+            rtsp_substream_url?: string | null;
+            /** Gps Lat */
+            gps_lat?: number | null;
+            /** Gps Lng */
+            gps_lng?: number | null;
+            /** Area */
+            area?: string | null;
+            /** Prefer Substream */
+            prefer_substream?: boolean | null;
+            /** Is Active */
+            is_active?: boolean | null;
+        };
+        /** CamerasOut */
+        CamerasOut: {
+            /** Total */
+            total: number;
+            /** Watching */
+            watching: number;
+        };
         /**
          * CandidateOut
          * @description One person who was in frame when the incident was raised.
@@ -1432,6 +1970,27 @@ export interface components {
             capabilities: {
                 [key: string]: unknown;
             }[];
+        };
+        /**
+         * ConnectionResult
+         * @description Test Connection's answer: the picture and its size, or what went wrong.
+         */
+        ConnectionResult: {
+            /** Ok */
+            ok: boolean;
+            /** Message */
+            message: string;
+            /** Width */
+            width?: number | null;
+            /** Height */
+            height?: number | null;
+            /** Snapshot */
+            snapshot?: string | null;
+        };
+        /** ConnectionTest */
+        ConnectionTest: {
+            /** Rtsp Url */
+            rtsp_url: string;
         };
         /**
          * CoverageAnswer
@@ -1516,6 +2075,26 @@ export interface components {
          * @enum {string}
          */
         CrimeClass: "Fighting" | "Assault" | "Robbery" | "Shooting" | "Intrusion" | "UNCLASSIFIED" | "CAMERA_OFFLINE";
+        /** DetectionOut */
+        DetectionOut: {
+            /** Running */
+            running: boolean;
+            /** Checked At */
+            checked_at: string | null;
+        };
+        /** DismissalDay */
+        DismissalDay: {
+            /** Day */
+            day: string;
+            /** Raised */
+            raised: number;
+            /** Dismissed */
+            dismissed: number;
+            /** Rate */
+            rate: number;
+            /** Flagged */
+            flagged: boolean;
+        };
         /**
          * DismissalReason
          * @description Bounded set, per FR-M07-06. Free text is not permitted.
@@ -1583,6 +2162,28 @@ export interface components {
             lat?: number | null;
             /** Lng */
             lng?: number | null;
+        };
+        /**
+         * EnrolmentDone
+         * @description Enrolment confirmed: the session begins, and the recovery codes are
+         *     shown this once.
+         */
+        EnrolmentDone: {
+            session: components["schemas"]["SessionOut"];
+            /** Recovery Codes */
+            recovery_codes: string[];
+        };
+        /**
+         * EnrolmentStart
+         * @description A new authenticator secret, to scan as a QR code or type in.
+         */
+        EnrolmentStart: {
+            /** Secret */
+            secret: string;
+            /** Otpauth Uri */
+            otpauth_uri: string;
+            /** Account */
+            account: string;
         };
         /**
          * EvidenceOut
@@ -1773,6 +2374,14 @@ export interface components {
             guard_id?: string | null;
             /** Allowed Transitions */
             allowed_transitions?: string[];
+            /** Camera Name */
+            camera_name?: string | null;
+            /** Camera Area */
+            camera_area?: string | null;
+            /** Lat */
+            lat?: number | null;
+            /** Lng */
+            lng?: number | null;
         };
         /**
          * GuardOnDuty
@@ -1816,6 +2425,53 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HealthOut */
+        HealthOut: {
+            /** Services */
+            services: components["schemas"]["ServiceOut"][];
+            /** Queue Length */
+            queue_length: number | null;
+            /** Queue Pending */
+            queue_pending: number | null;
+            /** Streams Connected */
+            streams_connected: number | null;
+            /** Streams Total */
+            streams_total: number | null;
+            /** Load 1M */
+            load_1m: number | null;
+            /** Cpu Count */
+            cpu_count: number | null;
+            /** Memory Used Fraction */
+            memory_used_fraction: number | null;
+            /** Disk Total Bytes */
+            disk_total_bytes: number;
+            /** Disk Free Bytes */
+            disk_free_bytes: number;
+        };
+        /** HeatPoint */
+        HeatPoint: {
+            /** Camera Id */
+            camera_id: string;
+            /** Name */
+            name: string;
+            /** Lat */
+            lat: number;
+            /** Lng */
+            lng: number;
+            /** Count */
+            count: number;
+        };
+        /** Heatmap */
+        Heatmap: {
+            /** Days */
+            days: number;
+            /** Crime Class */
+            crime_class: string | null;
+            /** Total */
+            total: number;
+            /** Points */
+            points: components["schemas"]["HeatPoint"][];
         };
         /** IncidentCreate */
         IncidentCreate: {
@@ -2043,6 +2699,8 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+            /** Totp Code */
+            totp_code?: string | null;
         };
         /**
          * MissedDetectionCreate
@@ -2105,6 +2763,20 @@ export interface components {
             items?: components["schemas"]["MissedDetectionOut"][];
             /** Total */
             total: number;
+        };
+        /** ModelReview */
+        ModelReview: {
+            /** Days */
+            days: number;
+            /** Evaluation */
+            evaluation: string;
+            /** Event Rule */
+            event_rule: string;
+            shadow: components["schemas"]["ShadowRate"];
+            /** Zones */
+            zones: components["schemas"]["ZoneRate"][];
+            /** Dismissals */
+            dismissals: components["schemas"]["DismissalDay"][];
         };
         /**
          * NarrationOut
@@ -2234,6 +2906,39 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** Patrol */
+        Patrol: {
+            /** Days */
+            days: number;
+            /** Hours */
+            hours: components["schemas"]["PatrolHour"][];
+            /** Places */
+            places: components["schemas"]["PatrolPlace"][];
+        };
+        /** PatrolHour */
+        PatrolHour: {
+            /** Start Hour */
+            start_hour: number;
+            /** Count */
+            count: number;
+        };
+        /** PatrolPlace */
+        PatrolPlace: {
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "camera" | "zone";
+            /** Count */
+            count: number;
+            /**
+             * Last Seen
+             * Format: date-time
+             */
+            last_seen: string;
+        };
         /**
          * PositionUpdate
          * @description A GPS ping. FR-M08-02 expects one every 30 seconds while on duty.
@@ -2243,6 +2948,14 @@ export interface components {
             lat: number;
             /** Lng */
             lng: number;
+        };
+        /**
+         * PushToken
+         * @description The phone's push address, for FR-M11-01's FCM dispatch. `None` forgets it.
+         */
+        PushToken: {
+            /** Token */
+            token?: string | null;
         };
         /** RefreshRequest */
         RefreshRequest: {
@@ -2265,6 +2978,49 @@ export interface components {
          * @enum {string}
          */
         RejectionReason: "ALREADY_ENGAGED" | "TOO_FAR" | "OFF_DUTY" | "NEEDS_BACKUP" | "OTHER";
+        /** SecondFactorCode */
+        SecondFactorCode: {
+            /** Code */
+            code: string;
+        };
+        /**
+         * SecondFactorStep
+         * @description The password was right, and the account needs its second factor
+         *     (FR-M01-12): `code` to give one, `enrol` to set an authenticator up first.
+         *     A short-lived cookie holds the half-finished sign-in until then; the body
+         *     names the person so the page can greet them.
+         */
+        SecondFactorStep: {
+            /**
+             * Step
+             * @enum {string}
+             */
+            step: "code" | "enrol";
+            /** Full Name */
+            full_name: string;
+        };
+        /** ServiceOut */
+        ServiceOut: {
+            /** Name */
+            name: string;
+            /** State */
+            state: string;
+            /** Detail */
+            detail: string;
+        };
+        /**
+         * SessionActivity
+         * @description `POST /auth/session/activity`: the session's limits after the report.
+         */
+        SessionActivity: {
+            /**
+             * Session Ends At
+             * Format: date-time
+             */
+            session_ends_at: string;
+            /** Idle Expires At */
+            idle_expires_at: string | null;
+        };
         /**
          * SessionOut
          * @description The web session (NFR-SEC-4). The tokens travel in `HttpOnly` cookies and
@@ -2280,10 +3036,46 @@ export interface components {
              * Format: date-time
              */
             access_expires_at: string;
+            /** Session Ends At */
+            session_ends_at?: string | null;
+            /** Idle Expires At */
+            idle_expires_at?: string | null;
+            /** Idle Minutes */
+            idle_minutes?: number | null;
+            /** Recovery Codes Left */
+            recovery_codes_left?: number | null;
+        };
+        /** ShadowRate */
+        ShadowRate: {
+            /** Alerts */
+            alerts: number;
+            /** Camera Hours */
+            camera_hours: number;
+            /** Per Camera Hour */
+            per_camera_hour: number | null;
+            /** Per Camera Shift */
+            per_camera_shift: number | null;
+            /**
+             * Target Per Shift
+             * @default 2
+             */
+            target_per_shift: number;
+        };
+        /** StorageOut */
+        StorageOut: {
+            /** Total Bytes */
+            total_bytes: number;
+            /** Free Bytes */
+            free_bytes: number;
+            /** Export Bytes */
+            export_bytes: number | null;
         };
         /** SystemStatus */
         SystemStatus: {
             uplink: components["schemas"]["UplinkOut"];
+            cameras?: components["schemas"]["CamerasOut"] | null;
+            detection?: components["schemas"]["DetectionOut"] | null;
+            storage?: components["schemas"]["StorageOut"] | null;
         };
         /**
          * TokenPair
@@ -2386,6 +3178,26 @@ export interface components {
             /** Notes */
             notes?: string | null;
         };
+        /** Trends */
+        Trends: {
+            /** Days */
+            days: number;
+            /** Total */
+            total: number;
+            /** By Hour */
+            by_hour: number[];
+            /** By Weekday */
+            by_weekday: number[];
+            /** By Month */
+            by_month: [
+                string,
+                number
+            ][];
+            /** Peak Hour */
+            peak_hour: number | null;
+            /** Peak Weekday */
+            peak_weekday: number | null;
+        };
         /**
          * UnmaskOut
          * @description The unblurred original, behind a shorter-lived URL than the public copy.
@@ -2439,6 +3251,18 @@ export interface components {
             /** Checked At */
             checked_at: string | null;
         };
+        /**
+         * UsageOut
+         * @description FR-M12-08's limit, as the reader stands against it. Reading it costs nothing.
+         */
+        UsageOut: {
+            /** Used */
+            used: number;
+            /** Limit */
+            limit: number;
+            /** Resets In */
+            resets_in?: number | null;
+        };
         /** UserOut */
         UserOut: {
             /**
@@ -2460,6 +3284,8 @@ export interface components {
             last_login: string | null;
             /** Must Change Password */
             must_change_password: boolean;
+            /** Totp Enabled */
+            totp_enabled: boolean;
         };
         /**
          * UserRole
@@ -2528,6 +3354,15 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** ZoneRate */
+        ZoneRate: {
+            /** Zone */
+            zone: string;
+            /** Alerts */
+            alerts: number;
+            /** Per Day */
+            per_day: number;
         };
         /**
          * ZoneSchedule
@@ -2715,7 +3550,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SessionOut"];
+                    "application/json": components["schemas"]["SessionOut"] | components["schemas"]["SecondFactorStep"];
                 };
             };
             /** @description Validation Error */
@@ -2744,6 +3579,112 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    sign_in_code_api_v1_auth_session_code_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecondFactorCode"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enrol_start_api_v1_auth_session_enrol_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrolmentStart"];
+                };
+            };
+        };
+    };
+    enrol_confirm_api_v1_auth_session_enrol_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecondFactorCode"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrolmentDone"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    session_activity_api_v1_auth_session_activity_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionActivity"];
+                };
             };
         };
     };
@@ -3052,6 +3993,37 @@ export interface operations {
             };
         };
     };
+    reset_authenticator_api_v1_admin_users__user_id__totp_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     set_password_api_v1_admin_users__user_id__password_post: {
         parameters: {
             query?: never;
@@ -3087,12 +4059,123 @@ export interface operations {
             };
         };
     };
+    list_audit_logs_api_v1_admin_audit_logs_get: {
+        parameters: {
+            query?: {
+                since?: string | null;
+                until?: string | null;
+                action?: string | null;
+                actor?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    audit_actions_api_v1_admin_audit_logs_actions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+        };
+    };
+    export_audit_logs_api_v1_admin_audit_logs_export_get: {
+        parameters: {
+            query?: {
+                since?: string | null;
+                until?: string | null;
+                action?: string | null;
+                actor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The matching rows as CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_health_api_v1_admin_health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthOut"];
+                };
+            };
+        };
+    };
     list_incidents_api_v1_incidents_get: {
         parameters: {
             query?: {
                 page?: number;
                 page_size?: number;
-                status?: components["schemas"]["IncidentStatus"] | null;
+                /** @description One or more statuses, repeated: `status=VERIFIED&status=DISPATCHED`. */
+                status?: components["schemas"]["IncidentStatus"][] | null;
                 priority?: components["schemas"]["IncidentPriority"] | null;
                 camera_id?: string | null;
                 /** @description Only incidents whose notifications all failed (FR-M06-11). */
@@ -3101,6 +4184,10 @@ export interface operations {
                 unassignable?: boolean | null;
                 /** @description Leave out resolved and dismissed incidents, for the persistent banners. */
                 open?: boolean;
+                /** @description Search every incident by id (from its start), camera name or area, or class (B7). */
+                q?: string | null;
+                /** @description `priority`: the operator's queue order (FR-M07-02), CRITICAL first, newest first within a priority. `recent`: newest first. */
+                order?: "recent" | "priority";
             };
             header?: never;
             path?: never;
@@ -3157,6 +4244,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_by_camera_api_v1_incidents_by_camera_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CameraOpenCount"][];
                 };
             };
         };
@@ -3258,6 +4365,39 @@ export interface operations {
             };
         };
     };
+    test_new_connection_api_v1_cameras_test_connection_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionTest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_cameras_api_v1_cameras_get: {
         parameters: {
             query?: {
@@ -3276,6 +4416,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CameraOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_camera_api_v1_cameras_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CameraCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CameraOut"];
                 };
             };
             /** @description Validation Error */
@@ -3308,6 +4481,133 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CameraOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retire_camera_api_v1_cameras__camera_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                camera_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CameraOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_camera_api_v1_cameras__camera_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                camera_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CameraUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CameraOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_saved_connection_api_v1_cameras__camera_id__test_connection_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                camera_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    camera_live_api_v1_cameras__camera_id__live__file__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                camera_id: string;
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description An HLS playlist or segment for the camera's live video */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -3586,6 +4886,135 @@ export interface operations {
             };
         };
     };
+    heatmap_api_v1_analytics_heatmap_get: {
+        parameters: {
+            query?: {
+                /** @description The window, in days; the page offers 7, 30 and 90 (FR-M09-01) */
+                days?: number;
+                crime_class?: components["schemas"]["CrimeClass"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Heatmap"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trends_api_v1_analytics_trends_get: {
+        parameters: {
+            query?: {
+                /** @description The window, in days; the page offers 7, 30 and 90 (FR-M09-01) */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trends"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patrol_api_v1_analytics_patrol_get: {
+        parameters: {
+            query?: {
+                /** @description The window, in days; the page offers 7, 30 and 90 (FR-M09-01) */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Patrol"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    model_review_api_v1_analytics_model_review_get: {
+        parameters: {
+            query?: {
+                /** @description The window, in days; the page offers 7, 30 and 90 (FR-M09-01) */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelReview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_evidence_api_v1_incidents__incident_id__evidence_get: {
         parameters: {
             query?: never;
@@ -3823,6 +5252,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["DutyState"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_push_token_api_v1_guards_me_push_token_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushToken"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -4080,6 +5540,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CapabilitiesOut"];
+                };
+            };
+        };
+    };
+    usage_api_v1_assistant_usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageOut"];
                 };
             };
         };

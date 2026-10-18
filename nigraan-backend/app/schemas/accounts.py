@@ -30,6 +30,9 @@ class AccountOut(BaseModel):
     #: The automatic pause after repeated wrong passwords (FR-M01-04), if one is running.
     paused_until: datetime | None
     must_change_password: bool
+    #: An authenticator is set up (FR-M01-12); administrators and security
+    #: command without one enrol at their next sign-in.
+    totp_enabled: bool
     last_login: datetime | None
     created_at: datetime
 
@@ -48,6 +51,7 @@ class AccountOut(BaseModel):
             if user.locked_until and user.locked_until > now
             else None,
             must_change_password=user.must_change_password,
+            totp_enabled=user.totp_enabled,
             last_login=user.last_login,
             created_at=user.created_at,
         )

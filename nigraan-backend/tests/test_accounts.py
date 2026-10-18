@@ -24,6 +24,7 @@ import socketio
 
 from app.auth.cookies import CSRF_COOKIE, CSRF_HEADER
 from app.core.config import settings
+from tests import signin
 
 E2E_URL = os.environ.get("NIGRAAN_E2E_URL", "http://api:8000/api/v1")
 SOCKET_URL = E2E_URL.replace("/api/v1", "")
@@ -88,9 +89,8 @@ async def _bearer(client: httpx.AsyncClient, email: str, password: str) -> httpx
 
 
 async def _admin(client: httpx.AsyncClient) -> dict[str, str]:
-    r = await _bearer(client, "admin@nigraan.example", PASSWORD)
-    assert r.status_code == 200, r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+    tokens = await signin.alogin(client, "admin")
+    return {"Authorization": f"Bearer {tokens['access_token']}"}
 
 
 async def _create(client, admin, role: str = "OPERATOR", **extra) -> tuple[dict, str]:

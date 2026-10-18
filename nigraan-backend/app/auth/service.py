@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
-from jose import jwt
+from jose import JWTError, jwt
 
 from app.auth.keys import private_key_pem, public_key_pem
 from app.core.config import settings
@@ -71,7 +71,9 @@ def verify_password(plain: str, hashed: str) -> bool:
 # --------------------------------------------------------------------------- #
 
 
-def create_access_token(user_id: uuid.UUID, role: str, *, not_before: int | None = None) -> str:
+def create_access_token(
+    user_id: uuid.UUID, role: str, *, not_before: int | None = None, sid: str | None = None
+) -> str:
     """Create a short-lived RS256 JWT containing sub and role.
 
     Signed with the private key, which only this service holds (D14, M01-R1).
@@ -81,6 +83,9 @@ def create_access_token(user_id: uuid.UUID, role: str, *, not_before: int | None
     otherwise carry an `iat` inside the revoked second and be refused at once,
     since the epoch is rounded up (`revocation.mark_revoked`). Its `iat` becomes
     that epoch, never more than a second ahead.
+
+    `sid` names the session the token belongs to (`app/auth/sessions.py`), so
+    every request can be held to that session's limits (FR-M01-16/17).
     """
     issued = datetime.now(timezone.utc)
     if not_before is not None:
@@ -91,6 +96,8 @@ def create_access_token(user_id: uuid.UUID, role: str, *, not_before: int | None
         "iat": issued,
         "exp": issued + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
     }
+    if sid is not None:
+        payload["sid"] = sid
     return jwt.encode(payload, private_key_pem(), algorithm=settings.JWT_ALGORITHM)
 
 
@@ -107,11 +114,43 @@ def verify_access_token(token: str) -> dict:
     HS256 using the *public* key as the HMAC secret, and a permissive verifier
     accepts it.
     """
-    return jwt.decode(
+    payload = jwt.decode(
         token,
         public_key_pem(),
         algorithms=[settings.JWT_ALGORITHM],
     )
+    # A half-finished sign-in's token is signed with the same key; it must never
+    # pass for an access token (FR-M01-12).
+    if payload.get("typ") is not None:
+        raise JWTError("not an access token")
+    return payload
+
+
+# --------------------------------------------------------------------------- #
+# The half-finished sign-in — FR-M01-12                                        #
+# --------------------------------------------------------------------------- #
+
+
+def create_pending_token(user_id: uuid.UUID, step: str) -> str:
+    """Proof that the password was right, for the few minutes until the second
+    factor is given. `typ` keeps it from ever passing for an access token."""
+    now = datetime.now(timezone.utc)
+    payload = {
+        "sub": str(user_id),
+        "typ": "pending",
+        "step": step,
+        "iat": now,
+        "exp": now + timedelta(minutes=settings.SIGN_IN_PENDING_MINUTES),
+    }
+    return jwt.encode(payload, private_key_pem(), algorithm=settings.JWT_ALGORITHM)
+
+
+def verify_pending_token(token: str) -> tuple[uuid.UUID, str]:
+    """The user and step a pending token names; raises `JWTError` otherwise."""
+    payload = jwt.decode(token, public_key_pem(), algorithms=[settings.JWT_ALGORITHM])
+    if payload.get("typ") != "pending":
+        raise JWTError("not a pending sign-in")
+    return uuid.UUID(payload["sub"]), str(payload["step"])
 
 
 # --------------------------------------------------------------------------- #
@@ -124,20 +163,33 @@ def generate_refresh_token() -> str:
     return secrets.token_hex(32)
 
 
-async def store_refresh_token(redis_client, user_id: uuid.UUID, token: str) -> None:
+async def store_refresh_token(
+    redis_client, user_id: uuid.UUID, token: str, sid: str | None = None
+) -> None:
     """Persist refresh_token → user_id in Redis with 7-day TTL.
 
     Also records the reverse mapping. Revoking a *user* (FR-M01-13) needs to
     find that user's tokens, and the forward key alone would require scanning
     every refresh key in Redis to do it.
+
+    `sid` is the session the token continues (FR-M01-16): kept beside it, and
+    handed on to its successor at each rotation.
     """
     key = f"refresh:{token}"
     ttl_seconds = settings.REFRESH_TOKEN_EXPIRE_DAYS * 86_400
     await redis_client.setex(key, ttl_seconds, str(user_id))
+    if sid is not None:
+        await redis_client.setex(f"refresh_sid:{token}", ttl_seconds, sid)
 
     from app.auth.revocation import index_refresh_token
 
     await index_refresh_token(redis_client, user_id, token)
+
+
+async def refresh_session_id(redis_client, token: str) -> str | None:
+    """The session a refresh token continues; None for one issued before sessions."""
+    raw = await redis_client.get(f"refresh_sid:{token}")
+    return None if raw is None else (raw.decode() if isinstance(raw, bytes) else raw)
 
 
 async def validate_refresh_token(redis_client, token: str) -> uuid.UUID | None:
@@ -227,7 +279,9 @@ async def claim_refresh_token(redis_client, token: str) -> uuid.UUID | Supersede
     )
 
 
-async def rotate_refresh_token(redis_client, user_id: uuid.UUID, old_token: str) -> str:
+async def rotate_refresh_token(
+    redis_client, user_id: uuid.UUID, old_token: str, sid: str | None = None
+) -> str:
     """Record `old_token` as superseded and issue its successor.
 
     The record is FR-M01-07's blacklist entry. It keeps the owner and the moment
@@ -242,5 +296,5 @@ async def rotate_refresh_token(redis_client, user_id: uuid.UUID, old_token: str)
     await redis_client.setex(
         _superseded_key(old_token), ttl, f"{user_id}|{time.time()}|{new_token}"
     )
-    await store_refresh_token(redis_client, user_id, new_token)
+    await store_refresh_token(redis_client, user_id, new_token, sid)
     return new_token

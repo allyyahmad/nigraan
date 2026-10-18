@@ -30,7 +30,7 @@ COMPOSE := docker compose
 .DEFAULT_GOAL := help
 
 .PHONY: help lock openapi openapi-schema demo up down stop restart ps logs migrate downgrade revision \
-        keys seed reseed unlock locked reset-password test test-changed lint shell psql redis ping urls clean nuke
+        keys seed reseed unlock locked reset-password reset-totp empty-estate test test-changed lint shell psql redis ping urls clean nuke
 
 # ── Everyday ──────────────────────────────────────────────────────────────────
 
@@ -50,12 +50,14 @@ help:
 	@echo keys      generate the JWT signing keypair if absent
 	@echo seed      load demo data - no-op if the database already has any
 	@echo reseed    wipe the seeded data and load it again
+	@echo empty-estate  wipe everything but the administrator - the F2 demo's start
 	@echo downgrade alembic downgrade by one revision
 	@echo revision  autogenerate a migration - make revision M=describe_it
 	@echo psql      open a psql prompt
 	@echo unlock    clear a lockout without logging in - make unlock EMAIL=a@b.c
 	@echo locked    list accounts currently locked or delayed
 	@echo reset-password  a temporary password without logging in - make reset-password EMAIL=a@b.c
+	@echo reset-totp  forget an account's authenticator - make reset-totp EMAIL=a@b.c
 	@echo ------------------------------------------------------------------
 	@echo CHECKS
 	@echo test      pytest inside the api container
@@ -181,6 +183,11 @@ seed:
 reseed:
 	$(COMPOSE) run --rm api python -m app.seed --reset
 
+# B16: the F2 demo's start, one administrator and nothing configured. Wipes
+# everything, as reseed does; `make reseed` brings the full demo data back.
+empty-estate:
+	$(COMPOSE) run --rm api python -m app.seed --empty
+
 # FR-M01-05: recovery must not depend on the thing that is broken. If the
 # control room is locked out the administrator is too, so the unlock path is
 # a console command whose authorisation is shell access to the edge server.
@@ -195,6 +202,11 @@ locked:
 # here, by whoever holds the server.
 reset-password:
 	$(COMPOSE) run --rm api python -m app.reset_password $(EMAIL)
+
+# FR-M01-12: a lost phone. The accounts screen resets anyone's authenticator
+# but the administrator's own; this resets any, from the server.
+reset-totp:
+	$(COMPOSE) run --rm api python -m app.reset_totp $(EMAIL)
 
 psql:
 	$(COMPOSE) exec postgres psql -U nigraan -d nigraan

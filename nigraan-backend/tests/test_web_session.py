@@ -215,7 +215,17 @@ async def client():
 async def test_signing_in_sets_the_cookies_and_returns_no_token(client):
     body, jar = await _sign_in(client)
     assert set(jar) == {ACCESS_COOKIE, REFRESH_COOKIE, CSRF_COOKIE}
-    assert set(body) == {"user", "csrf_token", "access_expires_at"}
+    assert set(body) == {
+        "user",
+        "csrf_token",
+        "access_expires_at",
+        # The session's limits (FR-M01-16/17) and, after a recovery code, how
+        # many remain (FR-M01-12); never a token.
+        "session_ends_at",
+        "idle_expires_at",
+        "idle_minutes",
+        "recovery_codes_left",
+    }
     assert body["user"]["role"] == "OPERATOR"
     assert body["csrf_token"] == jar[CSRF_COOKIE]
     assert jar[ACCESS_COOKIE] not in str(body) and jar[REFRESH_COOKIE] not in str(body)

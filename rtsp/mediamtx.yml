@@ -42,6 +42,27 @@ rtmp: no
 api: yes
 apiAddress: :9997
 
+# Who may do what. Reading and publishing stay open, as before; the control
+# API is for the Nigraan API alone (B14), which registers each camera as a path
+# named by its id whose source is the camera's own address, so the browser's
+# live video never carries a credential. Allowed from the compose network,
+# where only Nigraan's services run; a deployment gives the API a user and
+# password here instead.
+authMethod: internal
+authInternalUsers:
+  - user: any
+    pass:
+    ips: []
+    permissions:
+      - action: publish
+      - action: read
+      - action: playback
+  - user: any
+    pass:
+    ips: ["127.0.0.1", "::1", "172.16.0.0/12"]
+    permissions:
+      - action: api
+
 pathDefaults:
   # `runOnDemand`, not `runOnInit`: ffmpeg starts when a client actually reads
   # the path and stops ten seconds after the last one leaves. Seven idle x264

@@ -250,6 +250,28 @@ async def reactivate_account(
     return AccountOut.of(user, _now())
 
 
+@router.post("/{user_id}/totp/reset", response_model=AccountOut)
+async def reset_authenticator(
+    user_id: uuid.UUID, request: Request, admin: Admin, db: Db, redis=Depends(get_redis)
+) -> AccountOut:
+    """Forget a person's authenticator, for a lost or replaced phone (FR-M01-12).
+
+    They set a new one up at their next sign-in. Ends their sessions, since
+    whoever has the phone may have the account. Not for the administrator's
+    own: that is the console's (`make reset-totp`), so a stolen session cannot
+    strip its owner's second factor.
+    """
+    user = await _account(db, user_id)
+    _not_yourself(user, admin, "reset the authenticator of")
+    user.totp_secret_encrypted = None
+    user.totp_enabled_at = None
+    user.totp_recovery_hashes = []
+    await _end_sessions(db, redis, request, admin, user, "authenticator_reset")
+    await _record(db, request, admin, "TOTP_RESET_BY_ADMIN", user)
+    await db.commit()
+    return AccountOut.of(user, _now())
+
+
 @router.post("/{user_id}/password", response_model=AccountOut)
 async def set_password(
     user_id: uuid.UUID,

@@ -203,7 +203,7 @@ async def escalate_undispatched(db: AsyncSession, incident: Incident) -> uuid.UU
 # ── The sweeps ────────────────────────────────────────────────────────────────
 
 
-async def sweep_unattended(db: AsyncSession, emitter=None) -> list[Incident]:
+async def sweep_unattended(db: AsyncSession, emitter=None, redis=None) -> list[Incident]:
     """Escalate everything past the 60-second deadline. Returns what it touched."""
     due = await find_unattended(db)
     for incident in due:
@@ -216,14 +216,28 @@ async def sweep_unattended(db: AsyncSession, emitter=None) -> list[Incident]:
     return due
 
 
-async def sweep_undispatched(db: AsyncSession, emitter=None) -> list[Incident]:
-    """Escalate everything past the 90-second deadline. Returns what it touched."""
+async def sweep_undispatched(db: AsyncSession, emitter=None, redis=None) -> list[Incident]:
+    """Escalate everything past the 90-second deadline. Returns what it touched.
+
+    **An auto-assigned guard is told, as a dispatched one is.** The sweep moved
+    the incident to `DISPATCHED` and told the control room, and for three
+    phases nothing told the guard: no notification was queued and their room
+    heard no status change, so FR-M06-04a's assignment reached nobody until
+    their app happened to refresh (found in F4).
+    """
+    from app.notifications.service import notify_dispatched
+
     due = await find_undispatched(db)
     for incident in due:
         await escalate_undispatched(db, incident)
     await db.commit()
 
-    if emitter is not None:
-        for incident in due:
+    for incident in due:
+        if emitter is not None:
             await emitter.incident_escalated(incident)
+        if incident.status is IncidentStatus.DISPATCHED:
+            if emitter is not None:
+                await emitter.incident_status_changed(incident)
+            if redis is not None:
+                await notify_dispatched(db, redis, incident)
     return due

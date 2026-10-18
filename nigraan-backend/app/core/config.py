@@ -11,7 +11,14 @@ class Settings(BaseSettings):
     # applies to it; the Socket.IO handshake still checks `Origin` against
     # this list, and that check is half of the defence against cross-site
     # WebSocket hijacking now that the handshake carries a cookie.
-    ALLOWED_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:5198"]
+    # The console's dev server and its test server, and the guard app's browser
+    # build (Expo web, 8081) that its journeys run on. The phone app itself
+    # sends no Origin and is not subject to CORS.
+    ALLOWED_ORIGINS: list[str] = [
+        "http://localhost:5173",
+        "http://localhost:5198",
+        "http://localhost:8081",
+    ]
 
     DATABASE_URL: str = "postgresql+asyncpg://nigraan:nigraan@localhost:5432/nigraan"
     REDIS_URL: str = "redis://localhost:6379/0"
@@ -51,6 +58,22 @@ class Settings(BaseSettings):
     # at once, and the slower one lost); after it, somebody is replaying a token
     # the owner has already used, and every session for that user is revoked.
     REFRESH_REUSE_GRACE_SECONDS: int = 20
+
+    # ── Session limits (FR-M01-16, FR-M01-17; app/auth/sessions.py) ──────────
+    # A session ends this long after the password sign-in that began it, however
+    # active, so a page left open cannot renew itself past a shift.
+    SESSION_MAX_HOURS: int = 12
+    # A desk role's web session (administrator, command, manager) ends after
+    # this long without the person touching the page; operators are exempt.
+    SESSION_IDLE_MINUTES: int = 15
+
+    # ── Second factor (FR-M01-12; app/auth/totp.py) ──────────────────────────
+    # Between the password and the code: how long the half-signed-in state
+    # lasts, and how many wrong codes an account may give inside the window
+    # before codes are refused until it passes.
+    SIGN_IN_PENDING_MINUTES: int = 5
+    TOTP_MAX_FAILURES: int = 5
+    TOTP_FAILURE_WINDOW_MINUTES: int = 10
 
     # Bcrypt cost factor (NFR-SEC-1: cost >= 12)
     BCRYPT_ROUNDS: int = 12
@@ -372,6 +395,12 @@ class Settings(BaseSettings):
     BACKUP_TIMEOUT_SECONDS: int = 900
 
     MINIO_ENDPOINT: str = "localhost:9000"
+
+    # ── The video gateway (B14, `app/cameras/live.py`) ───────────────────────
+    # MediaMTX: its control API, where each camera is registered as a path,
+    # and its HLS server, whose files the API relays to the browser.
+    VIDEO_GATEWAY_API: str = "http://rtsp:9997"
+    VIDEO_GATEWAY_HLS: str = "http://rtsp:8888"
     # **The address a pre-signed URL is signed for, which is not the address the
     # API talks to.** Inside compose the API reaches MinIO at `minio:9000`, and
     # a URL signed for that host resolves nowhere in an operator's browser —

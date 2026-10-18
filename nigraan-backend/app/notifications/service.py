@@ -16,14 +16,17 @@ verified is how a workforce learns to ignore its phone.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from typing import Any
 
 import redis.asyncio as aioredis
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import correlation_scope
+from app.models.camera import Camera
 from app.models.incident import Incident
 from app.models.notification import NotificationChannel
 from app.notifications import outbox
@@ -72,6 +75,7 @@ async def fan_out(
     trigger: str,
     recipients: list[str],
     channels: tuple[NotificationChannel, ...],
+    extra: dict[str, Any] | None = None,
 ) -> int:
     """Queue one notification per recipient per channel. Returns how many.
 
@@ -89,7 +93,12 @@ async def fan_out(
     guard in eighty milliseconds.
     """
     with correlation_scope(incident.correlation_id):
-        payload = payload_for(incident, trigger)
+        # The camera's name travels with the message: a guard cannot read
+        # `/cameras`, and a push that says "camera 3f2a…" sends nobody anywhere.
+        camera_name = (
+            await db.execute(select(Camera.name).where(Camera.camera_id == incident.camera_id))
+        ).scalar_one_or_none()
+        payload = payload_for(incident, trigger) | {"camera_name": camera_name} | (extra or {})
         queued = 0
         for recipient in recipients:
             for channel in channels:
@@ -112,7 +121,27 @@ async def fan_out(
                 queued,
                 trigger,
             )
+            await drain_soon()
         return queued
+
+
+async def drain_soon() -> None:
+    """Ask the worker to send what was just queued, now.
+
+    **FR-M06-12 gives a dispatch ten seconds to reach the guard**, and the
+    drain on Beat runs every thirty: a dispatch queued just after a pass waited
+    up to half a minute (27 s measured in F3's guard-app journey). So a fan-out
+    starts a drain at once, and the thirty-second sweep stays what FR-M06-10
+    needs it for, the replay of anything still owed. Queuing the task is a
+    Redis publish; a broker that refuses it costs this request nothing, and the
+    sweep sends the notification on its next pass.
+    """
+    from app.tasks.celery_app import celery_app
+
+    try:
+        await asyncio.to_thread(celery_app.send_task, "nigraan.drain_notifications")
+    except Exception:
+        log.warning("could not start an immediate notification drain; the sweep will send it")
 
 
 async def notify_verified(db: AsyncSession, redis: aioredis.Redis, incident: Incident) -> int:
@@ -153,6 +182,45 @@ async def notify_dispatched(db: AsyncSession, redis: aioredis.Redis, incident: I
         trigger="DISPATCHED",
         recipients=[str(incident.guard_id)],
         channels=DISPATCH_CHANNELS,
+    )
+
+
+async def notify_panic(
+    db: AsyncSession,
+    redis: aioredis.Redis,
+    incident: Incident,
+    presser_id: uuid.UUID,
+    presser_name: str,
+) -> int:
+    """FR-M11-07a: a guard's panic reaches **every** other guard on duty.
+
+    On the LAN socket first, exactly as a dispatch does (BDR-009), so a panic
+    during an internet partition still reaches every colleague on site. Until
+    this, a panic went to the nearest other guard as a dispatch and to nobody
+    else. The guard being dispatched to it is left out here: their dispatch
+    already says where to go.
+    """
+    from app.models.user import DutyStatus, User, UserRole
+
+    rows = await db.execute(
+        select(User.user_id).where(
+            User.role == UserRole.FIELD_GUARD,
+            User.duty_status != DutyStatus.OFF_DUTY,
+            User.is_active.is_(True),
+            User.user_id != presser_id,
+        )
+    )
+    recipients = [str(u) for u in rows.scalars() if u != incident.guard_id]
+    if not recipients:
+        return 0
+    return await fan_out(
+        db,
+        redis,
+        incident,
+        trigger="PANIC",
+        recipients=recipients,
+        channels=DISPATCH_CHANNELS,
+        extra={"raised_by": presser_name},
     )
 
 

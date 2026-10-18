@@ -150,8 +150,20 @@ async def authenticate(auth: Any, db: AsyncSession) -> SocketIdentity:
     from app.auth.revocation import is_token_revoked
     from app.utils.redis_client import get_redis
 
-    if await is_token_revoked(await get_redis(), payload):
+    redis = await get_redis()
+    if await is_token_revoked(redis, payload):
         raise HandshakeRejected("session has been revoked")
+
+    # FR-M01-16/17, as `deps.py` holds every request to it: the session behind
+    # the token must be live, so the re-authorisation sweep (FR-M01-14) closes a
+    # socket whose session reached its limit.
+    from app.auth import sessions
+
+    sid = payload.get("sid")
+    if sid is not None:
+        session = await sessions.load(redis, sid)
+        if session is None or session.ended():
+            raise HandshakeRejected("session ended")
 
     user = (await db.execute(select(User).where(User.user_id == user_id))).scalar_one_or_none()
     if user is None:

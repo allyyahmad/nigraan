@@ -179,7 +179,7 @@ async def test_a_camera_loss_consults_the_zones_in_its_own_frame(session_factory
         # This was `select(Camera.camera_id).limit(2)` — no ORDER BY, and an
         # assumption that the second camera covered nothing. Postgres does not
         # promise row order, and the pipeline rewrites camera rows with every
-        # heartbeat, so on 2026-10-15 the second row became `Main gate — entry`,
+        # heartbeat, so on 2026-10-15 the second row became `Main gate entry`,
         # which carries the seeded guard-post zone armed 00:00-23:59. The
         # resolver correctly said "armed" and the test failed on its own
         # premise. The cameras are now chosen for the property the test needs.
@@ -291,7 +291,7 @@ async def test_the_offline_event_no_longer_carries_a_guessed_zone():
         rtsp_url_encrypted="x",
         gps_lat=0.0,
         gps_lng=0.0,
-        area="Perimeter — north wall",
+        area="North wall perimeter",
         status=CameraStatus.OFFLINE,
     )
     assert not hasattr(camera, "zone_id"), (

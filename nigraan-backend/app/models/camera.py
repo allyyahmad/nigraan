@@ -62,7 +62,17 @@ class Camera(Base):
     # (FR-M02-03). This is why zone polygons are stored normalised rather than
     # in pixels — the two streams do not share a resolution.
     prefer_substream: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # The sub-stream's own address (migration 023), encrypted like the main one.
+    # Cameras serve their low-resolution profile at a separate path, so the
+    # preference above had nothing to switch to until this existed; with it set
+    # and preferred, the pipeline ingests the sub-stream (FR-M02-03).
+    rtsp_substream_url_encrypted: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    @property
+    def has_substream(self) -> bool:
+        return self.rtsp_substream_url_encrypted is not None
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),

@@ -41,7 +41,7 @@ from app.models.incident import (
 )
 from app.models.panic import PanicAlert, PanicSource
 from app.models.user import User, UserRole
-from app.notifications.service import notify_dispatched
+from app.notifications.service import notify_dispatched, notify_panic
 from app.schemas.guard import GuardIncident, PanicOut, PanicRequest
 from app.utils.redis_client import get_redis
 
@@ -79,8 +79,20 @@ async def my_incidents(
         .scalars()
         .all()
     )
+    camera_ids = {incident.camera_id for incident in rows}
+    cameras = (
+        {
+            c.camera_id: c
+            for c in (
+                await db.execute(select(Camera).where(Camera.camera_id.in_(camera_ids)))
+            ).scalars()
+        }
+        if camera_ids
+        else {}
+    )
     out: list[GuardIncident] = []
     for incident in rows:
+        camera = cameras.get(incident.camera_id)
         item = GuardIncident.model_validate(
             {
                 "incident_id": incident.incident_id,
@@ -95,6 +107,10 @@ async def my_incidents(
                 "allowed_transitions": [
                     s.value for s in transitions_for(incident.status, UserRole.FIELD_GUARD)
                 ],
+                "camera_name": camera.name if camera else None,
+                "camera_area": camera.area if camera else None,
+                "lat": camera.gps_lat if camera else None,
+                "lng": camera.gps_lng if camera else None,
             }
         )
         out.append(item)
@@ -235,6 +251,10 @@ async def panic(
         await RealtimeEmitter().incident_created(incident)
         if incident.guard_id is not None:
             await notify_dispatched(db, redis, incident)
+        # Every other guard on duty, not only the one sent (FR-M11-07a). The
+        # guard may not read the other guards' rows, so this runs as the system.
+        async with system_scope(db):
+            await notify_panic(db, redis, incident, user.user_id, user.full_name)
     except Exception:
         log.exception("panic incident %s raised but not announced", incident.incident_id)
 

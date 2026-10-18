@@ -2,6 +2,7 @@
 
     python -m app.seed              # seed if empty, otherwise do nothing
     python -m app.seed --reset      # wipe seeded data and reseed
+    python -m app.seed --empty      # wipe, and leave only the administrator (B16)
 
 **Idempotent on purpose.** `make demo` runs this every time, and a demo that
 breaks the second time it is run is worse than no demo. Re-running without
@@ -58,6 +59,16 @@ NS = uuid.UUID("6f9619ff-8b86-d011-b42d-00c04fc964ff")
 
 DEV_PASSWORD = "nigraan-dev-1234"  # noqa: S105 — development seed, printed on completion
 
+# FR-M01-12: administrators and security command give an authenticator code at
+# sign-in. The two development accounts share this **published** secret, so a
+# developer adds it to an authenticator app once and the browser and API tests
+# compute the same codes (`tests/signin.py`, `nigraan-frontend/e2e/fixtures.ts`).
+# Like the password above it is never valid anywhere real; an account made on
+# the accounts screen sets up its own at its first sign-in.
+DEV_TOTP_SECRET = "NIGRAANDEVSEEDTOTPKEY234567ABCDE"  # noqa: S105 — published on purpose
+#: The accounts enrolled with it.
+DEV_TOTP_ACCOUNTS = ("admin", "command")
+
 NOW = datetime.now(timezone.utc)
 
 ALL_DAYS = [0, 1, 2, 3, 4, 5, 6]
@@ -93,9 +104,9 @@ def ago(**kw) -> datetime:
 # the second pass this seed used to need is gone.
 ZONES = [
     # key                name                            camera    polygon                                                         schedule             priority                   guard
-    ("perimeter-north",  "Perimeter — north wall",       "cam-03", [[.05, .55], [.95, .50], [.95, .95], [.05, .95]],               ("22:00", "06:00"),  IncidentPriority.HIGH,     False),
-    ("main-gate-post",   "Guard post — main gate",       "cam-01", [[.30, .40], [.70, .40], [.70, .85], [.30, .85]],               ("00:00", "23:59"),  IncidentPriority.LOW,      True),
-    ("park-after-hours", "Children's park — after hours","cam-05", [[.20, .30], [.80, .35], [.75, .90], [.15, .85]],               ("23:00", "05:00"),  IncidentPriority.MEDIUM,   False),
+    ("perimeter-north",  "North wall perimeter",       "cam-03", [[.05, .55], [.95, .50], [.95, .95], [.05, .95]],               ("22:00", "06:00"),  IncidentPriority.HIGH,     False),
+    ("main-gate-post",   "Main gate guard post",       "cam-01", [[.30, .40], [.70, .40], [.70, .85], [.30, .85]],               ("00:00", "23:59"),  IncidentPriority.LOW,      True),
+    ("park-after-hours", "Children's park after hours","cam-05", [[.20, .30], [.80, .35], [.75, .90], [.15, .85]],               ("23:00", "05:00"),  IncidentPriority.MEDIUM,   False),
 ]
 
 # ── Cameras ───────────────────────────────────────────────────────────────────
@@ -113,10 +124,10 @@ RTSP_HOST = os.environ.get("RTSP_HOST", "rtsp:8554")
 # camera can be somewhere without anything being restricted there.
 CAMERAS = [
     # key       name                   lat       lng       area                        status                    substream
-    ("cam-01", "Main gate — entry",    33.6844,  73.0479,  "Main gate",                CameraStatus.HEALTHY,     False),
-    ("cam-02", "Main gate — exit",     33.6845,  73.0481,  "Main gate",                CameraStatus.HEALTHY,     False),
-    ("cam-03", "North wall — west",    33.6851,  73.0470,  "Perimeter — north wall",   CameraStatus.HEALTHY,     True),
-    ("cam-04", "North wall — east",    33.6852,  73.0492,  "Perimeter — north wall",   CameraStatus.HEALTHY,     True),
+    ("cam-01", "Main gate entry",    33.6844,  73.0479,  "Main gate",                CameraStatus.HEALTHY,     False),
+    ("cam-02", "Main gate exit",     33.6845,  73.0481,  "Main gate",                CameraStatus.HEALTHY,     False),
+    ("cam-03", "North wall west",    33.6851,  73.0470,  "North wall perimeter",   CameraStatus.HEALTHY,     True),
+    ("cam-04", "North wall east",    33.6852,  73.0492,  "North wall perimeter",   CameraStatus.HEALTHY,     True),
     ("cam-05", "Children's park",      33.6838,  73.0486,  "Children's park",          CameraStatus.HEALTHY,     False),
     ("cam-06", "Community hall",       33.6833,  73.0475,  "Community hall",           CameraStatus.HEALTHY,     False),
     ("cam-07", "Street 4 junction",    33.6829,  73.0468,  "Street 4",                 CameraStatus.DEGRADED,    True),
@@ -302,6 +313,7 @@ async def seed(reset: bool = False) -> None:
         pw = hash_password(DEV_PASSWORD)
         # One at a time, so each takes the next staff number in this order.
         for key, email, full_name, role in USERS:
+            enrolled = key in DEV_TOTP_ACCOUNTS
             session.add(
                 User(
                     user_id=sid("user", key),
@@ -310,6 +322,8 @@ async def seed(reset: bool = False) -> None:
                     role=role,
                     full_name=full_name,
                     language=Language.EN,
+                    totp_secret_encrypted=encrypt_url(DEV_TOTP_SECRET) if enrolled else None,
+                    totp_enabled_at=datetime.now(timezone.utc) if enrolled else None,
                 )
             )
             await session.flush()
@@ -408,6 +422,36 @@ async def seed(reset: bool = False) -> None:
     for _, email, _, role, _ in USERS:
         print(f"    {email:28} {role.value}")
     print(f"    password: {DEV_PASSWORD}")
+    print(f"    authenticator secret ({', '.join(DEV_TOTP_ACCOUNTS)}): {DEV_TOTP_SECRET}")
+
+
+async def seed_empty() -> None:
+    """An estate with nothing configured but its administrator (B16, F2's exit).
+
+    The demo begins where a real installation does: one administrator, no
+    cameras, zones, incidents or other accounts, and no authenticator, so the
+    first sign-in sets one up (FR-M01-12). Wipes whatever is there first, as
+    `--reset` does; the full seed stays for tests and quick resets.
+    """
+    async with SessionLocal() as session:
+        if await _is_seeded(session):
+            print("Wiping existing data ...")
+            await _wipe(session)
+        key, email, full_name, role = next(u for u in USERS if u[0] == "admin")
+        session.add(
+            User(
+                user_id=sid("user", key),
+                email=email,
+                password_hash=hash_password(DEV_PASSWORD),
+                role=role,
+                full_name=full_name,
+                language=Language.EN,
+            )
+        )
+        await session.commit()
+    print("Empty estate: one administrator and nothing else.")
+    print(f"  {email}  password: {DEV_PASSWORD}")
+    print("  The first sign-in sets up the authenticator.")
 
 
 def main() -> None:
@@ -417,7 +461,13 @@ def main() -> None:
         action="store_true",
         help="wipe first — destroys all incidents, cameras, zones and users",
     )
-    asyncio.run(seed(reset=parser.parse_args().reset))
+    parser.add_argument(
+        "--empty",
+        action="store_true",
+        help="wipe, and leave only the administrator — the start of the F2 demo (B16)",
+    )
+    args = parser.parse_args()
+    asyncio.run(seed_empty() if args.empty else seed(reset=args.reset))
 
 
 if __name__ == "__main__":

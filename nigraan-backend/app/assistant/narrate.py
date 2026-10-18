@@ -44,10 +44,13 @@ _STATUS_PHRASE = {
     "DISMISSED": "was dismissed",
 }
 
+# Keyed by `GuardOutcome` as guards record it. This listed `FALSE_ALARM` and
+# `UNABLE_TO_VERIFY`, values the enum never had, so every resolved incident
+# was narrated as "The guard recorded NOTHING_FOUND." (found in F5).
 _OUTCOME_PHRASE = {
     "REAL_INCIDENT": "the guard confirmed it was real",
-    "FALSE_ALARM": "the guard found nothing",
-    "UNABLE_TO_VERIFY": "the guard could not tell either way",
+    "NOTHING_FOUND": "the guard found nothing there",
+    "ALREADY_RESOLVED": "it was over before the guard arrived",
 }
 
 
@@ -173,7 +176,7 @@ class PlainNarrator:
                 elif ratio >= 10:
                     comparison = (
                         f" That is more than {int(ratio)}x the trailing 7-day average of "
-                        f"{average:.1f} a night — well above normal."
+                        f"{average:.1f} a night, well above normal."
                     )
                 else:
                     direction = "above" if ratio > 1 else "below"
@@ -195,7 +198,7 @@ class PlainNarrator:
                 )
             lines.append(
                 f"{payload.dismissed} were dismissed and {payload.resolved} resolved "
-                f"— a dismissal rate of {payload.dismissal_rate:.0%}."
+                f"(a dismissal rate of {payload.dismissal_rate:.0%})."
             )
 
         if payload.busiest_camera:
@@ -210,7 +213,7 @@ class PlainNarrator:
             trouble = {k: v for k, v in payload.camera_health.items() if k != "HEALTHY"}
             if trouble:
                 detail = ", ".join(f"{count} {name.lower()}" for name, count in trouble.items())
-                lines.append(f"Cameras: {healthy} of {total} healthy — {detail}.")
+                lines.append(f"Cameras: {healthy} of {total} healthy; {detail}.")
             else:
                 lines.append(f"Cameras: all {total} healthy.")
 

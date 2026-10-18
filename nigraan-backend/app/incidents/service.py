@@ -6,7 +6,7 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -273,17 +273,42 @@ async def get_incidents_paginated(
     db: AsyncSession,
     page: int,
     page_size: int,
-    status_filter: IncidentStatus | None = None,
+    status_filter: list[IncidentStatus] | IncidentStatus | None = None,
     priority_filter: str | None = None,
     camera_id_filter: str | None = None,
     notification_failed: bool | None = None,
     unassignable: bool | None = None,
     open_only: bool = False,
+    order: str = "recent",
+    search: str | None = None,
 ) -> tuple[int, list[Incident]]:
     query = select(Incident)
 
+    # B7 (FR-M08-08, D58): one box for an incident's id, its camera's name or
+    # area, or its class, across every incident rather than the loaded page.
+    # An id is matched from its start, as people read one out ("3f2a…"); the
+    # rest anywhere in the text, ignoring case.
+    if search and search.strip():
+        from sqlalchemy import String, cast, or_
+
+        from app.models.camera import Camera
+
+        term = search.strip()
+        like = f"%{term}%"
+        cameras = select(Camera.camera_id).where(
+            or_(Camera.name.ilike(like), Camera.area.ilike(like))
+        )
+        query = query.where(
+            or_(
+                cast(Incident.incident_id, String).ilike(f"{term}%"),
+                Incident.camera_id.in_(cameras),
+                cast(Incident.crime_class, String).ilike(like),
+            )
+        )
+
     if status_filter:
-        query = query.where(Incident.status == status_filter)
+        statuses = status_filter if isinstance(status_filter, list) else [status_filter]
+        query = query.where(Incident.status.in_(statuses))
     if priority_filter:
         query = query.where(Incident.priority == priority_filter)
     if camera_id_filter:
@@ -307,8 +332,16 @@ async def get_incidents_paginated(
 
     # Page
     offset = (page - 1) * page_size
-    paged = await db.execute(
-        query.order_by(Incident.detection_time.desc()).offset(offset).limit(page_size)
-    )
+    ordering = [Incident.detection_time.desc()]
+    if order == "priority":
+        # Spelled out rather than trusting the enum type's declaration order.
+        rank = case(
+            (Incident.priority == IncidentPriority.CRITICAL, 0),
+            (Incident.priority == IncidentPriority.HIGH, 1),
+            (Incident.priority == IncidentPriority.MEDIUM, 2),
+            else_=3,
+        )
+        ordering = [rank, *ordering]
+    paged = await db.execute(query.order_by(*ordering).offset(offset).limit(page_size))
     items = list(paged.scalars().all())
     return total, items

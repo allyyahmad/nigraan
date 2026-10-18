@@ -11,6 +11,7 @@ from jose import JWTError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth import sessions
 from app.auth.cookies import ACCESS_COOKIE, SAFE_METHODS, csrf_ok
 from app.auth.revocation import is_token_revoked
 from app.auth.service import verify_access_token
@@ -79,12 +80,29 @@ async def get_current_user_allowing_password_change(
     # FR-M01-13. A valid signature is not enough: the account may have been
     # deactivated, locked or re-roled since this token was minted, and the whole
     # point of revocation is that it does not wait for expiry.
-    if await is_token_revoked(await get_redis(), payload):
+    redis = await get_redis()
+    if await is_token_revoked(redis, payload):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Session has been revoked",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    # FR-M01-16/17: the session behind the token must still be live. Checked on
+    # every request, so the limits hold even for a page that ignores its own
+    # timer. A token without `sid` predates sessions and is held to its own
+    # fifteen minutes alone.
+    sid = payload.get("sid")
+    if sid is not None:
+        session = await sessions.load(redis, sid)
+        ended = sessions.ENDED if session is None else session.ended()
+        if ended:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=ended,
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        request.state.session = session
 
     user_id_raw: str | None = payload.get("sub")
     if user_id_raw is None:

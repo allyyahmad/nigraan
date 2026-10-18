@@ -20,7 +20,9 @@ max of `0.6` would pass validation and be refused by Postgres as a 500.
 
 from __future__ import annotations
 
+import json
 import logging
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -33,7 +35,9 @@ from app.core.config import settings
 from app.db.session import get_db
 from app.models.ai_config import SINGLETON_ID, AIConfig, default_row
 from app.models.user import User, UserRole
+from app.pipeline.ai_config import APPLIED_KEY
 from app.pipeline.config_channel import publish_config_change
+from app.pipeline.snapshots import HEARTBEAT_KEY
 from app.schemas.ai_config import AIConfigOut, AIConfigUpdate
 from app.utils.audit import audit_log, client_ip
 from app.utils.redis_client import get_redis
@@ -66,6 +70,31 @@ async def _row(db: AsyncSession) -> AIConfig:
     return row
 
 
+async def _applied(out: AIConfigOut) -> None:
+    """Whether the running pipeline has applied what is stored (F2 scene 6).
+
+    The pipeline records the version it applied (`APPLIED_KEY`) after each
+    reload; a fresh heartbeat says it is running at all. Saved and applied are
+    different claims, and the page says which is true.
+    """
+    redis = await get_redis()
+    out.pipeline_running = await redis.exists(HEARTBEAT_KEY) == 1
+    raw = await redis.get(APPLIED_KEY)
+    if raw is None:
+        return
+    try:
+        applied = json.loads(raw)
+        out.pipeline_applied_at = datetime.fromisoformat(applied["at"])
+        version = applied.get("version")
+        out.pipeline_current = (
+            out.pipeline_running
+            and version is not None
+            and datetime.fromisoformat(version) == out.updated_at
+        )
+    except (ValueError, KeyError, TypeError):
+        return
+
+
 def _as_out(row: AIConfig) -> AIConfigOut:
     out = AIConfigOut.model_validate(row)
     out.applied_today = sorted(AIConfig.live_fields())
@@ -86,8 +115,11 @@ async def read_ai_config(
     _: Annotated[User, Depends(require_role(UserRole.ADMIN))],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> AIConfigOut:
-    """The live configuration, and which fields currently reach the pipeline."""
-    return _as_out(await _row(db))
+    """The live configuration, which fields currently reach the pipeline, and
+    whether the running pipeline has applied it."""
+    out = _as_out(await _row(db))
+    await _applied(out)
+    return out
 
 
 @router.patch("", response_model=AIConfigOut)
@@ -163,7 +195,9 @@ async def update_ai_config(
         ", ".join(f"{k}={v}" for k, v in changes.items()),
         listeners,
     )
-    return _as_out(row)
+    out = _as_out(row)
+    await _applied(out)
+    return out
 
 
 def _plain(value: object) -> object:

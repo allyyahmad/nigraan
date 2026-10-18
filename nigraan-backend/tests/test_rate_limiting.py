@@ -19,6 +19,7 @@ import pytest
 
 from app.auth.ratelimit import progressive_delay_seconds
 from app.core.config import settings
+from tests import signin
 
 # ── Unit: the backoff curve ───────────────────────────────────────────────────
 
@@ -217,12 +218,13 @@ def test_a_correct_password_clears_the_window(api):
         api.post("/auth/login", json={"email": email, "password": "wrong"})
     _unlock(email)
 
-    assert api.post("/auth/login", json={"email": email, "password": PASSWORD}).status_code == 200
+    # Command gives a code with the password (FR-M01-12).
+    assert signin.post_login(api, "command").status_code == 200
 
     # Two more failures must not tip an account that has since signed in.
     for _ in range(2):
         api.post("/auth/login", json={"email": email, "password": "wrong"})
-    assert api.post("/auth/login", json={"email": email, "password": PASSWORD}).status_code == 200
+    assert signin.post_login(api, "command").status_code == 200
 
 
 @live

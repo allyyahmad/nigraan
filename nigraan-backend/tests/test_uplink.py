@@ -17,6 +17,7 @@ import pytest
 from app.core.config import settings
 from app.system import uplink
 from app.system.uplink import Uplink, advance
+from tests import signin
 
 T0 = datetime(2026, 10, 15, 22, 0, tzinfo=timezone.utc)
 
@@ -163,11 +164,7 @@ async def test_every_signed_in_role_can_read_the_status_and_nobody_else():
     async with httpx.AsyncClient(base_url=E2E_URL, timeout=20) as client:
         assert (await client.get("/system/status")).status_code == 401
         for who in ("operator", "command", "guard"):
-            r = await client.post(
-                "/auth/login",
-                json={"email": f"{who}@nigraan.example", "password": "nigraan-dev-1234"},
-            )
-            token = r.json()["access_token"]
+            token = (await signin.alogin(client, who))["access_token"]
             status = await client.get(
                 "/system/status", headers={"Authorization": f"Bearer {token}"}
             )

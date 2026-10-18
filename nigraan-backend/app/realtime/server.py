@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import uuid
 from typing import Any
 
 import socketio
@@ -33,6 +34,10 @@ from app.auth.socket_auth import (
 )
 from app.core.config import settings
 from app.db.session import SessionLocal
+from app.models.user import UserRole
+from app.notifications import outbox
+from app.pipeline import live_frames
+from app.utils.redis_client import get_redis
 
 log = logging.getLogger(__name__)
 
@@ -108,6 +113,114 @@ async def connect(sid: str, environ: dict[str, Any], auth: Any = None) -> None:
 @sio.event
 async def disconnect(sid: str) -> None:
     log.info("socket %s disconnected", sid)
+
+
+# ── Delivery — FR-M06-09b ─────────────────────────────────────────────────────
+
+
+@sio.on("notification:ack")
+async def notification_ack(sid: str, body: Any) -> dict[str, Any]:
+    """The guard's phone saying a dispatch reached it.
+
+    Emitting to the guard's room is all the server can do by itself, so the
+    LAN socket records `SENT`; this is what turns it into `DELIVERED`. The
+    recipient is the socket's own identity, never the payload's, so a phone
+    can acknowledge only what was sent to it.
+    """
+    session = await sio.get_session(sid)
+    identity = session.get(_SESSION_IDENTITY)
+    if identity is None or identity.role is not UserRole.FIELD_GUARD:
+        return {"ok": False}
+    try:
+        incident_id = uuid.UUID(str((body or {}).get("incident_id")))
+    except (AttributeError, ValueError):
+        return {"ok": False}
+    async with SessionLocal() as db:
+        row = await outbox.acknowledge(db, incident_id=incident_id, recipient=str(identity.user_id))
+    return {"ok": row is not None}
+
+
+# ── The console grid's frames — FR-M07-01, M07-R1 (`app/pipeline/live_frames.py`)
+
+_LIVE_ROLES = {UserRole.OPERATOR, UserRole.SECURITY_COMMAND, UserRole.ADMIN}
+_SESSION_LIVE = "live_rooms"
+#: A grid of 4×4 at most.
+_LIVE_MAX = 16
+
+
+@sio.on("live:watch")
+async def live_watch(sid: str, camera_ids: Any) -> dict[str, Any]:
+    """The cameras this page's grid shows now; renewed every five seconds.
+
+    Joins the socket to each camera's frame room and leaves the ones it no
+    longer shows, and marks each camera watched so the pipeline sends its
+    frames. Console roles only: a guard's socket gets no video.
+    """
+    session = await sio.get_session(sid)
+    identity = session.get(_SESSION_IDENTITY)
+    if identity is None or identity.role not in _LIVE_ROLES:
+        return {"ok": False}
+    wanted: set[str] = set()
+    for raw in camera_ids if isinstance(camera_ids, list) else []:
+        try:
+            wanted.add(str(uuid.UUID(str(raw))))
+        except ValueError:
+            continue
+        if len(wanted) >= _LIVE_MAX:
+            break
+    held: set[str] = session.get(_SESSION_LIVE, set())
+    for camera_id in held - wanted:
+        await sio.leave_room(sid, f"live:{camera_id}")
+    for camera_id in wanted - held:
+        await sio.enter_room(sid, f"live:{camera_id}")
+    session[_SESSION_LIVE] = wanted
+    await sio.save_session(sid, session)
+    redis = await get_redis()
+    pipe = redis.pipeline()
+    for camera_id in wanted:
+        pipe.set(live_frames.watch_key(camera_id), "1", ex=live_frames.WATCH_TTL_SECONDS)
+    await pipe.execute()
+    return {"ok": True, "watching": len(wanted)}
+
+
+async def _live_listener() -> None:
+    """Forward each camera's frames to the sockets watching it, on this server.
+
+    `ignore_queue`: every API process runs this listener and forwards to its
+    own sockets only, so a frame reaches each page once however many
+    processes there are.
+    """
+    import redis.asyncio as aioredis
+
+    backoff = 1.0
+    while True:
+        redis = aioredis.from_url(settings.REDIS_URL)
+        pubsub = redis.pubsub(ignore_subscribe_messages=True)
+        try:
+            await pubsub.psubscribe("live:*")
+            backoff = 1.0
+            async for message in pubsub.listen():
+                name = message.get("channel")
+                name = name.decode() if isinstance(name, bytes) else str(name)
+                camera_id = name.removeprefix("live:")
+                await sio.emit(
+                    "live:frame",
+                    {"camera_id": camera_id, "jpeg": message.get("data")},
+                    room=f"live:{camera_id}",
+                    ignore_queue=True,
+                )
+        except asyncio.CancelledError:
+            raise
+        except Exception as err:
+            log.warning("live frame listener lost Redis (%s); retrying in %.0fs", err, backoff)
+        finally:
+            try:
+                await pubsub.aclose()
+                await redis.aclose()
+            except Exception as close_err:  # noqa: BLE001 — already failing
+                log.debug("could not close the live frame pubsub: %s", close_err)
+        await asyncio.sleep(backoff)
+        backoff = min(backoff * 2, 30.0)
 
 
 # ── FR-M01-14 — periodic re-authorisation ─────────────────────────────────────
@@ -246,19 +359,22 @@ async def _revocation_listener() -> None:
 
 _sweep_task: asyncio.Task[None] | None = None
 _revocation_task: asyncio.Task[None] | None = None
+_live_task: asyncio.Task[None] | None = None
 
 
 def start_reauth_sweep() -> None:
-    global _sweep_task, _revocation_task
+    global _sweep_task, _revocation_task, _live_task
     if _sweep_task is None or _sweep_task.done():
         _sweep_task = asyncio.create_task(_reauth_sweep())
     if _revocation_task is None or _revocation_task.done():
         _revocation_task = asyncio.create_task(_revocation_listener())
+    if _live_task is None or _live_task.done():
+        _live_task = asyncio.create_task(_live_listener())
 
 
 async def stop_reauth_sweep() -> None:
-    global _sweep_task, _revocation_task
-    for name in ("_sweep_task", "_revocation_task"):
+    global _sweep_task, _revocation_task, _live_task
+    for name in ("_sweep_task", "_revocation_task", "_live_task"):
         task = globals()[name]
         if task is not None:
             task.cancel()

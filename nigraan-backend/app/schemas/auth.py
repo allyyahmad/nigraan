@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
@@ -9,6 +10,10 @@ from app.models.user import Language, UserRole
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=1)
+    #: The bearer client's second factor (FR-M01-12), for an account that has
+    #: one: a six-digit code or a recovery code. The web asks for it as a step
+    #: of its own (`POST /auth/session/code`) instead.
+    totp_code: str | None = None
 
 
 class TokenPair(BaseModel):
@@ -43,6 +48,8 @@ class UserOut(BaseModel):
     # person chooses their own the server allows nothing else. The client reads
     # it to send them to the change-password screen.
     must_change_password: bool
+    #: Whether an authenticator is set up (FR-M01-12).
+    totp_enabled: bool
 
     model_config = {"from_attributes": True}
 
@@ -56,6 +63,54 @@ class SessionOut(BaseModel):
     user: UserOut
     csrf_token: str
     access_expires_at: datetime
+    #: When the session ends however active it is, twelve hours after the
+    #: password sign-in (FR-M01-16); the page warns five minutes before.
+    session_ends_at: datetime | None = None
+    #: When it ends if the person does nothing more, for a desk role's session
+    #: (FR-M01-17); None where idle does not end it. The page warns a minute
+    #: before and reports interaction to `POST /auth/session/activity`.
+    idle_expires_at: datetime | None = None
+    idle_minutes: int | None = None
+    #: After a recovery code was used: how many remain (FR-M01-12).
+    recovery_codes_left: int | None = None
+
+
+class SecondFactorStep(BaseModel):
+    """The password was right, and the account needs its second factor
+    (FR-M01-12): `code` to give one, `enrol` to set an authenticator up first.
+    A short-lived cookie holds the half-finished sign-in until then; the body
+    names the person so the page can greet them."""
+
+    step: Literal["code", "enrol"]
+    full_name: str
+
+
+class SecondFactorCode(BaseModel):
+    #: Six digits from the authenticator, or a recovery code.
+    code: str = Field(..., min_length=1, max_length=32)
+
+
+class EnrolmentStart(BaseModel):
+    """A new authenticator secret, to scan as a QR code or type in."""
+
+    secret: str
+    otpauth_uri: str
+    account: str
+
+
+class EnrolmentDone(BaseModel):
+    """Enrolment confirmed: the session begins, and the recovery codes are
+    shown this once."""
+
+    session: SessionOut
+    recovery_codes: list[str]
+
+
+class SessionActivity(BaseModel):
+    """`POST /auth/session/activity`: the session's limits after the report."""
+
+    session_ends_at: datetime
+    idle_expires_at: datetime | None
 
 
 # `UserCreate` was removed here. It had no endpoint, and user management belongs

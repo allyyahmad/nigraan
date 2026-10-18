@@ -157,7 +157,7 @@
           "auth"
         ],
         "summary": "Sign In",
-        "description": "Sign in to the web console; the tokens go into `HttpOnly` cookies.\n\nA refresh cookie left over from an earlier session on this browser is\nrevoked first, so signing in as somebody else on a shared control-room PC\ndoes not leave the previous person's session alive behind the new one.",
+        "description": "Sign in to the web console; the tokens go into `HttpOnly` cookies.\n\nFor an account with a second factor (FR-M01-12) the right password answers\nwith the step still to take instead, and the session begins when it is.",
         "operationId": "sign_in_api_v1_auth_session_post",
         "requestBody": {
           "content": {
@@ -175,7 +175,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SessionOut"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SessionOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SecondFactorStep"
+                    }
+                  ],
+                  "title": "Response Sign In Api V1 Auth Session Post"
                 }
               }
             }
@@ -204,6 +212,139 @@
             "description": "Successful Response"
           }
         }
+      }
+    },
+    "/api/v1/auth/session/code": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Sign In Code",
+        "description": "The second factor (FR-M01-12): an authenticator code or a recovery code.",
+        "operationId": "sign_in_code_api_v1_auth_session_code_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecondFactorCode"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/session/enrol": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Enrol Start",
+        "description": "A new authenticator secret for an account that has none (FR-M01-12).\n\nHeld in Redis, not on the account, until a code from it confirms the phone\nreally has it: an enrolment abandoned halfway must not lock the person out.",
+        "operationId": "enrol_start_api_v1_auth_session_enrol_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrolmentStart"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/session/enrol/confirm": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Enrol Confirm",
+        "description": "The first code from the new authenticator: enrolment is kept, the\nrecovery codes are shown this once, and the session begins.",
+        "operationId": "enrol_confirm_api_v1_auth_session_enrol_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecondFactorCode"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrolmentDone"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/session/activity": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Session Activity",
+        "description": "The person did something on the page (FR-M01-17): the idle clock starts\nagain. The page calls this at most once a minute, and only after a key\npress, click, touch or scroll; requests the page makes on its own never\ncount. Answers with the session's limits as they now stand.",
+        "operationId": "session_activity_api_v1_auth_session_activity_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionActivity"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/auth/session/refresh": {
@@ -657,6 +798,55 @@
         }
       }
     },
+    "/api/v1/admin/users/{user_id}/totp/reset": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Reset Authenticator",
+        "description": "Forget a person's authenticator, for a lost or replaced phone (FR-M01-12).\n\nThey set a new one up at their next sign-in. Ends their sessions, since\nwhoever has the phone may have the account. Not for the administrator's\nown: that is the console's (`make reset-totp`), so a stolen session cannot\nstrip its owner's second factor.",
+        "operationId": "reset_authenticator_api_v1_admin_users__user_id__totp_reset_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/users/{user_id}/password": {
       "post": {
         "tags": [
@@ -716,6 +906,294 @@
         }
       }
     },
+    "/api/v1/admin/audit-logs": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Audit Logs",
+        "description": "A page of the log, newest first, with how many rows match in all.",
+        "operationId": "list_audit_logs_api_v1_admin_audit_logs_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          },
+          {
+            "name": "actor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Actor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/audit-logs/actions": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Audit Actions",
+        "description": "Every action name the log holds, for the filter.",
+        "operationId": "audit_actions_api_v1_admin_audit_logs_actions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "title": "Response Audit Actions Api V1 Admin Audit Logs Actions Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/audit-logs/export": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Export Audit Logs",
+        "description": "The matching rows as CSV, newest first, at most `EXPORT_LIMIT` of them.",
+        "operationId": "export_audit_logs_api_v1_admin_audit_logs_export_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          },
+          {
+            "name": "actor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The matching rows as CSV",
+            "content": {
+              "text/csv": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/health": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Admin Health",
+        "operationId": "admin_health_api_v1_admin_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/incidents": {
       "get": {
         "tags": [
@@ -759,14 +1237,19 @@
             "schema": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/IncidentStatus"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IncidentStatus"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
+              "description": "One or more statuses, repeated: `status=VERIFIED&status=DISPATCHED`.",
               "title": "Status"
-            }
+            },
+            "description": "One or more statuses, repeated: `status=VERIFIED&status=DISPATCHED`."
           },
           {
             "name": "priority",
@@ -848,6 +1331,41 @@
               "title": "Open"
             },
             "description": "Leave out resolved and dismissed incidents, for the persistent banners."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search every incident by id (from its start), camera name or area, or class (B7).",
+              "title": "Q"
+            },
+            "description": "Search every incident by id (from its start), camera name or area, or class (B7)."
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "recent",
+                "priority"
+              ],
+              "type": "string",
+              "description": "`priority`: the operator's queue order (FR-M07-02), CRITICAL first, newest first within a priority. `recent`: newest first.",
+              "default": "recent",
+              "title": "Order"
+            },
+            "description": "`priority`: the operator's queue order (FR-M07-02), CRITICAL first, newest first within a priority. `recent`: newest first."
           }
         ],
         "responses": {
@@ -916,6 +1434,37 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/incidents/by-camera": {
+      "get": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Open By Camera",
+        "description": "Open incidents per camera and status \u2014 the command map's pins (FR-M08-01).\n\nCounted here, over every open incident, because a page of the queue is not\nthe estate: the map once drew pins from the hundred most urgent, where old\nCRITICALs crowded out a HIGH dispatched a minute ago, and its camera showed\nnothing in progress.",
+        "operationId": "open_by_camera_api_v1_incidents_by_camera_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CameraOpenCount"
+                  },
+                  "type": "array",
+                  "title": "Response Open By Camera Api V1 Incidents By Camera Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/incidents/{incident_id}": {
@@ -1077,7 +1626,98 @@
         }
       }
     },
+    "/api/v1/cameras/test-connection": {
+      "post": {
+        "tags": [
+          "cameras"
+        ],
+        "summary": "Test New Connection",
+        "description": "Test Connection for an address not yet saved: one frame, or why not.",
+        "operationId": "test_new_connection_api_v1_cameras_test_connection_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionTest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/cameras": {
+      "post": {
+        "tags": [
+          "cameras"
+        ],
+        "summary": "Create Camera",
+        "operationId": "create_camera_api_v1_cameras_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CameraCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "get": {
         "tags": [
           "cameras"
@@ -1163,6 +1803,210 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "cameras"
+        ],
+        "summary": "Update Camera",
+        "description": "Only the fields sent change. A new address, or a change of stream,\nrestarts that camera's pipeline; nothing else does.",
+        "operationId": "update_camera_api_v1_cameras__camera_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "camera_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Camera Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CameraUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "cameras"
+        ],
+        "summary": "Retire Camera",
+        "description": "Take a camera out of service. Kept, not deleted: its incidents and\nevidence still name it. `PATCH` with `is_active` brings it back.",
+        "operationId": "retire_camera_api_v1_cameras__camera_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "camera_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Camera Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/{camera_id}/test-connection": {
+      "post": {
+        "tags": [
+          "cameras"
+        ],
+        "summary": "Test Saved Connection",
+        "description": "Test Connection for a saved camera, on the stream it ingests, with the\nstored address the administrator never has to see or type again.",
+        "operationId": "test_saved_connection_api_v1_cameras__camera_id__test_connection_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "camera_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Camera Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/{camera_id}/live/{file}": {
+      "get": {
+        "tags": [
+          "cameras"
+        ],
+        "summary": "Camera Live",
+        "description": "Live video, relayed from the video gateway as HLS (B14, FR-M07-01).\n\nStart at `index.m3u8`; the playlists name their own segments relatively,\nso a player that loads this address fetches the rest through here too, on\nthe page's own origin and session. The camera's address never leaves the\nserver: the gateway pulls it, under a path named by the camera's id.",
+        "operationId": "camera_live_api_v1_cameras__camera_id__live__file__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "camera_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Camera Id"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "File"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "An HLS playlist or segment for the camera's live video"
           },
           "422": {
             "description": "Validation Error",
@@ -1647,6 +2491,234 @@
         }
       }
     },
+    "/api/v1/analytics/heatmap": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Heatmap",
+        "description": "Verified incidents per camera position, for the map (FR-M09-01, FR-M08-07).",
+        "operationId": "heatmap_api_v1_analytics_heatmap_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 365,
+              "minimum": 1,
+              "description": "The window, in days; the page offers 7, 30 and 90 (FR-M09-01)",
+              "default": 30,
+              "title": "Days"
+            },
+            "description": "The window, in days; the page offers 7, 30 and 90 (FR-M09-01)"
+          },
+          {
+            "name": "crime_class",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CrimeClass"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Crime Class"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Heatmap"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/trends": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Trends",
+        "description": "When verified incidents happen: by hour, weekday and month, with peaks (FR-M09-02).",
+        "operationId": "trends_api_v1_analytics_trends_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 365,
+              "minimum": 1,
+              "description": "The window, in days; the page offers 7, 30 and 90 (FR-M09-01)",
+              "default": 30,
+              "title": "Days"
+            },
+            "description": "The window, in days; the page offers 7, 30 and 90 (FR-M09-01)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trends"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/patrol": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Patrol",
+        "description": "Where and when to walk: the busiest three-hour windows and places, by\ncount and how recently, with no risk score (FR-M09-03).",
+        "operationId": "patrol_api_v1_analytics_patrol_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 365,
+              "minimum": 1,
+              "description": "The window, in days; the page offers 7, 30 and 90 (FR-M09-01)",
+              "default": 30,
+              "title": "Days"
+            },
+            "description": "The window, in days; the page offers 7, 30 and 90 (FR-M09-01)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Patrol"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/model-review": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Model Review",
+        "description": "What the estate records about how the AI is doing (FR-M10-06, -11, -12).",
+        "operationId": "model_review_api_v1_analytics_model_review_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 365,
+              "minimum": 1,
+              "description": "The window, in days; the page offers 7, 30 and 90 (FR-M09-01)",
+              "default": 30,
+              "title": "Days"
+            },
+            "description": "The window, in days; the page offers 7, 30 and 90 (FR-M09-01)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelReview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/incidents/{incident_id}/evidence": {
       "get": {
         "tags": [
@@ -2047,6 +3119,46 @@
         ]
       }
     },
+    "/api/v1/guards/me/push-token": {
+      "put": {
+        "tags": [
+          "guards"
+        ],
+        "summary": "Register Push Token",
+        "description": "Where FCM reaches this guard's phone \u2014 FR-M11-01, the app's half.\n\nThe guard app sends it after signing in and whenever the platform rotates\nit, and sends `null` on signing out, so a phone handed to the next shift\ndoes not keep receiving the last guard's dispatches. Sending through FCM\nneeds a Firebase service account this deployment does not have yet\n(`notifications/channels.py`); the LAN socket is the primary path either\nway (BDR-009).",
+        "operationId": "register_push_token_api_v1_guards_me_push_token_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/guards/on-duty": {
       "get": {
         "tags": [
@@ -2271,7 +3383,7 @@
           "admin"
         ],
         "summary": "Read Ai Config",
-        "description": "The live configuration, and which fields currently reach the pipeline.",
+        "description": "The live configuration, which fields currently reach the pipeline, and\nwhether the running pipeline has applied it.",
         "operationId": "read_ai_config_api_v1_admin_ai_config_get",
         "responses": {
           "200": {
@@ -2406,6 +3518,33 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CapabilitiesOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/assistant/usage": {
+      "get": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Usage",
+        "description": "How much of FR-M12-08's hourly limit this reader has used, so the panel\ncan say so before a question is refused rather than after.",
+        "operationId": "usage_api_v1_assistant_usage_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageOut"
                 }
               }
             }
@@ -2798,6 +3937,28 @@
             },
             "type": "array",
             "title": "Applied Today"
+          },
+          "pipeline_running": {
+            "type": "boolean",
+            "title": "Pipeline Running",
+            "default": false
+          },
+          "pipeline_current": {
+            "type": "boolean",
+            "title": "Pipeline Current",
+            "default": false
+          },
+          "pipeline_applied_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pipeline Applied At"
           }
         },
         "type": "object",
@@ -3061,6 +4222,10 @@
             "type": "boolean",
             "title": "Must Change Password"
           },
+          "totp_enabled": {
+            "type": "boolean",
+            "title": "Totp Enabled"
+          },
           "last_login": {
             "anyOf": [
               {
@@ -3091,6 +4256,7 @@
           "locked_by_admin",
           "paused_until",
           "must_change_password",
+          "totp_enabled",
           "last_login",
           "created_at"
         ],
@@ -3219,6 +4385,114 @@
         ],
         "title": "AskRequest"
       },
+      "AuditEntry": {
+        "properties": {
+          "log_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Log Id"
+          },
+          "ts": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ts"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "actor_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Email"
+          },
+          "ip_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip Address"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "log_id",
+          "ts",
+          "action",
+          "actor_id",
+          "actor_name",
+          "actor_email",
+          "ip_address",
+          "details"
+        ],
+        "title": "AuditEntry"
+      },
+      "AuditPage": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "AuditPage"
+      },
       "BackupStatusOut": {
         "properties": {
           "snapshots": {
@@ -3324,6 +4598,96 @@
         ],
         "title": "BriefingOut"
       },
+      "CameraCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "rtsp_url": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Rtsp Url"
+          },
+          "rtsp_substream_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rtsp Substream Url"
+          },
+          "gps_lat": {
+            "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Gps Lat"
+          },
+          "gps_lng": {
+            "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Gps Lng"
+          },
+          "area": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "prefer_substream": {
+            "type": "boolean",
+            "title": "Prefer Substream",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "rtsp_url",
+          "gps_lat",
+          "gps_lng"
+        ],
+        "title": "CameraCreate",
+        "description": "A new camera (B3). The addresses are write-only: encrypted on the way\nin and never returned (FR-M02-05)."
+      },
+      "CameraOpenCount": {
+        "properties": {
+          "camera_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Camera Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/IncidentStatus"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "camera_id",
+          "status",
+          "count"
+        ],
+        "title": "CameraOpenCount",
+        "description": "How many incidents in one open status at one camera \u2014 the command map's pins."
+      },
       "CameraOut": {
         "properties": {
           "camera_id": {
@@ -3377,6 +4741,10 @@
             "type": "boolean",
             "title": "Prefer Substream"
           },
+          "has_substream": {
+            "type": "boolean",
+            "title": "Has Substream"
+          },
           "is_active": {
             "type": "boolean",
             "title": "Is Active"
@@ -3398,6 +4766,7 @@
           "status",
           "last_heartbeat",
           "prefer_substream",
+          "has_substream",
           "is_active",
           "created_at"
         ],
@@ -3411,6 +4780,129 @@
           "OFFLINE"
         ],
         "title": "CameraStatus"
+      },
+      "CameraUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "rtsp_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rtsp Url"
+          },
+          "rtsp_substream_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rtsp Substream Url"
+          },
+          "gps_lat": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 90.0,
+                "minimum": -90.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gps Lat"
+          },
+          "gps_lng": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 180.0,
+                "minimum": -180.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gps Lng"
+          },
+          "area": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "prefer_substream": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prefer Substream"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          }
+        },
+        "type": "object",
+        "title": "CameraUpdate",
+        "description": "Only the fields sent change. An address sent replaces the stored one; a\nsub-stream address sent empty removes it."
+      },
+      "CamerasOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "watching": {
+            "type": "integer",
+            "title": "Watching"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "watching"
+        ],
+        "title": "CamerasOut"
       },
       "CandidateOut": {
         "properties": {
@@ -3493,6 +4985,73 @@
           "capabilities"
         ],
         "title": "CapabilitiesOut"
+      },
+      "ConnectionResult": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "message"
+        ],
+        "title": "ConnectionResult",
+        "description": "Test Connection's answer: the picture and its size, or what went wrong."
+      },
+      "ConnectionTest": {
+        "properties": {
+          "rtsp_url": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Rtsp Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rtsp_url"
+        ],
+        "title": "ConnectionTest"
       },
       "CoverageAnswer": {
         "properties": {
@@ -3614,6 +5173,65 @@
         ],
         "title": "CrimeClass",
         "description": "What an incident is about \u2014 from three different places.\n\nThe **learned classifier has four classes** (BDR-002/003): Fighting,\nAssault, Robbery, Shooting. The rest are not model outputs and must never\nbe treated as such:\n\n- `INTRUSION` comes from the deterministic zone-and-schedule rule.\n- `UNCLASSIFIED` is what Tier-2 leaves behind when it cannot name a class\n  (FR-M03-17). It exists so a failed classification stays an incident\n  instead of being silently dropped or mislabelled as a real class.\n- `CAMERA_OFFLINE` is a camera-loss security event (FR-M02-04a) \u2014 losing\n  sight of a place is a security fact, not a maintenance ticket.\n\nRead `Incident.source` to tell them apart. The mixed casing is deliberate\nand matches the ERD: the four learned classes and Intrusion carry their\ndataset-facing names, the two system sentinels are upper-case."
+      },
+      "DetectionOut": {
+        "properties": {
+          "running": {
+            "type": "boolean",
+            "title": "Running"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "running",
+          "checked_at"
+        ],
+        "title": "DetectionOut"
+      },
+      "DismissalDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "title": "Day"
+          },
+          "raised": {
+            "type": "integer",
+            "title": "Raised"
+          },
+          "dismissed": {
+            "type": "integer",
+            "title": "Dismissed"
+          },
+          "rate": {
+            "type": "number",
+            "title": "Rate"
+          },
+          "flagged": {
+            "type": "boolean",
+            "title": "Flagged"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "raised",
+          "dismissed",
+          "rate",
+          "flagged"
+        ],
+        "title": "DismissalDay"
       },
       "DismissalReason": {
         "type": "string",
@@ -3750,6 +5368,51 @@
         ],
         "title": "DutyUpdate",
         "description": "What a guard sends when they go on or off shift.\n\n**No `guard_id`.** The mock the guard app is written against has one, and\ntask 4.9 is scheduled to stop sending it \u2014 a body-supplied identity would\nlet any guard put another on duty, or take them off it mid-incident. The\nserver reads the subject from the token."
+      },
+      "EnrolmentDone": {
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/SessionOut"
+          },
+          "recovery_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Recovery Codes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session",
+          "recovery_codes"
+        ],
+        "title": "EnrolmentDone",
+        "description": "Enrolment confirmed: the session begins, and the recovery codes are\nshown this once."
+      },
+      "EnrolmentStart": {
+        "properties": {
+          "secret": {
+            "type": "string",
+            "title": "Secret"
+          },
+          "otpauth_uri": {
+            "type": "string",
+            "title": "Otpauth Uri"
+          },
+          "account": {
+            "type": "string",
+            "title": "Account"
+          }
+        },
+        "type": "object",
+        "required": [
+          "secret",
+          "otpauth_uri",
+          "account"
+        ],
+        "title": "EnrolmentStart",
+        "description": "A new authenticator secret, to scan as a QR code or type in."
       },
       "EvidenceOut": {
         "properties": {
@@ -4084,6 +5747,50 @@
             },
             "type": "array",
             "title": "Allowed Transitions"
+          },
+          "camera_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Camera Name"
+          },
+          "camera_area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Camera Area"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lng": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lng"
           }
         },
         "type": "object",
@@ -4206,6 +5913,187 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HealthOut": {
+        "properties": {
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceOut"
+            },
+            "type": "array",
+            "title": "Services"
+          },
+          "queue_length": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Length"
+          },
+          "queue_pending": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Pending"
+          },
+          "streams_connected": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Streams Connected"
+          },
+          "streams_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Streams Total"
+          },
+          "load_1m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Load 1M"
+          },
+          "cpu_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpu Count"
+          },
+          "memory_used_fraction": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Used Fraction"
+          },
+          "disk_total_bytes": {
+            "type": "integer",
+            "title": "Disk Total Bytes"
+          },
+          "disk_free_bytes": {
+            "type": "integer",
+            "title": "Disk Free Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "services",
+          "queue_length",
+          "queue_pending",
+          "streams_connected",
+          "streams_total",
+          "load_1m",
+          "cpu_count",
+          "memory_used_fraction",
+          "disk_total_bytes",
+          "disk_free_bytes"
+        ],
+        "title": "HealthOut"
+      },
+      "HeatPoint": {
+        "properties": {
+          "camera_id": {
+            "type": "string",
+            "title": "Camera Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "lng": {
+            "type": "number",
+            "title": "Lng"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "camera_id",
+          "name",
+          "lat",
+          "lng",
+          "count"
+        ],
+        "title": "HeatPoint"
+      },
+      "Heatmap": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "crime_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crime Class"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/HeatPoint"
+            },
+            "type": "array",
+            "title": "Points"
+          }
+        },
+        "type": "object",
+        "required": [
+          "days",
+          "crime_class",
+          "total",
+          "points"
+        ],
+        "title": "Heatmap"
       },
       "IncidentCreate": {
         "properties": {
@@ -4847,6 +6735,17 @@
             "type": "string",
             "minLength": 1,
             "title": "Password"
+          },
+          "totp_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Totp Code"
           }
         },
         "type": "object",
@@ -4969,6 +6868,49 @@
           "total"
         ],
         "title": "MissedDetectionPage"
+      },
+      "ModelReview": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "evaluation": {
+            "type": "string",
+            "title": "Evaluation"
+          },
+          "event_rule": {
+            "type": "string",
+            "title": "Event Rule"
+          },
+          "shadow": {
+            "$ref": "#/components/schemas/ShadowRate"
+          },
+          "zones": {
+            "items": {
+              "$ref": "#/components/schemas/ZoneRate"
+            },
+            "type": "array",
+            "title": "Zones"
+          },
+          "dismissals": {
+            "items": {
+              "$ref": "#/components/schemas/DismissalDay"
+            },
+            "type": "array",
+            "title": "Dismissals"
+          }
+        },
+        "type": "object",
+        "required": [
+          "days",
+          "evaluation",
+          "event_rule",
+          "shadow",
+          "zones",
+          "dismissals"
+        ],
+        "title": "ModelReview"
       },
       "NarrationOut": {
         "properties": {
@@ -5272,6 +7214,86 @@
         ],
         "title": "PasswordSet"
       },
+      "Patrol": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "hours": {
+            "items": {
+              "$ref": "#/components/schemas/PatrolHour"
+            },
+            "type": "array",
+            "title": "Hours"
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/PatrolPlace"
+            },
+            "type": "array",
+            "title": "Places"
+          }
+        },
+        "type": "object",
+        "required": [
+          "days",
+          "hours",
+          "places"
+        ],
+        "title": "Patrol"
+      },
+      "PatrolHour": {
+        "properties": {
+          "start_hour": {
+            "type": "integer",
+            "title": "Start Hour"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start_hour",
+          "count"
+        ],
+        "title": "PatrolHour"
+      },
+      "PatrolPlace": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "camera",
+              "zone"
+            ],
+            "title": "Kind"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "count",
+          "last_seen"
+        ],
+        "title": "PatrolPlace"
+      },
       "PositionUpdate": {
         "properties": {
           "lat": {
@@ -5294,6 +7316,25 @@
         ],
         "title": "PositionUpdate",
         "description": "A GPS ping. FR-M08-02 expects one every 30 seconds while on duty."
+      },
+      "PushToken": {
+        "properties": {
+          "token": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "title": "PushToken",
+        "description": "The phone's push address, for FR-M11-01's FCM dispatch. `None` forgets it."
       },
       "RefreshRequest": {
         "properties": {
@@ -5320,6 +7361,95 @@
         "title": "RejectionReason",
         "description": "Why a guard declined an assignment (FR-M06-17, FR-M11-05).\n\n**These values are a proposal, not a transcription.** Both requirements say\nthe reason must be \"bounded\", and no document in the chain enumerates the\nset \u2014 so this is the one enum here invented rather than copied, and it wants\nteam confirmation before the guard app builds a picker on it.\n\nIt is stored on the `incident_events` row rather than on the incident: the\nERD has no column for it, and FR-M06-17 asks only that the rejection be\n\"recorded in `incident_events`\". If analytics later needs to group by\nreason, that is the point to add a column and a migration."
       },
+      "SecondFactorCode": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "SecondFactorCode"
+      },
+      "SecondFactorStep": {
+        "properties": {
+          "step": {
+            "type": "string",
+            "enum": [
+              "code",
+              "enrol"
+            ],
+            "title": "Step"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "step",
+          "full_name"
+        ],
+        "title": "SecondFactorStep",
+        "description": "The password was right, and the account needs its second factor\n(FR-M01-12): `code` to give one, `enrol` to set an authenticator up first.\nA short-lived cookie holds the half-finished sign-in until then; the body\nnames the person so the page can greet them."
+      },
+      "ServiceOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "state",
+          "detail"
+        ],
+        "title": "ServiceOut"
+      },
+      "SessionActivity": {
+        "properties": {
+          "session_ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Session Ends At"
+          },
+          "idle_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idle Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_ends_at",
+          "idle_expires_at"
+        ],
+        "title": "SessionActivity",
+        "description": "`POST /auth/session/activity`: the session's limits after the report."
+      },
       "SessionOut": {
         "properties": {
           "user": {
@@ -5333,6 +7463,52 @@
             "type": "string",
             "format": "date-time",
             "title": "Access Expires At"
+          },
+          "session_ends_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Ends At"
+          },
+          "idle_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idle Expires At"
+          },
+          "idle_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idle Minutes"
+          },
+          "recovery_codes_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Codes Left"
           }
         },
         "type": "object",
@@ -5344,10 +7520,117 @@
         "title": "SessionOut",
         "description": "The web session (NFR-SEC-4). The tokens travel in `HttpOnly` cookies and\nnever in this body; it carries what the page needs instead: who is signed\nin, the CSRF token to echo on state-changing requests, and when to refresh."
       },
+      "ShadowRate": {
+        "properties": {
+          "alerts": {
+            "type": "integer",
+            "title": "Alerts"
+          },
+          "camera_hours": {
+            "type": "number",
+            "title": "Camera Hours"
+          },
+          "per_camera_hour": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Camera Hour"
+          },
+          "per_camera_shift": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Camera Shift"
+          },
+          "target_per_shift": {
+            "type": "number",
+            "title": "Target Per Shift",
+            "default": 2.0
+          }
+        },
+        "type": "object",
+        "required": [
+          "alerts",
+          "camera_hours",
+          "per_camera_hour",
+          "per_camera_shift"
+        ],
+        "title": "ShadowRate"
+      },
+      "StorageOut": {
+        "properties": {
+          "total_bytes": {
+            "type": "integer",
+            "title": "Total Bytes"
+          },
+          "free_bytes": {
+            "type": "integer",
+            "title": "Free Bytes"
+          },
+          "export_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Export Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_bytes",
+          "free_bytes",
+          "export_bytes"
+        ],
+        "title": "StorageOut"
+      },
       "SystemStatus": {
         "properties": {
           "uplink": {
             "$ref": "#/components/schemas/UplinkOut"
+          },
+          "cameras": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CamerasOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DetectionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "storage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StorageOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -5549,6 +7832,82 @@
         "title": "TransitionRequest",
         "description": "Body of `POST /incidents/{id}/transitions` (FR-M06-05).\n\nOne request shape for every state change, because the state machine is\nenforced at exactly one point. The fields that only matter for some targets\nare optional here and required by the endpoint per target \u2014 a `DISMISSED`\nwithout a reason and a `DISPATCHED` without a guard are both rejected.\n\n**`actor_id` is deliberately absent.** The actor comes from the bearer\ntoken. Accepting it from the client would let a guard attribute a\ntransition to another user on an append-only audit record, and the mobile\nmock contract does exactly that \u2014 it is corrected at task 4.9, and ignored\nhere regardless of what a client sends."
       },
+      "Trends": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "by_hour": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "By Hour"
+          },
+          "by_weekday": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "By Weekday"
+          },
+          "by_month": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "By Month"
+          },
+          "peak_hour": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Hour"
+          },
+          "peak_weekday": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Weekday"
+          }
+        },
+        "type": "object",
+        "required": [
+          "days",
+          "total",
+          "by_hour",
+          "by_weekday",
+          "by_month",
+          "peak_hour",
+          "peak_weekday"
+        ],
+        "title": "Trends"
+      },
       "UnmaskOut": {
         "properties": {
           "incident_id": {
@@ -5653,6 +8012,36 @@
         "title": "UplinkOut",
         "description": "`unknown` until the first probe, or when no probe targets are configured."
       },
+      "UsageOut": {
+        "properties": {
+          "used": {
+            "type": "integer",
+            "title": "Used"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "resets_in": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resets In"
+          }
+        },
+        "type": "object",
+        "required": [
+          "used",
+          "limit"
+        ],
+        "title": "UsageOut",
+        "description": "FR-M12-08's limit, as the reader stands against it. Reading it costs nothing."
+      },
       "UserOut": {
         "properties": {
           "user_id": {
@@ -5697,6 +8086,10 @@
           "must_change_password": {
             "type": "boolean",
             "title": "Must Change Password"
+          },
+          "totp_enabled": {
+            "type": "boolean",
+            "title": "Totp Enabled"
           }
         },
         "type": "object",
@@ -5709,7 +8102,8 @@
           "language",
           "is_active",
           "last_login",
-          "must_change_password"
+          "must_change_password",
+          "totp_enabled"
         ],
         "title": "UserOut"
       },
@@ -5897,6 +8291,29 @@
           "created_at"
         ],
         "title": "ZoneOut"
+      },
+      "ZoneRate": {
+        "properties": {
+          "zone": {
+            "type": "string",
+            "title": "Zone"
+          },
+          "alerts": {
+            "type": "integer",
+            "title": "Alerts"
+          },
+          "per_day": {
+            "type": "number",
+            "title": "Per Day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "zone",
+          "alerts",
+          "per_day"
+        ],
+        "title": "ZoneRate"
       },
       "ZoneSchedule": {
         "properties": {

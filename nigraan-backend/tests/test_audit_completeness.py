@@ -27,6 +27,8 @@ import httpx
 import pytest
 from sqlalchemy import select
 
+from tests import signin
+
 E2E_URL = os.environ.get("NIGRAAN_E2E_URL", "http://api:8000/api/v1")
 PASSWORD = "nigraan-dev-1234"  # noqa: S105 — the seeded development password
 
@@ -79,9 +81,8 @@ async def client():
 
 
 async def sign_in(client: httpx.AsyncClient, who: str) -> dict:
-    r = await client.post(
-        "/auth/login", json={"email": f"{who}@nigraan.example", "password": PASSWORD}
-    )
+    # A real sign-in every time, since these tests read its audit row.
+    r = await signin.apost_login(client, who)
     r.raise_for_status()
     return r.json()
 

@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, Enum, Float, Index, Integer, String, text
+from sqlalchemy import Boolean, DateTime, Enum, Float, Index, Integer, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -93,6 +93,21 @@ class User(Base):
     locked_by_admin_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # ── Second factor (FR-M01-12, migration 022) ──────────────────────────────
+    # The authenticator secret, encrypted with the same Fernet key as camera
+    # credentials (`app/core/crypto.py`); set once enrolment is confirmed with a
+    # code, and cleared by an administrator's or the console's reset.
+    totp_secret_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    totp_enabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # SHA-256 of each unused recovery code; one is removed when it is used.
+    totp_recovery_hashes: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
+
+    @property
+    def totp_enabled(self) -> bool:
+        return self.totp_enabled_at is not None
+
     # ── Duty and position (D33) ───────────────────────────────────────────────
     # **The gap that blocked six requirements across three modules.** FR-M06-02a
     # and FR-M06-04a both dispatch "to the nearest **on-duty** guard";
