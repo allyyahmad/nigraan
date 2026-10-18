@@ -38,6 +38,22 @@ export default defineConfig({
       name: "chromium",
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 720 } },
     },
+    // F9: the cross-browser pass, only on request (CI installs Chromium alone):
+    // `CROSS_BROWSER=1 npx playwright test e2e/browsers.spec.ts`.
+    ...(process.env.CROSS_BROWSER
+      ? [
+          {
+            name: "firefox",
+            testMatch: /browsers\.spec\.ts/,
+            use: { ...devices["Desktop Firefox"], viewport: { width: 1280, height: 720 } },
+          },
+          {
+            name: "edge",
+            testMatch: /browsers\.spec\.ts/,
+            use: { ...devices["Desktop Edge"], channel: "msedge", viewport: { width: 1280, height: 720 } },
+          },
+        ]
+      : []),
   ],
   webServer: {
     // Vite directly rather than through `pnpm exec`: on Windows the extra

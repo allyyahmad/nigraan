@@ -45,7 +45,7 @@ test.describe("as security command", () => {
     await page.goto("/command");
     await expect(page).toHaveURL(/\/command$/);
     const nav = page.getByRole("navigation", { name: "Screens" });
-    await expect(nav.getByRole("link")).toHaveText(["Command", "Analytics"]);
+    await expect(nav.getByRole("link")).toHaveText(["Command", "Analytics", "Assistant", "Status"]);
 
     // A screen this role may not open sends it home rather than showing it.
     await page.goto("/admin");

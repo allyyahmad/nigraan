@@ -39,8 +39,7 @@ test("an account made on screen, its first sign-in, a lock that signs it out, an
   const first = await dialog.getByLabel("First password").inputValue();
   expect(first).toMatch(/^[a-z2-9]{4}(-[a-z2-9]{4}){3}$/);
   // The server's next staff number, shown before saving (FR-M13-02a).
-  const previewed = await dialog.getByLabel("Badge number").inputValue();
-  expect(previewed).toMatch(/^NG-\d{4,}$/);
+  await expect(dialog.getByLabel("Badge number")).toHaveValue(/^NG-\d{4,}$/);
   await expectAccessible(page, [], ['[role="dialog"]']);
   await dialog.getByRole("button", { name: "Create account" }).click();
 
@@ -82,7 +81,10 @@ test("an account made on screen, its first sign-in, a lock that signs it out, an
   await person.getByLabel("New password again").fill(chosen);
   await person.getByRole("button", { name: "Save password" }).click();
   await expect(person).toHaveURL(HOME.operator, { timeout: SIGN_IN_TIMEOUT });
-  await expect(person.getByRole("banner", { name: "System status" }).getByRole("status")).toHaveText("Live");
+  // The live socket connects after a full bcrypt sign-in; give it the sign-in's allowance.
+  await expect(person.getByRole("banner", { name: "System status" }).getByRole("status")).toHaveText("Live", {
+    timeout: SIGN_IN_TIMEOUT,
+  });
 
   // ── The administrator locks it; the open console signs out by itself ───────
   await row.getByRole("button", { name: `Manage ${name}` }).click();

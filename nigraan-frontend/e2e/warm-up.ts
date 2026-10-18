@@ -9,9 +9,10 @@ import { chromium, type FullConfig } from "@playwright/test";
  */
 
 const SCREENS = [
-  "/src/legacy/operator/OperatorPage.tsx",
-  "/src/legacy/command/CommandPage.tsx",
-  "/src/legacy/PlaceholderPage.tsx",
+  "/src/domains/operator/OperatorConsole.tsx",
+  "/src/domains/command/CommandConsole.tsx",
+  "/src/domains/admin/AdminHome.tsx",
+  "/src/domains/analytics/AnalyticsPage.tsx",
 ];
 export default async function warmUp(config: FullConfig): Promise<void> {
   const baseURL = config.projects[0].use.baseURL;
@@ -23,7 +24,21 @@ export default async function warmUp(config: FullConfig): Promise<void> {
         await page.goto(`${baseURL}${path}`, { waitUntil: "networkidle", timeout: 120_000 });
       }
     }
-    await page.evaluate((modules) => Promise.all(modules.map((m) => import(/* @vite-ignore */ m))), SCREENS);
+    // The first import can find a dependency not yet optimised (the map's
+    // tile renderer, say), and Vite reloads the page under it; the second
+    // meets the optimised bundle.
+    for (let pass = 0; ; pass++) {
+      try {
+        await page.evaluate(
+          (modules) => Promise.all(modules.map((m) => import(/* @vite-ignore */ m))),
+          SCREENS,
+        );
+        break;
+      } catch (error) {
+        if (pass === 2) throw error;
+        await page.goto(`${baseURL}/login`, { waitUntil: "networkidle", timeout: 120_000 });
+      }
+    }
   } finally {
     await browser.close();
   }
