@@ -1,6 +1,6 @@
 # Nigraan — Frontend Plan (task 6.0)
 
-> **Version:** 2.18
+> **Version:** 2.19
 > **Date:** 2026-10-18
 > **Branch:** `feat/fe-restructure`
 > **Status:** **F0 done 2026-10-16; F1 done 2026-10-21**, closed on the user's
@@ -1268,6 +1268,14 @@ each check found, and where it now lives:
 
 **Still open after F9:**
 
+- **A camera's position set on the estate map** (decided on the user's review,
+  2026-10-19, for after the demo): the camera dialog takes latitude and
+  longitude as typed numbers, and a mistyped one misplaces the camera's pin
+  and the nearest-guard choice that is measured from it. Clicking the
+  position on the estate's own tiles inside the dialog, with a pin to check,
+  removes the typing. The position stays independent of the stream address:
+  one is where the camera stands, the other where its video comes from.
+
 - **On a phone:** the fingerprint, push through FCM (needs a Firebase service
   account), a handset's GPS, touch targets and contrast outdoors, Android 10
   and iOS 14 (FR-M01-11, FR-M11-01 to -04, NFR-PER-7, NFR-USA-3, -4,
@@ -1756,6 +1764,10 @@ added by §7 are entered here as they land — the CI check fails until they are
 
 ## 11. Change log
 
+- **2.19 · 2026-10-19** — Recorded for after the demo, on the user's review:
+  setting a camera's position on the estate map instead of typing it (F9,
+  *Still open*). Scene 5's guide loses its last mention of the overview.
+
 - **2.18 · 2026-10-18** — **The accounts filters take several values**, on the
   user's review: roles and states are tick boxes with counts, *Clear* goes
   back to the default (every role; every state but Deactivated, which is what
@@ -2039,7 +2051,7 @@ the journeys compete for the processors and the slower ones time out.
    pipeline's log shows `zones reloaded` within seconds
    (`docker compose logs pipeline --since 1m`).
 4. *Edit* brings back the shape and hours; *Remove* asks first and keeps the
-   zone for the incidents that name it. The overview's Zones row links here.
+   zone for the incidents that name it.
 
 ### F2 scene 6, AI settings — pending review
 
@@ -2274,18 +2286,9 @@ phone. `DEMO_SCRIPT.md` §6 is the same journey to perform.
 
 ### Commits waiting (oldest first)
 
-Run from the repository root, in this order. Subject lines only.
+Run from the repository root. Subject lines only.
 
 ```
-git add nigraan-frontend/src/design-system
-git commit -m "feat(design-system): a multi-select for filters, ticked in an open list"
-
-git add nigraan-frontend/src
-git commit -m "feat(frontend): accounts filter by several roles and states; set-up at next sign-in"
-
-git add nigraan-frontend/e2e
-git commit -m "test(frontend): accounts filters take several values at once"
-
 git add docs
-git commit -m "docs: accounts filters take several values; frontend plan 2.18"
+git commit -m "docs: a camera's position on the estate map, for after the demo; frontend plan 2.19"
 ```
