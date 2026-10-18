@@ -4,7 +4,9 @@ import { useAppSelector } from "@/store";
 import type { Role } from "@/types";
 import { HOME_ROUTE_BY_ROLE } from "@/app/shell/screens";
 
-export const CHANGE_PASSWORD = "/change-password";
+import { CHANGE_PASSWORD } from "./afterSignIn";
+
+export { CHANGE_PASSWORD };
 
 interface Props {
   allow?: readonly Role[];

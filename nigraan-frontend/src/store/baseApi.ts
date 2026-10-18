@@ -7,7 +7,7 @@ import {
 } from "@reduxjs/toolkit/query/react";
 
 import type { Session } from "../types";
-import { sessionStarted, signedOut } from "@/domains/auth/authSlice";
+import { SESSION_END_DETAIL, sessionEnded, sessionStarted, signedOut } from "@/domains/auth/authSlice";
 import { csrfFromCookie } from "@/domains/auth/csrf";
 import type { RootState } from "./index";
 
@@ -31,9 +31,25 @@ import type { RootState } from "./index";
 
 const UNSAFE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
+/**
+ * Query parameters as the API reads them: a list repeats its key
+ * (`status=VERIFIED&status=DISPATCHED`), where `URLSearchParams` would join it
+ * into one comma-separated value the server refuses; an absent value is left
+ * out rather than sent as the word "undefined".
+ */
+export function serializeParams(params: Record<string, unknown>): string {
+  const out = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null) continue;
+    for (const one of Array.isArray(value) ? value : [value]) out.append(key, String(one));
+  }
+  return out.toString();
+}
+
 const rawBaseQuery = fetchBaseQuery({
   baseUrl: import.meta.env.VITE_API_URL ?? "/api/v1",
   credentials: "include",
+  paramsSerializer: serializeParams,
 });
 
 const baseQueryWithCsrf: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> = (
@@ -73,8 +89,11 @@ async function refreshSession(api: Parameters<BaseQueryFn>[1], extraOptions: obj
   }
   // "Already used" means another tab refreshed with the same cookie a moment
   // earlier and won: the browser already holds the successor. Ask before
-  // giving up; any other refusal is final.
+  // giving up; any other refusal is final. A session past one of its limits
+  // (FR-M01-16/17) says which, for the sign-in page to tell the person.
   const detail = (result.error.data as { detail?: unknown } | undefined)?.detail;
+  const ended = typeof detail === "string" ? SESSION_END_DETAIL[detail] : undefined;
+  if (ended) api.dispatch(sessionEnded(ended));
   if (detail !== "Refresh token already used") return false;
   const current = await rawBaseQuery("/auth/session", api, extraOptions);
   if (current.error) return false;
@@ -143,6 +162,12 @@ export const baseApi = createApi({
     "System",
     // B2's accounts.
     "Account",
+    // FR-M13-05's AI configuration.
+    "AIConfig",
+    // FR-M13-06's audit log.
+    "Audit",
+    // FR-M12-08's hourly usage, refreshed after each question.
+    "Assistant",
   ],
   endpoints: () => ({}),
 });

@@ -25,10 +25,8 @@ const LINKS: Record<string, string> = {
 };
 
 /** Known violations, each owned by the phase that removes it. Remove an entry when its URL is gone. */
-const LEGACY: Record<string, string> = {
-  "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png":
-    "F3 replaces internet map tiles with self-hosted ones",
-};
+// Empty since F3 replaced the internet map tiles with the estate's own.
+const LEGACY: Record<string, string> = {};
 
 function urlsInSources(): Map<string, string[]> {
   const found = new Map<string, string[]>();

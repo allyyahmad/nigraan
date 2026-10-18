@@ -1,10 +1,10 @@
-import { Banner, CLASS_LABEL, cx } from "@/design-system";
+import { Banner, cx } from "@/design-system";
 import { useCamerasQuery } from "@/domains/cameras/api";
 import { useIncidentsQuery } from "@/domains/incidents/api";
 import { useSystemStatusQuery } from "@/domains/system/api";
 import { useAppSelector } from "@/store";
-import type { Incident } from "@/types";
 
+import { examples, time } from "./bannerExamples";
 import { INCIDENT_ROLES, PAGE, type Screen } from "./screens";
 
 /**
@@ -26,28 +26,6 @@ import { INCIDENT_ROLES, PAGE, type Screen } from "./screens";
  * they are above; on a `wall` screen they span the window.
  */
 
-const PKT: Intl.DateTimeFormatOptions = {
-  timeZone: "Asia/Karachi",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-};
-
-function time(iso: string | null | undefined): string {
-  return iso ? new Date(iso).toLocaleTimeString("en-GB", PKT) : "";
-}
-
-/** " Robbery at Main gate exit, 03:06; Intrusion at North wall west, 03:12." or nothing. */
-function examples(items: Incident[] | undefined, cameras: Map<string, string>): string {
-  const named = (items ?? [])
-    .slice(0, 3)
-    .map(
-      (i) =>
-        `${CLASS_LABEL[i.crime_class]} at ${cameras.get(i.camera_id) ?? "an unknown camera"}, ${time(i.detection_time)}`,
-    );
-  return named.length ? ` ${named.join("; ")}.` : "";
-}
-
 function plural(n: number, one: string, many: string): string {
   return n === 1 ? one : many;
 }
@@ -57,11 +35,11 @@ export function SystemBanners({ layout = "wall" }: { layout?: Screen["layout"] }
   const seesIncidents = role ? INCIDENT_ROLES.has(role) : false;
   const { data: status } = useSystemStatusQuery();
   const failed = useIncidentsQuery(
-    { notification_failed: true, open: true, page_size: 3 },
+    { notification_failed: true, open: true, page_size: 30 },
     { skip: !seesIncidents },
   ).data;
   const stranded = useIncidentsQuery(
-    { unassignable: true, open: true, page_size: 3 },
+    { unassignable: true, open: true, page_size: 30 },
     { skip: !seesIncidents },
   ).data;
 

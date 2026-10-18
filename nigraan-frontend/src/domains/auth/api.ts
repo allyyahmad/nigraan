@@ -1,7 +1,15 @@
 import { baseApi } from "@/store/baseApi";
-import { sessionStarted, signedOut } from "./authSlice";
+import { activityReported, sessionStarted, signedOut } from "./authSlice";
 import type { RootState } from "@/store";
-import type { LoginRequest, PasswordChange, Session } from "@/types";
+import type {
+  EnrolmentDone,
+  EnrolmentStart,
+  LoginRequest,
+  PasswordChange,
+  SecondFactorStep,
+  Session,
+  SessionActivity,
+} from "@/types";
 
 /**
  * M01's web session, against the real API (NFR-SEC-4).
@@ -15,14 +23,19 @@ import type { LoginRequest, PasswordChange, Session } from "@/types";
  * session's `user` is for display and routing, not authorisation.
  */
 
+/** Whether a sign-in answer is the session, or the second factor still to give. */
+export function isSecondFactorStep(answer: Session | SecondFactorStep): answer is SecondFactorStep {
+  return "step" in answer;
+}
+
 /** Every session answer updates the store the same way. */
 async function storeSession(
-  queryFulfilled: Promise<{ data: Session }>,
+  queryFulfilled: Promise<{ data: Session | SecondFactorStep }>,
   dispatch: (action: ReturnType<typeof sessionStarted> | ReturnType<typeof signedOut>) => unknown,
 ): Promise<void> {
   try {
     const { data } = await queryFulfilled;
-    dispatch(sessionStarted(data));
+    if (!isSecondFactorStep(data)) dispatch(sessionStarted(data));
   } catch {
     // A failed sign-in leaves the page signed out; the form shows the error.
   }
@@ -30,9 +43,51 @@ async function storeSession(
 
 export const authApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
-    signIn: builder.mutation<Session, LoginRequest>({
+    /**
+     * The password. For an administrator or security command (FR-M01-12) the
+     * answer is the step still to take, and a short-lived cookie holds the
+     * half-finished sign-in until the code is given.
+     */
+    signIn: builder.mutation<Session | SecondFactorStep, LoginRequest>({
       query: (credentials) => ({ url: "/auth/session", method: "POST", body: credentials }),
       onQueryStarted: (_, { dispatch, queryFulfilled }) => storeSession(queryFulfilled, dispatch),
+    }),
+
+    /** An authenticator code or a recovery code; the session begins. */
+    submitCode: builder.mutation<Session, { code: string }>({
+      query: (body) => ({ url: "/auth/session/code", method: "POST", body }),
+      onQueryStarted: (_, { dispatch, queryFulfilled }) => storeSession(queryFulfilled, dispatch),
+    }),
+
+    /** A new authenticator secret, to scan or type in; nothing is kept yet. */
+    startEnrolment: builder.mutation<EnrolmentStart, void>({
+      query: () => ({ url: "/auth/session/enrol", method: "POST" }),
+    }),
+
+    /** The first code from it: kept, recovery codes shown once, session begins. */
+    confirmEnrolment: builder.mutation<EnrolmentDone, { code: string }>({
+      query: (body) => ({ url: "/auth/session/enrol/confirm", method: "POST", body }),
+      async onQueryStarted(_, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(sessionStarted(data.session));
+        } catch {
+          // The page shows the error and the person tries the next code.
+        }
+      },
+    }),
+
+    /** The person did something (FR-M01-17): the idle clock starts again. */
+    reportActivity: builder.mutation<SessionActivity, void>({
+      query: () => ({ url: "/auth/session/activity", method: "POST" }),
+      async onQueryStarted(_, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(activityReported(data));
+        } catch {
+          // Refused: the session guard asks for the session, which settles it.
+        }
+      },
     }),
 
     /**
@@ -90,7 +145,11 @@ export const authApi = baseApi.injectEndpoints({
 
 export const {
   useChangePasswordMutation,
+  useConfirmEnrolmentMutation,
+  useReportActivityMutation,
   useSignInMutation,
+  useStartEnrolmentMutation,
+  useSubmitCodeMutation,
   useCurrentSessionQuery,
   useRefreshSessionMutation,
   useSignOutMutation,

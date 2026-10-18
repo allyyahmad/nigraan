@@ -10,6 +10,11 @@ import { cx } from "@/design-system";
 const PAGES = [
   { to: "/admin", label: "Overview", end: true },
   { to: "/admin/accounts", label: "Accounts", end: false },
+  { to: "/admin/cameras", label: "Cameras", end: false },
+  { to: "/admin/zones", label: "Zones", end: false },
+  { to: "/admin/ai", label: "AI settings", end: false },
+  { to: "/admin/system", label: "System", end: false },
+  { to: "/admin/audit", label: "Audit log", end: false },
 ] as const;
 
 export function AdminNav() {

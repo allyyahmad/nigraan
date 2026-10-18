@@ -22,7 +22,7 @@ export function StatusBar() {
   const [signOut] = useSignOutMutation();
   const seesIncidents = user ? INCIDENT_ROLES.has(user.role) : false;
   const { data: pending } = useIncidentsQuery(
-    { status: "PENDING_VERIFICATION", page_size: 1 },
+    { status: ["PENDING_VERIFICATION"], page_size: 1 },
     { skip: !seesIncidents },
   );
   if (!user) return null;
@@ -35,20 +35,22 @@ export function StatusBar() {
       <span className="text-label font-semibold tracking-[0.08em]">NIGRAAN</span>
 
       <nav aria-label="Screens" className="flex items-center gap-1">
-        {screensFor(user.role).map((s) => (
-          <NavLink
-            key={s.path}
-            to={s.path}
-            className={({ isActive }) =>
-              cx(
-                "rounded-soft px-2.5 py-1 text-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus",
-                isActive ? "bg-raised font-medium text-ink" : "text-ink-muted hover:text-ink",
-              )
-            }
-          >
-            {s.label}
-          </NavLink>
-        ))}
+        {screensFor(user.role)
+          .filter((s) => s.nav !== false)
+          .map((s) => (
+            <NavLink
+              key={s.path}
+              to={s.path}
+              className={({ isActive }) =>
+                cx(
+                  "rounded-soft px-2.5 py-1 text-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus",
+                  isActive ? "bg-raised font-medium text-ink" : "text-ink-muted hover:text-ink",
+                )
+              }
+            >
+              {s.label}
+            </NavLink>
+          ))}
       </nav>
 
       <div className="ml-auto flex items-center gap-5 text-label">
@@ -61,7 +63,10 @@ export function StatusBar() {
         </span>
         {seesIncidents && (
           <span>
-            Pending <span className="font-medium tabular-nums">{pending?.total ?? "…"}</span>
+            Pending{" "}
+            <span className="font-medium tabular-nums">
+              {pending ? pending.total.toLocaleString("en-GB") : "…"}
+            </span>
           </span>
         )}
         <Clock />

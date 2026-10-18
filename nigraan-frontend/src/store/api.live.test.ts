@@ -7,7 +7,6 @@
 import { describe, expect, it } from "vitest";
 
 import type { Camera, Incident, PaginatedIncidents, TokenPair, User } from "@/types";
-import { toCameraViews, toViews } from "@/legacy/operator/view";
 
 /**
  * The operator client against a **running API** — plan task 2.5.7.
@@ -187,43 +186,5 @@ describe("cameras", () => {
       // and what `StatusDot` keyed its colours on.
       expect(["HEALTHY", "DEGRADED", "OFFLINE"]).toContain(camera.status);
     }
-  });
-});
-
-// ── The view layer, against real rows ─────────────────────────────────────
-
-describe("the view layer", () => {
-  live()("resolves camera names from the cameras query", async () => {
-    const [page, cameras] = await Promise.all([
-      fetch(`${API}/incidents?page_size=20`, { headers: auth() }).then(
-        (r) => r.json() as Promise<PaginatedIncidents>,
-      ),
-      fetch(`${API}/cameras`, { headers: auth() }).then((r) => r.json() as Promise<Camera[]>),
-    ]);
-
-    const views = toViews(page.items, cameras);
-    expect(views.length).toBeGreaterThan(0);
-
-    const named = views.filter((v) => cameras.some((c) => c.camera_id === v.camera_id));
-    expect(named.length).toBeGreaterThan(0);
-    for (const view of named) {
-      // A real name, not the id fallback.
-      expect(view.cameraName).not.toBe(view.camera_id.slice(0, 8));
-    }
-  });
-
-  live()("projects cameras onto the site map from real coordinates", async () => {
-    const cameras = (await fetch(`${API}/cameras`, { headers: auth() }).then((r) => r.json())) as Camera[];
-
-    const views = toCameraViews(cameras, []);
-    expect(views.length).toBe(cameras.length);
-    for (const view of views) {
-      expect(Number.isFinite(view.mapX)).toBe(true);
-      expect(Number.isFinite(view.mapY)).toBe(true);
-      expect(view.mapX).toBeGreaterThanOrEqual(0);
-      expect(view.mapY).toBeGreaterThanOrEqual(0);
-    }
-    // Distinct coordinates must not collapse to one point.
-    expect(new Set(views.map((v) => `${Math.round(v.mapX)},${Math.round(v.mapY)}`)).size).toBeGreaterThan(1);
   });
 });

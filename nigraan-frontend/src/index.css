@@ -74,3 +74,29 @@
     transform: scale(1.04);
   }
 }
+
+/* FR-M08-06: the incident report on A4, through the browser's own print. */
+@media print {
+  @page {
+    size: A4;
+    margin: 15mm;
+  }
+  /* Paper is white whatever theme the console was in, margins included: the
+     dark theme's colour scheme otherwise paints the page around the body. */
+  :root {
+    color-scheme: light !important;
+  }
+  html,
+  body,
+  #root {
+    background: white !important;
+  }
+}
+
+/* The heatmap's circles (FR-M09-01): neutral ink, since hue means priority,
+   health or selection here. Classes rather than Leaflet's colour options, so
+   the tokens follow the theme. */
+.nigraan-heat {
+  fill: rgb(var(--n-ink) / 0.18);
+  stroke: rgb(var(--n-ink) / 0.55);
+}

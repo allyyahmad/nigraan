@@ -31,7 +31,7 @@ const ROLES: Role[] = ["ADMIN", "OPERATOR", "SECURITY_COMMAND", "FIELD_GUARD", "
  * The states an account can be in, in the order they matter. More than one can
  * hold (a locked account can also owe a password change); "active" is none.
  */
-type State = "deactivated" | "locked" | "paused" | "pending" | "active";
+type State = "deactivated" | "locked" | "paused" | "pending" | "noAuthenticator" | "active";
 
 function statesOf(a: Account): State[] {
   const states: State[] = [];
@@ -39,6 +39,7 @@ function statesOf(a: Account): State[] {
   if (a.locked_by_admin) states.push("locked");
   if (a.paused_until) states.push("paused");
   if (a.must_change_password && a.is_active) states.push("pending");
+  if (a.is_active && SECOND_FACTOR_ROLES.has(a.role) && !a.totp_enabled) states.push("noAuthenticator");
   return states.length ? states : ["active"];
 }
 
@@ -63,7 +64,10 @@ const STATUS_FILTERS = [
 
 type StatusFilter = (typeof STATUS_FILTERS)[number]["value"];
 
-type Confirming = { account: Account; action: Extract<AccountAction, "lock" | "deactivate"> };
+type Confirming = { account: Account; action: Extract<AccountAction, "lock" | "deactivate" | "totp/reset"> };
+
+/** The roles that must give an authenticator code (FR-M01-12). */
+const SECOND_FACTOR_ROLES: ReadonlySet<Role> = new Set(["ADMIN", "SECURITY_COMMAND"]);
 
 const CONFIRM_TEXT = {
   lock: {
@@ -79,6 +83,14 @@ const CONFIRM_TEXT = {
       `${a.full_name} is signed out everywhere and can no longer sign in. Their history stays, and the account can be reactivated.`,
     confirm: "Deactivate",
     done: (a: Account) => `${a.full_name}'s account is deactivated.`,
+  },
+  "totp/reset": {
+    title: (a: Account) => `Reset ${a.full_name}'s authenticator?`,
+    body: (a: Account) =>
+      `For a lost or replaced phone. ${a.full_name} is signed out everywhere and sets up a new authenticator at their next sign-in.`,
+    confirm: "Reset authenticator",
+    done: (a: Account) =>
+      `${a.full_name}'s authenticator is reset; they set up a new one at their next sign-in.`,
   },
 };
 
@@ -257,6 +269,7 @@ export default function AccountsPage() {
                         onReset={() => setResetting(a)}
                         onLock={() => setConfirming({ account: a, action: "lock" })}
                         onDeactivate={() => setConfirming({ account: a, action: "deactivate" })}
+                        onResetAuthenticator={() => setConfirming({ account: a, action: "totp/reset" })}
                         onUnlock={() => run(a, "unlock", `${a.full_name}'s account is unlocked.`)}
                         onReactivate={() => run(a, "reactivate", `${a.full_name}'s account is active again.`)}
                       />
@@ -317,6 +330,7 @@ interface RowProps {
   onUnlock: () => void;
   onDeactivate: () => void;
   onReactivate: () => void;
+  onResetAuthenticator: () => void;
 }
 
 function AccountRow({ account: a, isSelf, busy, ...on }: RowProps) {
@@ -362,6 +376,9 @@ function AccountRow({ account: a, isSelf, busy, ...on }: RowProps) {
               <Item onSelect={on.onEdit}>Edit details</Item>
               <Item onSelect={on.onReset} disabled={isSelf}>
                 Set a new password
+              </Item>
+              <Item onSelect={on.onResetAuthenticator} disabled={isSelf || !a.totp_enabled}>
+                Reset authenticator
               </Item>
               <Menu.Separator className="my-1 h-px bg-line" />
               {a.locked_by_admin || a.paused_until ? (
@@ -414,6 +431,7 @@ function Item({
 const STATE_LOOK: Record<State, { dot: string; text?: string }> = {
   active: { dot: "bg-cam-healthy" },
   pending: { dot: "bg-sev-medium" },
+  noAuthenticator: { dot: "bg-sev-medium" },
   paused: { dot: "bg-sev-high" },
   locked: { dot: "bg-sev-critical", text: "font-medium text-sev-critical" },
   deactivated: { dot: "bg-ink-muted", text: "text-ink-muted" },
@@ -424,6 +442,7 @@ function Status({ account: a }: { account: Account }) {
   const words: Record<State, string> = {
     active: "Active",
     pending: "Password change pending",
+    noAuthenticator: "Authenticator not set up",
     paused: a.paused_until ? `Paused until ${pakistanTime(new Date(a.paused_until)).slice(0, 5)}` : "Paused",
     locked: "Locked",
     deactivated: "Deactivated",

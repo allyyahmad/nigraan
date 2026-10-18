@@ -19,6 +19,8 @@ export interface Screen {
    * `PAGE` width, and the banners line up with it.
    */
   layout: "wall" | "page";
+  /** `false`: reached by a link (an incident's record), not from the navigation. */
+  nav?: boolean;
 }
 
 export const SCREENS = [
@@ -31,6 +33,25 @@ export const SCREENS = [
     layout: "wall",
   },
   { path: "/admin", label: "Admin", allow: ["ADMIN"], layout: "page" },
+  {
+    path: "/assistant",
+    label: "Assistant",
+    allow: ["OPERATOR", "SECURITY_COMMAND", "SOCIETY_MANAGER", "ADMIN"],
+    layout: "page",
+  },
+  {
+    path: "/incidents",
+    label: "Incident",
+    allow: ["OPERATOR", "SECURITY_COMMAND", "ADMIN"],
+    layout: "page",
+    nav: false,
+  },
+  {
+    path: "/status",
+    label: "Status",
+    allow: ["OPERATOR", "SECURITY_COMMAND", "SOCIETY_MANAGER", "ADMIN"],
+    layout: "page",
+  },
 ] as const satisfies readonly Screen[];
 
 /** The column a `page` screen sits in, and its banners with it. */

@@ -1,6 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
-import type { Session, User } from "@/types";
+import type { Session, SessionActivity, User } from "@/types";
 
 /**
  * The web session, as the page knows it (NFR-SEC-4, O-19).
@@ -19,11 +19,27 @@ import type { Session, User } from "@/types";
 
 export type SessionStatus = "checking" | "signedIn" | "signedOut";
 
+/** Why the server ended a session (FR-M01-16/17), for the sign-in page to say. */
+export type SessionEnd = "idle" | "limit";
+
+/** The server's words for the two limits (`app/auth/sessions.py`). */
+export const SESSION_END_DETAIL: Record<string, SessionEnd> = {
+  "Session ended after inactivity": "idle",
+  "Session reached its time limit": "limit",
+};
+
 interface AuthState {
   status: SessionStatus;
   user: User | null;
   csrfToken: string | null;
   accessExpiresAt: string | null;
+  /** When the session ends however active it is (FR-M01-16). */
+  sessionEndsAt: string | null;
+  /** When it ends without interaction, for a desk role (FR-M01-17); null otherwise. */
+  idleExpiresAt: string | null;
+  idleMinutes: number | null;
+  /** Why the last session ended, when the server ended it; cleared by the next. */
+  ended: SessionEnd | null;
   /**
    * Bumped by every session answer. A request that fails reports the epoch it
    * started under, and its "signed out" is ignored if a session has started
@@ -39,6 +55,10 @@ const initialState: AuthState = {
   user: null,
   csrfToken: null,
   accessExpiresAt: null,
+  sessionEndsAt: null,
+  idleExpiresAt: null,
+  idleMinutes: null,
+  ended: null,
   epoch: 0,
 };
 
@@ -52,7 +72,20 @@ const authSlice = createSlice({
       state.user = action.payload.user;
       state.csrfToken = action.payload.csrf_token;
       state.accessExpiresAt = action.payload.access_expires_at;
+      state.sessionEndsAt = action.payload.session_ends_at ?? null;
+      state.idleExpiresAt = action.payload.idle_expires_at ?? null;
+      state.idleMinutes = action.payload.idle_minutes ?? null;
+      state.ended = null;
       state.epoch += 1;
+    },
+    /** The page reported interaction; the server answered with the new limits. */
+    activityReported(state, action: PayloadAction<SessionActivity>) {
+      state.sessionEndsAt = action.payload.session_ends_at;
+      state.idleExpiresAt = action.payload.idle_expires_at ?? null;
+    },
+    /** The server refused the session for one of its limits. */
+    sessionEnded(state, action: PayloadAction<SessionEnd>) {
+      state.ended = action.payload;
     },
     /**
      * With an `epoch`, a failure reported by a request: applied only if no
@@ -65,11 +98,14 @@ const authSlice = createSlice({
       state.user = null;
       state.csrfToken = null;
       state.accessExpiresAt = null;
+      state.sessionEndsAt = null;
+      state.idleExpiresAt = null;
+      state.idleMinutes = null;
     },
   },
 });
 
-export const { sessionStarted, signedOut } = authSlice.actions;
+export const { activityReported, sessionEnded, sessionStarted, signedOut } = authSlice.actions;
 export default authSlice.reducer;
 
 /**

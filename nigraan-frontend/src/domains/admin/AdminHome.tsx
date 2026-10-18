@@ -135,6 +135,8 @@ export default function AdminHome() {
           step={2}
           name="Cameras"
           purpose="Each camera's stream, place and health."
+          to="/admin/cameras"
+          action="Manage cameras"
           state={
             cameras.data
               ? cams.length
@@ -147,6 +149,8 @@ export default function AdminHome() {
           step={3}
           name="Zones"
           purpose="The areas watched, when, and at what priority."
+          to="/admin/zones"
+          action="Manage zones"
           state={
             zones.data
               ? zoneRows.length
@@ -159,6 +163,8 @@ export default function AdminHome() {
           step={4}
           name="AI settings"
           purpose="Detection thresholds, and whether reports may be written in the cloud."
+          to="/admin/ai"
+          action="Open AI settings"
         />
       </Section>
 
@@ -175,9 +181,21 @@ export default function AdminHome() {
                   : "Internet link not yet checked."
               : loading
           }
+          to="/admin/system"
+          action="Open system"
         />
-        <Row name="Audit log" purpose="Who did what, and when, with a CSV export." />
-        <Row name="Backups" purpose="The newest snapshot, and whether evidence is mirrored." />
+        <Row
+          name="Audit log"
+          purpose="Who did what, and when, with a CSV export."
+          to="/admin/audit"
+          action="Open audit log"
+        />
+        <Row
+          name="Backups"
+          purpose="The newest snapshot, and whether evidence is mirrored."
+          to="/admin/system"
+          action="See backups"
+        />
       </Section>
     </div>
   );

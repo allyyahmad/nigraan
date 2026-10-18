@@ -1,12 +1,12 @@
-import { Eye, EyeOff, TriangleAlert } from "lucide-react";
+import { Clock, Eye, EyeOff, TriangleAlert } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { HOME_ROUTE_BY_ROLE } from "@/app/shell/screens";
 import { Button, FIELD } from "@/design-system";
 import { useAppSelector } from "@/store";
-import { useSignInMutation, useSignOutMutation } from "./api";
-import { CHANGE_PASSWORD } from "./RequireAuth";
+import { isSecondFactorStep, useSignInMutation, useSignOutMutation } from "./api";
+import { SIGN_IN_AUTHENTICATOR, SIGN_IN_CODE, afterSignIn, type SignInState } from "./afterSignIn";
 import { SignInLayout } from "./SignInLayout";
 import { signInError } from "./signInError";
 
@@ -27,7 +27,16 @@ import { signInError } from "./signInError";
  * the panel and the form centred in the page. The development accounts that
  * used to sit under the form are gone: the seed prints them (`make seed`), and
  * the demo script lists them.
+ *
+ * An administrator or security command goes on to give an authenticator code
+ * (F2, scene 3; FR-M01-12). A person whose session the server ended is told
+ * why: fifteen idle minutes for a desk role, or the twelve-hour limit.
  */
+
+const ENDED_NOTICE = {
+  idle: "You were signed out after 15 minutes without activity. Sign in again to carry on.",
+  limit: "Your session reached its 12-hour limit. Sign in again to carry on.",
+} as const;
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -41,6 +50,7 @@ export default function LoginPage() {
   const location = useLocation();
   const status = useAppSelector((s) => s.auth.status);
   const user = useAppSelector((s) => s.auth.user);
+  const ended = useAppSelector((s) => s.auth.ended);
 
   // Already signed in with a web console role: go there. A field guard is the
   // exception; their home is the mobile app, and redirecting them here again
@@ -56,20 +66,21 @@ export default function LoginPage() {
       // The tokens arrive as HttpOnly cookies the page never sees; the body
       // carries the user (NFR-SEC-4). The role that gates every request is
       // read from the database on each one, so this copy is for routing only.
-      const { user: profile } = await signIn({ email, password }).unwrap();
-      if (profile.role === "FIELD_GUARD") {
+      const answer = await signIn({ email, password }).unwrap();
+      if (isSecondFactorStep(answer)) {
+        const state: SignInState = {
+          name: answer.full_name,
+          from: (location.state as SignInState | null)?.from,
+        };
+        navigate(answer.step === "code" ? SIGN_IN_CODE : SIGN_IN_AUTHENTICATOR, { state });
+        return;
+      }
+      if (answer.user.role === "FIELD_GUARD") {
         await signOut().catch(() => undefined);
         setError("Field guards sign in on the Nigraan mobile app, not the web console.");
         return;
       }
-      if (profile.must_change_password) {
-        navigate(CHANGE_PASSWORD, { replace: true });
-        return;
-      }
-      const intended = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
-      navigate(intended && intended !== "/login" ? intended : HOME_ROUTE_BY_ROLE[profile.role], {
-        replace: true,
-      });
+      navigate(afterSignIn(answer.user, location), { replace: true });
     } catch (err) {
       setError(signInError(err));
     }
@@ -79,6 +90,16 @@ export default function LoginPage() {
     <>
       <h1 className="text-headline">Sign in</h1>
       <p className="mt-1 text-body text-ink-muted">Use the account your administrator set up for you.</p>
+
+      {ended && !error && (
+        <p
+          role="status"
+          className="mt-6 flex gap-2 rounded-soft bg-panel px-3 py-2 text-label ring-1 ring-inset ring-line"
+        >
+          <Clock aria-hidden className="mt-0.5 size-4 shrink-0 text-ink-muted" />
+          <span>{ENDED_NOTICE[ended]}</span>
+        </p>
+      )}
 
       <form onSubmit={onSubmit} className="mt-8 space-y-4">
         <div className="space-y-1.5">

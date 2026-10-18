@@ -1,6 +1,10 @@
 import { baseApi } from "@/store/baseApi";
 import type { Incident, IncidentDetail, IncidentEvent, PaginatedIncidents, TransitionRequest } from "@/types";
-import type { operations } from "@/types/api";
+import type { components, operations } from "@/types/api";
+
+export type CameraOpenCount = components["schemas"]["CameraOpenCount"];
+export type TrailCandidate = components["schemas"]["CandidateOut"];
+export type Trail = components["schemas"]["TrailOut"];
 
 /**
  * `GET /incidents`'s query parameters, generated from the API (NFR-MAI-1)
@@ -40,6 +44,25 @@ export const incidentsApi = baseApi.injectEndpoints({
       providesTags: (_r, _e, id) => [{ type: "Incident", id }],
     }),
 
+    /** Open incidents per camera and status, over the whole set: the command map's pins (FR-M08-01). */
+    openByCamera: builder.query<CameraOpenCount[], void>({
+      query: () => "/incidents/by-camera",
+      providesTags: [{ type: "Incident" as const, id: "LIST" }],
+    }),
+
+    /** Who was in frame around an incident: FR-M04-04a's explicit choice of subject. */
+    trailCandidates: builder.query<TrailCandidate[], string>({
+      query: (id) => `/incidents/${id}/trail/candidates`,
+    }),
+
+    /** The chosen person's movements across the estate (FR-M04-04, -06). */
+    trail: builder.query<Trail, { incidentId: string; subject: string }>({
+      query: ({ incidentId, subject }) => ({
+        url: `/incidents/${incidentId}/trail`,
+        params: { subject_sighting_id: subject },
+      }),
+    }),
+
     incidentEvents: builder.query<IncidentEvent[], string>({
       query: (id) => `/incidents/${id}/events`,
       providesTags: (_r, _e, id) => [{ type: "IncidentEvents", id }],
@@ -69,5 +92,13 @@ export const incidentsApi = baseApi.injectEndpoints({
   }),
 });
 
-export const { useIncidentsQuery, useIncidentQuery, useIncidentEventsQuery, useTransitionMutation } =
-  incidentsApi;
+export const {
+  useIncidentsQuery,
+  useLazyIncidentsQuery,
+  useIncidentQuery,
+  useIncidentEventsQuery,
+  useOpenByCameraQuery,
+  useTrailCandidatesQuery,
+  useTrailQuery,
+  useTransitionMutation,
+} = incidentsApi;

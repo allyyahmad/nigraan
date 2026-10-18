@@ -1,5 +1,7 @@
 import { baseApi } from "@/store/baseApi";
-import type { Camera } from "@/types";
+import type { Camera, CameraCreate, CameraUpdate, ConnectionResult } from "@/types";
+
+const LIST = [{ type: "Camera" as const, id: "LIST" }];
 
 /**
  * M02/M13 camera endpoints.
@@ -62,7 +64,37 @@ export const camerasApi = baseApi.injectEndpoints({
       // there is nothing newer to fetch inside that window.
       keepUnusedDataFor: 30,
     }),
+
+    // ── The administrator's (B3, FR-M13-03). Addresses are write-only. ──────
+
+    createCamera: builder.mutation<Camera, CameraCreate>({
+      query: (body) => ({ url: "/cameras", method: "POST", body }),
+      invalidatesTags: LIST,
+    }),
+    updateCamera: builder.mutation<Camera, { id: string; changes: CameraUpdate }>({
+      query: ({ id, changes }) => ({ url: `/cameras/${id}`, method: "PATCH", body: changes }),
+      invalidatesTags: (_r, _e, { id }) => [...LIST, { type: "Camera", id }],
+    }),
+    retireCamera: builder.mutation<Camera, string>({
+      query: (id) => ({ url: `/cameras/${id}`, method: "DELETE" }),
+      invalidatesTags: (_r, _e, id) => [...LIST, { type: "Camera", id }],
+    }),
+    /** Test Connection: an address not yet saved, or a saved camera's own. */
+    testConnection: builder.mutation<ConnectionResult, { rtsp_url: string } | { camera_id: string }>({
+      query: (target) =>
+        "camera_id" in target
+          ? { url: `/cameras/${target.camera_id}/test-connection`, method: "POST" }
+          : { url: "/cameras/test-connection", method: "POST", body: target },
+    }),
   }),
 });
 
-export const { useCamerasQuery, useCameraQuery, useCameraSnapshotQuery } = camerasApi;
+export const {
+  useCamerasQuery,
+  useCameraQuery,
+  useCameraSnapshotQuery,
+  useCreateCameraMutation,
+  useRetireCameraMutation,
+  useTestConnectionMutation,
+  useUpdateCameraMutation,
+} = camerasApi;
