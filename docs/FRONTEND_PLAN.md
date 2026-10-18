@@ -1,7 +1,7 @@
 # Nigraan — Frontend Plan (task 6.0)
 
-> **Version:** 2.16
-> **Date:** 2026-10-22
+> **Version:** 2.17
+> **Date:** 2026-10-18
 > **Branch:** `feat/fe-restructure`
 > **Status:** **F0 done 2026-10-16; F1 done 2026-10-21**, closed on the user's
 > review with the sign-in's redesign moved to F2. **The phases after F1 are
@@ -572,7 +572,9 @@ tests and quick resets.
    inside five seconds. Found on the way: `alembic check` had failed since
    migration 015, whose index the `Incident` model never declared; declared,
    so the check now covers migration 020 too.
-   **Revised 2026-10-22, on the user's review.** The administrator gains a
+   **Revised 2026-10-22, on the user's review** (and again 2026-10-18: the
+   home below gave way to counts on the administration tabs and the header's
+   *Admin* tab, `/admin` opening *Accounts*; SRS 2.10). The administrator gains a
    home (`/admin`, FR-M13-16): what needs them now, then the estate in the
    order it is set up and run, each part with its live state and its screen;
    steps 4 to 7 link their screens from it as they land, and the accounts
@@ -1578,7 +1580,7 @@ maintained by hand since; the CI check keeps it complete.
 | FR-M13-13 | MUST | Provide a one-command bring-up of the full stack with seed data covering all five roles, so… | — | no UI surface — backend, done | n/a |
 | FR-M13-14 | SHOULD | Provide manual "restart service" actions with confirmation for each container. | — | Deferred: a browser restart needs the Docker socket, root on the host; Docker's restart policies restart a failed service (B10) | deferred |
 | FR-M13-15 | SHOULD | Integrate the UPS shutdown hook so the host powers down cleanly on sustained power loss… | — | deployment: UPS shutdown hook | n/a |
-| FR-M13-16 | MUST | The administrator's overview: what needs attention, and each part of the estate with its… | F2 | The admin home, `/admin` | done |
+| FR-M13-16 | MUST | What needs the administrator, as counts on the administration tabs and the header's Admin tab… | F2 | Counts on the admin tabs and the header's Admin tab; a missing role named on Accounts | done |
 | NFR-PER-1 | NFR | End-to-end detection latency (frame arrival → operator alert delivery) < 3 s under 8+… | F3 | Alert reaches the queue within budget, measured in Playwright | done |
 | NFR-PER-2 | NFR | The gatekeeper SHALL reduce frames reaching Tier-2 to < 10 % of input under typical… | — | no UI surface — backend | n/a |
 | NFR-PER-3 | NFR | YOLOv8n Bouncer 2 SHALL sustain the throughput required by the frame budget in §3.2.1 at… | — | no UI surface — backend | n/a |
@@ -1753,6 +1755,17 @@ added by §7 are entered here as they land — the CI check fails until they are
 ---
 
 ## 11. Change log
+
+- **2.17 · 2026-10-18** — **F2 scene 2 revised again on the user's review:**
+  the administrator's overview is gone. Each administration tab carries a
+  count of what needs the administrator there (accounts locked or paused,
+  cameras offline; a dot when the internet link is down), clearing when the
+  cause is fixed; the header's *Admin* tab carries their total; `/admin`
+  opens *Accounts*, which names a role nobody holds. SRS 2.10 (FR-M13-16),
+  modules 2.19, demo script 1.10. Sign-in's *What is Nigraan?* link removed on
+  the same review; the project page waits at `/project`. **Dates:** this
+  machine's clock ran four days fast until 18 October; the entries dated 21
+  and 22 October carry that clock's dates.
 
 - **2.16 · 2026-10-22** — **F8 and F9 built**, while the user was away (their
   review pending): the project page; the accessibility audit of every
@@ -1957,8 +1970,12 @@ the journeys compete for the processors and the slower ones time out.
 
 ### F2 scene 2, revised on review — pending review
 
-1. `/admin` opens the overview: what needs you, the estate's set-up rows with
-   live figures, *Manage accounts*.
+1. *Admin* opens on *Accounts*; the tabs read Accounts, Cameras, Zones, AI
+   settings, System, Audit log, with no overview. **The counts:** lock a test
+   account (*Manage → Lock*): *Accounts* shows 1 in amber, and the header's
+   *Admin* tab shows the total, from any screen; unlock it and both go. A
+   camera offline counts on *Cameras*; the internet link down puts a dot on
+   *System*. If a role has no active account, Accounts says so above the list.
 2. `/admin/accounts`: staff numbers (`NG-0001`…) under each person, the
    status filter with counts, states as a dot and a word (locked in red), the
    three-dot menu centred in its row, the dropdown arrows inside their fields,
@@ -2248,28 +2265,19 @@ phone. `DEMO_SCRIPT.md` §6 is the same journey to perform.
 
 ### Commits waiting (oldest first)
 
-Run from the repository root. Each folder-level `git add` takes everything
-left in that folder, so the order matters. Subject lines only. **F2 to F9
-share files** (the incident and camera routes, the pipeline's runner, the
-console's types), so these commits are by area across both phases rather
-than one set per phase; splitting them would take `git add -p` file by file.
+Run from the repository root, in this order. Subject lines only. F2 to F9
+went in as six commits on 18 October; these are the admin tabs' revision.
 
 ```
-git add nigraan-backend Makefile rtsp nigraan-frontend/src/types
-git commit -m "feat(api): set-up, live video, dispatch, escalation, panic, search, urdu and the review"
-
 git add nigraan-frontend/src/design-system
-git commit -m "feat(design-system): escalation banners, sound armed after a reload, motion fully reduced"
+git commit -m "feat(design-system): a count of what needs attention, for tabs"
 
-git add nigraan-frontend/src nigraan-frontend/package.json nigraan-frontend/pnpm-lock.yaml nigraan-frontend/public nigraan-frontend/scripts
-git commit -m "feat(frontend): admin, the consoles, the record, the assistant, the review, the project page"
+git add nigraan-frontend/src
+git commit -m "feat(frontend): admin tabs count what needs attention; the overview gives way to accounts"
 
-git add nigraan-frontend/e2e nigraan-frontend/playwright.config.ts
-git commit -m "test(frontend): journeys for f2 to f9, from the authenticator to the hardening"
-
-git add nigraan-mobile
-git commit -m "feat(mobile): the guard app rebuilt: urdu, the lock, live assignments, offline steps, gps"
+git add nigraan-frontend/e2e
+git commit -m "test(frontend): admin opens on accounts and its tabs count locks and offline cameras"
 
 git add docs
-git commit -m "docs: f2 to f9 built; srs 2.9, frontend plan 2.16, plan v3.67, modules 2.18, demo script 1.9"
+git commit -m "docs: admin counts on the tabs; srs 2.10, modules 2.19, plans 2.17 and v3.68, demo 1.10"
 ```

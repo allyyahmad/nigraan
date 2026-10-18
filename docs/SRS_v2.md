@@ -3,8 +3,8 @@
 > **Project:** Nigraan — Edge-AI Surveillance for Bounded Premises
 > **Institution:** COMSATS University Islamabad, Islamabad Campus
 > **Programme:** Bachelor of Science in Data Science (2023–2027)
-> **Document Version:** 2.9
-> **Date:** 2026-10-22
+> **Document Version:** 2.10
+> **Date:** 2026-10-18
 > **Status:** CURRENT — supersedes SRS v2.0 (2026-05-04), `SRS.md` v1.0 and `SRS_MODULES.md` v1.0
 > **Source-of-truth:** `IDEA.md` v1.3 (locked) + `SCOPE_v2.md` v2.3 (locked)
 > **Rule:** No statement in this document may contradict IDEA.md or SCOPE_v2.md. If a contradiction is discovered, IDEA/SCOPE is updated first.
@@ -992,7 +992,7 @@ The administrative surface plus the operational layer that makes an unattended e
 | **FR-M13-13** | MUST | Provide a **one-command bring-up** of the full stack with seed data covering all five roles, so the system can be demonstrated or recovered without a runbook. |
 | **FR-M13-14** | SHOULD | Provide manual "restart service" actions with confirmation for each container. |
 | **FR-M13-15** | SHOULD | Integrate the **UPS shutdown hook** so the host powers down cleanly on sustained power loss, rather than losing the database to an abrupt cut. |
-| **FR-M13-16** | MUST | **The administrator's overview.** The administrator's home SHALL show what needs their attention (an account locked or paused, a camera offline, the internet link down, a role with no active account) and each part of the estate in the order it is set up and run (accounts, cameras, zones, AI settings; status, audit log, backups) with its live state and the screen where it is changed. *(Added in v2.8.)* |
+| **FR-M13-16** | MUST | **What needs the administrator, on their screens' tabs.** Each administration screen's tab SHALL carry a count of what there needs the administrator's attention (an account locked or paused, a camera offline), or a mark for a state that does (the internet link down), which clears when the cause is fixed, not when the tab is opened; the header's Admin tab SHALL carry the total, so it is seen from every screen. A role with no active account SHALL be stated on the accounts screen, where the administrator's screens open. *(Added in v2.8 as an overview page; revised in v2.10.)* |
 
 ---
 
@@ -1711,7 +1711,8 @@ The actor least dependent on the internet, standing inside the perimeter, was th
 | **2.7** | 2026-10-22 | **Account administration**, decided with the project lead as the accounts screen was built (F2): new **FR-M01-19** (a password an administrator set is replaced at the next sign-in, and the server refuses everything else until it is); **FR-M13-02** amended so accounts are deactivated, never deleted | An administrator who sets a password knows it, so it cannot stay the person's password; and a deleted account would leave the audit log naming nobody, which is the record FR-M01-03 exists to keep |
 | **2.8** | 2026-10-22 | **Accounts, revised on the project lead's review** (F2): new **FR-M13-02a** (badge numbers assigned by the server as permanent, role-neutral staff IDs), **FR-M13-16** (the administrator's overview) and **FR-M01-05a** (a console password reset); **FR-M01-18** clarified to rule out composition rules | The lead asked for badge numbers to serve as IDs, for a home page that shows the administrator the whole estate, and whether passwords should need a digit, a capital and a symbol; the last was weighed against NIST SP 800-63B and declined with the lead's agreement, and the review found that a forgotten password on the only administrator account had no recovery |
 | **2.9** | 2026-10-22 | **FR-M01-12 completed as built (F2):** another administrator may reset an authenticator from the accounts screen, beside the console reset; a code is accepted once (RFC 6238 §5.2); five wrong codes refuse further codes for ten minutes | Decided while the project lead was away and recorded for review: a lost phone is an everyday event that should not need shell access, and the other two close a replay and a guessing gap the requirement left open |
+| **2.10** | 2026-10-18 | **FR-M13-16 revised on the project lead's review:** the administrator's overview page gives way to counts on the administration tabs (accounts locked or paused, cameras offline, a mark when the internet link is down) and their total on the header's Admin tab; a role nobody holds is stated on the accounts screen, which is where the administrator's screens now open | The overview repeated what the tabs could say themselves, and a count on the tab is seen without opening a page; the lead asked for it |
 
 ---
 
-*End of SRS_v2.md — version 2.9, 2026-10-22. Backend decision (BDR-001) locked: FastAPI Combo. Subsequent decisions BDR-002 … BDR-009 recorded in Appendix B.*
+*End of SRS_v2.md — version 2.10, 2026-10-18. Backend decision (BDR-001) locked: FastAPI Combo. Subsequent decisions BDR-002 … BDR-009 recorded in Appendix B.*

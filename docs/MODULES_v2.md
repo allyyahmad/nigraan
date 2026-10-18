@@ -1,8 +1,8 @@
 # Nigraan — Module Specifications
 
 > **Document type:** Implementation-ready module specification
-> **Version:** 2.18
-> **Date:** 2026-10-22
+> **Version:** 2.19
+> **Date:** 2026-10-18
 > **Status:** CURRENT — supersedes MODULES v2.0 (2026-05-04) and `SRS_MODULES.md` v1.0
 > **Source-of-truth:** `IDEA.md` v1.3 + `SCOPE_v2.md` v2.3 + `SRS_v2.md` v2.9 (decisions BDR-001 … BDR-009)
 > **Total modules:** 13 (M01–M13)
@@ -1573,7 +1573,7 @@ app/assistant/
 | FR-M13-13 | MUST | Provide a **one-command bring-up** of the full stack with seed data covering all five roles. |
 | FR-M13-14 | SHOULD | Manual "restart service" actions with confirmation. |
 | FR-M13-15 | SHOULD | Integrate the UPS shutdown hook so the host powers down cleanly on sustained power loss. |
-| FR-M13-16 | MUST | **The administrator's overview**: what needs attention, and each part of the estate, in the order it is set up and run, with its live state and its screen. |
+| FR-M13-16 | MUST | **What needs the administrator, on the tabs**: counts on the administration tabs (accounts locked or paused, cameras offline; a mark for the internet link down), their total on the header's Admin tab, and a role with no active account stated on the accounts screen. |
 
 ### 4. API Endpoints
 
@@ -1794,6 +1794,7 @@ CI runs tests, lint and type-check on every push. **No module is complete until 
 | **2.4** | 2026-09-05 | **Requirement-id audit against `SRS_v2.md`.** `FR-M07-11/12` and `FR-M12-09/10/11` were each defined twice, the newer requirements having been inserted at the top of a block over numbers already taken below; renumbered to **M07 16/17** and **M12 12/13/14**. `FR-M06-12a` was `FR-M06-09b` under a second name — the same 10-second transport acknowledgement — and is merged. `FR-M13-12` contradiction with the SRS resolved in this document's favour. Version removed from the H1, which said v2.1 while the version line said 2.3 | A duplicate id silently overwrites one of the two requirements in every reader's head, and the checklist that tracks it |
 | **2.5** | 2026-10-16 | **M01's web session (F1, B1).** `/auth/session` added for the browser on `HttpOnly` cookies with a double-submit CSRF token; `/auth/csrf` folded into it; `/auth/refresh` now returns the rotated pair; the socket handshake accepts the session cookie | NFR-SEC-4 had been unimplemented (O-19); the auth flow was rewritten in the frontend restructure |
 | **2.18** | 2026-10-22 | **The review as built (F6, B6, B9 in part).** M09 serves `/analytics/heatmap`, `/trends` and `/patrol` over incidents a person verified, in the estate's time, patrol planning by counts and recency only; M10 serves `/analytics/model-review` with shadow-mode false alarms per camera-hour, alerts per zone and the dismissal rate by day, and states SRS §9.1's rule and that no evaluation run exists; the society manager may read the gatekeeper funnel | The review had no data source, and the evaluation figures cannot exist before trained models are evaluated |
+| **2.19** | 2026-10-18 | **FR-M13-16 revised (SRS v2.10):** M13's administrator overview gives way to counts on the administration tabs and the header's Admin tab; `/admin` opens the accounts screen. No route changes: the counts are read from `GET /admin/users`, `GET /cameras` and `GET /system/status` | The lead's review: the overview repeated the tabs |
 | **2.17** | 2026-10-22 | **Investigation as built (F5, B7, B15).** `GET /incidents` takes `q`, matching an id from its start, a camera's name or area, or the class, across every incident; M12 answers in the reader's language (narration, briefing and query explanations in Urdu by rules), states its limitation with every narration, and reports usage at `GET /assistant/usage`; the narrator speaks the outcomes guards record | Search had covered only the loaded page (D58), the assistant answered only in English (O-6), and the narrator was keyed by outcomes the enum never had |
 | **2.16** | 2026-10-22 | **Failing safely as built (F4, B27, B28).** M06's 90-second auto-assignment now notifies the assigned guard and emits the status change to their room; a guard's panic is a `PANIC` notification to every other guard on duty (FR-M11-07a), each carrying the camera's name and who pressed it; M07 holds a dismissal for its ten-second undo before sending it, and reopens a day's dismissals with a reason; M11 keeps every action in a local outbox with its state until the server has it; the coverage view reads `GET /coverage/gaps` from the status page | The auto-assigned guard was never told, a panic reached one colleague, and an undone dismissal would have been written as a training label before being reversed |
 | **2.15** | 2026-10-22 | **The incident loop as built (F3, B14, B23 to B25).** M07's grid takes frames over the socket (`live:watch`, `live:frame`) and HLS only for the full-size camera, relayed at `/cameras/{id}/live/{file}`; M08 counts pins with `GET /incidents/by-camera` on self-hosted tiles and polls guard positions; M11's endpoints are the `/guards/me/…` routes as served, with `notification:ack` and `PUT /guards/me/push-token`; a notification fan-out starts a drain at once, the 30-second sweep remaining the replay | The tables named routes that never existed (`/guards/locations`, `/panic`), and a dispatch waited up to 30 s for the sweep against FR-M06-12's ten |
@@ -1809,4 +1810,4 @@ CI runs tests, lint and type-check on every push. **No module is complete until 
 
 ---
 
-*End of MODULES_v2.md — version 2.18, 2026-10-22. All 13 modules locked. No overlap, no cycles, panel-defensible.*
+*End of MODULES_v2.md — version 2.19, 2026-10-18. All 13 modules locked. No overlap, no cycles, panel-defensible.*

@@ -1,7 +1,7 @@
 # Nigraan — Standing Demo Script
 
-> **Version:** 1.9
-> **Date:** 2026-10-22
+> **Version:** 1.10
+> **Date:** 2026-10-18
 > **Status:** CURRENT — sections 0 to 10 and 1.5 are runnable today. Everything below them is scheduled, not available.
 > **Source-of-truth chain:** `IDEA.md` → `SCOPE_v2.md` → `SRS_v2.md` → `MODULES_v2.md` → `WORKFLOW_v2.md`
 > **Governed by:** `IMPLEMENTATION_PLAN.md` §2.1 (demo-always) and §6 (this document's structure)
@@ -285,15 +285,17 @@ these codes*.
 and unmask faces, sign in with a code from a phone as well as a password. It
 works with the internet down, because nothing leaves this server."*
 
-### 1.5b — The overview says what is missing
+### 1.5b — Accounts says what is missing
 
-**Expected:** *Admin → Overview* lists, under *Needs you*, that there is no
-operator, security command, field guard or society manager yet, and the set-up
-rows read *No cameras yet* and *No zones yet*.
+**Expected:** *Admin* opens on *Accounts*, which says there is no active
+operator, security command, field guard or society manager account yet.
+*Cameras* reads *No cameras yet*; *Zones* says a camera comes first. A tab
+with something to fix carries a count (an account locked, a camera offline),
+and the header's *Admin* tab their total.
 
 ### 1.5c — The staff's accounts
 
-*Manage accounts → New account*: Ayesha Khan, `operator@nigraan.example`,
+*New account*: Ayesha Khan, `operator@nigraan.example`,
 Operator; then Bilal Ahmed, `command@nigraan.example`, Security command.
 
 **Expected:** each gets the next staff number (`NG-0002`, `NG-0003`) and a
