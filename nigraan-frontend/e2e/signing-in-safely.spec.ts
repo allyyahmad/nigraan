@@ -118,7 +118,7 @@ test.describe("setting up an authenticator", () => {
       await row.getByRole("button", { name: "Manage Kamran Shah" }).click();
       await page.getByRole("menuitem", { name: "Reset authenticator" }).click();
       await page.getByRole("alertdialog").getByRole("button", { name: "Reset authenticator" }).click();
-      await expect(row).toContainText("Authenticator not set up");
+      await expect(row).toContainText("Authenticator set up at next sign-in");
 
       // Their open console is signed out, and the next sign-in sets a new one up.
       await expect(person).toHaveURL(/\/login$/, { timeout: 10_000 });

@@ -121,7 +121,9 @@ test("an account made on screen, its first sign-in, a lock that signs it out, an
   await page.getByRole("alertdialog").getByRole("button", { name: "Deactivate" }).click();
   await expect(main.getByRole("status")).toContainText("deactivated");
   await expect(main.getByRole("row", { name: byEmail })).toHaveCount(0);
-  await main.getByLabel("Status", { exact: true }).selectOption("deactivated");
+  await main.getByRole("button", { name: /^Status: Current accounts/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: /^Deactivated/ }).click();
+  await page.keyboard.press("Escape");
   await expect(main.getByRole("row", { name: byEmail })).toContainText("Deactivated");
 });
 
@@ -146,6 +148,29 @@ test("admin opens on accounts, its tabs counting what needs the administrator", 
   await expect.poll(() => needing(tabs.nth(1))).toBe(needCameras);
   const adminTab = page.getByRole("navigation", { name: "Screens" }).getByRole("link", { name: /^Admin/ });
   await expect.poll(() => needing(adminTab)).toBe(needAccounts + needCameras);
+  await expectAccessible(page, [], ["main"]);
+});
+
+test("the filters take several roles and states at once", async ({ page }) => {
+  await page.goto("/admin/accounts");
+  const main = page.getByRole("main");
+  const rows = main.getByRole("table").getByRole("row");
+  await expect(rows.nth(1)).toBeVisible();
+
+  await main.getByRole("button", { name: "Role: All roles" }).click();
+  await page.getByRole("menuitemcheckbox", { name: /^Operator/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: /^Field guard/ }).click();
+  await page.keyboard.press("Escape");
+  await expect(main.getByRole("button", { name: "Role: Operator, Field guard" })).toBeVisible();
+  for (const role of await rows.locator("td:nth-child(2)").allTextContents())
+    expect(["Operator", "Field guard"]).toContain(role.trim());
+
+  // Clear goes back to every role; the status filter's default is every state but Deactivated.
+  await main.getByRole("button", { name: /^Role:/ }).click();
+  await page.getByRole("menuitem", { name: "Clear" }).click();
+  await page.keyboard.press("Escape");
+  await expect(main.getByRole("button", { name: "Role: All roles" })).toBeVisible();
+  await expect(main.getByRole("button", { name: "Status: Current accounts" })).toBeVisible();
   await expectAccessible(page, [], ["main"]);
 });
 
