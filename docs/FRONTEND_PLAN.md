@@ -1,6 +1,6 @@
 # Nigraan — Frontend Plan (task 6.0)
 
-> **Version:** 2.17
+> **Version:** 2.18
 > **Date:** 2026-10-18
 > **Branch:** `feat/fe-restructure`
 > **Status:** **F0 done 2026-10-16; F1 done 2026-10-21**, closed on the user's
@@ -1756,6 +1756,14 @@ added by §7 are entered here as they land — the CI check fails until they are
 
 ## 11. Change log
 
+- **2.18 · 2026-10-18** — **The accounts filters take several values**, on the
+  user's review: roles and states are tick boxes with counts, *Clear* goes
+  back to the default (every role; every state but Deactivated, which is what
+  *Current accounts* meant). *Authenticator not set up* reads *Authenticator
+  set up at next sign-in*, which is what happens: the server sends a Security
+  command or administrator account with none to the set-up screen after its
+  password, recovery codes included.
+
 - **2.17 · 2026-10-18** — **F2 scene 2 revised again on the user's review:**
   the administrator's overview is gone. Each administration tab carries a
   count of what needs the administrator there (accounts locked or paused,
@@ -1976,8 +1984,9 @@ the journeys compete for the processors and the slower ones time out.
    *Admin* tab shows the total, from any screen; unlock it and both go. A
    camera offline counts on *Cameras*; the internet link down puts a dot on
    *System*. If a role has no active account, Accounts says so above the list.
-2. `/admin/accounts`: staff numbers (`NG-0001`…) under each person, the
-   status filter with counts, states as a dot and a word (locked in red), the
+2. `/admin/accounts`: staff numbers (`NG-0001`…) under each person; *Role*
+   and *Status* each take several values by tick box, with counts, and
+   *Clear* (try Operator + Field guard; tick Deactivated to see those too); states as a dot and a word (locked in red), the
    three-dot menu centred in its row, the dropdown arrows inside their fields,
    and the banner in the page's column.
 3. *New account* shows the next badge number, read-only, and a generated
@@ -2015,8 +2024,8 @@ the journeys compete for the processors and the slower ones time out.
 3. *Manage → Edit details*: the saved address field is empty; a new name
    saves alone. *Test connection* from the menu tests the saved address.
 4. *Take out of service*: it leaves the default list, appears under *Out of
-   service*, and *Return to service* brings it back. The overview's Cameras
-   row now links here.
+   service*, and *Return to service* brings it back. A camera out of service
+   is not counted as offline on the *Cameras* tab.
 
 ### F2 scene 5, zones — pending review
 
@@ -2265,19 +2274,18 @@ phone. `DEMO_SCRIPT.md` §6 is the same journey to perform.
 
 ### Commits waiting (oldest first)
 
-Run from the repository root, in this order. Subject lines only. F2 to F9
-went in as six commits on 18 October; these are the admin tabs' revision.
+Run from the repository root, in this order. Subject lines only.
 
 ```
 git add nigraan-frontend/src/design-system
-git commit -m "feat(design-system): a count of what needs attention, for tabs"
+git commit -m "feat(design-system): a multi-select for filters, ticked in an open list"
 
 git add nigraan-frontend/src
-git commit -m "feat(frontend): admin tabs count what needs attention; the overview gives way to accounts"
+git commit -m "feat(frontend): accounts filter by several roles and states; set-up at next sign-in"
 
 git add nigraan-frontend/e2e
-git commit -m "test(frontend): admin opens on accounts and its tabs count locks and offline cameras"
+git commit -m "test(frontend): accounts filters take several values at once"
 
 git add docs
-git commit -m "docs: admin counts on the tabs; srs 2.10, modules 2.19, plans 2.17 and v3.68, demo 1.10"
+git commit -m "docs: accounts filters take several values; frontend plan 2.18"
 ```
