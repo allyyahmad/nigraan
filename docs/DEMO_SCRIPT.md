@@ -1,7 +1,7 @@
 # Nigraan — Standing Demo Script
 
-> **Version:** 1.3
-> **Date:** 2026-09-09
+> **Version:** 1.4
+> **Date:** 2026-10-21
 > **Status:** CURRENT — sections 0 to 4 are runnable today. Everything below them is scheduled, not available.
 > **Source-of-truth chain:** `IDEA.md` → `SCOPE_v2.md` → `SRS_v2.md` → `MODULES_v2.md` → `WORKFLOW_v2.md`
 > **Governed by:** `IMPLEMENTATION_PLAN.md` §2.1 (demo-always) and §6 (this document's structure)
@@ -32,6 +32,7 @@ the feature being shown. This is a phase exit criterion, not a courtesy
 |---|---|---|---|---|
 | 0 | One-command startup | **Phase 1 ✅** | 1 min | It runs anywhere, from scratch |
 | 1 | Login, roles and the audited lifecycle | **Phase 1 ✅** | 3 min | Five roles; a state machine that refuses illegal moves and records who tried |
+| 1.5 | **Set up the estate from empty** | Frontend F2 | 4 min | An administrator creates the accounts, adds the cameras and draws the zones on screen, and every later section runs on what they create |
 | 2 | Live alert arriving | **Phase 2 ✅** | 2 min | The real-time spine works, and priority decides the path |
 | 3 | Consumer restart mid-flight | **Phase 2 ✅** | 1 min | Durability, shown not claimed |
 | 3.5 | Five roles, five surfaces | Phase 2.5 | 2 min | The operator client against the real contract |
@@ -45,6 +46,15 @@ the feature being shown. This is a phase exit criterion, not a courtesy
 
 Sections 3.5 onward are **deliberately absent below**. Each gets written when
 it runs, one section per phase, by the person who built it.
+
+**Which frontend phase puts each section on screen.** The frontend restructure
+was re-planned on 2026-10-21 to follow the people who use the system, in the
+order they meet it (`FRONTEND_PLAN.md` §6), so its phases line up with this
+script: §1.5 is F2 (set up and run the estate), §6 is F3 (respond to an
+incident), §7 is F4 (when things go wrong), §8 and §10 are F5 (investigate and
+report), and §5 and §9 are F6 (review and improve). The phase in the table above
+unlocks the capability; the frontend phase shows it in the browser, and each
+frontend phase exits only once its section here is written from a run of it.
 
 ---
 

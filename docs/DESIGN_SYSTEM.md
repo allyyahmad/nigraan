@@ -299,7 +299,7 @@ before the operator looks.
 |---|---|---|---|
 | `critical` | a CRITICAL arrives | **wailing siren**: one slow rise and fall over 1.7 s, then a 1.5 s rest | until Acknowledge or Recall, growing if ignored |
 | `high` | a HIGH arrives | **two-tone chime**: high then low (660, 495 Hz), twice, bell-like | once, with the banner |
-| `escalation` | an alert has waited 60 s (FR-M06-04) | **yelping siren**: the same voice, six sweeps in 1.6 s | once per escalation; F2 sets the repeat |
+| `escalation` | an alert has waited 60 s (FR-M06-04) | **yelping siren**: the same voice, six sweeps in 1.6 s | once per escalation; F4 sets the repeat |
 
 Why this shape:
 
@@ -342,12 +342,12 @@ the cues work with the internet down, and tuning one is a reviewed code change.
 `scheduleCue` renders any cue on an `OfflineAudioContext`, which is how the
 levels above were measured. The specimen has a button for each.
 
-**Open, for F2:**
+**Open, for F3 and F4** (`FRONTEND_PLAN.md` §6 since 2.0: F3 answers an alert, F4 escalates one):
 
 - **Arming after a reload.** Browsers keep audio suspended until the page gets
   a user gesture. A sign-in click satisfies that, but reloading a console that
   is already signed in does not, and the first CRITICAL afterwards would be
-  silent. F2 must show when sound is not armed and arm it on the operator's
+  silent. F3 must show when sound is not armed and arm it on the operator's
   first interaction.
 - **A volume setting with a floor.** FR-M07-15 allows an operator setting for
   alert sound. The chime can be turned off; CRITICAL and the escalation siren
@@ -357,7 +357,7 @@ levels above were measured. The specimen has a button for each.
   HIGH a chime; NFR-PART-4 says a siren fires "for HIGH alerts". NFR-PART-4 is
   read as covering every HIGH that goes unanswered: the chime plays on arrival,
   and if the alert is still pending after 60 s, the escalation siren fires.
-  F2 wires it.
+  F3 wires the chime and F4 the escalation siren.
 
 ## 10. Voice
 
@@ -477,15 +477,15 @@ a camera going offline, a stale unclassified event, and a LOW.
 - ~~**F1: theme on `<html>`**~~ done in F1 part 3a: `data-theme="light"` on
   `<html>`, or no attribute for dark (`src/app/theme/theme.ts`), so portals
   inherit it. The legacy `.light` class and its HSL variables are gone.
-- **F2: one header.** Until the console is rebuilt, the legacy console draws
-  its own header under the shell's, with its own pending count and clock; F2
+- **F3: one header.** Until the console is rebuilt, the legacy console draws
+  its own header under the shell's, with its own pending count and clock; F3
   removes it, so the status header is the only one.
-- **F2: sound.** Arm audio after a reload, set the escalation repeat, and wire
-  the NFR-PART-4 reading decided in §9.
-- **F2: new-alert arrival motion**, within the 150ms rule.
-- **F2: live video** fills the dark well with `object-contain`, so a letterbox
+- **F3: sound.** Arm audio after a reload, and the volume setting with its
+  floor. **F4:** the escalation repeat and the NFR-PART-4 reading decided in §9.
+- **F3: new-alert arrival motion**, within the 150ms rule.
+- **F3: live video** fills the dark well with `object-contain`, so a letterbox
   stays dark.
-- **F7: outdoor contrast** (NFR-USA-4) is measured on a phone in sunlight
+- **F3: outdoor contrast** (NFR-USA-4) is measured on a phone in sunlight
   before the guard app's values are fixed.
 - **B11: seed names.** The backend seed names cameras and zones with em dashes
   ("Main gate — entry"); the specimen already uses the plain form ("Main gate
