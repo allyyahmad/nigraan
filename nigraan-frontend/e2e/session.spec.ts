@@ -54,6 +54,12 @@ test("a reload keeps the session, and so does an expired access cookie", async (
 
   await page.reload();
   await expect(page).toHaveURL(/\/operator$/);
+  // Let the restored page settle first. Its socket connects a moment later and
+  // refetches the header's data; with the access cookie already gone, those
+  // requests start a refresh, and the reload below would cut that refresh off
+  // after the server had rotated the token, leaving the page the old one.
+  await expect(page.getByRole("banner", { name: "System status" }).getByRole("status")).toHaveText("Live");
+  await page.waitForLoadState("networkidle");
 
   // As if fifteen minutes had passed: the access cookie is gone, the refresh
   // cookie is not. The page must restore the session with one refresh, which
@@ -62,6 +68,37 @@ test("a reload keeps the session, and so does an expired access cookie", async (
   const refreshed = page.waitForResponse((r) => r.url().endsWith("/auth/session/refresh"));
   await page.reload();
   expect((await refreshed).status()).toBe(200);
+  await expect(page).toHaveURL(/\/operator$/);
+});
+
+test("a refresh whose answer never arrived does not sign the page out (B17)", async ({ page, context }) => {
+  await signInThroughTheForm(page, "operator");
+  await expect(page.getByRole("banner", { name: "System status" }).getByRole("status")).toHaveText("Live");
+  await page.waitForLoadState("networkidle");
+
+  const cookie = async (name: string) => (await context.cookies()).find((c) => c.name === name);
+  const refresh = () =>
+    page.evaluate(() => {
+      const csrf = document.cookie.match(/nigraan_csrf=([^;]+)/)?.[1] ?? "";
+      return fetch("/api/v1/auth/session/refresh", {
+        method: "POST",
+        headers: { "X-CSRF-Token": csrf },
+      }).then((r) => r.status);
+    });
+
+  // The server answers a refresh and rotates the token, but the browser never
+  // keeps the answer, as when the page reloads or the connection drops
+  // mid-refresh: it is left holding the old token.
+  const before = (await cookie("nigraan_refresh"))!;
+  expect(await refresh()).toBe(200);
+  const successor = (await cookie("nigraan_refresh"))!.value;
+  await context.addCookies([before]);
+
+  // The old token again, inside the grace window: the same successor comes
+  // back, and the page stays signed in through a reload.
+  expect(await refresh()).toBe(200);
+  expect((await cookie("nigraan_refresh"))!.value).toBe(successor);
+  await page.reload();
   await expect(page).toHaveURL(/\/operator$/);
 });
 

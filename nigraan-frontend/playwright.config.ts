@@ -20,7 +20,11 @@ export default defineConfig({
   // 30 s. Two workers locally; CI's two-core runners default to one.
   workers: process.env.CI ? undefined : 2,
   timeout: 90_000,
-  expect: { timeout: 10_000 },
+  // These journeys prove behaviour, not speed; FR-M07-02's one second has its
+  // own measurement. With the demo stack's pipeline and camera simulator
+  // holding the host near 100% CPU, a plain session check was measured at
+  // 11.5 s, so 10 s waits failed on load alone.
+  expect: { timeout: 20_000 },
   use: {
     baseURL: "http://localhost:5198",
     trace: "retain-on-failure",
