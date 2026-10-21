@@ -1,12 +1,13 @@
 # Nigraan — Frontend Plan (task 6.0)
 
-> **Version:** 1.9
+> **Version:** 1.10
 > **Date:** 2026-10-21
 > **Branch:** `feat/fe-restructure`
-> **Status:** **F0 done 2026-10-16, F1 done 2026-10-21.** F1, the foundation
-> (6.0b), closed with part 3b: the app shell, its banners, the shared states
-> and the load budget, on backend items B12 and B13. F2, the operator console,
-> is next.
+> **Status:** **F0 done 2026-10-16.** F1, the foundation (6.0b), built
+> 2026-10-21 and reopened the same day for a close-out: six defects found in
+> review are fixed in F1, then a clean browser run and the user's sign-off on
+> the shell (§6, F1 close-out). The order of the phases after F1 is reviewed
+> before F2 starts.
 
 This is the single record for the frontend restructure. `IMPLEMENTATION_PLAN.md`
 tracks 6.0 as ten one-line rows (6.0a–6.0j, one per phase below); everything
@@ -266,7 +267,9 @@ checklist (§4) passes, and its rows in §8 are marked `done`.
 
 - Structure by domain (`incidents`, `cameras`, `zones`, `guards`, `evidence`,
   `assistant`, `admin`, `analytics`, `auth`), a design-system layer and an app
-  shell. The 30 unused primitives deleted.
+  shell. The 30 unused primitives deleted. A domain's folder appears with its
+  first code: `system` joined in part 3b, and `assistant` and `admin` arrive
+  with F4 and F5.
 - Semantic tokens in Tailwind with the default palette removed; the hex lint
   rule.
 - Generated API types everywhere; CI runs the drift check.
@@ -413,6 +416,77 @@ checklist (§4) passes, and its rows in §8 are marked `done`.
     where the shell shows 1,846) and a clock on the machine's time zone; its
     sidebar and queue are two unlabelled `<aside>` landmarks (axe
     `landmark-unique`). F2 replaces all three.
+- **Close-out, opened 2026-10-21 after review.** F1 closes only when each item
+  below is done. Decided with the user: every defect in F1's own work is fixed
+  in F1, and what belongs to a later phase is written into that phase.
+  1. **The revocation test can sign other tests out.** It revokes every
+     session of the shared operator account, and eight other tests sign in as
+     that operator, so with two workers any overlap signs them out. It must
+     run with nothing else signed in as its account. **Done:** it revokes the
+     society manager, which no other browser test uses, and its first test
+     fails if another spec ever signs in as that account.
+  2. **The suite signs in too often to survive load.** About ten full bcrypt
+     sign-ins a run, measured at up to 11 s each under the demo stack's load
+     against a 10 s limit. Tests that are not about sign-in reuse a session
+     made once per worker; the ones that are get a wait sized to bcrypt.
+     **Done:** `e2e/fixtures.ts` makes one session per account per worker,
+     replaced after ten minutes so no page ever rotates a shared refresh
+     token; three tests sign in through the form, and the lazy screens are
+     warmed before the run. 14 of 14 passed in 1.9 minutes with the host at
+     60 to 84% CPU, where the same suite had taken up to 8.4 minutes and
+     failed five sign-ins.
+  3. **Socket recovery can be skipped.** One limit of once per 30 s covers both
+     a refused handshake and a server-side close, so a revocation within 30 s
+     of an API restart is never noticed by the open console (FR-M01-13's five
+     seconds). A server-side close must always be recovered; only repeated
+     refusals are limited. **Done:** refusals keep their once-in-30-seconds
+     limit, server-side closes have their own (five a minute, against a server
+     that keeps closing a session it accepts), and a close that arrives during
+     a renewal gets one more check after it. Three new tests; the first failed
+     on the old code.
+  4. **The partition banner's live path is tested only in pieces.** Nothing
+     shows the probe failing, the state reaching Redis, `system:uplink`
+     reaching a socket and the banner appearing and clearing without a
+     reload. **Done:** a live backend test runs the Celery task's own round
+     with the real probe pointed at a closed port, then at a listening one,
+     and a real socket hears `down` then `up` while the status route agrees;
+     `SystemBanners.test.tsx` shows the event raising and clearing the banner
+     with no reload, and fails if the service stops listening for it; Beat was
+     seen updating the state every 15 seconds.
+  5. **A sign-in still holds the API for about 0.3 s** after the bcrypt fix,
+     cause unknown. Re-measured on a quiet machine first: contention closes
+     it, anything else is profiled. **Closed, no change needed:** with the
+     pipeline and camera simulator paused (33% CPU) the worst wait during a
+     sign-in was 31 to 44 ms against an 11 ms baseline, the thread hand-off
+     measured in isolation; at 73% it was 80 to 182 ms. The 0.3 s was
+     contention.
+  6. **O-29: sign-in timing reveals which emails have accounts.** An unknown
+     email is refused without a bcrypt check. **Done:** it is checked against
+     a stand-in hash at the configured cost, made once per process; measured
+     afterwards at 701 ms for an unknown email against 742 ms for a real
+     account, where it had been 171 ms against a full bcrypt check. The
+     lockout message still names a locked account, by the SRS's choice
+     (FR-M01-04), after several failures the per-IP budget bounds. Two
+     rate-limit tests sent their bursts one by one and, with each refusal now
+     a bcrypt check, outlasted the one-minute window; they send them at once.
+  7. **Tidy-ups.** The jsdom request shim moves into the shared test setup;
+     this section's domain list notes that `assistant` and `admin` arrive with
+     F4 and F5. **Done.**
+  8. **Found by the full backend suite**, run for the first time since part
+     3b: B12 added a Beat timer without adding it to the test that asserts
+     the whole schedule, a regression part 3b's targeted runs missed; and the
+     new live uplink test used `127.0.0.1:8000` as its listening target,
+     which listens only inside the API's container, while `make test` runs in
+     a one-off container. Both fixed, and the uplink timer moved beside the
+     other frequent sweeps. **Done.**
+  9. **Then the exit itself:** one clean full browser run, one clean full
+     backend run, and the user's review of the shell in both themes against
+     §4. **Runs done 2026-10-21:** the browser suite 14 of 14 in 2.3 minutes
+     with the whole demo stack running; the backend suite 1,491 passed and 0
+     failed in seven batches; 180 frontend unit tests; the plan checks 15 of
+     15. Twelve screenshots taken for the review (sign-in, the operator
+     console, all three banners, the reconnecting state, command and the
+     analytics placeholder, in both themes). **The user's review: pending.**
 
 ### F2 — Operator console (M07) · 6.0c
 
@@ -425,6 +499,24 @@ checklist (§4) passes, and its rows in §8 are marked `done`.
   operator settings.
 - **Exit:** a detection from the RTSP simulator driven to *dispatched*, once by
   mouse and once keyboard-only.
+- **Carried from F1:**
+  - Remove the legacy console's own header (its pending count covers only the
+    100 incidents it loaded, 60 where the shell shows 1,846, and its clock is
+    the machine's time zone), its dead offline toggle (a local switch with a
+    hard-coded queue count), and its two unlabelled `<aside>` landmarks (axe
+    `landmark-unique`). The shell's header and banners are the only ones.
+  - The legacy camera tiles draw a pale gradient over the video well in the
+    light theme, against `DESIGN_SYSTEM.md` §3.4 (the camera frame is dark in
+    both themes) and §4's ban on gradients; seen in F1's sign-off screenshots.
+  - Render the queue from `incident:created` itself. Each incident event now
+    refetches four lists (the legacy queue, the pending count and both
+    banners); F1 measured the event 2.7 s after a panic press and the refetch
+    1.4 s after that on a loaded machine, against FR-M07-02's one second.
+  - At F2's start, re-measure FR-M06-07 (the server emits `incident:created`
+    within 500 ms of the incident) on a quiet machine; a miss there is a
+    backend defect to record, not a frontend one.
+  - B11's seed names, and alert sound armed after a reload
+    (`DESIGN_SYSTEM.md` §13).
 
 ### F3 — Zone editor and command map (M08) · 6.0d
 
@@ -439,6 +531,10 @@ checklist (§4) passes, and its rows in §8 are marked `done`.
   search across all incidents (D58), person unlink.
 - **Exit:** the report prints cleanly on A4; search finds an incident beyond
   the first 100 loaded; the map renders with the internet disconnected.
+- **Carried from F1:** the legacy command map reports "0 live incidents" while
+  the shell counts 1,892 pending and 383 with no guard to dispatch (F1's
+  sign-off screenshots), and its OpenStreetMap tiles drew nothing; the rebuilt
+  map counts from the server, on self-hosted tiles.
 
 ### F4 — Assistant (M12) · 6.0e
 
@@ -455,6 +551,10 @@ checklist (§4) passes, and its rows in §8 are marked `done`.
   backups (including the evidence-mirror statement), exports, restart actions.
 - The plain-language status page, readable by **every** role (FR-M13-09).
 - **Depends on** B2–B5 and B10.
+- **Carried from F1:** B2's role change, lock and deactivation call
+  `revoke_sessions`, so FR-M01-13 holds for an administrator's action as it
+  already does for a lockout; B5 extends B12's `GET /system/status` rather than
+  adding a second status route.
 
 ### F6 — Analytics and model performance (M09, M10) · 6.0g
 
@@ -484,6 +584,9 @@ checklist (§4) passes, and its rows in §8 are marked `done`.
 - Full accessibility audit, performance budgets, visual regression, Chrome /
   Firefox / Edge at 1280×720 and above, print, reduced motion, a final
   consistency pass across every surface.
+- **Carried from F1:** NFR-PER-6's two seconds measured against the 200 KB
+  first-download budget F1 set; the deployment notes from part 2 (one origin
+  behind a reverse proxy, `COOKIE_SECURE` on with TLS).
 
 ---
 
@@ -842,6 +945,16 @@ added by §7 are entered here as they land — the CI check fails until they are
 ---
 
 ## 11. Change log
+
+- **1.10 · 2026-10-21** — **F1 reopened for a close-out.** A review found six
+  defects in F1's own work (revocation-test isolation, sign-in load in the
+  browser suite, skipped socket recovery, an untested live path for the
+  partition banner, a residual sign-in stall, and O-29); each is fixed in F1
+  before it closes, followed by a clean browser run and sign-off on the shell.
+  The full backend suite then found a part 3b regression (B12's timer missing
+  from the schedule test) and a container assumption in the new uplink test;
+  both fixed. Items for later phases written into F2, F5 and F9. The phase order after F1
+  is to be reviewed before F2.
 
 - **1.9 · 2026-10-21** — **F1 done (part 3b); B12 and B13 done.** The app
   shell: status header, navigation and route guards by role, error boundaries,
