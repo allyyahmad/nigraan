@@ -173,3 +173,67 @@ async def test_every_signed_in_role_can_read_the_status_and_nobody_else():
             )
             assert status.status_code == 200, (who, status.text)
             assert status.json()["uplink"]["state"] in {"up", "down", "unknown"}
+
+
+@live
+async def test_a_failing_probe_reaches_an_open_socket_and_the_status_route(monkeypatch):
+    """B12 end to end, short of Beat's clock.
+
+    The Celery task's own round, with the real probe pointed at a closed port,
+    stores the state in the real Redis and broadcasts it through the real
+    emitter; a real socket hears it and the status route reads it back. A
+    listening port then brings the link back up. The browser half, from the
+    event to the banner, is `SystemBanners.test.tsx`.
+
+    One failure is enough here (the threshold is lowered in this process); the
+    debounce is tested above. Beat keeps probing the real targets meanwhile and
+    puts the link back up within 15 s, so each check follows its round directly.
+    The listening target is the API's own address, not `127.0.0.1:8000`: that
+    is listening only inside the API's container, and `make test` runs the
+    suite in a one-off container of its own.
+    """
+    from urllib.parse import urlsplit
+
+    import socketio
+
+    from app.tasks import uplink_tasks
+
+    heard: asyncio.Queue[dict] = asyncio.Queue()
+
+    async def next_state(want: str) -> dict:
+        while True:
+            body = await asyncio.wait_for(heard.get(), timeout=10)
+            if body["state"] == want:
+                return body
+
+    async with httpx.AsyncClient(base_url=E2E_URL, timeout=20) as http:
+        login = await http.post(
+            "/auth/login",
+            json={"email": "operator@nigraan.example", "password": "nigraan-dev-1234"},
+        )
+        token = login.json()["access_token"]
+        client = socketio.AsyncClient(reconnection=False)
+        client.on(uplink.EVENT, heard.put_nowait)
+        await client.connect(
+            E2E_URL.replace("/api/v1", ""),
+            auth={"token": token},
+            socketio_path="/socket.io",
+            wait_timeout=10,
+        )
+        try:
+            monkeypatch.setattr(settings, "UPLINK_DOWN_AFTER_FAILURES", 1)
+
+            monkeypatch.setattr(settings, "UPLINK_PROBE_TARGETS", ["127.0.0.1:9"])
+            assert (await uplink_tasks._check()).state == "down"
+            assert (await next_state("down"))["since"]
+            status = await http.get("/system/status", headers={"Authorization": f"Bearer {token}"})
+            assert status.json()["uplink"]["state"] == "down"
+
+            api = urlsplit(E2E_URL)
+            monkeypatch.setattr(
+                settings, "UPLINK_PROBE_TARGETS", [f"{api.hostname}:{api.port or 80}"]
+            )
+            assert (await uplink_tasks._check()).state == "up"
+            await next_state("up")
+        finally:
+            await client.disconnect()
