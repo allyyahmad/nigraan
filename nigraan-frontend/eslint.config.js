@@ -53,4 +53,10 @@ export default defineConfig([
     },
   },
   ...(LEGACY_HEX.length ? [{ files: LEGACY_HEX, rules: { "no-restricted-syntax": "off" } }] : []),
+  // The browser tests hold no React. Playwright hands each fixture a function
+  // named `use`, which the hooks rule mistakes for React's `use()`.
+  {
+    files: ["e2e/**/*.ts"],
+    rules: { "react-hooks/rules-of-hooks": "off" },
+  },
 ]);

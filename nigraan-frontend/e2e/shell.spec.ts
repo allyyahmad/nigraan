@@ -1,6 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
 
 import { expectAccessible } from "./a11y";
+import { expect, needsStack, test } from "./fixtures";
 
 /**
  * The app shell (F1): the system-status header (FR-M07-11), navigation by role
@@ -12,35 +13,17 @@ import { expectAccessible } from "./a11y";
  * rather than by cutting the internet or corrupting real incidents; the server
  * side of each (B12's probe, B13's filters) has its own tests against the stack.
  *
- * Needs `make demo`; skips where there is no API (CI has none).
+ * Needs `make demo`; skips where there is no API (CI has none). None of these
+ * is about signing in, so each starts with a session already made.
  */
 
-const API_HEALTH = process.env.NIGRAAN_API_HEALTH ?? "http://localhost:8000/health";
-const PASSWORD = "nigraan-dev-1234";
-
-let stackUp = false;
-test.beforeAll(async ({ request }) => {
-  stackUp = await request
-    .get(API_HEALTH, { timeout: 3000 })
-    .then((r) => r.ok())
-    .catch(() => false);
-});
-
-test.beforeEach(() => {
-  test.skip(!stackUp, `no API at ${API_HEALTH}; run make demo`);
-});
-
-async function signIn(page: Page, who: string) {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(`${who}@nigraan.example`);
-  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  await page.getByRole("button", { name: /sign in/i }).click();
-}
+needsStack();
+test.use({ account: "operator" });
 
 test("the header shows the connection, the pending count, the time and who is signed in", async ({
   page,
 }) => {
-  await signIn(page, "operator");
+  await page.goto("/operator");
   await expect(page).toHaveURL(/\/operator$/);
   const header = page.getByRole("banner", { name: "System status" });
 
@@ -55,17 +38,21 @@ test("the header shows the connection, the pending count, the time and who is si
   await expectAccessible(page, [], ['header[aria-label="System status"]']);
 });
 
-test("navigation and route guards follow the role", async ({ page }) => {
-  await signIn(page, "command");
-  await expect(page).toHaveURL(/\/command$/);
-  const nav = page.getByRole("navigation", { name: "Screens" });
-  await expect(nav.getByRole("link")).toHaveText(["Command", "Analytics"]);
+test.describe("as security command", () => {
+  test.use({ account: "command" });
 
-  // A screen this role may not open sends it home rather than showing it.
-  await page.goto("/admin");
-  await expect(page).toHaveURL(/\/command$/);
-  await page.goto("/operator");
-  await expect(page).toHaveURL(/\/command$/);
+  test("navigation and route guards follow the role", async ({ page }) => {
+    await page.goto("/command");
+    await expect(page).toHaveURL(/\/command$/);
+    const nav = page.getByRole("navigation", { name: "Screens" });
+    await expect(nav.getByRole("link")).toHaveText(["Command", "Analytics"]);
+
+    // A screen this role may not open sends it home rather than showing it.
+    await page.goto("/admin");
+    await expect(page).toHaveURL(/\/command$/);
+    await page.goto("/operator");
+    await expect(page).toHaveURL(/\/command$/);
+  });
 });
 
 /**
@@ -94,7 +81,7 @@ test("the partition, failed-notification and no-guard banners persist while thei
   await flagged(page, "notification_failed", 2);
   await flagged(page, "unassignable", 1);
 
-  await signIn(page, "operator");
+  await page.goto("/operator");
   await expect(page).toHaveURL(/\/operator$/);
   const alerts = page.getByRole("region", { name: "System alerts" });
 

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, needsStack, signInThroughTheForm, test } from "./fixtures";
 
 /**
  * The web session end to end, in a real browser against the running stack
@@ -7,36 +7,17 @@ import { expect, test, type Page } from "@playwright/test";
  *
  * Needs `make demo`; skips, saying so, where there is no API (CI has none).
  * The dev server proxies `/api` and `/socket.io` to it, as in development.
+ * Each test that changes the session signs in for itself, so a reload's
+ * refresh or a sign-out never touches the session another test reuses.
  */
 
-const API_HEALTH = process.env.NIGRAAN_API_HEALTH ?? "http://localhost:8000/health";
-const PASSWORD = "nigraan-dev-1234";
-
-let stackUp = false;
-test.beforeAll(async ({ request }) => {
-  stackUp = await request
-    .get(API_HEALTH, { timeout: 3000 })
-    .then((r) => r.ok())
-    .catch(() => false);
-});
-
-test.beforeEach(() => {
-  test.skip(!stackUp, `no API at ${API_HEALTH}; run make demo`);
-});
-
-async function signIn(page: Page, who = "operator") {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(`${who}@nigraan.example`);
-  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  await page.getByRole("button", { name: /sign in/i }).click();
-}
+needsStack();
 
 test("signing in lands on the role's home, with the tokens out of script's reach", async ({
   page,
   context,
 }) => {
-  await signIn(page);
-  await expect(page).toHaveURL(/\/operator$/);
+  await signInThroughTheForm(page, "operator");
 
   const cookies = Object.fromEntries((await context.cookies()).map((c) => [c.name, c]));
   expect(cookies.nigraan_access?.httpOnly).toBe(true);
@@ -54,19 +35,22 @@ test("signing in lands on the role's home, with the tokens out of script's reach
   expect(visible.stored).not.toContain("nigraan.auth");
 });
 
-test("the live socket opens on the session cookie", async ({ page }) => {
-  const socket = page.waitForEvent("websocket", (ws) => ws.url().includes("/socket.io/"));
-  await signIn(page);
-  await expect(page).toHaveURL(/\/operator$/);
-  const ws = await socket;
-  // A refused handshake closes at once; an accepted one stays open.
-  await page.waitForTimeout(1500);
-  expect(ws.isClosed()).toBe(false);
+test.describe("signed in already", () => {
+  test.use({ account: "operator" });
+
+  test("the live socket opens on the session cookie", async ({ page }) => {
+    const socket = page.waitForEvent("websocket", (ws) => ws.url().includes("/socket.io/"));
+    await page.goto("/operator");
+    await expect(page).toHaveURL(/\/operator$/);
+    const ws = await socket;
+    // A refused handshake closes at once; an accepted one stays open.
+    await page.waitForTimeout(1500);
+    expect(ws.isClosed()).toBe(false);
+  });
 });
 
 test("a reload keeps the session, and so does an expired access cookie", async ({ page, context }) => {
-  await signIn(page);
-  await expect(page).toHaveURL(/\/operator$/);
+  await signInThroughTheForm(page, "operator");
 
   await page.reload();
   await expect(page).toHaveURL(/\/operator$/);
@@ -82,8 +66,7 @@ test("a reload keeps the session, and so does an expired access cookie", async (
 });
 
 test("signing out revokes the session on the server", async ({ page, context }) => {
-  await signIn(page);
-  await expect(page).toHaveURL(/\/operator$/);
+  await signInThroughTheForm(page, "operator");
 
   const signOut = page.waitForRequest((r) => r.url().endsWith("/auth/session") && r.method() === "DELETE");
   await page
