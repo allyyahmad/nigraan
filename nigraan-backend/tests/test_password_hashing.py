@@ -9,10 +9,17 @@ truncating. Nothing here caught it because nothing tested it.
 `app/auth/service.py` now uses the pyca `bcrypt` library directly.
 """
 
+import asyncio
+import uuid
+from types import SimpleNamespace
+
 import pytest
 
+from app.auth import router as auth_router
 from app.auth.service import hash_password, verify_password
 from app.core.config import settings
+from app.models.user import UserRole
+from app.schemas.auth import LoginRequest
 
 
 def test_a_password_can_be_hashed_and_verified():
@@ -80,3 +87,48 @@ def test_multibyte_passwords_are_measured_in_bytes_not_characters():
 
     with pytest.raises(ValueError, match="72 bytes"):
         hash_password("م" * 40)  # 80 bytes
+
+
+async def test_the_sign_in_check_runs_off_the_event_loop(monkeypatch):
+    """A sign-in must not stall every other request while bcrypt works.
+
+    The check ran inline in the async handler, so for the whole hash, a quarter
+    of a second idle and 1.1 s measured under the demo pipeline's load, the API
+    answered nothing: no request, no socket handshake, no live alert to any
+    console. Found when two browser tests signing in at once timed out on the
+    socket. bcrypt releases the GIL, so a worker thread frees the loop.
+    """
+    ran_on = []
+
+    def check(plain: str, hashed: str) -> bool:
+        try:
+            asyncio.get_running_loop()
+            ran_on.append("event loop")
+        except RuntimeError:
+            ran_on.append("worker thread")
+        return True
+
+    monkeypatch.setattr(auth_router, "verify_password", check)
+
+    stored, typed = "unused", "anything"
+    user = SimpleNamespace(
+        user_id=uuid.uuid4(),
+        password_hash=stored,
+        locked_until=None,
+        is_active=True,
+        role=UserRole.OPERATOR,
+        failed_attempts=0,
+        last_login=None,
+    )
+
+    class Result:
+        def scalar_one_or_none(self):
+            return user
+
+    class Db:
+        async def execute(self, statement):
+            return Result()
+
+    body = LoginRequest(email="operator@nigraan.example", password=typed)
+    assert await auth_router._check_credentials(body, "10.0.0.1", Db(), None) is user
+    assert ran_on == ["worker thread"]

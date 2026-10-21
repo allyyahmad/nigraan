@@ -13,6 +13,7 @@ Both share one credential check and one rotation, below, so a defence added to
 either reaches both.
 """
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
@@ -128,7 +129,10 @@ async def _check_credentials(body: LoginRequest, ip: str, db: AsyncSession, redi
         )
 
     # --- wrong password
-    if not verify_password(body.password, user.password_hash):
+    # In a worker thread: bcrypt at cost 12 holds the thread for a quarter of a
+    # second at best and over a second on a loaded box, and on the event loop
+    # that stalled every request and every console's live alerts for as long.
+    if not await asyncio.to_thread(verify_password, body.password, user.password_hash):
         # The count lives in Redis so the ten-minute window can actually expire;
         # the column is kept in step because the ERD declares it.
         attempts = await record_failed_login(redis, user.user_id)
