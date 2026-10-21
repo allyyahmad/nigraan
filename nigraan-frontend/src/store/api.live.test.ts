@@ -81,7 +81,8 @@ describe("auth", () => {
     expect(body).toHaveProperty("access_token");
     expect(body).toHaveProperty("refresh_token");
     // The old mock returned a `user` here and the client read it. The API does
-    // not, and `LoginPage` now follows up with `/auth/me`.
+    // not: a bearer client (the mobile app) follows up with `/auth/me`, and the
+    // web signs in through `/auth/session`, which returns the user.
     expect(body).not.toHaveProperty("user");
   });
 

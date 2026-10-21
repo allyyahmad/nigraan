@@ -9,6 +9,7 @@ import {
   INCIDENT_CREATED,
   INCIDENT_ESCALATED,
   INCIDENT_STATUS_CHANGED,
+  SYSTEM_UPLINK,
   connectSocket,
   disconnectSocket,
   getSocket,
@@ -59,7 +60,8 @@ export function useRealtimeConnection(): void {
     const invalidate = (...tags: Parameters<typeof baseApi.util.invalidateTags>[0]) =>
       dispatch(baseApi.util.invalidateTags(tags));
 
-    const onConnect = () => invalidate({ type: "Incident", id: "LIST" }, { type: "Camera", id: "LIST" });
+    const onConnect = () =>
+      invalidate({ type: "Incident", id: "LIST" }, { type: "Camera", id: "LIST" }, "System");
 
     // A refusal or a server-side close usually means the access cookie ran
     // out; renewing the session either fixes it or signs the page out. Throttled,
@@ -85,6 +87,7 @@ export function useRealtimeConnection(): void {
         { type: "IncidentEvents", id: payload.incident_id },
       );
     const onCameraHealth = () => invalidate({ type: "Camera", id: "LIST" });
+    const onUplink = () => invalidate("System");
 
     s.on("connect", onConnect);
     s.on("connect_error", recover);
@@ -93,6 +96,7 @@ export function useRealtimeConnection(): void {
     s.on(INCIDENT_STATUS_CHANGED, onChanged);
     s.on(INCIDENT_ESCALATED, onChanged);
     s.on(CAMERA_HEALTH_CHANGED, onCameraHealth);
+    s.on(SYSTEM_UPLINK, onUplink);
 
     return () => {
       s.off("connect", onConnect);
@@ -102,6 +106,7 @@ export function useRealtimeConnection(): void {
       s.off(INCIDENT_STATUS_CHANGED, onChanged);
       s.off(INCIDENT_ESCALATED, onChanged);
       s.off(CAMERA_HEALTH_CHANGED, onCameraHealth);
+      s.off(SYSTEM_UPLINK, onUplink);
     };
   }, [signedIn, dispatch]);
 }

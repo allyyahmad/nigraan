@@ -132,7 +132,6 @@ export const baseApi = createApi({
     "Incident",
     "IncidentEvents",
     "Camera",
-    "User",
     "Notification",
     "Evidence",
     "Trail",
@@ -140,6 +139,8 @@ export const baseApi = createApi({
     "Funnel",
     // FR-M08-02's on-duty badges and FR-M08-04's nearest-guard pre-selection.
     "Guard",
+    // B12's partition signal, refetched when the socket says it changed.
+    "System",
   ],
   endpoints: () => ({}),
 });

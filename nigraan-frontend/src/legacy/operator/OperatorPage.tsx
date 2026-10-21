@@ -231,7 +231,7 @@ export default function OperatorPage() {
   };
 
   return (
-    <div className="flex h-screen flex-col bg-background">
+    <div className="flex h-full flex-col bg-background">
       <Header
         pendingCount={pending.length}
         notifications={notifications}
@@ -259,7 +259,7 @@ export default function OperatorPage() {
           />
         )}
 
-        <main className="flex min-w-0 flex-1 overflow-hidden">
+        <div className="flex min-w-0 flex-1 overflow-hidden">
           <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
             {view === "grid" && (
               <CameraGrid
@@ -296,7 +296,7 @@ export default function OperatorPage() {
               onView={handleViewEvidence}
             />
           )}
-        </main>
+        </div>
       </div>
 
       <AlertPopup

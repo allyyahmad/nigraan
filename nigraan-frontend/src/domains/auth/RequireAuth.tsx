@@ -2,10 +2,10 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { StateBlock } from "@/design-system";
 import { useAppSelector } from "@/store";
 import type { Role } from "@/types";
-import { HOME_ROUTE_BY_ROLE } from "@/lib/utils";
+import { HOME_ROUTE_BY_ROLE } from "@/app/shell/screens";
 
 interface Props {
-  allow?: Role[];
+  allow?: readonly Role[];
 }
 
 export function RequireAuth({ allow }: Props) {

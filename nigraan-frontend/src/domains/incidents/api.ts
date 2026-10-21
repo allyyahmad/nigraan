@@ -1,21 +1,16 @@
 import { baseApi } from "@/store/baseApi";
-import type {
-  Incident,
-  IncidentDetail,
-  IncidentEvent,
-  IncidentStatus,
-  PaginatedIncidents,
-  Priority,
-  TransitionRequest,
-} from "@/types";
+import type { Incident, IncidentDetail, IncidentEvent, PaginatedIncidents, TransitionRequest } from "@/types";
+import type { operations } from "@/types/api";
 
-export interface IncidentQuery {
-  page?: number;
-  page_size?: number;
-  status?: IncidentStatus;
-  priority?: Priority;
-  camera_id?: string;
-}
+/**
+ * `GET /incidents`'s query parameters, generated from the API (NFR-MAI-1)
+ * rather than written out again here, so a filter added on the server (B13's
+ * `notification_failed`, `unassignable` and `open`) is typed the moment the
+ * snapshot is refreshed.
+ */
+export type IncidentQuery = NonNullable<
+  operations["list_incidents_api_v1_incidents_get"]["parameters"]["query"]
+>;
 
 /**
  * M06/M07 incident endpoints.

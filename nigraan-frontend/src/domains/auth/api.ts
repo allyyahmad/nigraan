@@ -1,7 +1,7 @@
 import { baseApi } from "@/store/baseApi";
 import { sessionStarted, signedOut } from "./authSlice";
 import type { RootState } from "@/store";
-import type { LoginRequest, Session, User } from "@/types";
+import type { LoginRequest, Session } from "@/types";
 
 /**
  * M01's web session, against the real API (NFR-SEC-4).
@@ -76,18 +76,8 @@ export const authApi = baseApi.injectEndpoints({
         }
       },
     }),
-
-    me: builder.query<User, void>({
-      query: () => "/auth/me",
-      providesTags: ["User"],
-    }),
   }),
 });
 
-export const {
-  useSignInMutation,
-  useCurrentSessionQuery,
-  useRefreshSessionMutation,
-  useSignOutMutation,
-  useMeQuery,
-} = authApi;
+export const { useSignInMutation, useCurrentSessionQuery, useRefreshSessionMutation, useSignOutMutation } =
+  authApi;

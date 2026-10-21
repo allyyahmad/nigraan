@@ -14,6 +14,7 @@ export { Kbd } from "./components/Kbd";
 export { SeverityBadge } from "./components/SeverityBadge";
 export { StateBlock, type DataState } from "./components/StateBlock";
 export { contrast, parseTriplet, toHex } from "./contrast";
+export { cx } from "./cx";
 export { PRIORITIES, SEVERITY, type Priority } from "./severity";
 export { playCue, type Cue } from "./sound";
 export { themeTokens, type Theme } from "./tokens";

@@ -4,7 +4,7 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { ThemeToggle } from "@/app/theme/ThemeToggle";
 import { Button } from "@/design-system";
-import { HOME_ROUTE_BY_ROLE } from "@/lib/utils";
+import { HOME_ROUTE_BY_ROLE } from "@/app/shell/screens";
 import { useAppSelector } from "@/store";
 import { useSignInMutation, useSignOutMutation } from "./api";
 import { signInError } from "./signInError";

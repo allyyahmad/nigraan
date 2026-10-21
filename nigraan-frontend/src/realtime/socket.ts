@@ -21,6 +21,8 @@ export const INCIDENT_CREATED = "incident:created";
 export const INCIDENT_STATUS_CHANGED = "incident:status_changed";
 export const INCIDENT_ESCALATED = "incident:escalated";
 export const CAMERA_HEALTH_CHANGED = "camera:health_changed";
+/** B12: the internet link went up or down. Broadcast to every socket. */
+export const SYSTEM_UPLINK = "system:uplink";
 
 /**
  * What an incident event carries on the wire.

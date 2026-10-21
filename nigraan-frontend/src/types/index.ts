@@ -140,6 +140,10 @@ export type TokenPair = S["TokenPair"];
  */
 export type Session = S["SessionOut"];
 
+/** `GET /system/status` (B12): what every dashboard's header needs on load. */
+export type SystemStatus = S["SystemStatus"];
+export type Uplink = S["UplinkOut"];
+
 // ─── Zones (M03/M13) ──────────────────────────────────────────────────────
 
 /**

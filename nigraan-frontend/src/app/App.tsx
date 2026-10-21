@@ -2,14 +2,21 @@ import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import LoginPage from "@/domains/auth/LoginPage";
-import OperatorPage from "@/legacy/operator/OperatorPage";
-import CommandPage from "@/legacy/command/CommandPage";
-import PlaceholderPage from "@/legacy/PlaceholderPage";
 import { RequireAuth } from "@/domains/auth/RequireAuth";
 import { useSessionKeepAlive, useSessionRestore } from "@/domains/auth/useSession";
 import { useRealtimeConnection } from "@/realtime/useRealtime";
 import { useAppSelector } from "@/store";
-import { HOME_ROUTE_BY_ROLE } from "@/lib/utils";
+
+import { AppShell } from "./shell/AppShell";
+import { HOME_ROUTE_BY_ROLE, screen } from "./shell/screens";
+
+// Each screen is its own chunk, loaded when first opened (NFR-PER-6), so the
+// sign-in page does not download the operator console, the command map and
+// their libraries before anyone has signed in. `scripts/check-bundle.mjs`
+// holds the entry to its budget in CI.
+const OperatorPage = lazy(() => import("@/legacy/operator/OperatorPage"));
+const CommandPage = lazy(() => import("@/legacy/command/CommandPage"));
+const PlaceholderPage = lazy(() => import("@/legacy/PlaceholderPage"));
 
 // F0's design specimen (docs/FRONTEND_PLAN.md, 6.0a). Development builds only:
 // the condition is evaluated at build time, so in production the dynamic
@@ -48,38 +55,41 @@ export default function App() {
           />
         )}
 
-        <Route element={<RequireAuth allow={["OPERATOR", "ADMIN"]} />}>
-          <Route path="/operator" element={<OperatorPage />} />
-        </Route>
-
-        <Route element={<RequireAuth allow={["SECURITY_COMMAND", "ADMIN"]} />}>
-          <Route path="/command" element={<CommandPage />} />
-        </Route>
-
-        <Route element={<RequireAuth allow={["ADMIN"]} />}>
-          <Route
-            path="/admin"
-            element={
-              <PlaceholderPage
-                title="Admin Panel"
-                moduleId="M13"
-                description="User CRUD, camera registry, AI pipeline configuration, audit log browser, watchdog. Implementation lands in milestone 2."
+        {/* Signed in: the shell, then each screen behind its role guard, read
+            from the same list the navigation is drawn from. */}
+        <Route element={<RequireAuth />}>
+          <Route element={<AppShell />}>
+            <Route element={<RequireAuth allow={screen("/operator").allow} />}>
+              <Route path="/operator" element={<OperatorPage />} />
+            </Route>
+            <Route element={<RequireAuth allow={screen("/command").allow} />}>
+              <Route path="/command" element={<CommandPage />} />
+            </Route>
+            <Route element={<RequireAuth allow={screen("/admin").allow} />}>
+              <Route
+                path="/admin"
+                element={
+                  <PlaceholderPage
+                    title="Administration"
+                    phase="F5"
+                    description="Users, cameras, AI settings, the audit log, backups and the status page."
+                  />
+                }
               />
-            }
-          />
-        </Route>
-
-        <Route element={<RequireAuth allow={["SOCIETY_MANAGER", "ADMIN", "SECURITY_COMMAND"]} />}>
-          <Route
-            path="/analytics"
-            element={
-              <PlaceholderPage
-                title="Crime Analytics & Chatbot"
-                moduleId="M09 + M12"
-                description="Heatmaps, temporal trends, area risk scores, AI chatbot. Implementation lands in milestone 2."
+            </Route>
+            <Route element={<RequireAuth allow={screen("/analytics").allow} />}>
+              <Route
+                path="/analytics"
+                element={
+                  <PlaceholderPage
+                    title="Analytics"
+                    phase="F6"
+                    description="Incident trends, the heatmap, patrol planning and model performance."
+                  />
+                }
               />
-            }
-          />
+            </Route>
+          </Route>
         </Route>
 
         <Route path="*" element={<RootRedirect />} />
