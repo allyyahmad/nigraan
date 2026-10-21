@@ -1,8 +1,8 @@
 # Nigraan — Module Specifications
 
 > **Document type:** Implementation-ready module specification
-> **Version:** 2.6
-> **Date:** 2026-10-21
+> **Version:** 2.7
+> **Date:** 2026-10-22
 > **Status:** CURRENT — supersedes MODULES v2.0 (2026-05-04) and `SRS_MODULES.md` v1.0
 > **Source-of-truth:** `IDEA.md` v1.3 + `SCOPE_v2.md` v2.3 + `SRS_v2.md` v2.5 (decisions BDR-001 … BDR-009)
 > **Total modules:** 13 (M01–M13)
@@ -183,6 +183,8 @@ flowchart LR
 **Socket.IO:** `connect` handler validates the JWT supplied in the handshake auth payload (the mobile app) or, absent that, in the `nigraan_access` cookie (the web console, whose token is `HttpOnly` and cannot be put in a payload), and joins the socket to `role:{ROLE}` plus, for guards, `guard:{user_id}`.
 
 *v2.5:* the planned `GET /auth/csrf` was folded into the session resource: every `/auth/session` answer carries the CSRF token, and the CSRF cookie is readable so a reloaded page can echo it.
+
+*v2.7:* a refresh token presented again within `REFRESH_REUSE_GRACE_SECONDS` (20 s) of its rotation gets the same successor back, with a fresh access token, while that successor is unspent; once it is spent the old token is refused, and after the grace a replay revokes every session as before. A client whose refresh answer was lost (a reload or a dropped connection mid-refresh) used to be signed out (`FRONTEND_PLAN.md` B17).
 
 ### 5. Pydantic Schemas (key)
 
@@ -1765,6 +1767,7 @@ CI runs tests, lint and type-check on every push. **No module is complete until 
 | **2.3** | 2026-09-05 | *(Backfilled.)* Realignment to the SRS v2.4 chain | As above |
 | **2.4** | 2026-09-05 | **Requirement-id audit against `SRS_v2.md`.** `FR-M07-11/12` and `FR-M12-09/10/11` were each defined twice, the newer requirements having been inserted at the top of a block over numbers already taken below; renumbered to **M07 16/17** and **M12 12/13/14**. `FR-M06-12a` was `FR-M06-09b` under a second name — the same 10-second transport acknowledgement — and is merged. `FR-M13-12` contradiction with the SRS resolved in this document's favour. Version removed from the H1, which said v2.1 while the version line said 2.3 | A duplicate id silently overwrites one of the two requirements in every reader's head, and the checklist that tracks it |
 | **2.5** | 2026-10-16 | **M01's web session (F1, B1).** `/auth/session` added for the browser on `HttpOnly` cookies with a double-submit CSRF token; `/auth/csrf` folded into it; `/auth/refresh` now returns the rotated pair; the socket handshake accepts the session cookie | NFR-SEC-4 had been unimplemented (O-19); the auth flow was rewritten in the frontend restructure |
+| **2.7** | 2026-10-22 | **M01: a refresh inside the grace window gets the same successor (B17).** `/auth/session/refresh` and `/auth/refresh` resend an unspent successor to a token presented again within 20 s of its rotation, instead of refusing it | A refresh whose answer never reached the client signed that client out, though the server had already rotated the token |
 | **2.6** | 2026-10-21 | **M06's partition signal and banner filters (F1, B12 and B13).** `GET /system/status` and the `system:uplink` event report the internet uplink, probed every 15 seconds; `GET /incidents` gains `notification_failed`, `unassignable` and `open`. M07 consumes both for its status header and persistent banners | The partition banner (FR-M07-11, NFR-PART-3) had no server-side signal, and the NOTIFICATION_FAILED and UNASSIGNABLE banners could only count the incidents on the latest page |
 
 ---

@@ -1,7 +1,7 @@
 # Nigraan — Frontend Plan (task 6.0)
 
-> **Version:** 2.0
-> **Date:** 2026-10-21
+> **Version:** 2.2
+> **Date:** 2026-10-22
 > **Branch:** `feat/fe-restructure`
 > **Status:** **F0 done 2026-10-16; F1 done 2026-10-21**, closed on the user's
 > review with the sign-in's redesign moved to F2. **The phases after F1 are
@@ -528,6 +528,25 @@ tests and quick resets.
    gradients, a radar sweep, floating cards of invented alerts) stays gone. Two
    or three directions are shown as screenshots for a choice before one is
    built.
+   **Done 2026-10-22, on the user's review.** The split layout was chosen
+   over the quieter one-column one, which is removed; on review the name was
+   centred in the panel, the form centred in the page, and the development
+   accounts under the form removed (the seed prints them, and the demo
+   script lists them). The camera frame's dark panel (dark in both themes)
+   sits beside the form: the Nastaliq wordmark, the name and its meaning, one line on what the
+   system is, and a plate with the site's name and whether the server answers
+   (the discovery document, checked every 15 s; anything that is not Nigraan's
+   answer reads as unreachable) and the time in Pakistan, with what to do when
+   the server does not answer. The dev proxy now forwards `/.well-known`. axe clean in both themes; the sign-in
+   journeys test the panel against the server's own discovery document and
+   with the server gone. The full browser run found a race in an older
+   session test (it cleared the access cookie before the restored page had
+   settled, so the page's own refresh was cut off by the next reload), fixed
+   by letting the page settle; and behind it a real if rare defect, B17, fixed
+   in this scene because it is sign-in's own. The browser suite's default
+   wait went from 10 s to 20 s after a session check was measured at 11.5 s
+   with the demo stack holding the host near 100% CPU; the journeys prove
+   behaviour, and speed has its own measurements.
 2. **Accounts.** The administrator creates the operator, command, guard and
    manager accounts and assigns their roles; locks, unlocks and resets a
    password. Every change is audited, and a role change, a lock or a
@@ -709,7 +728,8 @@ its failure work in F4. The ID is kept so the matrices and
   consistency pass across every surface.
 - **Carried from F1:** NFR-PER-6's two seconds measured against the 200 KB
   first-download budget F1 set; the deployment notes from part 2 (one origin
-  behind a reverse proxy, `COOKIE_SECURE` on with TLS).
+  behind a reverse proxy forwarding `/api`, `/socket.io` and, since F2's
+  sign-in, `/.well-known`; `COOKIE_SECURE` on with TLS).
 
 ---
 
@@ -736,6 +756,7 @@ Built alongside the frontend phases so none of them waits.
 | **B14** | **Camera stream address (D35)**, found in the re-plan: `CameraOut` gives the browser no way to address a camera's video, and the RTSP URL carries credentials it must never see; `useHls` is wired with no source. A safe stream key or playback URL the HLS gateway understands, for the grid and the focused view | FR-M07-01, M07-R1 | F3 | todo |
 | **B15** | **The assistant answers in the user's language (O-6)**: all three skills answer in English though `users.language` is stored and seeded; Urdu for templated queries, narration and the briefing | FR-M12-09, NFR-USA-5 | F5 | todo |
 | **B16** | **An empty estate to start from**, for the journey order: the seed has only `--reset`; a mode that creates the administrator alone, so F2 and the demo begin with nothing configured, while the full seed stays for tests and resets | F2's exit, `DEMO_SCRIPT.md` §1.5 | F2 | todo |
+| **B17** | **A refresh whose answer is lost signs the user out**, found 2026-10-22 by the browser suite: if a page reloads, or the network drops, while a token refresh is in flight, the server has already rotated the token (`TOKEN_REFRESHED` logged) but the browser never stores the successor, presents the old token, is refused as already used, and signs out. Rare (a window of about 0.1 s in each fourteen minutes of keep-alive), but real. The remedy keeps theft detection: inside the 20-second grace, answer the superseded token with the same successor it was already given, and treat a use after the grace as theft as now. **Done 2026-10-22, pulled forward into F2 with the sign-in:** the superseded record keeps its successor, and a token back inside the grace gets that successor again while it is unspent, with a fresh access token; once it is spent, the old token is only refused, and after the grace a replay still revokes every session. One backend test shows the resend and the refusal (and failed with the resend disabled); a browser journey recreates the lost answer and stays signed in | FR-M01-07, NFR-SEC-4 | F2 | done |
 
 ---
 
@@ -1003,7 +1024,7 @@ added by §7 are entered here as they land — the CI check fails until they are
 
 | Route | Phase | Used by | Status |
 |---|---|---|---|
-| `GET /.well-known/nigraan.json` | F3 | Mobile LAN discovery | todo |
+| `GET /.well-known/nigraan.json` | F2, F3 | The sign-in panel: the site's name and whether the server answers; mobile LAN discovery | in progress |
 | `GET /admin/ai-config` | F2 | AI configuration | todo |
 | `PATCH /admin/ai-config` | F2 | AI configuration | todo |
 | `GET /admin/backups` | F2 | Backups | todo |
@@ -1071,6 +1092,18 @@ added by §7 are entered here as they land — the CI check fails until they are
 ---
 
 ## 11. Change log
+
+- **2.2 · 2026-10-22** — **F2 scene 1 done; B17 done.** The sign-in's split
+  layout chosen on review, the name centred, the form centred, the development
+  accounts removed. A refresh whose answer is lost no longer signs the user
+  out: inside the grace, the same successor is sent again.
+
+- **2.1 · 2026-10-22** — **F2 scene 1 built: the sign-in.** The camera frame's
+  dark panel beside the form, with the Nastaliq wordmark and a plate of live
+  facts from the public discovery document (the site's name, whether the
+  server answers) and the time in Pakistan; a quieter one-column layout kept
+  for the user's choice. The discovery route joins the endpoint matrix for F2.
+  B17 added: a refresh whose answer is lost signs the user out.
 
 - **2.0 · 2026-10-21** — **Re-planned by user journey; F1 done.** From F2 the
   phases follow the people who use the system, in real-life order, decided with

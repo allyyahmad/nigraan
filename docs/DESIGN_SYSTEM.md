@@ -423,6 +423,18 @@ a camera going offline, a stale unclassified event, and a LOW.
 | `ErrorBoundary` | a screen that throws shows `StateBlock`'s error with a reload, and recovers on navigation; the header and banners stay up |
 | `QueryState` | every query's loading, empty, error (with a retry) and offline states through `StateBlock`, plus a stale notice while the socket is down; the partitioned state is the banner, so it is not repeated per screen |
 
+**The sign-in (F2, scene 1).** F1's bare form read as too plain on review, and
+the page before it as the opposite: glowing gradients, a radar sweep and
+floating cards of alerts that never happened. The sign-in gets its presence
+from what is true. Beside the form sits a panel in the camera frame's own dark
+material (`bg-video`, scoped `data-theme="dark"` so its measured colours hold in
+the light theme too): the name in Nastaliq at about twice a Latin line height,
+what the system is, and a plate of live facts, the site's name and whether the
+server answers (from the public discovery document) and the time in Pakistan.
+Someone at a guard-room PC learns before typing anything whether signing in
+can work. Chosen on review over a quieter one-column layout, with the name and
+its meaning centred in the panel and the form centred in the page.
+
 ## 12. What the build enforces
 
 - **`tokens.contrast.test.ts`** re-measures `tokens.css` on every run:
