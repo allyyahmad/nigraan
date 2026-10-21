@@ -173,10 +173,16 @@ async def revoke_refresh_token(redis_client, token: str) -> None:
 
 @dataclass(frozen=True, slots=True)
 class Superseded:
-    """A refresh token that was valid once and has already been rotated."""
+    """A refresh token that was valid once and has already been rotated.
+
+    `successor` is the token it was rotated into, kept so that a client whose
+    answer was lost can be given the same successor again inside the grace
+    window (B17). None for a record written before it was kept.
+    """
 
     user_id: uuid.UUID
     seconds_ago: float
+    successor: str | None = None
 
 
 def _superseded_key(token: str) -> str:
@@ -205,8 +211,12 @@ async def claim_refresh_token(redis_client, token: str) -> uuid.UUID | Supersede
     seen = await redis_client.get(_superseded_key(token))
     if seen is None:
         return None
-    owner, _, rotated_at = (seen.decode() if isinstance(seen, bytes) else seen).partition("|")
-    return Superseded(user_id=uuid.UUID(owner), seconds_ago=time.time() - float(rotated_at))
+    owner, rotated_at, *rest = (seen.decode() if isinstance(seen, bytes) else seen).split("|")
+    return Superseded(
+        user_id=uuid.UUID(owner),
+        seconds_ago=time.time() - float(rotated_at),
+        successor=rest[0] if rest and rest[0] else None,
+    )
 
 
 async def rotate_refresh_token(redis_client, user_id: uuid.UUID, old_token: str) -> str:
@@ -215,9 +225,14 @@ async def rotate_refresh_token(redis_client, user_id: uuid.UUID, old_token: str)
     The record is FR-M01-07's blacklist entry. It keeps the owner and the moment
     of rotation for as long as the token could otherwise have lived, so a replay
     days later is still recognised as a replay rather than dismissed as garbage.
+    It keeps the successor too, for the grace window's resend (B17). That is no
+    new exposure: the successor already sits in Redis under its own key, as
+    every live refresh token does.
     """
     ttl = settings.REFRESH_TOKEN_EXPIRE_DAYS * 86_400
-    await redis_client.setex(_superseded_key(old_token), ttl, f"{user_id}|{time.time()}")
     new_token = generate_refresh_token()
+    await redis_client.setex(
+        _superseded_key(old_token), ttl, f"{user_id}|{time.time()}|{new_token}"
+    )
     await store_refresh_token(redis_client, user_id, new_token)
     return new_token

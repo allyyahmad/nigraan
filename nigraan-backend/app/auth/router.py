@@ -247,14 +247,22 @@ async def _rotate(
     two hands, and nothing tells which hand is the owner's. Every session for
     that user is revoked; the owner signs in again, the thief does not.
 
-    The exception is the race: two tabs refreshing in the same second, where
-    the slower one presents the token the faster one just rotated. Inside
-    `REFRESH_REUSE_GRACE_SECONDS` that is refused without revoking anything.
+    The exception is a token back within `REFRESH_REUSE_GRACE_SECONDS`: two
+    tabs refreshing in the same second, or a client whose answer never arrived
+    (a reload or a dropped connection mid-refresh, B17). If its successor is
+    still unspent, the same successor is sent again with a fresh access token;
+    otherwise it is refused, and nothing is revoked either way. A thief inside
+    those twenty seconds gets the successor too, but the two holders then race
+    to spend it, and the loser's later attempt is a replay like any other.
     """
     claimed = await claim_refresh_token(redis, token) if token else None
 
     if isinstance(claimed, Superseded):
-        if claimed.seconds_ago > settings.REFRESH_REUSE_GRACE_SECONDS:
+        if claimed.seconds_ago <= settings.REFRESH_REUSE_GRACE_SECONDS:
+            resent = await _resend_successor(claimed, ip, client, db, redis)
+            if resent is not None:
+                return resent
+        else:
             await revoke_sessions(
                 db,
                 redis,
@@ -299,6 +307,36 @@ async def _rotate(
     )
     await db.commit()
     return user, new_access, new_refresh
+
+
+async def _resend_successor(
+    claimed: Superseded, ip: str, client: str, db: AsyncSession, redis
+) -> tuple[User, str, str] | None:
+    """The successor a token was rotated into, sent again while it is unspent.
+
+    B17: a page reloaded, or a connection dropped, while a refresh was in
+    flight. The server had rotated the token and the browser never stored the
+    successor, so it presented the old one again and was signed out. Inside the
+    grace window, the same answer again is the answer it lost.
+    """
+    if claimed.successor is None:
+        return None
+    if await validate_refresh_token(redis, claimed.successor) != claimed.user_id:
+        return None  # already spent, or revoked: the old token is just refused
+    user = (
+        await db.execute(select(User).where(User.user_id == claimed.user_id))
+    ).scalar_one_or_none()
+    if user is None or not user.is_active:
+        return None
+    await audit_log(
+        db,
+        action="TOKEN_REFRESHED",
+        user_id=user.user_id,
+        ip_address=ip,
+        details={"client": client, "resent_within_grace": True},
+    )
+    await db.commit()
+    return user, create_access_token(user.user_id, user.role.value), claimed.successor
 
 
 # --------------------------------------------------------------------------- #

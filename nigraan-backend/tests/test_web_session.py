@@ -267,7 +267,7 @@ async def test_a_bearer_request_needs_no_csrf_token(client):
 
 
 @live
-async def test_refreshing_the_session_rotates_and_a_quick_replay_is_only_refused(client):
+async def test_refreshing_the_session_rotates_and_a_quick_replay_gets_the_same_successor(client):
     _, jar = await _sign_in(client)
 
     no_token = await client.post("/auth/session/refresh", headers=_cookie_header(jar))
@@ -279,12 +279,24 @@ async def test_refreshing_the_session_rotates_and_a_quick_replay_is_only_refused
     fresh = {**jar, **_jar(rotated)}
     assert fresh[REFRESH_COOKIE] != jar[REFRESH_COOKIE], "FR-M01-07: rotate on every refresh"
 
-    # The old cookie again, a moment later: the race between two tabs. Refused,
-    # and nothing else happens; the new session still works.
+    # B17: the old cookie again a moment later, as when a page reloaded mid-refresh
+    # and never stored the answer, or a second tab raced the first. The same
+    # successor is sent again, not a new one, and nothing is revoked.
     replay = await client.post("/auth/session/refresh", headers=headers)
-    assert replay.status_code == 401
-    still = await client.get("/auth/session", headers=_cookie_header(fresh))
-    assert still.status_code == 200
+    assert replay.status_code == 200, replay.text
+    assert _jar(replay)[REFRESH_COOKIE] == fresh[REFRESH_COOKIE], (
+        "the same successor, not a second one"
+    )
+    assert (await client.get("/auth/session", headers=_cookie_header(fresh))).status_code == 200
+
+    # Once the successor is spent, the old cookie is only refused: a resend
+    # could otherwise hand out a token that no longer exists.
+    fresh_headers = {**_cookie_header(fresh), CSRF_HEADER: fresh[CSRF_COOKIE]}
+    newer = await client.post("/auth/session/refresh", headers=fresh_headers)
+    assert newer.status_code == 200, newer.text
+    assert (await client.post("/auth/session/refresh", headers=headers)).status_code == 401
+    newest = {**fresh, **_jar(newer)}
+    assert (await client.get("/auth/session", headers=_cookie_header(newest))).status_code == 200
 
 
 @live
@@ -302,8 +314,10 @@ async def test_a_replay_after_the_grace_window_revokes_every_session(client):
     r = aioredis.from_url(settings.REDIS_URL)
     try:
         key = f"refresh_superseded:{jar[REFRESH_COOKIE]}"
+        owner, _, successor = (await r.get(key)).decode().split("|")
+        assert owner == body["user"]["user_id"] and successor == fresh[REFRESH_COOKIE]
         aged = time.time() - settings.REFRESH_REUSE_GRACE_SECONDS - 60
-        await r.set(key, f"{body['user']['user_id']}|{aged}", keepttl=True)
+        await r.set(key, f"{owner}|{aged}|{successor}", keepttl=True)
     finally:
         await r.aclose()
 
