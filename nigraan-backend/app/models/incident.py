@@ -193,6 +193,9 @@ class Incident(Base):
         UUID(as_uuid=True),
         ForeignKey("persons.person_id", ondelete="SET NULL"),
         nullable=True,
+        # Migration 015 creates `ix_incidents_person_id`; declared here too, or
+        # `alembic check` proposes dropping it (found with migration 020).
+        index=True,
     )
 
     detection_time: Mapped[datetime] = mapped_column(
