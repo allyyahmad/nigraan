@@ -71,7 +71,7 @@ export default function App() {
                 element={
                   <PlaceholderPage
                     title="Administration"
-                    phase="F5"
+                    phase="F2"
                     description="Users, cameras, AI settings, the audit log, backups and the status page."
                   />
                 }

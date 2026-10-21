@@ -38,7 +38,7 @@
  *
  * Browsers keep audio suspended until the page gets a user gesture. A sign-in
  * click satisfies that; **reloading a console that is already signed in does
- * not**, and the first CRITICAL after it would play nothing. F2 must show when
+ * not**, and the first CRITICAL after it would play nothing. F3 must show when
  * sound is not armed and arm it on the operator's first interaction.
  */
 

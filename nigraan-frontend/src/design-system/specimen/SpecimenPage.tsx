@@ -487,7 +487,7 @@ export default function SpecimenPage() {
             <CameraTile name="Community hall" status="HEALTHY" timestamp="03:14:29" />
           </div>
           <p className="mt-3 text-caption text-ink-muted">
-            The frame shows a placeholder here; F2 renders the live feed inside it.
+            The frame shows a placeholder here; F3 renders the live feed inside it.
           </p>
         </Section>
 
