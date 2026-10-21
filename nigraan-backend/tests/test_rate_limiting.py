@@ -10,6 +10,7 @@ So the assertions that matter are `test_an_operator_is_never_locked_out` and
 `test_the_ip_limiter_runs_before_the_account_is_considered`.
 """
 
+import asyncio
 import os
 import uuid
 
@@ -92,6 +93,22 @@ live = pytest.mark.skipif(not STACK_UP, reason=f"no stack at {E2E_URL}")
 def api():
     with httpx.Client(base_url=E2E_URL, timeout=30.0) as c:
         yield c
+
+
+def _burst(path: str, bodies: list[dict]) -> list[httpx.Response]:
+    """Send every request at once, as an attacker would.
+
+    One by one, each refusal of an unknown email costs a bcrypt check since
+    O-29, so a run of them outlasted the limiter's one-minute window and never
+    met the limit. Sent together they land inside it, which is the case the
+    limit exists for.
+    """
+
+    async def send() -> list[httpx.Response]:
+        async with httpx.AsyncClient(base_url=E2E_URL, timeout=120.0) as client:
+            return await asyncio.gather(*(client.post(path, json=body) for body in bodies))
+
+    return asyncio.run(send())
 
 
 def _unlock(email: str) -> None:
@@ -216,24 +233,26 @@ def test_the_ip_limiter_runs_before_the_account_is_considered(api):
     correspond to any account at all — proof the limiter fires before the
     account is looked up, rather than after a per-account decision.
     """
-    saw_429 = False
-    for _ in range(settings.AUTH_RATE_LIMIT_PER_MINUTE + 5):
-        r = api.post(
-            "/auth/login",
-            json={"email": f"nobody-{uuid.uuid4()}@nigraan.example", "password": "x"},
-        )
-        if r.status_code == 429:
-            saw_429 = True
-            assert r.headers.get("Retry-After")
-            break
-    assert saw_429, "the per-IP limiter never fired"
+    responses = _burst(
+        "/auth/login",
+        [
+            {"email": f"nobody-{uuid.uuid4()}@nigraan.example", "password": "x"}
+            for _ in range(settings.AUTH_RATE_LIMIT_PER_MINUTE + 5)
+        ],
+    )
+    refused = [r for r in responses if r.status_code == 429]
+    assert refused, "the per-IP limiter never fired"
+    assert all(r.headers.get("Retry-After") for r in refused)
 
 
 @live
 def test_the_limiter_protects_endpoints_other_than_login(api):
     """FR-M01-04 says all of `/auth/*`, not just the login route."""
-    for _ in range(settings.AUTH_RATE_LIMIT_PER_MINUTE + 5):
-        api.post("/auth/login", json={"email": "x@nigraan.example", "password": "x"})
+    _burst(
+        "/auth/login",
+        [{"email": "x@nigraan.example", "password": "x"}]
+        * (settings.AUTH_RATE_LIMIT_PER_MINUTE + 5),
+    )
 
     r = api.post("/auth/refresh", json={"refresh_token": "nonsense"})
     assert r.status_code == 429

@@ -14,6 +14,8 @@ either reaches both.
 """
 
 import asyncio
+import functools
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
@@ -45,6 +47,7 @@ from app.auth.service import (
     claim_refresh_token,
     create_access_token,
     generate_refresh_token,
+    hash_password,
     revoke_refresh_token,
     rotate_refresh_token,
     store_refresh_token,
@@ -85,6 +88,16 @@ def _unauthorised(detail: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail)
 
 
+@functools.cache
+def _stand_in_hash() -> str:
+    """A bcrypt hash at the configured cost that no typed password will match.
+
+    Checked against when no account has the email, so that refusal costs what a
+    wrong password costs (O-29). Made once, on the first unknown email.
+    """
+    return hash_password(secrets.token_urlsafe(32))
+
+
 # --------------------------------------------------------------------------- #
 # The shared credential check                                                  #
 # --------------------------------------------------------------------------- #
@@ -102,8 +115,11 @@ async def _check_credentials(body: LoginRequest, ip: str, db: AsyncSession, redi
     result = await db.execute(select(User).where(User.email == body.email))
     user: User | None = result.scalar_one_or_none()
 
-    # --- account not found: generic error to avoid user enumeration
+    # --- account not found: the same refusal as a wrong password, at the same
+    # cost. It used to return at once, so the message hid which emails have
+    # accounts and the response time told anyone who measured it (O-29).
     if user is None:
+        await asyncio.to_thread(lambda: verify_password(body.password, _stand_in_hash()))
         await audit_log(
             db,
             action="LOGIN_FAILED",

@@ -14,6 +14,7 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 
 from app.auth import router as auth_router
 from app.auth.service import hash_password, verify_password
@@ -132,3 +133,50 @@ async def test_the_sign_in_check_runs_off_the_event_loop(monkeypatch):
     body = LoginRequest(email="operator@nigraan.example", password=typed)
     assert await auth_router._check_credentials(body, "10.0.0.1", Db(), None) is user
     assert ran_on == ["worker thread"]
+
+
+async def test_an_unknown_email_costs_a_password_check_too(monkeypatch):
+    """O-29: the refusal for an unknown email must cost what a wrong password does.
+
+    It returned at once, without a bcrypt check, so the response time alone
+    told an attacker which emails have accounts: 171 ms for an unknown email
+    against a full cost-12 check for a real one, behind the same message.
+    """
+    checked = []
+
+    def check(plain: str, hashed: str) -> bool:
+        checked.append(hashed)
+        return False
+
+    async def no_audit(*args, **kwargs) -> None:
+        return None
+
+    monkeypatch.setattr(auth_router, "verify_password", check)
+    monkeypatch.setattr(auth_router, "_stand_in_hash", lambda: "stand-in")
+    monkeypatch.setattr(auth_router, "audit_log", no_audit)
+
+    class Result:
+        def scalar_one_or_none(self):
+            return None
+
+    class Db:
+        async def execute(self, statement):
+            return Result()
+
+        async def commit(self):
+            return None
+
+    typed = "anything"
+    body = LoginRequest(email="nobody@nigraan.example", password=typed)
+    with pytest.raises(HTTPException) as refused:
+        await auth_router._check_credentials(body, "10.0.0.1", Db(), None)
+    assert refused.value.status_code == 401
+    assert refused.value.detail == "Invalid credentials"
+    assert checked == ["stand-in"]
+
+
+def test_the_stand_in_hash_costs_what_a_real_one_does():
+    stand_in = auth_router._stand_in_hash()
+    assert int(stand_in.split("$")[2]) == settings.BCRYPT_ROUNDS
+    assert verify_password("nigraan-dev-1234", stand_in) is False
+    assert auth_router._stand_in_hash() == stand_in, "made once, not per request"
