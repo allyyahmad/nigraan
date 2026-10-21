@@ -3,11 +3,11 @@ import { defineConfig, type ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react";
 
 /**
- * The page talks to its own origin; `/api` and `/socket.io` are forwarded to
- * the API (NFR-SEC-4, B1). The session's `HttpOnly`, `SameSite=Strict`
- * cookies are then first-party and travel by themselves, and CORS drops out of
- * the web path entirely. A deployment puts a reverse proxy in this role, with
- * the same two routes.
+ * The page talks to its own origin; `/api`, `/socket.io` and `/.well-known`
+ * are forwarded to the API (NFR-SEC-4, B1). The session's `HttpOnly`,
+ * `SameSite=Strict` cookies are then first-party and travel by themselves, and
+ * CORS drops out of the web path entirely. A deployment puts a reverse proxy in
+ * this role, with the same three routes.
  *
  * `VITE_API_TARGET` points the proxy at an API somewhere other than this
  * machine's port 8000.
@@ -16,6 +16,9 @@ const target = process.env.VITE_API_TARGET ?? "http://localhost:8000";
 const proxy: Record<string, ProxyOptions> = {
   "/api": { target },
   "/socket.io": { target, ws: true },
+  // The discovery document: the sign-in page reads the site's name from it, and
+  // whether the server answers, before anyone has signed in.
+  "/.well-known": { target },
 };
 
 // https://vite.dev/config/
