@@ -32,4 +32,7 @@ export default defineConfig({
   },
   server: { proxy },
   preview: { proxy },
+  // The manifest lets `scripts/check-bundle.mjs` find the entry chunk and what
+  // it pulls in, for the load budget (NFR-PER-6).
+  build: { manifest: true },
 });

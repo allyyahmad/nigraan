@@ -61,6 +61,11 @@ jobs:
         run: pnpm build
         working-directory: nigraan-frontend
 
+      # NFR-PER-6: what loads before the first screen stays within its budget.
+      - name: Load budget
+        run: pnpm budget
+        working-directory: nigraan-frontend
+
       # Every screen is audited with axe-core against WCAG 2.2 AA at 1280x720
       # (FRONTEND_PLAN.md §5). The browser download is cached on the Playwright
       # version; the system libraries it needs are installed every run.
