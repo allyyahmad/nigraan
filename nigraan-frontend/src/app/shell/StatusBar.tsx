@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 
 import { ThemeToggle } from "@/app/theme/ThemeToggle";
+import { pakistanTime, useNow } from "@/app/time";
 import { Button, cx } from "@/design-system";
 import { useSignOutMutation } from "@/domains/auth/api";
 import { useIncidentsQuery } from "@/domains/incidents/api";
@@ -79,14 +79,10 @@ export function StatusBar() {
 
 /** The time in Pakistan, 24-hour, to the second (FR-M07-11's "current timestamp"). */
 function Clock() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const now = useNow();
   return (
     <time dateTime={now.toISOString()} className="font-data tabular-nums">
-      {now.toLocaleTimeString("en-GB", { timeZone: "Asia/Karachi", hour12: false })}
+      {pakistanTime(now)}
     </time>
   );
 }
