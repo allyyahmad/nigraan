@@ -40,13 +40,23 @@ import {
  * `useRealtimeEvent`, and read the connection with `useRealtimeStatus`.
  */
 
-/** At most one session renewal and reconnect per this many milliseconds. */
-const RECOVERY_INTERVAL_MS = 30_000;
+/** A refused handshake is retried at most once per this many milliseconds. */
+const REFUSAL_RETRY_MS = 30_000;
+
+/**
+ * Server-side closes recovered per minute, at most. Each is normally a single
+ * event (a revocation, or a token the five-minute sweep found expired), so the
+ * cap only stops a server that keeps closing a session it accepts.
+ */
+const SERVER_CLOSES_PER_MINUTE = 5;
 
 export function useRealtimeConnection(): void {
   const dispatch = useAppDispatch();
   const signedIn = useAppSelector((s) => s.auth.status === "signedIn");
-  const lastRecovery = useRef(0);
+  const lastRefusal = useRef(0);
+  const serverCloses = useRef<number[]>([]);
+  const recovering = useRef(false);
+  const recoverAgain = useRef(false);
 
   useEffect(() => {
     if (!signedIn) {
@@ -64,19 +74,46 @@ export function useRealtimeConnection(): void {
       invalidate({ type: "Incident", id: "LIST" }, { type: "Camera", id: "LIST" }, "System");
 
     // A refusal or a server-side close usually means the access cookie ran
-    // out; renewing the session either fixes it or signs the page out. Throttled,
-    // so a refusal that persists (an origin the server does not allow) cannot loop.
+    // out or the session was revoked; renewing the session either fixes it or
+    // signs the page out. One renewal at a time; a close that arrives during
+    // one gets one more after it, since that renewal may have asked before
+    // the revocation landed.
     const recover = () => {
-      const now = Date.now();
-      if (now - lastRecovery.current < RECOVERY_INTERVAL_MS) return;
-      lastRecovery.current = now;
+      if (recovering.current) {
+        recoverAgain.current = true;
+        return;
+      }
+      recovering.current = true;
       void dispatch(authApi.endpoints.currentSession.initiate(undefined, { forceRefetch: true }))
         .unwrap()
         .then(() => s.connect())
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => {
+          recovering.current = false;
+          if (recoverAgain.current) {
+            recoverAgain.current = false;
+            recover();
+          }
+        });
     };
+    // Limited, so a refusal that persists (an origin the server does not allow)
+    // cannot loop.
+    const onRefused = () => {
+      const now = Date.now();
+      if (now - lastRefusal.current < REFUSAL_RETRY_MS) return;
+      lastRefusal.current = now;
+      recover();
+    };
+    // Not under the refusals' limit: a server-side close is how a revocation
+    // reaches the page (FR-M01-13), and sharing one limit let a refusal during
+    // an API restart swallow a revocation that followed it.
     const onDisconnect = (reason: string) => {
-      if (reason === "io server disconnect") recover();
+      if (reason !== "io server disconnect") return;
+      const now = Date.now();
+      serverCloses.current = serverCloses.current.filter((at) => now - at < 60_000);
+      if (serverCloses.current.length >= SERVER_CLOSES_PER_MINUTE) return;
+      serverCloses.current.push(now);
+      recover();
     };
 
     const onCreated = () => invalidate({ type: "Incident", id: "LIST" });
@@ -90,7 +127,7 @@ export function useRealtimeConnection(): void {
     const onUplink = () => invalidate("System");
 
     s.on("connect", onConnect);
-    s.on("connect_error", recover);
+    s.on("connect_error", onRefused);
     s.on("disconnect", onDisconnect);
     s.on(INCIDENT_CREATED, onCreated);
     s.on(INCIDENT_STATUS_CHANGED, onChanged);
@@ -100,7 +137,7 @@ export function useRealtimeConnection(): void {
 
     return () => {
       s.off("connect", onConnect);
-      s.off("connect_error", recover);
+      s.off("connect_error", onRefused);
       s.off("disconnect", onDisconnect);
       s.off(INCIDENT_CREATED, onCreated);
       s.off(INCIDENT_STATUS_CHANGED, onChanged);

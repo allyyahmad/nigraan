@@ -65,26 +65,10 @@ function Mount() {
   return null;
 }
 
-/**
- * jsdom replaces AbortController but not Request, and Node's Request refuses a
- * signal that is not its own and a URL with no page to resolve it against, so
- * RTK Query's requests would fail before ever reaching the fake below. Nothing
- * here aborts, so the signal is dropped; the URL resolves against jsdom's page.
- */
-class TestRequest extends Request {
-  constructor(input: RequestInfo | URL, init?: RequestInit) {
-    super(
-      typeof input === "string" ? new URL(input, window.location.href).href : input,
-      init && { ...init, signal: null },
-    );
-  }
-}
-
 /** The API, as far as recovery touches it: GET /auth/session and the refresh. */
 const calls: string[] = [];
 function serve(sessionAlive: boolean) {
   calls.length = 0;
-  vi.stubGlobal("Request", TestRequest);
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
@@ -145,6 +129,61 @@ describe("the realtime service recovers what socket.io will not", () => {
     // Signed out because the server said so: the session check and the refresh were both refused.
     expect(calls).toEqual(["/api/v1/auth/session", "/api/v1/auth/session/refresh"]);
     expect(fake.connect).toHaveBeenCalledTimes(1);
+  });
+
+  it("still recovers a server-side close that follows a refused handshake", async () => {
+    // An API restart refuses the handshake once; a revocation seconds later
+    // closes the socket. One shared limit used to swallow the second, so the
+    // console never noticed the revocation (FR-M01-13).
+    serve(true);
+    render(
+      <Provider store={storeSignedIn()}>
+        <Mount />
+      </Provider>,
+    );
+
+    await act(async () => {
+      fake.fire("connect_error", new Error("refused"));
+      await vi.waitFor(() => expect(fake.connect).toHaveBeenCalledTimes(2));
+    });
+    await act(async () => {
+      fake.fire("disconnect", "io server disconnect");
+      await vi.waitFor(() => expect(fake.connect).toHaveBeenCalledTimes(3));
+    });
+    expect(calls.filter((c) => c === "/api/v1/auth/session")).toHaveLength(2);
+  });
+
+  it("checks once more when a close arrives while a renewal is under way", async () => {
+    serve(true);
+    render(
+      <Provider store={storeSignedIn()}>
+        <Mount />
+      </Provider>,
+    );
+
+    await act(async () => {
+      fake.fire("disconnect", "io server disconnect");
+      fake.fire("disconnect", "io server disconnect");
+      await vi.waitFor(() => expect(calls.filter((c) => c === "/api/v1/auth/session")).toHaveLength(2));
+    });
+  });
+
+  it("retries a handshake that keeps being refused at most once in thirty seconds", async () => {
+    serve(true);
+    render(
+      <Provider store={storeSignedIn()}>
+        <Mount />
+      </Provider>,
+    );
+
+    await act(async () => {
+      fake.fire("connect_error", new Error("refused"));
+      await vi.waitFor(() => expect(fake.connect).toHaveBeenCalledTimes(2));
+    });
+    act(() => fake.fire("connect_error", new Error("refused")));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(fake.connect).toHaveBeenCalledTimes(2);
+    expect(calls.filter((c) => c === "/api/v1/auth/session")).toHaveLength(1);
   });
 
   it("leaves an ordinary network drop to socket.io's own reconnection", async () => {
