@@ -21,12 +21,13 @@ export const PASSWORD = "nigraan-dev-1234";
  * session it has, including another test's; `revocation.spec.ts` checks that
  * no other spec uses it.
  */
-export type Account = "operator" | "command" | "manager";
+export type Account = "operator" | "command" | "manager" | "admin";
 
 export const HOME: Record<Account, RegExp> = {
   operator: /\/operator$/,
   command: /\/command$/,
   manager: /\/analytics$/,
+  admin: /\/admin$/,
 };
 
 /** How long a sign-in may take: bcrypt on a machine also running the stack. */
