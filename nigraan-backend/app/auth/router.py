@@ -34,7 +34,8 @@ from app.auth.cookies import (
     set_csrf_cookie,
     set_session_cookies,
 )
-from app.auth.deps import get_current_user
+from app.auth.deps import get_current_user_allowing_password_change
+from app.auth.password_policy import password_problem
 from app.auth.ratelimit import (
     clear_failed_logins,
     enforce_ip_rate_limit,
@@ -60,6 +61,7 @@ from app.db.session import get_db
 from app.models.user import User, UserRole
 from app.schemas.auth import (
     LoginRequest,
+    PasswordChange,
     RefreshRequest,
     SessionOut,
     TokenPair,
@@ -112,7 +114,9 @@ async def _check_credentials(body: LoginRequest, ip: str, db: AsyncSession, redi
     failures per account and locking it is not a brute-force defence, it hands
     the attacker a way to disable the control room (M01-R3).
     """
-    result = await db.execute(select(User).where(User.email == body.email))
+    # Stored in lower case since accounts are created on screen (B2), so an
+    # address typed with capitals is still the same account.
+    result = await db.execute(select(User).where(User.email == body.email.lower()))
     user: User | None = result.scalar_one_or_none()
 
     # --- account not found: the same refusal as a wrong password, at the same
@@ -142,6 +146,20 @@ async def _check_credentials(body: LoginRequest, ip: str, db: AsyncSession, redi
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"Account locked until {user.locked_until.isoformat()}",
+        )
+
+    # --- locked by an administrator (B2): until one, or the console, unlocks it
+    if user.locked_by_admin_at is not None:
+        await audit_log(
+            db,
+            action="LOGIN_LOCKED",
+            user_id=user.user_id,
+            ip_address=ip,
+            details={"locked_by": "administrator"},
+        )
+        await db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Account locked by an administrator"
         )
 
     # --- wrong password
@@ -374,7 +392,7 @@ async def refresh(
 async def logout(
     body: RefreshRequest,
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(get_current_user_allowing_password_change)],
     db: Annotated[AsyncSession, Depends(get_db)],
     redis=Depends(get_redis),
 ):
@@ -431,7 +449,7 @@ async def sign_in(
 async def current_session(
     request: Request,
     response: Response,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(get_current_user_allowing_password_change)],
 ):
     """The signed-in user, for a page that has just loaded.
 
@@ -514,6 +532,69 @@ async def sign_out(
     clear_session_cookies(response)
 
 
+@router.post("/session/password", response_model=SessionOut)
+async def change_password(
+    body: PasswordChange,
+    request: Request,
+    response: Response,
+    current_user: Annotated[User, Depends(get_current_user_allowing_password_change)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    redis=Depends(get_redis),
+):
+    """Choose a new password (FR-M01-19, FR-M01-18).
+
+    The way out of a password an administrator set, and open to anyone signed
+    in. It ends every other session the person has, since a password change is
+    what someone does when they suspect theirs is known, and starts a fresh one
+    here. The guard app's equivalent arrives with it in F3.
+    """
+    if not request.cookies.get(ACCESS_COOKIE):
+        raise _unauthorised("No web session")
+    ip = client_ip(request)
+    if not await asyncio.to_thread(
+        verify_password, body.current_password, current_user.password_hash
+    ):
+        await audit_log(
+            db,
+            action="PASSWORD_CHANGE_REFUSED",
+            user_id=current_user.user_id,
+            ip_address=ip,
+            details={"reason": "current_password_wrong"},
+        )
+        await db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="The current password is incorrect."
+        )
+    problem = password_problem(body.new_password)
+    if problem is None and body.new_password == body.current_password:
+        problem = "Choose a password different from the current one."
+    if problem is not None:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=problem)
+
+    current_user.password_hash = await asyncio.to_thread(hash_password, body.new_password)
+    current_user.must_change_password = False
+    revoked = await revoke_sessions(
+        db,
+        redis,
+        target_user_id=current_user.user_id,
+        reason="password_changed",
+        actor_id=current_user.user_id,
+        ip_address=ip,
+    )
+    access_token = create_access_token(
+        current_user.user_id, current_user.role.value, not_before=revoked["revoked_at"]
+    )
+    refresh_token = generate_refresh_token()
+    await store_refresh_token(redis, current_user.user_id, refresh_token)
+    await audit_log(db, action="PASSWORD_CHANGED", user_id=current_user.user_id, ip_address=ip)
+    await db.commit()
+    csrf_token = new_csrf_token()
+    set_session_cookies(
+        response, access_token=access_token, refresh_token=refresh_token, csrf_token=csrf_token
+    )
+    return _session(current_user, csrf_token, access_expiry())
+
+
 # --------------------------------------------------------------------------- #
 # GET /auth/me                                                                 #
 # --------------------------------------------------------------------------- #
@@ -521,6 +602,6 @@ async def sign_out(
 
 @router.get("/me", response_model=UserOut)
 async def me(
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(get_current_user_allowing_password_change)],
 ):
     return current_user

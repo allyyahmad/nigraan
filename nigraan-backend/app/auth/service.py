@@ -71,17 +71,25 @@ def verify_password(plain: str, hashed: str) -> bool:
 # --------------------------------------------------------------------------- #
 
 
-def create_access_token(user_id: uuid.UUID, role: str) -> str:
+def create_access_token(user_id: uuid.UUID, role: str, *, not_before: int | None = None) -> str:
     """Create a short-lived RS256 JWT containing sub and role.
 
     Signed with the private key, which only this service holds (D14, M01-R1).
+
+    `not_before` is a revocation epoch the token must survive: a session issued
+    straight after its owner's others were revoked (a password change) would
+    otherwise carry an `iat` inside the revoked second and be refused at once,
+    since the epoch is rounded up (`revocation.mark_revoked`). Its `iat` becomes
+    that epoch, never more than a second ahead.
     """
-    now = datetime.now(timezone.utc)
+    issued = datetime.now(timezone.utc)
+    if not_before is not None:
+        issued = max(issued, datetime.fromtimestamp(not_before, tz=timezone.utc))
     payload = {
         "sub": str(user_id),
         "role": role,
-        "iat": now,
-        "exp": now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
+        "iat": issued,
+        "exp": issued + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
     }
     return jwt.encode(payload, private_key_pem(), algorithm=settings.JWT_ALGORITHM)
 

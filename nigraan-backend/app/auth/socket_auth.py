@@ -158,6 +158,10 @@ async def authenticate(auth: Any, db: AsyncSession) -> SocketIdentity:
         raise HandshakeRejected("user not found")
     if not user.is_active:
         raise HandshakeRejected("account is disabled")
+    # FR-M01-19, as `deps.get_current_user` refuses it over HTTP: a person who
+    # must still change their password gets no live feed either.
+    if user.must_change_password:
+        raise HandshakeRejected("password change required")
 
     # The role comes from the **database row**, not from the token's role claim.
     # A token minted before a demotion still carries the old role for up to its

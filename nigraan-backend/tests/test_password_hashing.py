@@ -116,6 +116,7 @@ async def test_the_sign_in_check_runs_off_the_event_loop(monkeypatch):
         user_id=uuid.uuid4(),
         password_hash=stored,
         locked_until=None,
+        locked_by_admin_at=None,
         is_active=True,
         role=UserRole.OPERATOR,
         failed_attempts=0,

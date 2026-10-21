@@ -33,13 +33,16 @@ from app.utils.redis_client import get_redis
 _bearer = HTTPBearer(auto_error=False)
 
 
-async def get_current_user(
+async def get_current_user_allowing_password_change(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> User:
     """
-    Validate the request's JWT. Raises 401 on a missing or invalid token, 403
+    Validate the request's JWT, letting through a person who must still change
+    their password (FR-M01-19). Only the few routes that person needs use this
+    directly: restoring the session, signing out, and changing the password.
+    Everything else uses `get_current_user`. Raises 401 on a missing or invalid token, 403
     if the account is inactive or a cookie request fails the CSRF check.
 
     **Two ways in (NFR-SEC-4).** A bearer header is the mobile app's; the
@@ -156,6 +159,25 @@ async def get_current_user(
     # of 2,901 incidents, with a 200.
     await adopt(db, Actor(role=user.role.value, user_id=user.user_id))
 
+    return user
+
+
+async def get_current_user(
+    user: Annotated[User, Depends(get_current_user_allowing_password_change)],
+) -> User:
+    """The signed-in user, refused while they must change their password.
+
+    FR-M01-19: an administrator who set or reset a password knows it, so until
+    the person chooses their own, their session can restore itself, sign out and
+    change the password, and nothing else. Enforced here, in the dependency
+    every other protected route runs, so a page that skipped its own redirect
+    still gets nothing.
+    """
+    if user.must_change_password:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Password change required",
+        )
     return user
 
 

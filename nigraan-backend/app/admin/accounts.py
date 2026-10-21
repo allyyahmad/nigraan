@@ -1,0 +1,253 @@
+"""The administrator's accounts — B2, FR-M13-02 (SRS v2.7), F2 scene 2.
+
+Create, change, lock and unlock, deactivate and reactivate, and set a new
+password; each one audited with the administrator as the actor and the account
+as the target (FR-M01-03).
+
+- **Deactivated, never deleted** (FR-M13-02 as amended): the audit log names who
+  did what, and deleting an account would leave its rows naming nobody.
+- **A password an administrator sets must be replaced** at the person's next
+  sign-in (FR-M01-19), and meets the password rules (FR-M01-18).
+- **A role change, a lock, a deactivation or a new password ends that person's
+  sessions** within five seconds, open sockets included (FR-M01-13).
+- **An administrator cannot lock, deactivate, demote or reset their own
+  account**: each is how a control room locks itself out, and the console
+  unlock (FR-M01-05) is for the night that happens anyway, not for every day.
+  It also keeps the estate from losing its last administrator, since whoever
+  makes a change is an administrator who can sign in and is not its target.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import uuid
+from datetime import datetime, timezone
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth.deps import require_role
+from app.auth.password_policy import password_problem
+from app.auth.ratelimit import clear_failed_logins
+from app.auth.revocation import revoke_sessions
+from app.auth.service import hash_password
+from app.db.session import get_db
+from app.models.user import User, UserRole
+from app.schemas.accounts import AccountCreate, AccountOut, AccountUpdate, PasswordSet
+from app.utils.audit import audit_log, client_ip
+from app.utils.redis_client import get_redis
+
+router = APIRouter(prefix="/admin/users", tags=["admin"])
+
+Admin = Annotated[User, Depends(require_role(UserRole.ADMIN))]
+Db = Annotated[AsyncSession, Depends(get_db)]
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _refuse(detail: str, code: int = status.HTTP_409_CONFLICT) -> HTTPException:
+    return HTTPException(status_code=code, detail=detail)
+
+
+async def _account(db: AsyncSession, user_id: uuid.UUID) -> User:
+    user = (await db.execute(select(User).where(User.user_id == user_id))).scalar_one_or_none()
+    if user is None:
+        raise _refuse("No such account.", status.HTTP_404_NOT_FOUND)
+    return user
+
+
+def _not_yourself(target: User, admin: User, doing: str) -> None:
+    if target.user_id == admin.user_id:
+        raise _refuse(f"You can't {doing} your own account.")
+
+
+async def _record(
+    db: AsyncSession, request: Request, admin: User, action: str, target: User, **details
+) -> None:
+    await audit_log(
+        db,
+        action=action,
+        user_id=admin.user_id,
+        ip_address=client_ip(request),
+        details={"target_user_id": str(target.user_id), "email": target.email, **details},
+    )
+
+
+async def _end_sessions(
+    db: AsyncSession, redis, request: Request, admin: User, target: User, reason: str
+) -> None:
+    await revoke_sessions(
+        db,
+        redis,
+        target_user_id=target.user_id,
+        reason=reason,
+        actor_id=admin.user_id,
+        ip_address=client_ip(request),
+    )
+
+
+def _checked(password: str) -> str:
+    problem = password_problem(password)
+    if problem is not None:
+        raise _refuse(problem, status.HTTP_422_UNPROCESSABLE_ENTITY)
+    return password
+
+
+@router.get("", response_model=list[AccountOut])
+async def list_accounts(admin: Admin, db: Db) -> list[AccountOut]:
+    """Every account, administrators first, then by role and name."""
+    users = (await db.execute(select(User).order_by(User.role, User.full_name))).scalars().all()
+    now = _now()
+    return sorted(
+        (AccountOut.of(u, now) for u in users),
+        key=lambda a: (a.role is not UserRole.ADMIN, a.role.value, a.full_name.lower()),
+    )
+
+
+@router.post("", response_model=AccountOut, status_code=status.HTTP_201_CREATED)
+async def create_account(body: AccountCreate, request: Request, admin: Admin, db: Db) -> AccountOut:
+    email = body.email.lower()
+    if await db.scalar(
+        select(func.count()).select_from(User).where(func.lower(User.email) == email)
+    ):
+        raise _refuse("An account with this email already exists.")
+    password = _checked(body.password)
+    user = User(
+        email=email,
+        full_name=body.full_name,
+        role=body.role,
+        badge_number=body.badge_number,
+        language=body.language,
+        password_hash=await asyncio.to_thread(hash_password, password),
+        must_change_password=True,
+    )
+    db.add(user)
+    await db.flush()
+    await _record(db, request, admin, "USER_CREATED", user, role=user.role.value)
+    await db.commit()
+    return AccountOut.of(user, _now())
+
+
+@router.patch("/{user_id}", response_model=AccountOut)
+async def update_account(
+    user_id: uuid.UUID,
+    body: AccountUpdate,
+    request: Request,
+    admin: Admin,
+    db: Db,
+    redis=Depends(get_redis),
+) -> AccountOut:
+    """Name, role, badge and language. Only the fields sent are changed; a
+    badge sent as null is cleared."""
+    user = await _account(db, user_id)
+    sent = body.model_fields_set
+    changes: dict[str, object] = {}
+    if "role" in sent and body.role is not None and body.role is not user.role:
+        _not_yourself(user, admin, "change the role of")
+        changes["role"] = {"from": user.role.value, "to": body.role.value}
+        user.role = body.role
+        await _end_sessions(db, redis, request, admin, user, "role_changed")
+    if "full_name" in sent and body.full_name is not None and body.full_name != user.full_name:
+        changes["full_name"] = True
+        user.full_name = body.full_name
+    if "badge_number" in sent and body.badge_number != user.badge_number:
+        changes["badge_number"] = True
+        user.badge_number = body.badge_number
+    if "language" in sent and body.language is not None and body.language is not user.language:
+        changes["language"] = body.language.value
+        user.language = body.language
+    if changes:
+        await _record(db, request, admin, "USER_UPDATED", user, changes=changes)
+        await db.commit()
+    return AccountOut.of(user, _now())
+
+
+@router.post("/{user_id}/lock", response_model=AccountOut)
+async def lock_account(
+    user_id: uuid.UUID, request: Request, admin: Admin, db: Db, redis=Depends(get_redis)
+) -> AccountOut:
+    """Lock until an administrator unlocks it; ends the person's sessions."""
+    user = await _account(db, user_id)
+    _not_yourself(user, admin, "lock")
+    if user.locked_by_admin_at is None:
+        user.locked_by_admin_at = _now()
+        await _end_sessions(db, redis, request, admin, user, "locked_by_admin")
+        await _record(db, request, admin, "USER_LOCKED", user)
+        await db.commit()
+    return AccountOut.of(user, _now())
+
+
+@router.post("/{user_id}/unlock", response_model=AccountOut)
+async def unlock_account(
+    user_id: uuid.UUID, request: Request, admin: Admin, db: Db, redis=Depends(get_redis)
+) -> AccountOut:
+    """Lift an administrator's lock and any automatic pause after wrong passwords.
+
+    The failure counter in Redis is cleared too, as the console unlock does, so
+    the next typo does not re-lock the account at once.
+    """
+    user = await _account(db, user_id)
+    was = {
+        "locked_by_admin": user.locked_by_admin_at is not None,
+        "paused": user.locked_until is not None,
+    }
+    user.locked_by_admin_at = None
+    user.locked_until = None
+    user.failed_attempts = 0
+    await clear_failed_logins(redis, user.user_id)
+    await _record(db, request, admin, "USER_UNLOCKED", user, was=was)
+    await db.commit()
+    return AccountOut.of(user, _now())
+
+
+@router.post("/{user_id}/deactivate", response_model=AccountOut)
+async def deactivate_account(
+    user_id: uuid.UUID, request: Request, admin: Admin, db: Db, redis=Depends(get_redis)
+) -> AccountOut:
+    """The account can no longer sign in; its history stays. Ends its sessions."""
+    user = await _account(db, user_id)
+    _not_yourself(user, admin, "deactivate")
+    if user.is_active:
+        user.is_active = False
+        await _end_sessions(db, redis, request, admin, user, "deactivated")
+        await _record(db, request, admin, "USER_DEACTIVATED", user)
+        await db.commit()
+    return AccountOut.of(user, _now())
+
+
+@router.post("/{user_id}/reactivate", response_model=AccountOut)
+async def reactivate_account(
+    user_id: uuid.UUID, request: Request, admin: Admin, db: Db
+) -> AccountOut:
+    user = await _account(db, user_id)
+    if not user.is_active:
+        user.is_active = True
+        await _record(db, request, admin, "USER_REACTIVATED", user)
+        await db.commit()
+    return AccountOut.of(user, _now())
+
+
+@router.post("/{user_id}/password", response_model=AccountOut)
+async def set_password(
+    user_id: uuid.UUID,
+    body: PasswordSet,
+    request: Request,
+    admin: Admin,
+    db: Db,
+    redis=Depends(get_redis),
+) -> AccountOut:
+    """A new first password, which the person must replace at their next sign-in.
+    Ends their sessions, since the old password may be the reason for the reset."""
+    user = await _account(db, user_id)
+    _not_yourself(user, admin, "reset the password of")
+    password = _checked(body.password)
+    user.password_hash = await asyncio.to_thread(hash_password, password)
+    user.must_change_password = True
+    await _end_sessions(db, redis, request, admin, user, "password_reset")
+    await _record(db, request, admin, "PASSWORD_RESET_BY_ADMIN", user)
+    await db.commit()
+    return AccountOut.of(user, _now())

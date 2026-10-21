@@ -71,6 +71,7 @@ app.add_middleware(
 )
 
 # ── Routers ────────────────────────────────────────────────────────────────────
+from app.admin.accounts import router as accounts_router  # noqa: E402
 from app.admin.ai_config import router as ai_config_router  # noqa: E402
 from app.admin.backups import router as backups_router  # noqa: E402
 from app.admin.exports import router as exports_router  # noqa: E402
@@ -91,6 +92,7 @@ from app.zones.router import router as zones_router  # noqa: E402
 API_PREFIX = "/api/v1"
 
 app.include_router(auth_router, prefix=API_PREFIX)
+app.include_router(accounts_router, prefix=API_PREFIX)
 app.include_router(incidents_router, prefix=API_PREFIX)
 app.include_router(cameras_router, prefix=API_PREFIX)
 app.include_router(coverage_router, prefix=API_PREFIX)

@@ -39,6 +39,10 @@ class UserOut(BaseModel):
     language: Language
     is_active: bool
     last_login: datetime | None
+    # FR-M01-19: an administrator set or reset this password, and until the
+    # person chooses their own the server allows nothing else. The client reads
+    # it to send them to the change-password screen.
+    must_change_password: bool
 
     model_config = {"from_attributes": True}
 
@@ -60,3 +64,12 @@ class SessionOut(BaseModel):
 # `min_length=8` with no upper bound, and `hash_password` raises above 72 bytes,
 # so the first long password would have been a 500. It gets written with its
 # endpoint, against the password policy and invite flow that exist by then.
+
+
+class PasswordChange(BaseModel):
+    """FR-M01-19: a person replacing a password, the one an administrator set
+    among them. The rules (FR-M01-18) are checked by the handler, so a refusal
+    says why in plain words rather than as a schema error."""
+
+    current_password: str = Field(..., min_length=1)
+    new_password: str = Field(..., min_length=1)

@@ -74,6 +74,19 @@ class User(Base):
     failed_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_login: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # ── Account administration (B2, migration 020) ───────────────────────────
+    # Set when an administrator sets or resets the password, so they never know
+    # anyone's real one: until it is changed, the server allows nothing else
+    # (FR-M01-19).
+    must_change_password: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
+    # An administrator's lock, apart from `locked_until`: that one is the
+    # automatic lockout after wrong passwords and expires by itself; this lasts
+    # until an administrator or the console unlock lifts it.
+    locked_by_admin_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     # ── Duty and position (D33) ───────────────────────────────────────────────
     # **The gap that blocked six requirements across three modules.** FR-M06-02a
     # and FR-M06-04a both dispatch "to the nearest **on-duty** guard";
