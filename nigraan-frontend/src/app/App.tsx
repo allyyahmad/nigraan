@@ -2,7 +2,7 @@ import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import LoginPage from "@/domains/auth/LoginPage";
-import { RequireAuth } from "@/domains/auth/RequireAuth";
+import { CHANGE_PASSWORD, RequireAuth } from "@/domains/auth/RequireAuth";
 import { useSessionKeepAlive, useSessionRestore } from "@/domains/auth/useSession";
 import { useRealtimeConnection } from "@/realtime/useRealtime";
 import { useAppSelector } from "@/store";
@@ -17,6 +17,8 @@ import { HOME_ROUTE_BY_ROLE, screen } from "./shell/screens";
 const OperatorPage = lazy(() => import("@/legacy/operator/OperatorPage"));
 const CommandPage = lazy(() => import("@/legacy/command/CommandPage"));
 const PlaceholderPage = lazy(() => import("@/legacy/PlaceholderPage"));
+const AccountsPage = lazy(() => import("@/domains/admin/AccountsPage"));
+const ChangePasswordPage = lazy(() => import("@/domains/auth/ChangePasswordPage"));
 
 // F0's design specimen (docs/FRONTEND_PLAN.md, 6.0a). Development builds only:
 // the condition is evaluated at build time, so in production the dynamic
@@ -58,6 +60,15 @@ export default function App() {
         {/* Signed in: the shell, then each screen behind its role guard, read
             from the same list the navigation is drawn from. */}
         <Route element={<RequireAuth />}>
+          {/* Outside the shell: until the password is changed, nothing else opens (FR-M01-19). */}
+          <Route
+            path={CHANGE_PASSWORD}
+            element={
+              <Suspense fallback={null}>
+                <ChangePasswordPage />
+              </Suspense>
+            }
+          />
           <Route element={<AppShell />}>
             <Route element={<RequireAuth allow={screen("/operator").allow} />}>
               <Route path="/operator" element={<OperatorPage />} />
@@ -66,16 +77,7 @@ export default function App() {
               <Route path="/command" element={<CommandPage />} />
             </Route>
             <Route element={<RequireAuth allow={screen("/admin").allow} />}>
-              <Route
-                path="/admin"
-                element={
-                  <PlaceholderPage
-                    title="Administration"
-                    phase="F2"
-                    description="Users, cameras, AI settings, the audit log, backups and the status page."
-                  />
-                }
-              />
+              <Route path="/admin" element={<AccountsPage />} />
             </Route>
             <Route element={<RequireAuth allow={screen("/analytics").allow} />}>
               <Route

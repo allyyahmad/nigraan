@@ -144,6 +144,13 @@ export type Session = S["SessionOut"];
 export type SystemStatus = S["SystemStatus"];
 export type Uplink = S["UplinkOut"];
 
+/** The administrator's accounts screen (B2, FR-M13-02). Deactivated, never deleted. */
+export type Account = S["AccountOut"];
+export type AccountCreate = S["AccountCreate"];
+export type AccountUpdate = S["AccountUpdate"];
+/** A person replacing their password (FR-M01-19). */
+export type PasswordChange = S["PasswordChange"];
+
 // ─── Zones (M03/M13) ──────────────────────────────────────────────────────
 
 /**

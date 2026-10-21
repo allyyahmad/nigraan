@@ -1,7 +1,7 @@
 import { baseApi } from "@/store/baseApi";
 import { sessionStarted, signedOut } from "./authSlice";
 import type { RootState } from "@/store";
-import type { LoginRequest, Session } from "@/types";
+import type { LoginRequest, PasswordChange, Session } from "@/types";
 
 /**
  * M01's web session, against the real API (NFR-SEC-4).
@@ -59,6 +59,15 @@ export const authApi = baseApi.injectEndpoints({
     }),
 
     /**
+     * A new password (FR-M01-19, FR-M01-18). The server ends every other
+     * session the person has and answers with a fresh one for this page.
+     */
+    changePassword: builder.mutation<Session, PasswordChange>({
+      query: (body) => ({ url: "/auth/session/password", method: "POST", body }),
+      onQueryStarted: (_, { dispatch, queryFulfilled }) => storeSession(queryFulfilled, dispatch),
+    }),
+
+    /**
      * Ends the session **server-side**, not just in this tab.
      *
      * Clearing local state alone left the refresh token live for seven days,
@@ -79,5 +88,10 @@ export const authApi = baseApi.injectEndpoints({
   }),
 });
 
-export const { useSignInMutation, useCurrentSessionQuery, useRefreshSessionMutation, useSignOutMutation } =
-  authApi;
+export const {
+  useChangePasswordMutation,
+  useSignInMutation,
+  useCurrentSessionQuery,
+  useRefreshSessionMutation,
+  useSignOutMutation,
+} = authApi;

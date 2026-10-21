@@ -24,6 +24,19 @@ export function pakistanDate(at: Date): string {
   });
 }
 
+/** Date and time in Pakistan, as `21 Oct 2026, 23:57`, for a record of when something happened. */
+export function pakistanDateTime(at: Date): string {
+  return at.toLocaleString("en-GB", {
+    timeZone: ZONE,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+}
+
 /** The current time, re-rendered once a second. */
 export function useNow(): Date {
   const [now, setNow] = useState(() => new Date());

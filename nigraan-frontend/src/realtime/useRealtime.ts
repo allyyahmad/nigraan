@@ -52,7 +52,9 @@ const SERVER_CLOSES_PER_MINUTE = 5;
 
 export function useRealtimeConnection(): void {
   const dispatch = useAppDispatch();
-  const signedIn = useAppSelector((s) => s.auth.status === "signedIn");
+  // Not while a password change is pending (FR-M01-19): the server refuses
+  // that handshake, and retrying it would only loop.
+  const signedIn = useAppSelector((s) => s.auth.status === "signedIn" && !s.auth.user?.must_change_password);
   const lastRefusal = useRef(0);
   const serverCloses = useRef<number[]>([]);
   const recovering = useRef(false);

@@ -141,6 +141,8 @@ export const baseApi = createApi({
     "Guard",
     // B12's partition signal, refetched when the socket says it changed.
     "System",
+    // B2's accounts.
+    "Account",
   ],
   endpoints: () => ({}),
 });

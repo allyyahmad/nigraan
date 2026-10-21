@@ -28,8 +28,11 @@ export function signInError(err: unknown): string {
       : until.toLocaleTimeString("en-GB", { timeZone: "Asia/Karachi", hour12: false });
     return `Sign-in is paused until ${at} after repeated wrong passwords. An administrator can unlock it sooner.`;
   }
+  if (e.status === 403 && detail === "Account locked by an administrator") {
+    return "An administrator has locked this account. Ask an administrator to unlock it.";
+  }
   if (e.status === 403 && detail === "Account is disabled") {
-    return "This account is disabled. Ask an administrator.";
+    return "An administrator has deactivated this account. Ask an administrator to reactivate it.";
   }
   if (e.status === 401) return "Email or password is incorrect.";
   if (e.status === "FETCH_ERROR") {

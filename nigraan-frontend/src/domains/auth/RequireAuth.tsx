@@ -4,6 +4,8 @@ import { useAppSelector } from "@/store";
 import type { Role } from "@/types";
 import { HOME_ROUTE_BY_ROLE } from "@/app/shell/screens";
 
+export const CHANGE_PASSWORD = "/change-password";
+
 interface Props {
   allow?: readonly Role[];
 }
@@ -25,6 +27,12 @@ export function RequireAuth({ allow }: Props) {
 
   if (!user) {
     return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  // FR-M01-19: an administrator set this password, so nothing else opens until
+  // the person has chosen their own. The server refuses the rest regardless.
+  if (user.must_change_password && location.pathname !== CHANGE_PASSWORD) {
+    return <Navigate to={CHANGE_PASSWORD} replace />;
   }
 
   if (allow && !allow.includes(user.role)) {
