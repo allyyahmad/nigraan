@@ -8,8 +8,16 @@ const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
  * Fail with a readable list (rule, impact, the first few offending elements)
  * rather than axe's full report.
  */
-export async function expectAccessible(page: Page, extraTags: string[] = []): Promise<void> {
-  const { violations } = await new AxeBuilder({ page }).withTags([...WCAG, ...extraTags]).analyze();
+export async function expectAccessible(
+  page: Page,
+  extraTags: string[] = [],
+  include: string[] = [],
+): Promise<void> {
+  let builder = new AxeBuilder({ page }).withTags([...WCAG, ...extraTags]);
+  // Scoped to the parts a test owns, when the rest of the page predates the
+  // design system and is replaced by a later phase.
+  for (const selector of include) builder = builder.include(selector);
+  const { violations } = await builder.analyze();
   const summary = violations.map(
     (v) =>
       `[${v.impact}] ${v.id}: ${v.help}\n    ${v.nodes
