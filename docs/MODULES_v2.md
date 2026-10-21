@@ -1,8 +1,8 @@
 # Nigraan — Module Specifications
 
 > **Document type:** Implementation-ready module specification
-> **Version:** 2.5
-> **Date:** 2026-10-16
+> **Version:** 2.6
+> **Date:** 2026-10-21
 > **Status:** CURRENT — supersedes MODULES v2.0 (2026-05-04) and `SRS_MODULES.md` v1.0
 > **Source-of-truth:** `IDEA.md` v1.3 + `SCOPE_v2.md` v2.3 + `SRS_v2.md` v2.5 (decisions BDR-001 … BDR-009)
 > **Total modules:** 13 (M01–M13)
@@ -783,13 +783,16 @@ app/evidence/
 
 | Method | Path | Purpose | Roles |
 |---|---|---|---|
-| GET | `/api/v1/incidents` | Paginated list (date, class, status, camera, zone filters) | OPERATOR, COMMAND |
+| GET | `/api/v1/incidents` | Paginated list (date, class, status, camera, zone filters; `notification_failed`, `unassignable` and `open` for the persistent banners, so they count every affected incident) | OPERATOR, COMMAND |
 | GET | `/api/v1/incidents/{id}` | Full detail + evidence + trail | OPERATOR, COMMAND, FIELD_GUARD (assigned) |
 | **POST** | **`/api/v1/incidents/{id}/transitions`** | **All state changes, role-guarded per target state** | per target |
 | GET | `/api/v1/incidents/{id}/events` | Full event audit trail | OPERATOR, COMMAND, ADMIN |
 | POST | `/api/v1/panic` | Panic alert from mobile | FIELD_GUARD |
+| GET | `/api/v1/system/status` | The internet uplink: `up`, `down` or `unknown`, and since when, for a page that has just loaded (FR-M07-11, NFR-PART-3) | Authenticated |
 
-**Socket.IO emitted:** `incident:created` · `incident:status_changed` · `incident:escalated` · `incident:notification_failed`.
+**Socket.IO emitted:** `incident:created` · `incident:status_changed` · `incident:escalated` · `incident:notification_failed` · `system:uplink` (to every connected client, when the uplink changes state).
+
+*v2.6:* the uplink is probed by a Celery beat task every 15 seconds: a TCP connection to each of `UPLINK_PROBE_TARGETS`, down after two failed rounds and up after one success, the state kept in Redis under `system:uplink`. Nothing on the server knew the link's state before; the partition banner had nothing real to show.
 
 > **Note on the endpoint change:** v2.0 exposed six verb-shaped routes (`/verify`, `/dismiss`, `/dispatch`, `/ack`, `/onscene`, `/resolve`). A single transitions endpoint halves the surface and, more importantly, forces every state change through one guard — so the state machine cannot be bypassed by a route someone forgot to protect.
 
@@ -917,14 +920,16 @@ app/incidents/
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/v1/cameras` · `/cameras/{id}/snapshot` | Grid metadata · zone-editor canvas |
-| GET | `/api/v1/incidents?status=PENDING_VERIFICATION` | Alert queue |
+| GET | `/api/v1/incidents?status=PENDING_VERIFICATION` | Alert queue; the status header's pending count |
+| GET | `/api/v1/incidents?notification_failed=true&open=true` · `?unassignable=true&open=true` | Persistent banners (FR-M06-11, FR-M06-04b) |
+| GET | `/api/v1/system/status` | Partition banner on load (FR-M07-11) |
 | GET | `/api/v1/incidents/{id}` · `/evidence/{id}` | Detail · evidence URLs |
 | POST | `/api/v1/incidents/{id}/transitions` | Verify / Dismiss |
 | POST | `/api/v1/missed-detections` | Missed-detection report |
 | GET/POST/PUT/DELETE | `/api/v1/zones` | Zone editor CRUD |
 | POST | `/api/v1/suspects/{id}/unlink` | Identity unlink |
 
-**Socket.IO subscribed:** `incident:created`, `incident:status_changed`, `incident:escalated`, `camera:health_changed`.
+**Socket.IO subscribed:** `incident:created`, `incident:status_changed`, `incident:escalated`, `camera:health_changed`, `system:uplink`.
 
 ### 5. Internal Components / Pages
 
@@ -988,7 +993,7 @@ src/
 - [ ] **10-second undo**
 - [ ] **Missed-detection dialog**
 - [ ] **Zone editor: canvas, polygon drawing, schedule form, list**
-- [ ] **Partition banner**
+- [x] **Partition banner** (F1, on B12's uplink probe)
 - [ ] **Keyboard shortcuts**
 - [ ] Priority badges with non-colour encoding
 - [ ] Vitest tests for verify / dismiss / undo / missed-detection flows
@@ -1760,6 +1765,7 @@ CI runs tests, lint and type-check on every push. **No module is complete until 
 | **2.3** | 2026-09-05 | *(Backfilled.)* Realignment to the SRS v2.4 chain | As above |
 | **2.4** | 2026-09-05 | **Requirement-id audit against `SRS_v2.md`.** `FR-M07-11/12` and `FR-M12-09/10/11` were each defined twice, the newer requirements having been inserted at the top of a block over numbers already taken below; renumbered to **M07 16/17** and **M12 12/13/14**. `FR-M06-12a` was `FR-M06-09b` under a second name — the same 10-second transport acknowledgement — and is merged. `FR-M13-12` contradiction with the SRS resolved in this document's favour. Version removed from the H1, which said v2.1 while the version line said 2.3 | A duplicate id silently overwrites one of the two requirements in every reader's head, and the checklist that tracks it |
 | **2.5** | 2026-10-16 | **M01's web session (F1, B1).** `/auth/session` added for the browser on `HttpOnly` cookies with a double-submit CSRF token; `/auth/csrf` folded into it; `/auth/refresh` now returns the rotated pair; the socket handshake accepts the session cookie | NFR-SEC-4 had been unimplemented (O-19); the auth flow was rewritten in the frontend restructure |
+| **2.6** | 2026-10-21 | **M06's partition signal and banner filters (F1, B12 and B13).** `GET /system/status` and the `system:uplink` event report the internet uplink, probed every 15 seconds; `GET /incidents` gains `notification_failed`, `unassignable` and `open`. M07 consumes both for its status header and persistent banners | The partition banner (FR-M07-11, NFR-PART-3) had no server-side signal, and the NOTIFICATION_FAILED and UNASSIGNABLE banners could only count the incidents on the latest page |
 
 ---
 

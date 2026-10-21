@@ -1,7 +1,7 @@
 # Nigraan Design System
 
 > **Version:** 1.5 (F0, task 6.0a; updated through F1)
-> **Date:** 2026-10-16
+> **Date:** 2026-10-21
 > **Status:** **signed off 2026-10-16.** F0 is done; F1 onwards builds on this.
 > **Values live in:** `nigraan-frontend/src/design-system/tokens.css`. This
 > document records *why* they are what they are.
@@ -20,8 +20,8 @@ CRITICAL dialog, and the 1280×720 minimum).
 
 A dark-mode browser extension such as Dark Reader repaints every background
 black and every text white, which hides the whole palette. Turn it off for
-`localhost` before reviewing. F1 adds `<meta name="darkreader-lock">` so the
-console opts out on its own (§13).
+`localhost` before reviewing. Since F1, `<meta name="darkreader-lock">` makes
+the console opt out on its own (§13).
 
 ---
 
@@ -414,6 +414,15 @@ an auto-dispatched CRITICAL with a weapon flag, a panic press, a zone rule
 corroborated by the model, an unassignable incident whose notifications failed,
 a camera going offline, a stale unclassified event, and a LOW.
 
+**Built on these in F1** (`src/app/shell/`, `src/app/states/`):
+
+| Piece | What it settles |
+|---|---|
+| `StatusBar` | the one status header: the connection read from the socket itself, the pending count asked of the server, a 24-hour clock in Pakistan time, who is signed in, the theme and sign-out; navigation lists only the screens the role may open |
+| `SystemBanners` | three `Banner`s with no dismiss control, shown while their condition holds: internet link down, notifications failed, no guard to dispatch. Each names up to three incidents by class, camera and time |
+| `ErrorBoundary` | a screen that throws shows `StateBlock`'s error with a reload, and recovers on navigation; the header and banners stay up |
+| `QueryState` | every query's loading, empty, error (with a retry) and offline states through `StateBlock`, plus a stale notice while the socket is down; the partitioned state is the banner, so it is not repeated per screen |
+
 ## 12. What the build enforces
 
 - **`tokens.contrast.test.ts`** re-measures `tokens.css` on every run:
@@ -450,7 +459,8 @@ a camera going offline, a stale unclassified event, and a LOW.
   `tailwind.config.js`.
 - **axe-core in Playwright** (`e2e/`, `pnpm e2e`, a CI step): WCAG 2.2 AA at
   1280×720 with reduced motion. The specimen is also held to axe's
-  best-practice rules, in both themes and with the CRITICAL dialog open.
+  best-practice rules, in both themes and with the CRITICAL dialog open. The
+  shell's header and banners are audited on their own against the stack.
 - **Tailwind's default palette is removed from the config** (F1 part 3a):
   `bg-blue-500` and `bg-black` generate nothing, and `palette.test.ts` still
   rejects them in source, with an empty legacy list.
@@ -467,6 +477,9 @@ a camera going offline, a stale unclassified event, and a LOW.
 - ~~**F1: theme on `<html>`**~~ done in F1 part 3a: `data-theme="light"` on
   `<html>`, or no attribute for dark (`src/app/theme/theme.ts`), so portals
   inherit it. The legacy `.light` class and its HSL variables are gone.
+- **F2: one header.** Until the console is rebuilt, the legacy console draws
+  its own header under the shell's, with its own pending count and clock; F2
+  removes it, so the status header is the only one.
 - **F2: sound.** Arm audio after a reload, set the escalation repeat, and wire
   the NFR-PART-4 reading decided in §9.
 - **F2: new-alert arrival motion**, within the 150ms rule.
