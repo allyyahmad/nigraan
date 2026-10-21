@@ -8,6 +8,8 @@ export { Button } from "./components/Button";
 export { CameraHealthBadge, type CameraStatus } from "./components/CameraHealthBadge";
 export { CameraTile } from "./components/CameraTile";
 export { CriticalAlertDialog } from "./components/CriticalAlertDialog";
+export { ConfirmDialog, Dialog } from "./components/Dialog";
+export { FIELD, Field } from "./components/Field";
 export { IncidentRow } from "./components/IncidentRow";
 export { CLASS_LABEL, elapsed, sourceLabel, type Incident } from "./incident-format";
 export { Kbd } from "./components/Kbd";
