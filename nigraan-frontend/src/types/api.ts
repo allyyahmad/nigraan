@@ -588,6 +588,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** System Status */
+        get: operations["system_status_api_v1_system_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/guards/me/incidents": {
         parameters: {
             query?: never;
@@ -1999,6 +2016,10 @@ export interface components {
              */
             access_expires_at: string;
         };
+        /** SystemStatus */
+        SystemStatus: {
+            uplink: components["schemas"]["UplinkOut"];
+        };
         /**
          * TokenPair
          * @description The bearer client's credentials: the mobile app, which keeps them in
@@ -2137,6 +2158,21 @@ export interface components {
         UnmaskRequest: {
             /** Reason */
             reason: string;
+        };
+        /**
+         * UplinkOut
+         * @description `unknown` until the first probe, or when no probe targets are configured.
+         */
+        UplinkOut: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "up" | "down" | "unknown";
+            /** Since */
+            since: string | null;
+            /** Checked At */
+            checked_at: string | null;
         };
         /** UserOut */
         UserOut: {
@@ -2492,6 +2528,12 @@ export interface operations {
                 status?: components["schemas"]["IncidentStatus"] | null;
                 priority?: components["schemas"]["IncidentPriority"] | null;
                 camera_id?: string | null;
+                /** @description Only incidents whose notifications all failed (FR-M06-11). */
+                notification_failed?: boolean | null;
+                /** @description Only incidents with no on-duty guard to dispatch (FR-M06-04b). */
+                unassignable?: boolean | null;
+                /** @description Leave out resolved and dismissed incidents, for the persistent banners. */
+                open?: boolean;
             };
             header?: never;
             path?: never;
@@ -3273,6 +3315,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    system_status_api_v1_system_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemStatus"];
                 };
             };
         };

@@ -276,6 +276,9 @@ async def get_incidents_paginated(
     status_filter: IncidentStatus | None = None,
     priority_filter: str | None = None,
     camera_id_filter: str | None = None,
+    notification_failed: bool | None = None,
+    unassignable: bool | None = None,
+    open_only: bool = False,
 ) -> tuple[int, list[Incident]]:
     query = select(Incident)
 
@@ -285,6 +288,18 @@ async def get_incidents_paginated(
         query = query.where(Incident.priority == priority_filter)
     if camera_id_filter:
         query = query.where(Incident.camera_id == camera_id_filter)
+    # B13: the persistent banners (FR-M06-11, FR-M06-04b) ask for every incident
+    # carrying a flag, not those that happen to be on the latest page.
+    if notification_failed is not None:
+        query = query.where(Incident.notification_failed.is_(notification_failed))
+    if unassignable is not None:
+        query = query.where(Incident.unassignable.is_(unassignable))
+    if open_only:
+        # Resolved is final; a dismissal can be reopened for a day, but it is not
+        # an open case a banner should keep raising.
+        query = query.where(
+            Incident.status.notin_([IncidentStatus.RESOLVED, IncidentStatus.DISMISSED])
+        )
 
     # Count
     count_result = await db.execute(select(func.count()).select_from(query.subquery()))

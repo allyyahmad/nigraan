@@ -38,6 +38,7 @@ celery_app = Celery(
         "app.tasks.briefing_tasks",
         "app.tasks.backup_tasks",
         "app.tasks.export_tasks",
+        "app.tasks.uplink_tasks",
     ],
 )
 
@@ -92,6 +93,11 @@ celery_app.conf.beat_schedule = {
     "drain-notifications": {
         "task": "nigraan.drain_notifications",
         "schedule": 30.0,
+    },
+    # B12: is the internet link up? FR-M07-11's partition banner reads it.
+    "check-uplink": {
+        "task": "nigraan.check_uplink",
+        "schedule": float(settings.UPLINK_PROBE_SECONDS),
     },
     "purge-expired-originals": {
         "task": "nigraan.purge_expired_originals",

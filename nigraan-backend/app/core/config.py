@@ -144,6 +144,17 @@ class Settings(BaseSettings):
     # escalated close to its deadline rather than up to a full period late.
     ESCALATION_SWEEP_SECONDS: int = 15
 
+    # ── The partition signal (B12, FR-M07-11, NFR-PART-3; app/system/uplink.py) ─
+    # Outside services whose answering means the internet link is up: a public
+    # address that needs no DNS, and the push provider FR-M06-09's fan-out
+    # depends on. A TCP connection is opened and closed; nothing is sent. Empty
+    # disables the probe, and the state reads `unknown` rather than `up`.
+    UPLINK_PROBE_TARGETS: list[str] = ["1.1.1.1:443", "fcm.googleapis.com:443"]
+    UPLINK_PROBE_SECONDS: int = 15
+    UPLINK_PROBE_TIMEOUT_SECONDS: float = 3.0
+    # One lost probe on a busy link is not a partition.
+    UPLINK_DOWN_AFTER_FAILURES: int = 2
+
     # ── Pipeline implementation selection (plan §3.1) ─────────────────────────
     # Which Tier-1 and Tier-2 implementation the pipeline builds at start-up.
     # `heuristic` / `scripted` are the stubs that let every non-GPU phase

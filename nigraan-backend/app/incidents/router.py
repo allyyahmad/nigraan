@@ -90,6 +90,17 @@ async def list_incidents(
     # names the offending parameter, which is both correct and more useful.
     priority: IncidentPriority | None = Query(None),
     camera_id: uuid.UUID | None = Query(None),
+    notification_failed: bool | None = Query(
+        None, description="Only incidents whose notifications all failed (FR-M06-11)."
+    ),
+    unassignable: bool | None = Query(
+        None, description="Only incidents with no on-duty guard to dispatch (FR-M06-04b)."
+    ),
+    open_only: bool = Query(
+        False,
+        alias="open",
+        description="Leave out resolved and dismissed incidents, for the persistent banners.",
+    ),
 ):
     total, items = await get_incidents_paginated(
         db,
@@ -98,6 +109,9 @@ async def list_incidents(
         status_filter=status,
         priority_filter=priority,
         camera_id_filter=camera_id,
+        notification_failed=notification_failed,
+        unassignable=unassignable,
+        open_only=open_only,
     )
     return PaginatedIncidents(
         total=total,

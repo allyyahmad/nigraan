@@ -338,6 +338,54 @@
               ],
               "title": "Camera Id"
             }
+          },
+          {
+            "name": "notification_failed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only incidents whose notifications all failed (FR-M06-11).",
+              "title": "Notification Failed"
+            },
+            "description": "Only incidents whose notifications all failed (FR-M06-11)."
+          },
+          {
+            "name": "unassignable",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only incidents with no on-duty guard to dispatch (FR-M06-04b).",
+              "title": "Unassignable"
+            },
+            "description": "Only incidents with no on-duty guard to dispatch (FR-M06-04b)."
+          },
+          {
+            "name": "open",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Leave out resolved and dismissed incidents, for the persistent banners.",
+              "default": false,
+              "title": "Open"
+            },
+            "description": "Leave out resolved and dismissed incidents, for the persistent banners."
           }
         ],
         "responses": {
@@ -1615,6 +1663,32 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/system/status": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "System Status",
+        "operationId": "system_status_api_v1_system_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/guards/me/incidents": {
@@ -4602,6 +4676,18 @@
         "title": "SessionOut",
         "description": "The web session (NFR-SEC-4). The tokens travel in `HttpOnly` cookies and\nnever in this body; it carries what the page needs instead: who is signed\nin, the CSRF token to echo on state-changing requests, and when to refresh."
       },
+      "SystemStatus": {
+        "properties": {
+          "uplink": {
+            "$ref": "#/components/schemas/UplinkOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uplink"
+        ],
+        "title": "SystemStatus"
+      },
       "TokenPair": {
         "properties": {
           "access_token": {
@@ -4853,6 +4939,51 @@
         ],
         "title": "UnmaskRequest",
         "description": "FR-M05-05's \"stated reason\", which is the whole point of the endpoint.\n\n**A minimum length, because \"a stated reason\" is not a checkbox.** The audit\nentry exists so a committee can later ask why a bystander's face was\nrevealed; `\"x\"` satisfies a non-empty check and answers nothing. Ten\ncharacters is roughly \"CCTV review\" \u2014 low enough not to obstruct a\nlegitimate request, high enough that the field cannot be clicked through."
+      },
+      "UplinkOut": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down",
+              "unknown"
+            ],
+            "title": "State"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "since",
+          "checked_at"
+        ],
+        "title": "UplinkOut",
+        "description": "`unknown` until the first probe, or when no probe targets are configured."
       },
       "UserOut": {
         "properties": {

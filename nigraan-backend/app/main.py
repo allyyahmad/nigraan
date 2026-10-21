@@ -85,6 +85,7 @@ from app.guards.router import router as guards_router  # noqa: E402
 from app.incidents.router import router as incidents_router  # noqa: E402
 from app.missed.router import router as missed_router  # noqa: E402
 from app.reid.router import router as reid_router  # noqa: E402
+from app.system.router import router as system_router  # noqa: E402
 from app.zones.router import router as zones_router  # noqa: E402
 
 API_PREFIX = "/api/v1"
@@ -100,6 +101,7 @@ app.include_router(analytics_router, prefix=API_PREFIX)
 app.include_router(evidence_router, prefix=API_PREFIX)
 app.include_router(missed_router, prefix=API_PREFIX)
 app.include_router(guards_router, prefix=API_PREFIX)
+app.include_router(system_router, prefix=API_PREFIX)
 app.include_router(guard_incidents_router, prefix=API_PREFIX)
 # M13's first surface. FR-M13-05's AI configuration, closing D39.
 app.include_router(ai_config_router, prefix=API_PREFIX)
