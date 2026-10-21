@@ -407,6 +407,9 @@ these rather than restyling the old primitives.
 | `Button` | three weights, no colour; Verify and Dismiss share a weight (FR-M07-05) |
 | `Kbd` | shortcut hints on the buttons that have them, as 18px key caps; Windows key names (Ctrl), since guard-room PCs run Windows |
 | `StateBlock` | empty, loading, error, stale, offline, built once |
+| `Field`, `FIELD` | a label above its control, a hint or an announced error below; the one control look for every form (F2) |
+| `Dialog` | a form in a dialog, on Radix: focus trapped and returned, Escape closes (F2) |
+| `ConfirmDialog` | the question before a change that is hard to take back; Cancel has focus, and it stays open until the change is made so a refusal can be read (F2) |
 
 The specimen's data is the real `IncidentOut` shape with the seeded estate's
 camera and zone names, at 03:14 on a weeknight. Each fixture exercises a case:

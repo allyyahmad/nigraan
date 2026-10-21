@@ -1,6 +1,6 @@
 # Nigraan — Frontend Plan (task 6.0)
 
-> **Version:** 2.3
+> **Version:** 2.4
 > **Date:** 2026-10-22
 > **Branch:** `feat/fe-restructure`
 > **Status:** **F0 done 2026-10-16; F1 done 2026-10-21**, closed on the user's
@@ -249,7 +249,7 @@ checklist (§4) passes, its rows in §8 are marked `done`, and its section of
 
 - **F0** Design language — 2
 - **F1** Foundation — 23
-- **F2** Set up and run the estate — 20
+- **F2** Set up and run the estate — 21
 - **F3** Respond to an incident — 54
 - **F4** When things go wrong — 21
 - **F5** Investigate and report — 26
@@ -553,6 +553,22 @@ tests and quick resets.
    deactivation signs that person out everywhere within five seconds (B2,
    FR-M01-13). Every password set here meets the password rules, and a
    refusal says why (B21, FR-M01-18).
+   **Done 2026-10-22.** The accounts screen lists every account with its
+   role, its state in words (active, locked, paused after wrong passwords, a
+   password change pending, deactivated) and its last sign-in, finds by name,
+   address or badge, and keeps deactivated accounts out of the way until
+   asked. A new account and a new first password both come with a generated
+   password that reads unambiguously, shown once after saving to hand over.
+   The person is sent to choose their own at their first sign-in, and the
+   server refuses everything else until they have, the live socket included
+   (FR-M01-19, decided with the user). Accounts are deactivated, never deleted
+   (FR-M13-02 as amended, decided with the user). An administrator cannot
+   lock, deactivate, demote or reset their own account. Locking, deactivating,
+   a role change and a new password each end the person's sessions, and the
+   browser journey shows a locked person's open console signing itself out
+   inside five seconds. Found on the way: `alembic check` had failed since
+   migration 015, whose index the `Incident` model never declared; declared,
+   so the check now covers migration 020 too.
 3. **Signing in safely.** Added 2026-10-22 after a review of sign-in security
    with the user (SRS v2.6). The administrator and security command enrol an
    authenticator app at their first sign-in, receive single-use recovery codes,
@@ -756,7 +772,7 @@ Built alongside the frontend phases so none of them waits.
 |---|---|---|---|---|
 | **B0** | Lock file for the backend's Python dependencies (O-28), installed by CI and the Dockerfile. **Done 2026-10-14**: 98 pins, each the version the 1,443-test suite ran on; all six images rebuilt from it with zero differences; `test_dependency_lock.py` keeps it in step with `pyproject.toml` | O-28 | everything | done |
 | **B1** | HttpOnly `SameSite=Strict` cookies + CSRF double-submit for the web; a bearer-token path kept for the mobile app; socket auth working with both. **Done 2026-10-16**: `/auth/session` for the web (sign in, restore, refresh, sign out), CSRF enforced in the one dependency every protected route runs, rotation that issues a successor with replay detection, the socket accepting the cookie; 23 live tests and 4 browser journeys | FR-M01-01/07/09, NFR-SEC-4, O-19 | F1 | done |
-| **B2** | Users: create, update role, lock/unlock, password reset, each audited. A role change, a lock or a deactivation also calls `revoke_sessions`, as the failed-login lockout already does, so the change reaches open sessions and sockets within FR-M01-13's five seconds | FR-M13-02, FR-M01-13 | F2 | todo |
+| **B2** | Users: create, update role, lock/unlock, password reset, each audited. **Done 2026-10-22**: `/admin/users` lists, creates and edits; lock, unlock, deactivate, reactivate and a new password are actions of their own; no `DELETE` (FR-M13-02 as amended); a first password must be replaced (FR-M01-19); an administrator cannot act on their own account; migration 020 adds `must_change_password` and an administrator's lock apart from the automatic pause. 8 live tests, one shown to fail with the server-side refusal removed. A role change, a lock or a deactivation also calls `revoke_sessions`, as the failed-login lockout already does, so the change reaches open sessions and sockets within FR-M01-13's five seconds | FR-M13-02, FR-M01-13 | F2 | done |
 | **B3** | Cameras: create, update, delete, Test Connection (RTSP + one frame). Each change publishes the `cameras` topic on the config channel, which the pipeline already listens for, so a new camera goes live without a restart | FR-M13-03, FR-M02-05 | F2 | todo |
 | **B4** | Audit log query by date, action and actor, with CSV | FR-M13-06 | F2 | todo |
 | **B5** | Service health snapshot and plain-language status data, including export size. `MODULES_v2.md` names the route `GET /status`; B12's `GET /system/status` already serves the uplink to every role, so B5 extends it rather than adding a second status route | FR-M13-07/09, FR-M10-09b | F2 | todo |
@@ -775,7 +791,7 @@ Built alongside the frontend phases so none of them waits.
 | **B18** | **Sessions end with the shift** (FR-M01-16, SRS v2.6): the time of the password sign-in travels with every rotated refresh token, a refresh past twelve hours is refused, and the session answer carries when it ends so the page can warn five minutes before | FR-M01-16 | F2 | todo |
 | **B19** | **Idle sign-out for desk roles** (FR-M01-17): the page reports interaction, the server keeps the last one per session and refuses a refresh after fifteen idle minutes for `ADMIN`, `SECURITY_COMMAND` and `SOCIETY_MANAGER`; `OPERATOR` exempt. The exact signal is settled in the build | FR-M01-17 | F2 | todo |
 | **B20** | **A TOTP second factor for `ADMIN` and `SECURITY_COMMAND`** (FR-M01-12): enrolment with a secret shown as a QR code drawn in the page (no outside service), the code checked at every password sign-in, hashed single-use recovery codes, a console reset needing no working sign-in, every step audited, and attempts rate-limited | FR-M01-12 | F2 | todo |
-| **B21** | **Password rules** (FR-M01-18): at least 12 characters, at most 72 bytes, not on a list of common passwords shipped with the server; one check used wherever a password is set, with the reason for a refusal | FR-M01-18 | F2 | todo |
+| **B21** | **Password rules** (FR-M01-18): at least 12 characters, at most 72 bytes, not on a list of common passwords shipped with the server; one check used wherever a password is set, with the reason for a refusal. **Done 2026-10-22**: `app/auth/password_policy.py`, with a list of about a hundred long common passwords (and the published development password) shipped with the server; 5 unit tests | FR-M01-18 | F2 | done |
 
 ---
 
@@ -803,7 +819,8 @@ maintained by hand since; the CI check keeps it complete.
 | FR-M01-12 | MUST | A TOTP second factor for ADMIN and SECURITY_COMMAND at every password sign-in, with recovery codes and a console reset… | F2 | Authenticator enrolment and the code step at sign-in for admin and command; recovery codes | needs B20 |
 | FR-M01-16 | MUST | Sessions end with the shift: no later than 12 hours after the password sign-in, however active… | F2 | A warning five minutes before the session ends; signed out at twelve hours | needs B18 |
 | FR-M01-17 | MUST | Idle sign-out after 15 minutes for ADMIN, SECURITY_COMMAND and SOCIETY_MANAGER; OPERATOR consoles exempt… | F2 | An idle warning a minute before, then sign-out, for admin, command and manager | needs B19 |
-| FR-M01-18 | MUST | Password rules: at least 12 characters, at most 72 bytes, not a commonly used password… | F2 | The password rules shown, and a refusal's reason, wherever a password is set | needs B21 |
+| FR-M01-18 | MUST | Password rules: at least 12 characters, at most 72 bytes, not a commonly used password… | F2 | The password rules shown, and a refusal's reason, wherever a password is set | done |
+| FR-M01-19 | MUST | A password an administrator set is replaced at the next sign-in; until then the server refuses everything else… | F2 | Choose-your-password screen after a first sign-in; nothing else opens | done |
 | FR-M02-01 | MUST | Maintain a persistent RTSP connection to each registered camera, automatically reconnecting… | — | no UI surface — backend | n/a |
 | FR-M02-02 | MUST | Maintain a rolling pre-incident buffer per camera with an explicit memory budget of ≤ 150… | — | no UI surface — backend | n/a |
 | FR-M02-02a | MUST | Guaranteed pre-roll. Within that budget the buffer SHALL retain at least 30 seconds of… | — | no UI surface — backend | n/a |
@@ -957,7 +974,7 @@ maintained by hand since; the CI check keeps it complete.
 | FR-M12-13 | MUST | Cloud generation MAY be enabled as an explicit, admin-controlled, off-by-default setting.… | F2 | Cloud-generation setting with plain-language disclosure | todo |
 | FR-M12-14 | MUST | Every assistant request SHALL record which engine served it (LOCAL / CLOUD / NONE) in… | — | no UI surface — backend, done | n/a |
 | FR-M13-01 | MUST | All /admin/* endpoints SHALL require ADMIN role; non-admin requests receive HTTP 403. | F1 | Admin routes gated in the client; the server enforces | done |
-| FR-M13-02 | MUST | Provide CRUD for users (role assignment, lock/unlock, password reset), each write producing… | F2 | Users: create, role, lock and unlock, reset | needs B2 |
+| FR-M13-02 | MUST | Users: create, read and update, role, lock and unlock, deactivate and reactivate, a new password; never deleted… | F2 | The accounts screen | done |
 | FR-M13-03 | MUST | Provide CRUD for cameras (RTSP URL encrypted at rest, GPS, sub-stream preference… | F2 | Cameras with Test Connection | needs B3 |
 | FR-M13-04 | MUST | Provide CRUD for zones — polygon, active schedule, default priority, guard-zone flag — with… | F2 | Zones list and editor | todo |
 | FR-M13-05 | MUST | Provide AI pipeline configuration: gatekeeper thresholds, Tier-1 confidence, aggregator K… | F2 | AI pipeline configuration | todo |
@@ -1051,6 +1068,14 @@ added by §7 are entered here as they land — the CI check fails until they are
 | `PATCH /admin/ai-config` | F2 | AI configuration | todo |
 | `GET /admin/backups` | F2 | Backups | todo |
 | `GET /admin/exports` | F6 | Active-learning exports | todo |
+| `GET /admin/users` | F2 | Accounts list (B2) | done |
+| `POST /admin/users` | F2 | New account, with a first password to be replaced (B2) | done |
+| `PATCH /admin/users/{user_id}` | F2 | Name, role, badge and language (B2) | done |
+| `POST /admin/users/{user_id}/deactivate` | F2 | Deactivate an account; never deleted (B2) | done |
+| `POST /admin/users/{user_id}/lock` | F2 | Lock until an administrator unlocks (B2) | done |
+| `POST /admin/users/{user_id}/password` | F2 | Set a new first password (B2) | done |
+| `POST /admin/users/{user_id}/reactivate` | F2 | Reactivate an account (B2) | done |
+| `POST /admin/users/{user_id}/unlock` | F2 | Lift a lock or a pause after wrong passwords (B2) | done |
 | `GET /analytics/gatekeeper-funnel` | F6 | Model performance: funnel | todo |
 | `POST /assistant/ask` | F5 | Assistant panel | todo |
 | `GET /assistant/briefing` | F6 | Shift briefing | todo |
@@ -1064,6 +1089,7 @@ added by §7 are entered here as they land — the CI check fails until they are
 | `GET /auth/session` | F1 | Session restore on load | done |
 | `POST /auth/session` | F1 | Web sign-in | done |
 | `POST /auth/session/refresh` | F1 | Session renewal ahead of expiry | done |
+| `POST /auth/session/password` | F2 | Choose a new password, forced after an administrator set one (FR-M01-19) | done |
 | `GET /cameras` | F1, F2, F3 | Camera names in the shell's banners; camera admin; camera grid; command map | in progress |
 | `GET /cameras/{camera_id}` | F3 | Focused camera | todo |
 | `GET /cameras/{camera_id}/snapshot` | F2, F3 | Zone-editor still; camera tile | todo |
@@ -1114,6 +1140,12 @@ added by §7 are entered here as they land — the CI check fails until they are
 ---
 
 ## 11. Change log
+
+- **2.4 · 2026-10-22** — **F2 scene 2 done: accounts.** B2 and B21 done; the
+  forced password change after an administrator sets one (FR-M01-19) and
+  deactivation in place of deletion (FR-M13-02 as amended) recorded in SRS
+  v2.7, both decided with the user. The accounts routes and the password change
+  marked done in §9; FR-M01-18, FR-M01-19 and FR-M13-02 done in §8.
 
 - **2.3 · 2026-10-22** — **Sign-in hardening placed in the plan** (SRS v2.6,
   decided with the user): F2 gains a scene, *signing in safely*, for an

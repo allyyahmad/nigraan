@@ -1,10 +1,10 @@
 # Nigraan — Module Specifications
 
 > **Document type:** Implementation-ready module specification
-> **Version:** 2.8
+> **Version:** 2.9
 > **Date:** 2026-10-22
 > **Status:** CURRENT — supersedes MODULES v2.0 (2026-05-04) and `SRS_MODULES.md` v1.0
-> **Source-of-truth:** `IDEA.md` v1.3 + `SCOPE_v2.md` v2.3 + `SRS_v2.md` v2.6 (decisions BDR-001 … BDR-009)
+> **Source-of-truth:** `IDEA.md` v1.3 + `SCOPE_v2.md` v2.3 + `SRS_v2.md` v2.7 (decisions BDR-001 … BDR-009)
 > **Total modules:** 13 (M01–M13)
 > **Rule:** No statement here may contradict the locked upstream documents. If a contradiction is discovered, IDEA → SCOPE → SRS is updated first, then this file.
 > **Revision rationale:** §Revision History.
@@ -166,6 +166,7 @@ flowchart LR
 | FR-M01-15 | MUST | Write `SESSION_REVOKED` to `audit_logs` with `(target_user_id, actor_id, reason, connections_closed)`. |
 | FR-M01-16 | MUST | **Sessions end with the shift**: no later than 12 hours after the password sign-in, however active; a refresh does not extend it; a warning 5 minutes before. |
 | FR-M01-17 | MUST | **Idle sign-out** after 15 minutes without interaction for `ADMIN`, `SECURITY_COMMAND` and `SOCIETY_MANAGER`, warned a minute before and enforced by the server; **`OPERATOR` consoles exempt**, so a quiet console keeps its alerts. |
+| FR-M01-19 | MUST | **A password an administrator set is replaced at the next sign-in**; until then the server refuses all but restoring the session, signing out and changing the password, the socket included. A change ends the person's other sessions. |
 | FR-M01-18 | MUST | **Password rules**: 12 characters at least, 72 bytes at most, not a commonly used password; enforced on the server with the reason stated. |
 
 ### 4. API Endpoints
@@ -179,6 +180,7 @@ flowchart LR
 | POST | `/api/v1/auth/session` | Web sign-in: tokens set as `HttpOnly` cookies; body is the user, the CSRF token and the access expiry | Anonymous |
 | GET | `/api/v1/auth/session` | The web session, for a page that has just loaded | Authenticated (cookie) |
 | POST | `/api/v1/auth/session/refresh` | Rotate the refresh cookie, renew the access cookie | Holder of the refresh cookie + CSRF |
+| POST | `/api/v1/auth/session/password` | Choose a new password; ends the person's other sessions and starts a fresh one here (FR-M01-19, FR-M01-18) | Authenticated (cookie) + CSRF, including a pending change |
 | DELETE | `/api/v1/auth/session` | Web sign-out: revoke and expire the cookies | CSRF |
 | POST | `/api/v1/auth/forgot-password` | Send reset email (24-hour token) | Anonymous |
 | POST | `/api/v1/auth/reset-password` | Consume reset token, set new password | Anonymous |
@@ -1541,7 +1543,7 @@ app/assistant/
 | ID | Priority | Requirement |
 |---|---|---|
 | FR-M13-01 | MUST | All `/admin/*` endpoints require `ADMIN`; non-admin → HTTP 403. |
-| FR-M13-02 | MUST | CRUD for **users** (role assignment, lock/unlock, password reset), each write producing an audit entry. |
+| FR-M13-02 | MUST | Create, read and update **users**: role, lock and unlock, deactivate and reactivate, a new password; each write audited. **Deactivated, never deleted.** |
 | FR-M13-03 | MUST | CRUD for **cameras** (RTSP URL encrypted, GPS, sub-stream preference, installation date) with a **Test Connection** action verifying RTSP and fetching one frame before save. |
 | FR-M13-04 | MUST | CRUD for **zones** — polygon, active schedule, default priority, guard-zone flag — propagated to M03 within 5 s. Polygon drawing happens in M07's editor; M13 owns the records. |
 | FR-M13-05 | MUST | AI pipeline configuration: gatekeeper thresholds, Tier-1 confidence, aggregator K and N, frame-skip stride, weapon-detector rate, low-light toggle, Re-ID threshold and embedding rate. Applied **without restart within 5 s**. |
@@ -1561,7 +1563,11 @@ app/assistant/
 
 | Method | Path | Purpose | Roles |
 |---|---|---|---|
-| GET/POST/PUT/DELETE | `/api/v1/admin/users` | User CRUD | ADMIN |
+| GET/POST | `/api/v1/admin/users` | List accounts; create one with a first password the person replaces | ADMIN |
+| PATCH | `/api/v1/admin/users/{id}` | Name, role, badge, language; a role change ends the person's sessions | ADMIN |
+| POST | `/api/v1/admin/users/{id}/lock` · `/unlock` | Lock until an administrator unlocks; unlock also lifts a pause after wrong passwords | ADMIN |
+| POST | `/api/v1/admin/users/{id}/deactivate` · `/reactivate` | Deactivate (never delete) and back | ADMIN |
+| POST | `/api/v1/admin/users/{id}/password` | A new first password, replaced at the next sign-in | ADMIN |
 | GET/POST/PUT/DELETE | `/api/v1/admin/cameras` | Camera CRUD | ADMIN |
 | GET/POST/PUT/DELETE | `/api/v1/admin/zones` | Zone CRUD | ADMIN |
 | GET/PUT | `/api/v1/admin/pipeline-config` | Hot config | ADMIN |
@@ -1770,6 +1776,7 @@ CI runs tests, lint and type-check on every push. **No module is complete until 
 | **2.3** | 2026-09-05 | *(Backfilled.)* Realignment to the SRS v2.4 chain | As above |
 | **2.4** | 2026-09-05 | **Requirement-id audit against `SRS_v2.md`.** `FR-M07-11/12` and `FR-M12-09/10/11` were each defined twice, the newer requirements having been inserted at the top of a block over numbers already taken below; renumbered to **M07 16/17** and **M12 12/13/14**. `FR-M06-12a` was `FR-M06-09b` under a second name — the same 10-second transport acknowledgement — and is merged. `FR-M13-12` contradiction with the SRS resolved in this document's favour. Version removed from the H1, which said v2.1 while the version line said 2.3 | A duplicate id silently overwrites one of the two requirements in every reader's head, and the checklist that tracks it |
 | **2.5** | 2026-10-16 | **M01's web session (F1, B1).** `/auth/session` added for the browser on `HttpOnly` cookies with a double-submit CSRF token; `/auth/csrf` folded into it; `/auth/refresh` now returns the rotated pair; the socket handshake accepts the session cookie | NFR-SEC-4 had been unimplemented (O-19); the auth flow was rewritten in the frontend restructure |
+| **2.9** | 2026-10-22 | **The accounts screen's contract (F2, B2; SRS v2.7).** M13's user endpoints written as built: no `DELETE`, since accounts are deactivated, never deleted; lock, unlock, deactivate, reactivate and a new password as actions of their own, each audited. M01 gains FR-M01-19 and `POST /auth/session/password` | `DELETE` would have erased the person the audit log names; separate actions make each change its own audited event |
 | **2.8** | 2026-10-22 | **M01 sign-in hardening (SRS v2.6).** FR-M01-11 and FR-M01-12 raised to MUST (an app lock on the guard app; a TOTP second factor for `ADMIN` and `SECURITY_COMMAND`); FR-M01-16 (12-hour sessions), FR-M01-17 (idle sign-out for desk roles, operators exempt) and FR-M01-18 (password rules) added | Decided with the project lead after a review of sign-in security in F2 |
 | **2.7** | 2026-10-22 | **M01: a refresh inside the grace window gets the same successor (B17).** `/auth/session/refresh` and `/auth/refresh` resend an unspent successor to a token presented again within 20 s of its rotation, instead of refusing it | A refresh whose answer never reached the client signed that client out, though the server had already rotated the token |
 | **2.6** | 2026-10-21 | **M06's partition signal and banner filters (F1, B12 and B13).** `GET /system/status` and the `system:uplink` event report the internet uplink, probed every 15 seconds; `GET /incidents` gains `notification_failed`, `unassignable` and `open`. M07 consumes both for its status header and persistent banners | The partition banner (FR-M07-11, NFR-PART-3) had no server-side signal, and the NOTIFICATION_FAILED and UNASSIGNABLE banners could only count the incidents on the latest page |

@@ -3,7 +3,7 @@
 > **Project:** Nigraan — Edge-AI Surveillance for Bounded Premises
 > **Institution:** COMSATS University Islamabad, Islamabad Campus
 > **Programme:** Bachelor of Science in Data Science (2023–2027)
-> **Document Version:** 2.6
+> **Document Version:** 2.7
 > **Date:** 2026-10-22
 > **Status:** CURRENT — supersedes SRS v2.0 (2026-05-04), `SRS.md` v1.0 and `SRS_MODULES.md` v1.0
 > **Source-of-truth:** `IDEA.md` v1.3 (locked) + `SCOPE_v2.md` v2.3 (locked)
@@ -533,6 +533,7 @@ M01 is the single trust boundary. Every API call and **every Socket.IO connectio
 | **FR-M01-12** | MUST | **A second factor for the two most powerful roles.** `ADMIN` and `SECURITY_COMMAND` accounts SHALL complete a **time-based one-time password** (TOTP, RFC 6238, as authenticator apps produce) at every password sign-in. It is enrolled at the account's first sign-in, issues single-use **recovery codes**, works with the internet link down, and can be reset by a **local console command that does not itself require a working login** (as FR-M01-05). Other roles MAY enrol. *(Raised from COULD in v2.6: these roles configure the estate and can unmask faces.)* |
 | **FR-M01-16** | MUST | **Sessions end with the shift.** Every session SHALL end no later than **12 hours** (configurable) after the password sign-in that began it, however active it is; refreshing SHALL NOT extend it, whatever the refresh token's storage lifetime in FR-M01-01. The user SHALL be warned at least **5 minutes** before. |
 | **FR-M01-17** | MUST | **Idle sign-out for desk roles.** A web session of `ADMIN`, `SECURITY_COMMAND` or `SOCIETY_MANAGER` SHALL end after **15 minutes** (configurable) without user interaction, after a warning **one minute** before that the user can dismiss to stay. **`OPERATOR` consoles are exempt**: an operator watches without touching, and signing a quiet console out would silence its alerts; FR-M01-16 bounds them instead. The server SHALL enforce the limit, not only the page. |
+| **FR-M01-19** | MUST | **A password an administrator set is replaced at the next sign-in.** When an administrator creates an account or sets a new password for one, the person SHALL choose their own at their next sign-in, and until they do the server SHALL refuse every request but restoring the session, signing out and changing the password, the live socket included. Changing a password SHALL end the person's other sessions. *(Added in v2.7: an administrator who set a password knows it.)* |
 | **FR-M01-18** | MUST | **Password rules.** A password set by an administrator or by its user SHALL be at least **12 characters** and at most **72 bytes** (bcrypt's limit, FR-M01-06), and SHALL NOT be one of a list of commonly used passwords. Enforced on the server, with the reason for a refusal stated. |
 
 ### Auth Session State Machine
@@ -974,7 +975,7 @@ The administrative surface plus the operational layer that makes an unattended e
 | ID | Priority | Requirement |
 |---|---|---|
 | **FR-M13-01** | MUST | All `/admin/*` endpoints SHALL require `ADMIN` role; non-admin requests receive HTTP 403. |
-| **FR-M13-02** | MUST | Provide CRUD for **users** (role assignment, lock/unlock, password reset), each write producing an audit-log entry. |
+| **FR-M13-02** | MUST | Provide creation, reading and updating of **users**: role assignment, lock and unlock, deactivation and reactivation, and setting a new password, each write producing an audit-log entry. **Accounts SHALL be deactivated, never deleted**, so the audit log always names a person. *(Amended in v2.7 from "CRUD".)* |
 | **FR-M13-03** | MUST | Provide CRUD for **cameras** (RTSP URL encrypted at rest, GPS, sub-stream preference, installation date) and a **Test Connection** action verifying RTSP and fetching one frame before save. |
 | **FR-M13-04** | MUST | Provide CRUD for **zones** — polygon, active schedule, default priority, guard-zone flag — with changes propagated to M03 within 5 seconds. Polygon drawing itself is performed in M07's editor; M13 owns the records. |
 | **FR-M13-05** | MUST | Provide AI pipeline configuration: gatekeeper thresholds, Tier-1 confidence, aggregator K and N, frame-skip stride, weapon-detector rate, low-light toggle, Re-ID similarity threshold and embedding rate. Changes SHALL apply **without service restart within 5 seconds**. |
@@ -1706,6 +1707,8 @@ The actor least dependent on the internet, standing inside the perimeter, was th
 
 | **2.6** | 2026-10-22 | **Sign-in hardening**, decided with the project lead during the frontend restructure (F2): FR-M01-12's second factor raised from COULD to MUST for `ADMIN` and `SECURITY_COMMAND`, with recovery codes and a console reset; FR-M01-11's biometric re-login raised to MUST and given an app lock; new **FR-M01-16** (sessions end 12 hours after sign-in), **FR-M01-17** (desk roles signed out after 15 idle minutes, operators exempt) and **FR-M01-18** (password rules) | A review of sign-in security found an open page renewed itself indefinitely, a closed browser could resume for 7 days without a password, the two most powerful roles signed in with a password alone, and nothing set a password's length. The operator console is exempt from idle sign-out because a quiet console signed out stops delivering alerts; the 12-hour limit bounds it instead. Encryption on the LAN is already NFR-SEC-7, open as O-20(c) for the pilot |
 
+| **2.7** | 2026-10-22 | **Account administration**, decided with the project lead as the accounts screen was built (F2): new **FR-M01-19** (a password an administrator set is replaced at the next sign-in, and the server refuses everything else until it is); **FR-M13-02** amended so accounts are deactivated, never deleted | An administrator who sets a password knows it, so it cannot stay the person's password; and a deleted account would leave the audit log naming nobody, which is the record FR-M01-03 exists to keep |
+
 ---
 
-*End of SRS_v2.md — version 2.6, 2026-10-22. Backend decision (BDR-001) locked: FastAPI Combo. Subsequent decisions BDR-002 … BDR-009 recorded in Appendix B.*
+*End of SRS_v2.md — version 2.7, 2026-10-22. Backend decision (BDR-001) locked: FastAPI Combo. Subsequent decisions BDR-002 … BDR-009 recorded in Appendix B.*
