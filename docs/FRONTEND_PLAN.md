@@ -1,6 +1,6 @@
 # Nigraan — Frontend Plan (task 6.0)
 
-> **Version:** 2.2
+> **Version:** 2.3
 > **Date:** 2026-10-22
 > **Branch:** `feat/fe-restructure`
 > **Status:** **F0 done 2026-10-16; F1 done 2026-10-21**, closed on the user's
@@ -249,7 +249,7 @@ checklist (§4) passes, its rows in §8 are marked `done`, and its section of
 
 - **F0** Design language — 2
 - **F1** Foundation — 23
-- **F2** Set up and run the estate — 16
+- **F2** Set up and run the estate — 20
 - **F3** Respond to an incident — 54
 - **F4** When things go wrong — 21
 - **F5** Investigate and report — 26
@@ -257,7 +257,7 @@ checklist (§4) passes, its rows in §8 are marked `done`, and its section of
 - **F7** Retired — 0
 - **F8** Project page — 0
 - **F9** Hardening — 2
-- **—** no UI surface — 90
+- **—** no UI surface — 89
 
 **Status at creation:** 120 todo · 37 blocked on backend items · 88 n/a · 2 deferred.
 
@@ -551,27 +551,38 @@ tests and quick resets.
    manager accounts and assigns their roles; locks, unlocks and resets a
    password. Every change is audited, and a role change, a lock or a
    deactivation signs that person out everywhere within five seconds (B2,
-   FR-M01-13).
-3. **Cameras.** The eight cameras are added with Test Connection, a location and
+   FR-M01-13). Every password set here meets the password rules, and a
+   refusal says why (B21, FR-M01-18).
+3. **Signing in safely.** Added 2026-10-22 after a review of sign-in security
+   with the user (SRS v2.6). The administrator and security command enrol an
+   authenticator app at their first sign-in, receive single-use recovery codes,
+   and give its code at every sign-in after; a console command resets a lost
+   one (B20, FR-M01-12). Every session ends twelve hours after its sign-in,
+   with a warning five minutes before (B18, FR-M01-16). The administrator,
+   command and manager are signed out after fifteen idle minutes, warned a
+   minute before; the operator console is exempt, because a quiet console must
+   keep its alerts (B19, FR-M01-17).
+4. **Cameras.** The eight cameras are added with Test Connection, a location and
    the sub-stream choice. The RTSP address is never shown again (FR-M02-05), and
    a new camera reaches the running pipeline without a restart (B3).
-4. **Zones.** Zones and tripwires are drawn over each camera's still, scheduled,
+5. **Zones.** Zones and tripwires are drawn over each camera's still, scheduled,
    given a default priority and the guard-zone flag, and the running pipeline
    picks them up. This is the zone editor's first session in a real browser
    (D38).
-5. **AI configuration.** Thresholds, K and N and the rest, each showing when it
+6. **AI configuration.** Thresholds, K and N and the rest, each showing when it
    has applied; cloud generation off by default, with its plain-language
    disclosure.
-6. **Running the estate.** The plain-language status page for every role,
+7. **Running the estate.** The plain-language status page for every role,
    service health, the audit log with CSV, backups (the newest snapshot, and
    whether evidence is mirrored), and restarts with confirmation.
 
-- **Backend it needs:** B2, B3, B4, B5, B10, and B16 for the empty start; B11
-  where the seed is still used.
+- **Backend it needs:** B2, B3, B4, B5, B10, B18, B19, B20, B21, and B16 for
+  the empty start; B11 where the seed is still used.
 - **Exit:** from an empty estate, a browser journey signs in as the
-  administrator, creates the accounts, adds a camera that turns HEALTHY, draws a
-  zone the pipeline loads, and reads the status page; `DEMO_SCRIPT.md` §1.5 is
-  written from a run of it.
+  administrator, enrols the authenticator, creates the accounts, adds a camera
+  that turns HEALTHY, draws a zone the pipeline loads, and reads the status
+  page; separate journeys show a session ending at its limit and a desk role
+  signed out when idle; `DEMO_SCRIPT.md` §1.5 is written from a run of it.
 - **Carried from F1:** B2's role change, lock and deactivation call
   `revoke_sessions`, so FR-M01-13 holds for an administrator's action as it
   already does for a lockout; B5 extends B12's `GET /system/status` rather than
@@ -597,7 +608,8 @@ close.
    self-hosted tiles, cameras, zones, incident pins with a second encoding,
    guard badges every 30 s, and the nearest guard pre-selected.
 5. **The guard responds.** The guard app, in English and Urdu from its first
-   screen: sign-in with secure-store tokens and biometric re-login, the duty
+   screen: sign-in with secure-store tokens and biometric re-login, a lock
+   after five idle minutes that the phone's biometric opens (FR-M01-11), the duty
    toggle, the assignment by LAN socket and by push with a deep link, accept, on
    scene, and resolve with the outcome; GPS every 30 s; touch targets and
    contrast checked on a phone outdoors.
@@ -729,7 +741,10 @@ its failure work in F4. The ID is kept so the matrices and
 - **Carried from F1:** NFR-PER-6's two seconds measured against the 200 KB
   first-download budget F1 set; the deployment notes from part 2 (one origin
   behind a reverse proxy forwarding `/api`, `/socket.io` and, since F2's
-  sign-in, `/.well-known`; `COOKIE_SECURE` on with TLS).
+  sign-in, `/.well-known`; `COOKIE_SECURE` on with TLS). **HTTPS on the estate
+  network with an internal CA (NFR-SEC-7, O-20(c)), decided 2026-10-22 to come
+  before any pilot**: it changes no screen, and doing it during development
+  would put certificate warnings in every cycle.
 
 ---
 
@@ -757,6 +772,10 @@ Built alongside the frontend phases so none of them waits.
 | **B15** | **The assistant answers in the user's language (O-6)**: all three skills answer in English though `users.language` is stored and seeded; Urdu for templated queries, narration and the briefing | FR-M12-09, NFR-USA-5 | F5 | todo |
 | **B16** | **An empty estate to start from**, for the journey order: the seed has only `--reset`; a mode that creates the administrator alone, so F2 and the demo begin with nothing configured, while the full seed stays for tests and resets | F2's exit, `DEMO_SCRIPT.md` §1.5 | F2 | todo |
 | **B17** | **A refresh whose answer is lost signs the user out**, found 2026-10-22 by the browser suite: if a page reloads, or the network drops, while a token refresh is in flight, the server has already rotated the token (`TOKEN_REFRESHED` logged) but the browser never stores the successor, presents the old token, is refused as already used, and signs out. Rare (a window of about 0.1 s in each fourteen minutes of keep-alive), but real. The remedy keeps theft detection: inside the 20-second grace, answer the superseded token with the same successor it was already given, and treat a use after the grace as theft as now. **Done 2026-10-22, pulled forward into F2 with the sign-in:** the superseded record keeps its successor, and a token back inside the grace gets that successor again while it is unspent, with a fresh access token; once it is spent, the old token is only refused, and after the grace a replay still revokes every session. One backend test shows the resend and the refusal (and failed with the resend disabled); a browser journey recreates the lost answer and stays signed in | FR-M01-07, NFR-SEC-4 | F2 | done |
+| **B18** | **Sessions end with the shift** (FR-M01-16, SRS v2.6): the time of the password sign-in travels with every rotated refresh token, a refresh past twelve hours is refused, and the session answer carries when it ends so the page can warn five minutes before | FR-M01-16 | F2 | todo |
+| **B19** | **Idle sign-out for desk roles** (FR-M01-17): the page reports interaction, the server keeps the last one per session and refuses a refresh after fifteen idle minutes for `ADMIN`, `SECURITY_COMMAND` and `SOCIETY_MANAGER`; `OPERATOR` exempt. The exact signal is settled in the build | FR-M01-17 | F2 | todo |
+| **B20** | **A TOTP second factor for `ADMIN` and `SECURITY_COMMAND`** (FR-M01-12): enrolment with a secret shown as a QR code drawn in the page (no outside service), the code checked at every password sign-in, hashed single-use recovery codes, a console reset needing no working sign-in, every step audited, and attempts rate-limited | FR-M01-12 | F2 | todo |
+| **B21** | **Password rules** (FR-M01-18): at least 12 characters, at most 72 bytes, not on a list of common passwords shipped with the server; one check used wherever a password is set, with the reason for a refusal | FR-M01-18 | F2 | todo |
 
 ---
 
@@ -780,8 +799,11 @@ maintained by hand since; the CI check keeps it complete.
 | FR-M01-13 | MUST | Immediate revocation. When an account is deactivated, locked, deleted, or has its role… | F1 | Forced sign-out on revocation: 401 to login, socket closed | done |
 | FR-M01-14 | MUST | Re-authorise long-lived connections. Socket.IO sessions SHALL revalidate the bearer token… | F1 | Realtime service handles re-authorisation drops | done |
 | FR-M01-15 | MUST | Every revocation event SHALL be written to audit_logs as SESSION_REVOKED with… | — | no UI surface — backend, done | n/a |
-| FR-M01-11 | SHOULD | Support biometric login on mobile (Face ID / fingerprint) on sessions after the initial… | F3 | Mobile biometric re-login | todo |
-| FR-M01-12 | COULD | Support TOTP-based MFA without schema migration. | — | TOTP MFA is COULD; schema already allows it later | deferred |
+| FR-M01-11 | MUST | Biometric re-login and an app lock on mobile: the phone's own biometric after the password sign-in; locks after 5 idle minutes… | F3 | Guard app: biometric re-login; locks after five idle minutes | todo |
+| FR-M01-12 | MUST | A TOTP second factor for ADMIN and SECURITY_COMMAND at every password sign-in, with recovery codes and a console reset… | F2 | Authenticator enrolment and the code step at sign-in for admin and command; recovery codes | needs B20 |
+| FR-M01-16 | MUST | Sessions end with the shift: no later than 12 hours after the password sign-in, however active… | F2 | A warning five minutes before the session ends; signed out at twelve hours | needs B18 |
+| FR-M01-17 | MUST | Idle sign-out after 15 minutes for ADMIN, SECURITY_COMMAND and SOCIETY_MANAGER; OPERATOR consoles exempt… | F2 | An idle warning a minute before, then sign-out, for admin, command and manager | needs B19 |
+| FR-M01-18 | MUST | Password rules: at least 12 characters, at most 72 bytes, not a commonly used password… | F2 | The password rules shown, and a refusal's reason, wherever a password is set | needs B21 |
 | FR-M02-01 | MUST | Maintain a persistent RTSP connection to each registered camera, automatically reconnecting… | — | no UI surface — backend | n/a |
 | FR-M02-02 | MUST | Maintain a rolling pre-incident buffer per camera with an explicit memory budget of ≤ 150… | — | no UI surface — backend | n/a |
 | FR-M02-02a | MUST | Guaranteed pre-roll. Within that budget the buffer SHALL retain at least 30 seconds of… | — | no UI surface — backend | n/a |
@@ -1092,6 +1114,14 @@ added by §7 are entered here as they land — the CI check fails until they are
 ---
 
 ## 11. Change log
+
+- **2.3 · 2026-10-22** — **Sign-in hardening placed in the plan** (SRS v2.6,
+  decided with the user): F2 gains a scene, *signing in safely*, for an
+  authenticator code for the administrator and security command, sessions that
+  end with the shift and idle sign-out for desk roles; password rules join the
+  accounts scene; the guard app's lock joins F3; HTTPS on the estate network is
+  confirmed for F9, before any pilot. B18 to B21 added; FR-M01-12 moves from
+  deferred to F2, and FR-M01-16, 17 and 18 join the matrix.
 
 - **2.2 · 2026-10-22** — **F2 scene 1 done; B17 done.** The sign-in's split
   layout chosen on review, the name centred, the form centred, the development

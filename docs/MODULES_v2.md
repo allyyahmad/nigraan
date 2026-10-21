@@ -1,10 +1,10 @@
 # Nigraan — Module Specifications
 
 > **Document type:** Implementation-ready module specification
-> **Version:** 2.7
+> **Version:** 2.8
 > **Date:** 2026-10-22
 > **Status:** CURRENT — supersedes MODULES v2.0 (2026-05-04) and `SRS_MODULES.md` v1.0
-> **Source-of-truth:** `IDEA.md` v1.3 + `SCOPE_v2.md` v2.3 + `SRS_v2.md` v2.5 (decisions BDR-001 … BDR-009)
+> **Source-of-truth:** `IDEA.md` v1.3 + `SCOPE_v2.md` v2.3 + `SRS_v2.md` v2.6 (decisions BDR-001 … BDR-009)
 > **Total modules:** 13 (M01–M13)
 > **Rule:** No statement here may contradict the locked upstream documents. If a contradiction is discovered, IDEA → SCOPE → SRS is updated first, then this file.
 > **Revision rationale:** §Revision History.
@@ -159,11 +159,14 @@ flowchart LR
 | FR-M01-08 | MUST | **Authenticate the Socket.IO handshake** by validating a JWT at connect time and assigning rooms from the role claim. A `FIELD_GUARD` SHALL receive incident events only for incidents assigned to them. Re-validate on reconnect; close on token expiry. |
 | FR-M01-09 | MUST | Protect all state-changing HTTP routes against **CSRF** via `SameSite=Strict` cookies plus a double-submit token. |
 | FR-M01-10 | MUST | Apply the role guard as a **FastAPI dependency at router level** for `/admin/*`, `/operator/*`, `/command/*`, `/mobile/*`. |
-| FR-M01-11 | SHOULD | Support **biometric login** on mobile after the initial password login. |
-| FR-M01-12 | COULD | Support TOTP-based MFA without schema migration. |
+| FR-M01-11 | MUST | **Biometric re-login and an app lock on mobile**: the phone's own biometric unlock after the initial password sign-in, and a lock after 5 minutes in the background or idle. No biometric data reaches the system. |
+| FR-M01-12 | MUST | **TOTP second factor for `ADMIN` and `SECURITY_COMMAND`** at every password sign-in, enrolled at first sign-in, with single-use recovery codes and a console reset that needs no working login. Other roles may enrol. |
 | FR-M01-13 | MUST | **Immediate revocation.** Deactivation, lock, deletion **or role change** SHALL blacklist that user's tokens and **force-close every open Socket.IO connection** within **5 s** — not at token expiry. Otherwise disabling an account leaves ~15 min of API access and an indefinitely long live feed. |
 | FR-M01-14 | MUST | **Re-authorise long-lived sockets** every 5 min and immediately on role change; room membership derived once at handshake goes stale the moment a role is edited. |
 | FR-M01-15 | MUST | Write `SESSION_REVOKED` to `audit_logs` with `(target_user_id, actor_id, reason, connections_closed)`. |
+| FR-M01-16 | MUST | **Sessions end with the shift**: no later than 12 hours after the password sign-in, however active; a refresh does not extend it; a warning 5 minutes before. |
+| FR-M01-17 | MUST | **Idle sign-out** after 15 minutes without interaction for `ADMIN`, `SECURITY_COMMAND` and `SOCIETY_MANAGER`, warned a minute before and enforced by the server; **`OPERATOR` consoles exempt**, so a quiet console keeps its alerts. |
+| FR-M01-18 | MUST | **Password rules**: 12 characters at least, 72 bytes at most, not a commonly used password; enforced on the server with the reason stated. |
 
 ### 4. API Endpoints
 
@@ -1767,6 +1770,7 @@ CI runs tests, lint and type-check on every push. **No module is complete until 
 | **2.3** | 2026-09-05 | *(Backfilled.)* Realignment to the SRS v2.4 chain | As above |
 | **2.4** | 2026-09-05 | **Requirement-id audit against `SRS_v2.md`.** `FR-M07-11/12` and `FR-M12-09/10/11` were each defined twice, the newer requirements having been inserted at the top of a block over numbers already taken below; renumbered to **M07 16/17** and **M12 12/13/14**. `FR-M06-12a` was `FR-M06-09b` under a second name — the same 10-second transport acknowledgement — and is merged. `FR-M13-12` contradiction with the SRS resolved in this document's favour. Version removed from the H1, which said v2.1 while the version line said 2.3 | A duplicate id silently overwrites one of the two requirements in every reader's head, and the checklist that tracks it |
 | **2.5** | 2026-10-16 | **M01's web session (F1, B1).** `/auth/session` added for the browser on `HttpOnly` cookies with a double-submit CSRF token; `/auth/csrf` folded into it; `/auth/refresh` now returns the rotated pair; the socket handshake accepts the session cookie | NFR-SEC-4 had been unimplemented (O-19); the auth flow was rewritten in the frontend restructure |
+| **2.8** | 2026-10-22 | **M01 sign-in hardening (SRS v2.6).** FR-M01-11 and FR-M01-12 raised to MUST (an app lock on the guard app; a TOTP second factor for `ADMIN` and `SECURITY_COMMAND`); FR-M01-16 (12-hour sessions), FR-M01-17 (idle sign-out for desk roles, operators exempt) and FR-M01-18 (password rules) added | Decided with the project lead after a review of sign-in security in F2 |
 | **2.7** | 2026-10-22 | **M01: a refresh inside the grace window gets the same successor (B17).** `/auth/session/refresh` and `/auth/refresh` resend an unspent successor to a token presented again within 20 s of its rotation, instead of refusing it | A refresh whose answer never reached the client signed that client out, though the server had already rotated the token |
 | **2.6** | 2026-10-21 | **M06's partition signal and banner filters (F1, B12 and B13).** `GET /system/status` and the `system:uplink` event report the internet uplink, probed every 15 seconds; `GET /incidents` gains `notification_failed`, `unassignable` and `open`. M07 consumes both for its status header and persistent banners | The partition banner (FR-M07-11, NFR-PART-3) had no server-side signal, and the NOTIFICATION_FAILED and UNASSIGNABLE banners could only count the incidents on the latest page |
 
