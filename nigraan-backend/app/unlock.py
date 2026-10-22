@@ -27,8 +27,9 @@ from sqlalchemy import or_, select
 from app.auth.ratelimit import clear_failed_logins
 from app.db.session import SessionLocal
 from app.models.user import User
+from app.utils import redis_client as redis_module
 from app.utils.audit import audit_log
-from app.utils.redis_client import close_redis, init_redis, redis_client
+from app.utils.redis_client import close_redis, init_redis
 
 
 async def _list_locked() -> int:
@@ -81,7 +82,9 @@ async def _unlock(email: str) -> int:
             # An administrator's lock too (B2): the night every administrator is
             # locked out is the night this command exists for.
             user.locked_by_admin_at = None
-            await clear_failed_logins(redis_client, user.user_id)
+            # Through the module: its `redis_client` is bound by `init_redis()`, so
+            # a copy imported before that stays None and nothing was cleared.
+            await clear_failed_logins(redis_module.redis_client, user.user_id)
 
             # Recorded like any other privileged action. `user_id` is the
             # account acted upon rather than an actor: whoever ran this had
