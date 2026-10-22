@@ -9,8 +9,8 @@ import { HOME, PASSWORD, SIGN_IN_TIMEOUT, expect, needsStack, test } from "./fix
  * then unlocks it and deactivates it.
  *
  * Each run makes one account with a fresh address and leaves it deactivated:
- * the API never deletes accounts (FR-M13-02), and the list keeps deactivated
- * ones out of the way. `make reseed` clears them.
+ * the API never deletes accounts (FR-M13-02), and the list's default status
+ * filter leaves deactivated ones out. `make reseed` clears them.
  *
  * Needs `make demo`; skips where there is no API (CI has none).
  */
@@ -27,7 +27,7 @@ test("an account made on screen, its first sign-in, a lock that signs it out, an
   const name = "Saad Malik";
 
   // ── The administrator makes the account ─────────────────────────────────────
-  await page.goto("/admin");
+  await page.goto("/admin/accounts");
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "Accounts" })).toBeVisible();
   await expectAccessible(page, [], ["main"]);
@@ -37,17 +37,23 @@ test("an account made on screen, its first sign-in, a lock that signs it out, an
   await dialog.getByLabel("Full name").fill(name);
   await dialog.getByLabel("Email").fill(email);
   const first = await dialog.getByLabel("First password").inputValue();
-  expect(first).toMatch(/^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
+  expect(first).toMatch(/^[a-z2-9]{4}(-[a-z2-9]{4}){3}$/);
+  // The server's next staff number, shown before saving (FR-M13-02a).
+  const previewed = await dialog.getByLabel("Badge number").inputValue();
+  expect(previewed).toMatch(/^NG-\d{4,}$/);
   await expectAccessible(page, [], ['[role="dialog"]']);
   await dialog.getByRole("button", { name: "Create account" }).click();
 
   const created = page.getByRole("dialog", { name: "Account created" });
   await expect(created).toContainText(first);
+  const badge = (await created.locator(".font-data").first().textContent()) ?? "";
+  expect(badge).toMatch(/^NG-\d{4,}$/);
   await created.getByRole("button", { name: "Done" }).click();
   // By the address, which is unique; a name need not be.
   const byEmail = new RegExp(email.replaceAll(".", "[.]"));
   const row = main.getByRole("row", { name: byEmail });
   await expect(row).toContainText("Password change pending");
+  await expect(row).toContainText(badge);
 
   // ── The person signs in elsewhere and must choose a password ───────────────
   // A context of its own, as on another computer. Inside a test a new context
@@ -103,12 +109,23 @@ test("an account made on screen, its first sign-in, a lock that signs it out, an
   await page.getByRole("alertdialog").getByRole("button", { name: "Deactivate" }).click();
   await expect(main.getByRole("status")).toContainText("deactivated");
   await expect(main.getByRole("row", { name: byEmail })).toHaveCount(0);
-  await main.getByLabel(/Show deactivated/).check();
+  await main.getByLabel("Status", { exact: true }).selectOption("deactivated");
   await expect(main.getByRole("row", { name: byEmail })).toContainText("Deactivated");
 });
 
-test("the seeded development password cannot be given to a new account", async ({ page }) => {
+test("the overview shows how the estate stands and leads to accounts", async ({ page }) => {
   await page.goto("/admin");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(main.getByText(/\d+ active accounts?:/)).toBeVisible();
+  await expectAccessible(page, [], ["main"]);
+  await main.getByRole("link", { name: "Manage accounts" }).click();
+  await expect(page).toHaveURL(/\/admin\/accounts$/);
+  await expect(main.getByRole("heading", { name: "Accounts" })).toBeVisible();
+});
+
+test("the seeded development password cannot be given to a new account", async ({ page }) => {
+  await page.goto("/admin/accounts");
   await page.getByRole("main").getByRole("button", { name: "New account" }).click();
   const dialog = page.getByRole("dialog", { name: "New account" });
   await dialog.getByLabel("Full name").fill("Test Person");
