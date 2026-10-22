@@ -48,6 +48,12 @@ class AIConfigOut(BaseModel):
     #: of screen this project has already had to pull apart once.
     applied_today: list[str] = Field(default_factory=list)
 
+    #: Whether a pipeline is running (its heartbeat is fresh), whether it has
+    #: applied the configuration as stored now, and when it last applied one.
+    pipeline_running: bool = False
+    pipeline_current: bool = False
+    pipeline_applied_at: datetime | None = None
+
 
 class AIConfigUpdate(BaseModel):
     """A partial update. Every field optional; at least one required.

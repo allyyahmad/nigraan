@@ -1,45 +1,34 @@
 /**
- * App entry point — restores session from secure store then redirects.
- *
- * If a valid token is found  → navigate to (guard)/index (HomeScreen)
- * If no token               → navigate to (auth)/login
+ * Launch: a guard this phone remembers opens on the lock screen (their
+ * fingerprint or password, FR-M11-02); anyone else, on sign-in.
  */
 
-import React, { useEffect } from 'react';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { Redirect } from 'expo-router';
-import { useAppDispatch, useAppSelector } from '../lib/store';
-import { restoreSession, selectToken, selectAuthLoading } from '../lib/authSlice';
+import React, { useEffect } from 'react';
+import { ActivityIndicator, View } from 'react-native';
 
-export default function EntryPoint() {
+import { restored } from '../lib/authSlice';
+import { getRefreshToken, getUser } from '../lib/secureStore';
+import { useAppDispatch, useAppSelector } from '../lib/store';
+import { usePalette } from '../lib/theme';
+
+export default function Entry() {
   const dispatch = useAppDispatch();
-  const token = useAppSelector(selectToken);
-  const isLoading = useAppSelector(selectAuthLoading);
+  const status = useAppSelector((s) => s.auth.status);
+  const p = usePalette();
 
   useEffect(() => {
-    dispatch(restoreSession());
-  }, [dispatch]);
+    if (status !== 'restoring') return;
+    Promise.all([getUser(), getRefreshToken()])
+      .then(([user, refresh]) => dispatch(restored(user && refresh ? user : null)))
+      .catch(() => dispatch(restored(null)));
+  }, [status, dispatch]);
 
-  if (isLoading) {
-    return (
-      <View style={styles.loader}>
-        <ActivityIndicator size="large" color="#DC2626" />
-      </View>
-    );
-  }
-
-  if (token) {
-    return <Redirect href="/(guard)" />;
-  }
-
-  return <Redirect href="/(auth)/login" />;
+  if (status === 'signedIn') return <Redirect href="/(guard)" />;
+  if (status === 'signedOut') return <Redirect href="/(auth)/login" />;
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: p.canvas }}>
+      <ActivityIndicator color={p.ink} />
+    </View>
+  );
 }
-
-const styles = StyleSheet.create({
-  loader: {
-    flex: 1,
-    backgroundColor: '#0A0A0F',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});

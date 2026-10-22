@@ -5,9 +5,10 @@ Incident endpoints — /incidents/*
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,10 +23,11 @@ from app.incidents.service import (
     get_incidents_paginated,
 )
 from app.incidents.socketio_emitter import RealtimeEmitter
-from app.models.incident import IncidentPriority, IncidentStatus
+from app.models.incident import Incident, IncidentPriority, IncidentStatus
 from app.models.user import User, UserRole
 from app.notifications.service import notify_dispatched, notify_verified
 from app.schemas.incident import (
+    CameraOpenCount,
     IncidentCreate,
     IncidentDetail,
     IncidentEventOut,
@@ -83,13 +85,38 @@ async def list_incidents(
     db: Annotated[AsyncSession, Depends(get_db)],
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
-    status: IncidentStatus | None = Query(None),
+    status: list[IncidentStatus] | None = Query(
+        None, description="One or more statuses, repeated: `status=VERIFIED&status=DISPATCHED`."
+    ),
     # Typed, not `str` (D32). Both reach typed columns, and as plain strings a
     # malformed value travelled all the way to Postgres and came back as a 500.
     # Declaring the real types makes FastAPI reject bad input with a 422 that
     # names the offending parameter, which is both correct and more useful.
     priority: IncidentPriority | None = Query(None),
     camera_id: uuid.UUID | None = Query(None),
+    notification_failed: bool | None = Query(
+        None, description="Only incidents whose notifications all failed (FR-M06-11)."
+    ),
+    unassignable: bool | None = Query(
+        None, description="Only incidents with no on-duty guard to dispatch (FR-M06-04b)."
+    ),
+    open_only: bool = Query(
+        False,
+        alias="open",
+        description="Leave out resolved and dismissed incidents, for the persistent banners.",
+    ),
+    q: str | None = Query(
+        None,
+        max_length=100,
+        description="Search every incident by id (from its start), camera name or area, or class (B7).",
+    ),
+    order: Literal["recent", "priority"] = Query(
+        "recent",
+        description=(
+            "`priority`: the operator's queue order (FR-M07-02), CRITICAL first, "
+            "newest first within a priority. `recent`: newest first."
+        ),
+    ),
 ):
     total, items = await get_incidents_paginated(
         db,
@@ -98,6 +125,11 @@ async def list_incidents(
         status_filter=status,
         priority_filter=priority,
         camera_id_filter=camera_id,
+        notification_failed=notification_failed,
+        unassignable=unassignable,
+        open_only=open_only,
+        order=order,
+        search=q,
     )
     return PaginatedIncidents(
         total=total,
@@ -105,6 +137,40 @@ async def list_incidents(
         page_size=page_size,
         items=items,
     )
+
+
+# ── GET /incidents/by-camera ────────────────────────────────────────────────────
+
+_OPEN = (
+    IncidentStatus.PENDING_VERIFICATION,
+    IncidentStatus.VERIFIED,
+    IncidentStatus.DISPATCHED,
+    IncidentStatus.ACKNOWLEDGED,
+    IncidentStatus.ON_SCENE,
+)
+
+
+@router.get("/by-camera", response_model=list[CameraOpenCount])
+async def open_by_camera(
+    current_user: Annotated[
+        User,
+        Depends(require_role(UserRole.OPERATOR, UserRole.SECURITY_COMMAND, UserRole.ADMIN)),
+    ],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> list[CameraOpenCount]:
+    """Open incidents per camera and status — the command map's pins (FR-M08-01).
+
+    Counted here, over every open incident, because a page of the queue is not
+    the estate: the map once drew pins from the hundred most urgent, where old
+    CRITICALs crowded out a HIGH dispatched a minute ago, and its camera showed
+    nothing in progress.
+    """
+    rows = await db.execute(
+        select(Incident.camera_id, Incident.status, func.count())
+        .where(Incident.status.in_(_OPEN))
+        .group_by(Incident.camera_id, Incident.status)
+    )
+    return [CameraOpenCount(camera_id=c, status=s, count=n) for c, s, n in rows.all()]
 
 
 # ── GET /incidents/{id} ─────────────────────────────────────────────────────────

@@ -15,6 +15,7 @@ deterministic and the model, when it arrives at 6.3, improves *selection* only.
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from typing import Annotated
 
@@ -32,11 +33,12 @@ from app.assistant.local_model import (
 )
 from app.assistant.payloads import briefing_payload, narration_payload
 from app.assistant.templates import capability_summary
+from app.assistant.urdu import UrduNarrator, explain_ur
 from app.auth.deps import require_role
 from app.db.session import get_db, get_readonly_db
 from app.models.assistant import AssistantQuery
 from app.models.camera import Camera
-from app.models.user import User, UserRole
+from app.models.user import Language, User, UserRole
 from app.schemas.assistant import (
     AnswerOut,
     AskRequest,
@@ -44,6 +46,7 @@ from app.schemas.assistant import (
     CapabilitiesOut,
     GenerationInfo,
     NarrationOut,
+    UsageOut,
 )
 from app.utils.redis_client import get_redis
 
@@ -61,6 +64,29 @@ _resolver = KeywordResolver()
 # that per request would be the CPU contention R15 warns about with extra steps.
 # The model itself is still loaded lazily on first use inside the narrator.
 _narrator, _narrator_reason = build_narrator()
+
+
+_urdu = UrduNarrator()
+
+#: Said in the reader's language when no template fits (FR-M12-01, -09).
+_UNKNOWN_UR = (
+    "اس سوال سے اتنا قریبی کوئی سوال نہیں ملا کہ اندازہ لگائے بغیر جواب دیا جا سکے۔ "
+    "یہ وہ سوالات ہیں جن کا جواب دیا جا سکتا ہے۔"
+)
+
+
+def _in_urdu(user: User) -> bool:
+    """B15: the assistant answers in the reader's language (FR-M12-09)."""
+    return user.language is Language.UR
+
+
+def _urdu_generation() -> GenerationInfo:
+    return GenerationInfo(
+        generated_by=type(_urdu).__name__,
+        reason="Urdu is written from rules; the on-device model writes English only.",
+        expected_seconds=0.0,
+        limitation=FALLBACK_LIMITATION,
+    )
 
 
 def _generation_info() -> GenerationInfo:
@@ -83,6 +109,23 @@ async def capabilities(
     user is shown cannot drift from the questions that actually work.
     """
     return CapabilitiesOut(capabilities=capability_summary())
+
+
+@router.get("/usage", response_model=UsageOut)
+async def usage(
+    user: Annotated[User, Depends(require_role(*_ASKERS))],
+    redis: Annotated[aioredis.Redis, Depends(get_redis)],
+) -> UsageOut:
+    """How much of FR-M12-08's hourly limit this reader has used, so the panel
+    can say so before a question is refused rather than after."""
+    key = service._RATE_KEY.format(user_id=user.user_id)
+    used = int(await redis.get(key) or 0)
+    ttl = await redis.ttl(key) if used else -1
+    return UsageOut(
+        used=min(used, service.RATE_LIMIT),
+        limit=service.RATE_LIMIT,
+        resets_in=ttl if ttl > 0 else None,
+    )
 
 
 @router.post("/ask", response_model=AnswerOut)
@@ -129,10 +172,19 @@ async def ask(
         resolution=resolution,
         query_db=query_db,
     )
+    explanation = result.explanation
+    if _in_urdu(user):
+        if result.intent == "QUERY":
+            over = re.search(r", over (.+?)(?: filtered by .*)?\.$", result.explanation)
+            explanation = explain_ur(
+                result.template_id, over.group(1) if over else None, explanation
+            )
+        elif result.intent == "UNKNOWN":
+            explanation = _UNKNOWN_UR
     return AnswerOut(
         intent=result.intent,
         template_id=result.template_id,
-        explanation=result.explanation,
+        explanation=explanation,
         columns=result.columns,
         rows=result.rows,
         row_count=result.row_count,
@@ -161,7 +213,8 @@ async def narrate(
     if payload is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such incident")
 
-    text = _narrator.narrate(payload)
+    narrator = _urdu if _in_urdu(user) else _narrator
+    text = narrator.narrate(payload)
     await service.record(
         db,
         user_id=user.user_id,
@@ -175,8 +228,8 @@ async def narrate(
     return NarrationOut(
         incident_id=incident_id,
         narrative=text,
-        generated_by=type(_narrator).__name__,
-        generation=_generation_info(),
+        generated_by=type(narrator).__name__,
+        generation=_urdu_generation() if narrator is _urdu else _generation_info(),
     )
 
 
@@ -194,6 +247,17 @@ async def briefing(
     forces a regeneration for the case where Beat has not run yet — a stack
     brought up mid-morning, or a demo.
     """
+    # The scheduled briefing is written in English; a reader whose language is
+    # Urdu gets the same numbers rendered in Urdu now, and is told it was not
+    # the shared, scheduled one.
+    if _in_urdu(user):
+        payload = await briefing_payload(db)
+        return BriefingOut(
+            briefing=_urdu.brief(payload),
+            generated_at=payload.generated_at,
+            scheduled=False,
+            generation=_urdu_generation(),
+        )
     if not fresh:
         stored = (
             await db.execute(

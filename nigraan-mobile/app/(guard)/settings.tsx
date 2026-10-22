@@ -1,200 +1,119 @@
 /**
- * SettingsScreen — guard account and offline queue status.
+ * Settings: language, fingerprint sign-in, the server's address, sign out.
+ *
+ * Signing out takes the guard off duty first, so the map does not keep a
+ * guard who has gone home, and forgets this phone's push address, so the next
+ * guard to use it does not receive this one's assignments.
  */
 
-import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, Alert, Switch } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
-import { useAppDispatch, useAppSelector } from '../../lib/store';
-import {
-  logoutAndClear,
-  selectBiometricOptIn,
-  selectDutyStatus,
-  selectUser,
-  setBiometricOptIn,
-} from '../../lib/authSlice';
-import { useLogoutMutation } from '../../lib/api';
-import { getQueue } from '../../lib/offlineQueue';
-import { setBiometricOptIn as persistBiometricOptIn } from '../../lib/secureStore';
+import React, { useEffect, useState } from 'react';
+import { Switch, TextInput, View } from 'react-native';
 
-export default function SettingsScreen() {
+import { Button, Card, Label, LanguageSwitch, Screen, Txt } from '../../components/ui';
+import { usePushTokenMutation, useSetDutyMutation } from '../../lib/api';
+import { signedOut } from '../../lib/authSlice';
+import { clearOutbox } from '../../lib/outbox';
+import { biometricAvailable, biometricChosen, chooseBiometric } from '../../lib/biometric';
+import { useT } from '../../lib/i18n';
+import { getServerUrl, setServerUrl } from '../../lib/serverUrl';
+import { signOut } from '../../lib/session';
+import { useAppDispatch, useAppSelector } from '../../lib/store';
+import { size, usePalette } from '../../lib/theme';
+
+export default function Settings() {
+  const { t } = useT();
+  const p = usePalette();
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const user = useAppSelector(selectUser);
-  const dutyStatus = useAppSelector(selectDutyStatus);
-  const biometricOptIn = useAppSelector(selectBiometricOptIn);
-  const [logout] = useLogoutMutation();
-  const [queuedCount, setQueuedCount] = useState(0);
+  const user = useAppSelector((s) => s.auth.user);
+  const [setDuty] = useSetDutyMutation();
+  const [registerPush] = usePushTokenMutation();
+  const [hasBio, setHasBio] = useState(false);
+  const [bio, setBio] = useState(false);
+  const [server, setServer] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  useFocusEffect(
-    useCallback(() => {
-      let mounted = true;
-      getQueue().then((entries) => {
-        if (mounted) setQueuedCount(entries.length);
-      });
-      return () => {
-        mounted = false;
-      };
-    }, []),
-  );
+  useEffect(() => {
+    biometricAvailable().then(setHasBio);
+    biometricChosen().then(setBio);
+    getServerUrl().then(setServer);
+  }, []);
 
-  async function handleBiometricToggle(value: boolean) {
-    dispatch(setBiometricOptIn(value));
-    await persistBiometricOptIn(value);
-  }
-
-  async function handleLogout() {
-    try {
-      await logout().unwrap();
-    } catch {
-      // Local logout should still succeed if the device is offline.
-    }
-    await dispatch(logoutAndClear()).unwrap();
-    router.replace('/');
-  }
+  const leave = async () => {
+    setBusy(true);
+    await Promise.allSettled([
+      setDuty({ status: 'OFF_DUTY' }).unwrap(),
+      registerPush({ token: null }).unwrap(),
+    ]);
+    await signOut();
+    // The next guard on this phone must not send this one's steps.
+    clearOutbox();
+    dispatch(signedOut());
+    router.replace('/(auth)/login');
+  };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.container}>
-        <View>
-          <Text style={styles.kicker}>FIELD APP</Text>
-          <Text style={styles.title}>Settings</Text>
-        </View>
+    <Screen>
+      <Txt size={size.title} weight="600" role="header">
+        {t('settings.title')}
+      </Txt>
 
-        <View style={styles.card}>
-          <Text style={styles.cardLabel}>SIGNED IN</Text>
-          <Text style={styles.name}>{user?.full_name ?? 'Guard'}</Text>
-          <Text style={styles.muted}>{user?.email ?? 'No email loaded'}</Text>
-          <Text style={styles.muted}>Duty: {dutyStatus.replace(/_/g, ' ')}</Text>
-        </View>
+      <Card>
+        <Label>{t('settings.language')}</Label>
+        <LanguageSwitch />
+      </Card>
 
-        <View style={styles.card}>
-          <View style={styles.row}>
-            <View style={styles.rowText}>
-              <Text style={styles.settingTitle}>Biometric sign-in</Text>
-              <Text style={styles.muted}>Enable after next successful login.</Text>
-            </View>
+      <Card>
+        <Label>{t('settings.biometric')}</Label>
+        {hasBio ? (
+          <View
+            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}
+          >
+            <Txt style={{ flex: 1 }}>{t('settings.biometric')}</Txt>
             <Switch
-              value={biometricOptIn}
-              onValueChange={handleBiometricToggle}
-              thumbColor={biometricOptIn ? '#DC2626' : '#6B7280'}
-              trackColor={{ false: '#374151', true: '#7F1D1D' }}
+              value={bio}
+              onValueChange={async (on) => {
+                setBio(on);
+                await chooseBiometric(on);
+              }}
+              accessibilityLabel={t('settings.biometric')}
             />
           </View>
-        </View>
+        ) : (
+          <Txt tone="muted">{t('settings.biometricNone')}</Txt>
+        )}
+      </Card>
 
-        <View style={styles.card}>
-          <Text style={styles.cardLabel}>OFFLINE QUEUE</Text>
-          <Text style={styles.queueCount}>{queuedCount}</Text>
-          <Text style={styles.muted}>Pending guard updates stored on this device.</Text>
-        </View>
+      <Card>
+        <Label>{t('settings.server')}</Label>
+        <TextInput
+          value={server}
+          onChangeText={setServer}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+          accessibilityLabel={t('settings.server')}
+          style={{
+            minHeight: size.touch,
+            borderWidth: 1,
+            borderRadius: size.radius,
+            paddingHorizontal: 12,
+            fontSize: size.body,
+            color: p.ink,
+            borderColor: p.lineStrong,
+            backgroundColor: p.raised,
+          }}
+        />
+        <Button label={t('settings.serverSave')} onPress={() => setServerUrl(server.trim())} />
+      </Card>
 
-        <Pressable
-          style={({ pressed }) => [styles.logoutButton, pressed && styles.logoutButtonPressed]}
-          onPress={() =>
-            Alert.alert('Sign out?', 'This clears the local session.', [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Sign out', style: 'destructive', onPress: handleLogout },
-            ])
-          }
-          accessibilityRole="button"
-          accessibilityLabel="Sign out"
-        >
-          <Text style={styles.logoutText}>SIGN OUT</Text>
-        </Pressable>
-      </View>
-    </SafeAreaView>
+      <Card>
+        <Label>{t('settings.signedInAs')}</Label>
+        <Txt weight="600">{user?.full_name}</Txt>
+        <Txt tone="muted">{user?.email}</Txt>
+        <Button label={t('settings.signOut')} busy={busy} onPress={leave} />
+      </Card>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: '#0A0A0F',
-  },
-  container: {
-    flex: 1,
-    padding: 16,
-    gap: 16,
-  },
-  kicker: {
-    color: '#DC2626',
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 1.4,
-    marginTop: 8,
-    marginBottom: 8,
-  },
-  title: {
-    color: '#F9FAFB',
-    fontSize: 30,
-    fontWeight: '900',
-    letterSpacing: 0,
-  },
-  card: {
-    backgroundColor: '#111827',
-    borderWidth: 1,
-    borderColor: '#1F2937',
-    borderRadius: 10,
-    padding: 16,
-  },
-  cardLabel: {
-    color: '#6B7280',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1,
-    marginBottom: 8,
-  },
-  name: {
-    color: '#F9FAFB',
-    fontSize: 20,
-    fontWeight: '800',
-    marginBottom: 4,
-  },
-  muted: {
-    color: '#9CA3AF',
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  rowText: {
-    flex: 1,
-  },
-  settingTitle: {
-    color: '#F9FAFB',
-    fontSize: 16,
-    fontWeight: '700',
-    marginBottom: 4,
-  },
-  queueCount: {
-    color: '#F9FAFB',
-    fontSize: 34,
-    fontWeight: '900',
-    marginBottom: 2,
-  },
-  logoutButton: {
-    marginTop: 'auto',
-    backgroundColor: '#1F2937',
-    borderRadius: 8,
-    paddingVertical: 16,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#374151',
-  },
-  logoutButtonPressed: {
-    backgroundColor: '#111827',
-  },
-  logoutText: {
-    color: '#FCA5A5',
-    fontSize: 14,
-    fontWeight: '900',
-    letterSpacing: 1,
-  },
-});

@@ -36,6 +36,7 @@ from app.auth.revocation import (
     unindex_refresh_token,
 )
 from app.core.config import settings
+from tests import signin
 
 E2E_URL = os.environ.get("NIGRAAN_E2E_URL", "http://api:8000/api/v1")
 SOCKET_URL = E2E_URL.replace("/api/v1", "")
@@ -162,11 +163,9 @@ async def db():
 
 
 def _login(who: str) -> tuple[str, str, str]:
-    r = httpx.post(
-        f"{E2E_URL}/auth/login",
-        json={"email": f"{who}@nigraan.example", "password": PASSWORD},
-        timeout=10.0,
-    )
+    # A real sign-in every time: these tests revoke what it returns.
+    with httpx.Client(base_url=E2E_URL, timeout=30) as client:
+        r = signin.post_login(client, who)
     r.raise_for_status()
     body = r.json()
     me = httpx.get(

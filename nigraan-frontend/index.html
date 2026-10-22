@@ -3,12 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0B0D10" />
-    <title>Nigraan — AI Surveillance for Bounded Premises</title>
+    <!-- Dark before any CSS loads, so the console never flashes white. -->
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#0E0F0E" />
+    <!-- Recolouring extensions repaint every background black and every text
+         white. On a console where colour carries severity, that is a safety
+         problem, so the page opts out. -->
+    <meta name="darkreader-lock" />
+    <title>Nigraan</title>
     <meta name="description" content="On-premises AI surveillance that detects crimes in real time, routes alerts in seconds, and keeps working with the internet unplugged." />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
   </head>
   <body>
     <div id="root"></div>

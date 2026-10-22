@@ -152,7 +152,7 @@ _ALL: tuple[QueryTemplate, ...] = (
     ),
     QueryTemplate(
         template_id="dismissal_rate",
-        description="How many incidents were dismissed against how many were raised — SC-9's companion",
+        description="How many incidents were dismissed against how many were raised, SC-9's companion",
         sql="""
             SELECT count(*) AS raised,
                    count(*) FILTER (WHERE status = 'DISMISSED') AS dismissed,
@@ -199,7 +199,7 @@ _ALL: tuple[QueryTemplate, ...] = (
     ),
     QueryTemplate(
         template_id="guard_outcomes",
-        description="What guards found when they attended — the only ground truth from the field",
+        description="What guards found when they attended: the only ground truth from the field",
         sql="""
             SELECT guard_outcome, count(*) AS incidents
             FROM incidents

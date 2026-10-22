@@ -16,6 +16,8 @@ from datetime import timedelta
 import httpx
 import pytest
 
+from tests import signin
+
 E2E_URL = os.environ.get("NIGRAAN_E2E_URL", "http://api:8000/api/v1")
 PASSWORD = "nigraan-dev-1234"  # noqa: S105 — the seeded development password
 
@@ -31,13 +33,8 @@ live = pytest.mark.skipif(not _reachable(), reason=f"no stack at {E2E_URL}")
 
 
 def token(who: str) -> str:
-    r = httpx.post(
-        f"{E2E_URL}/auth/login",
-        json={"email": f"{who}@nigraan.example", "password": PASSWORD},
-        timeout=15,
-    )
-    r.raise_for_status()
-    return r.json()["access_token"]
+    # Administrators and security command need a code too (FR-M01-12).
+    return signin.token(who)
 
 
 def headers(who: str) -> dict:

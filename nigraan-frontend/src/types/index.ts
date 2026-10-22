@@ -117,6 +117,13 @@ export type PaginatedIncidents = S["PaginatedIncidents"];
 export type TransitionRequest = S["TransitionRequest"];
 
 export type Camera = S["CameraOut"];
+/** FR-M13-05: the AI configuration, and whether the running pipeline has applied it. */
+export type AIConfig = S["AIConfigOut"];
+export type AIConfigUpdate = S["AIConfigUpdate"];
+/** The administrator's camera forms (B3); the addresses are write-only (FR-M02-05). */
+export type CameraCreate = S["CameraCreate"];
+export type CameraUpdate = S["CameraUpdate"];
+export type ConnectionResult = S["ConnectionResult"];
 
 export type User = S["UserOut"];
 
@@ -133,9 +140,36 @@ export type RefreshRequest = S["RefreshRequest"];
  */
 export type TokenPair = S["TokenPair"];
 
-/** `POST /auth/refresh` returns a fresh access token; the refresh token
- * rotates separately. */
-export type AccessTokenResponse = S["AccessTokenResponse"];
+/**
+ * The web session (`/auth/session`, NFR-SEC-4). The tokens are `HttpOnly`
+ * cookies the page never sees; this is what it gets instead: the user, the
+ * CSRF token to echo on every state-changing request, and when to refresh.
+ */
+export type Session = S["SessionOut"];
+/** The password was right; the second factor is still to give (FR-M01-12). */
+export type SecondFactorStep = S["SecondFactorStep"];
+export type EnrolmentStart = S["EnrolmentStart"];
+export type EnrolmentDone = S["EnrolmentDone"];
+/** The session's limits after the page reported interaction (FR-M01-17). */
+export type SessionActivity = S["SessionActivity"];
+
+/** `GET /system/status` (B12): what every dashboard's header needs on load. */
+export type SystemStatus = S["SystemStatus"];
+export type Uplink = S["UplinkOut"];
+/** B5: the administrator's service health (FR-M13-07). */
+export type Health = S["HealthOut"];
+/** FR-M13-08/08a: the backups on the secondary disk. */
+export type BackupStatus = S["BackupStatusOut"];
+/** B4: the audit log browser (FR-M13-06). */
+export type AuditPage = S["AuditPage"];
+export type AuditEntry = S["AuditEntry"];
+
+/** The administrator's accounts screen (B2, FR-M13-02). Deactivated, never deleted. */
+export type Account = S["AccountOut"];
+export type AccountCreate = S["AccountCreate"];
+export type AccountUpdate = S["AccountUpdate"];
+/** A person replacing their password (FR-M01-19). */
+export type PasswordChange = S["PasswordChange"];
 
 // ─── Zones (M03/M13) ──────────────────────────────────────────────────────
 

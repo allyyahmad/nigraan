@@ -26,9 +26,14 @@ env:
   CI: "true"
 
 jobs:
+  # Job names are what branch protection on main requires by name: renaming a
+  # job leaves the old required check waiting forever. Change both together.
+  # Each job has a time limit, so a hung step stops instead of running for
+  # GitHub's default of six hours.
   frontend:
     name: Frontend — typecheck · lint · test · build
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -61,9 +66,32 @@ jobs:
         run: pnpm build
         working-directory: nigraan-frontend
 
+      # NFR-PER-6: what loads before the first screen stays within its budget.
+      - name: Load budget
+        run: pnpm budget
+        working-directory: nigraan-frontend
+
+      # Every screen is audited with axe-core against WCAG 2.2 AA at 1280x720
+      # (FRONTEND_PLAN.md §5). The browser download is cached on the Playwright
+      # version; the system libraries it needs are installed every run.
+      - name: Cache Playwright's browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('nigraan-frontend/pnpm-lock.yaml') }}
+
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: nigraan-frontend
+
+      - name: Browser tests (axe-core, WCAG 2.2 AA)
+        run: pnpm e2e
+        working-directory: nigraan-frontend
+
   mobile:
     name: Mobile — typecheck
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -83,6 +111,7 @@ jobs:
   backend:
     name: Backend — ruff · pytest
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -105,7 +134,8 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev,pipeline]"
+          pip install -r requirements.lock
+          pip install --no-deps -e .
         working-directory: nigraan-backend
 
       - name: Lint
@@ -137,6 +167,7 @@ jobs:
   ai:
     name: AI — pytest
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

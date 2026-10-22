@@ -1,8 +1,8 @@
 # Nigraan — Standing Demo Script
 
-> **Version:** 1.3
-> **Date:** 2026-09-09
-> **Status:** CURRENT — sections 0 to 4 are runnable today. Everything below them is scheduled, not available.
+> **Version:** 1.10
+> **Date:** 2026-10-18
+> **Status:** CURRENT — sections 0 to 10 and 1.5 are runnable today. Everything below them is scheduled, not available.
 > **Source-of-truth chain:** `IDEA.md` → `SCOPE_v2.md` → `SRS_v2.md` → `MODULES_v2.md` → `WORKFLOW_v2.md`
 > **Governed by:** `IMPLEMENTATION_PLAN.md` §2.1 (demo-always) and §6 (this document's structure)
 
@@ -32,6 +32,7 @@ the feature being shown. This is a phase exit criterion, not a courtesy
 |---|---|---|---|---|
 | 0 | One-command startup | **Phase 1 ✅** | 1 min | It runs anywhere, from scratch |
 | 1 | Login, roles and the audited lifecycle | **Phase 1 ✅** | 3 min | Five roles; a state machine that refuses illegal moves and records who tried |
+| 1.5 | **Set up the estate from empty** | **Frontend F2 ✅** | 5 min | An administrator creates the accounts, adds the cameras and draws the zones on screen, and every later section runs on what they create |
 | 2 | Live alert arriving | **Phase 2 ✅** | 2 min | The real-time spine works, and priority decides the path |
 | 3 | Consumer restart mid-flight | **Phase 2 ✅** | 1 min | Durability, shown not claimed |
 | 3.5 | Five roles, five surfaces | Phase 2.5 | 2 min | The operator client against the real contract |
@@ -45,6 +46,15 @@ the feature being shown. This is a phase exit criterion, not a courtesy
 
 Sections 3.5 onward are **deliberately absent below**. Each gets written when
 it runs, one section per phase, by the person who built it.
+
+**Which frontend phase puts each section on screen.** The frontend restructure
+was re-planned on 2026-10-21 to follow the people who use the system, in the
+order they meet it (`FRONTEND_PLAN.md` §6), so its phases line up with this
+script: §1.5 is F2 (set up and run the estate), §6 is F3 (respond to an
+incident), §7 is F4 (when things go wrong), §8 and §10 are F5 (investigate and
+report), and §5 and §9 are F6 (review and improve). The phase in the table above
+unlocks the capability; the frontend phase shows it in the browser, and each
+frontend phase exits only once its section here is written from a run of it.
 
 ---
 
@@ -180,9 +190,10 @@ attempted it, with the rejected edge, the reason and the status code in
 `details` — alongside the `INCIDENT_TRANSITION` rows for the moves that
 succeeded.
 
-> **Why psql and not an endpoint.** There is no API over `audit_logs` yet; the
-> audit browser is plan task **6.6**. Show it from the database and say so —
-> that is the honest version, and it makes the same point.
+> **Or on screen, since F2.** *Admin → Audit log*, action
+> `INCIDENT_TRANSITION_DENIED`, shows the same rows with the person's name, and
+> *Download CSV* takes them away; the download is itself recorded. The psql
+> query above still makes the point to an audience that wants to see the table.
 
 **What to say — the strongest thirty seconds in the section.** *"An audit log
 that records only what succeeded tells you nothing about an insider. The attempts
@@ -233,6 +244,105 @@ SQLAlchemy writes enum member names while the Postgres type holds the values.
 Every password hash raised. None of those were findable by reading. So the tests
 run in the container against the real services, and the suite is part of the
 definition of done rather than a separate activity."*
+
+---
+
+# Section 1.5 — Set up the estate from empty
+
+**Time:** 5 minutes · **Available since:** frontend F2 (2026-10-22)
+
+**The claim:** a society installs Nigraan with nothing configured, and its
+administrator sets the whole estate up in the browser: a second factor at the
+first sign-in, the staff's accounts, the cameras, the zones. Each change
+reaches the running pipeline in seconds, with no restart and no terminal.
+
+Written from F2's exit journey (`nigraan-frontend/e2e/f2-exit.spec.ts`),
+which runs exactly this against an empty estate.
+
+**Before the demo:**
+
+```bash
+make empty-estate        # wipes everything but the administrator (B16)
+```
+
+It is destructive: every account, camera, zone and incident goes. `make
+reseed` brings the full demo data back, and sections 2 to 4 still run on that
+full seed, so run it after this section until they are rewritten on what this
+section makes. Have a phone with Google Authenticator (or any TOTP app) ready,
+and open `http://localhost:5173`.
+
+### 1.5a — The first sign-in sets up the second factor
+
+Sign in as `admin@nigraan.example`, password `nigraan-dev-1234`.
+
+**Expected:** not the console but *Set up your authenticator*: a QR code drawn
+in the page (no outside service sees the secret), the key written out to type,
+and a box for the first code. Scan, type the code: ten recovery codes, shown
+this once, with *Copy* and *Download*, and *Continue* only after *I have saved
+these codes*.
+
+**What to say:** *"The two roles that can change how the estate is watched,
+and unmask faces, sign in with a code from a phone as well as a password. It
+works with the internet down, because nothing leaves this server."*
+
+### 1.5b — Accounts says what is missing
+
+**Expected:** *Admin* opens on *Accounts*, which says there is no active
+operator, security command, field guard or society manager account yet.
+*Cameras* reads *No cameras yet*; *Zones* says a camera comes first. A tab
+with something to fix carries a count (an account locked, a camera offline),
+and the header's *Admin* tab their total.
+
+### 1.5c — The staff's accounts
+
+*New account*: Ayesha Khan, `operator@nigraan.example`,
+Operator; then Bilal Ahmed, `command@nigraan.example`, Security command.
+
+**Expected:** each gets the next staff number (`NG-0002`, `NG-0003`) and a
+generated temporary password shown once to hand over; the list shows
+*Password change pending* until each chooses their own at their first sign-in.
+
+**What to say:** *"The administrator never knows anyone's real password: the
+first one is temporary and must be replaced before anything else opens."*
+
+### 1.5d — A camera, watched within a minute
+
+*Cameras → Add camera*: Main gate entry, area Main gate, stream address
+`rtsp://rtsp:8554/cam-01` (the simulator, as the server sees it), latitude
+33.6844, longitude 73.0479. *Test connection*.
+
+**Expected:** the camera's frame and its size (640 × 360) before saving. Add
+it: within a minute its own frame replaces *No picture* in the list and it
+reads *Healthy*. Editing it later never shows the address again; it carries
+the camera's password.
+
+**What to say:** *"Nobody restarted anything. The pipeline was told on its
+configuration channel and started watching."*
+
+### 1.5e — A zone the pipeline loads
+
+*Zones*: the camera's current frame. *New zone*, four clicks over the gate
+approach, name it, priority High, keep the default hours (every day, 22:00 to
+06:00; the page says they run past midnight). *Save zone*.
+
+```bash
+docker compose logs pipeline --since 1m | grep "zones reloaded"
+```
+
+**Expected:** the zone drawn under the frame with its hours and priority, and
+the pipeline's own line saying it reloaded its zones, seconds after the save.
+
+### 1.5f — The estate's state, for everyone
+
+*Status* in the top bar: *1 of 1 cameras are being watched*, detection running,
+the internet link, the disk. Any role with a console sees this page. *Admin →
+System* shows each service working; *Admin → Audit log* already holds every
+step just taken, the sign-in and the authenticator among them.
+
+> **If it fails:** a camera that never turns healthy means the simulator is not
+> running (`docker compose ps rtsp`); a zone the pipeline does not load means
+> the pipeline is not running (`docker compose ps pipeline`, and *Admin →
+> System* says the same).
 
 ---
 
@@ -479,8 +589,235 @@ is loaded and it is right to reject a moving rectangle."*
 
 ---
 
+## Section 6 — an incident answered end to end (F3)
+
+**Time:** 5 minutes · **Available since:** F3 (task 6.0d)
+
+**The claim:** a detection reaches the operator in under a second, is decided
+and dispatched without touching the mouse, and is on the assigned guard's
+phone within FR-M06-12's ten seconds; the guard goes, says what they found,
+and every screen shows it close.
+
+Written from F3's exit journey (`nigraan-frontend/e2e/f3-exit.spec.ts`),
+which runs exactly this; its dispatch reached the phone in 0.35 to 0.66 s.
+
+**Before the demo:** the full seed (`make reseed` if §1.5 emptied it), the
+guard account unlocked (`make unlock EMAIL=guard@nigraan.example`), and the
+guard app open on a phone, or in a browser at a phone's size:
+
+```bash
+cd nigraan-mobile
+EXPO_PUBLIC_API_URL=http://localhost:8000/api/v1 npx expo start --web --port 8081
+```
+
+### 6a — The guard goes on duty
+
+On the phone: *English* | *اردو* at the top. Show Urdu (the screen reads
+right to left), back to English, sign in as `guard@nigraan.example`. *Go on
+duty*.
+
+**Expected:** *Connected*, *On duty*, and on the command console (`command@`,
+a second window) Imran Shah's badge at his position within 30 seconds.
+
+### 6b — The alert, and the decision by keyboard
+
+As `operator@` at `/operator`, hands off the mouse. Publish a HIGH on *Street
+4 junction* with §2's command (`CrimeClass.ROBBERY`, confidence 0.93).
+
+**Expected:** the row in *Needs a decision* within a second, the HIGH banner
+and its chime. **J** to the row, **V**, **Enter**: *Verified*. Under *Dispatch
+a guard* Imran Shah is already chosen as the nearest; **Tab** to *Dispatch*,
+**Enter**.
+
+**What to say:** *"Verify and dismiss cost the same two keys, on purpose, so
+the easy path is not the one that sends a guard. The nearest guard on duty is
+chosen for me from where his phone last said he was."*
+
+### 6c — The phone
+
+**Expected:** within a few seconds the phone buzzes and shows *New
+assignment: Robbery, Street 4 junction*. *Open*, *Accept*, *I am on scene*,
+*Resolve*, *A real incident*, *Resolve*. At each step the operator's *In
+progress* list and the command map's pin follow.
+
+**What to say:** *"The assignment came over the estate's own network, not the
+internet, and the phone told the server it arrived, so a dispatch nobody
+received never looks like one that was ignored. What the guard found is the
+only ground truth this system ever gets, and it goes into the measurements."*
+
+> **If it fails:** no *Connected* on the phone means it cannot reach the API
+> (the address in *Settings*, or the API's `ALLOWED_ORIGINS` for the browser
+> build); Imran Shah missing from *Dispatch a guard* means he is not on duty.
+
+---
+
+## Section 7 — when things go wrong (F4)
+
+**Time:** 5 minutes · **Available since:** F4 (task 6.0e)
+
+**The claim:** the system fails safely. The internet can go and the estate
+keeps answering; a guard's phone can lose the network and nothing they did is
+lost; a mistake can be taken back; and nothing waits on a human noticing.
+
+Written from F4's journeys (`nigraan-frontend/e2e/f4-exit.spec.ts` and
+`when-things-go-wrong.spec.ts`). Set up as for §6: the full seed, the guard
+account unlocked, the guard app open and on duty.
+
+### 7a — The internet goes
+
+```bash
+docker compose stop worker
+docker compose run -d --name nigraan-cut-worker -e 'UPLINK_PROBE_TARGETS=["10.255.255.1:443"]' worker
+```
+
+The uplink probe now sees no internet, exactly as when the line is cut.
+
+**Expected:** within about 30 seconds *Internet link down. Running on the
+local network.* on the console and *The estate's internet is down* on the
+phone. Publish a HIGH (§2), verify it and dispatch it to Imran Shah: the phone
+shows the assignment in a few seconds (2.5 s measured).
+
+**What to say:** *"The internet was never in the path. The cameras, the server
+and the guards' phones are on the estate's own network; only messages that
+leave the estate, push and SMS, wait for the link."*
+
+```bash
+docker rm -f nigraan-cut-worker && docker compose start worker
+```
+
+### 7b — The phone loses the network
+
+On the phone, open the assignment, then turn its Wi-Fi off and *Accept*.
+
+**Expected:** the screen moves on and says *Accept: Waiting for the
+connection*. Wi-Fi back: *Accept: Sent* within seconds (3.9 to 11.4 s measured), and
+the console shows the guard on the way, once.
+
+### 7c — A mistake, and nobody answering
+
+As the operator, dismiss an incident: *Undo* (or **U**) within ten seconds
+puts it back, and nothing was written. Dismiss one for real, then reopen it
+from *Dismissed in the last day* with a reason. Leave a new alert alone for a
+minute: the siren and *Unattended for over a minute*.
+
+**What to say:** *"A dismissal trains the model, so an undone one is never
+recorded. And the system does not rely on someone noticing: a minute of
+silence makes noise, and ninety seconds without a dispatch sends the nearest
+guard and tells them."*
+
+### 7d — A colleague in trouble, a camera gone, a miss
+
+A guard presses panic (`guard-app.spec.ts` stages it with two temporary
+guards): every other guard on duty sees *A guard needs help* with who and
+where. *Status → Coverage* shows when cameras were not watching. *Report a
+missed event* records what the AI did not see.
+
+> **If it fails:** no banner after the cut means the worker did not start
+> with the override (`docker logs nigraan-cut-worker`); an action that never
+> leaves *Waiting* means the phone cannot reach the API's address.
+
+---
+
+## Section 8 — an incident investigated (F5)
+
+**Time:** 4 minutes · **Available since:** F5 (task 6.0f)
+
+**The claim:** after the response, the record is complete and findable: any
+incident by a word or the start of its id, its evidence and timeline, faces
+only for a stated reason, and a report on paper.
+
+Written from `nigraan-frontend/e2e/investigate.spec.ts`, which runs it on the
+robbery §6 resolved. As `command@nigraan.example`.
+
+### 8a — Found, wherever it is
+
+In the search box above the map, type the first eight characters of an
+incident's id, or "robbery", or a camera's name.
+
+**Expected:** the server's count of matches and the matches themselves,
+however old: the journey finds one 150 pages down.
+
+### 8b — The record
+
+Open the robbery from §6. *Response log*: detected to verified, verified to
+dispatched, dispatched to acknowledged, on scene to resolved, each with its
+time (52 s end to end on the journey's run), and "A real incident". *Suspect
+trail*: it says no one was recorded, because re-identification needs a model
+not installed yet.
+
+### 8c — Faces, for a reason
+
+*See faces*: the button waits for a reason. Type one; the unblurred original
+appears for a few minutes. *Admin → Audit log* holds the request, with the
+reason, against the name.
+
+**What to say:** *"Evidence is blurred by default. Seeing a face is an action
+someone answers for, so it needs a reason and leaves a record."*
+
+### 8d — On paper
+
+*Print report*: the browser's preview shows the report alone on A4: the
+summary, the blurred stills, the response with its phases, the system's
+details. The unblurred original is never printed.
+
+---
+
+## Section 10 — the assistant (F5)
+
+**Time:** 3 minutes · **Available since:** F5
+
+*Assistant* in the top bar. Ask "show open incidents": a table, each incident
+linked to its record. Ask "what is the weather": it lists what it can answer
+rather than guessing. *The shift briefing* gives the night in numbers. Set an
+account's language to Urdu and ask as it: the answer reads right to left.
+
+**What to say:** *"It answers from the estate's own records through fixed,
+read-only questions, on this server; it never makes up an answer, and it says
+which engine wrote what."*
+
+---
+
+## Section 5 — the manager's review (F6)
+
+**Time:** 3 minutes · **Available since:** F6 (task 6.0g)
+
+**The claim:** the estate's weeks, read in a minute: where and when things
+happen, where to walk and when, and a page to take to the committee.
+
+Written from `nigraan-frontend/e2e/review.spec.ts`. As
+`manager@nigraan.example` (or `command@`).
+
+*Analytics*: *Start of shift* gives the night's briefing. *Where*: a circle
+per camera, larger for more verified incidents; *Class → Robbery* redraws it.
+*When*: the busiest hour and day named under the bars. *Patrol planning*: the
+busiest three-hour windows and places, with counts and how recently.
+*Print summary*: one A4 page.
+
+**What to say:** *"Everything here counts incidents a person verified, not
+raw alerts, so a camera that sees a lot of shadows does not draw the patrols.
+And there is no risk score: counts and recency are what we can stand behind."*
+
+---
+
+## Section 9 — how the AI is doing (F6)
+
+**Time:** 2 minutes · **Available since:** F6
+
+*Analytics → The AI*. *Accuracy* says plainly that no evaluation run exists
+yet, and the rule every figure will be held to (SRS §9.1). Below it, what the
+running system records: the gatekeeper funnel live, shadow mode's false
+alarms per camera per shift against the target of two, alerts per zone, the
+dismissal rate by day with days above 30 % marked, and the missed events
+operators reported.
+
+**What to say:** *"No accuracy number is shown until a trained model has
+been evaluated against that rule. What is shown is measured on this estate,
+now."*
+
+---
+
 ## Sections 5 onward
 
-Not written, because they do not run yet. Each is added by whoever completes the
+Sections 5 to 10 are above. Any others are not written, because they do not run yet. Each is added by whoever completes the
 phase that unlocks it, using the same discipline: run it, watch it work, then
 write it down.

@@ -11,6 +11,12 @@ package-lock.json
 # Generated shadcn primitives — regenerated, not maintained
 nigraan-frontend/src/components/ui/
 
+# Generated API contract — `make openapi` writes both, and two tests compare them
+# byte for byte against the generator. Formatting them on commit is what made
+# the old `types:check` script unable to pass.
+nigraan-frontend/src/types/openapi.json
+nigraan-frontend/src/types/api.ts
+
 # Research notebooks: prettier mangles the JSON envelope
 *.ipynb
 

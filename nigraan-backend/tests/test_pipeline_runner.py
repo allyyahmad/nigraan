@@ -60,6 +60,9 @@ def camera_row(*, name="cam", frame_skip=1, camera_id=None):
         # The legacy plaintext form, so these tests need no encryption key.
         # `decrypt_url` accepts it and warns, which is the migration path.
         rtsp_url_encrypted="enc::rtsp://fake/cam",
+        # No sub-stream (FR-M02-03), as a camera added without one has.
+        rtsp_substream_url_encrypted=None,
+        prefer_substream=False,
         frame_skip=frame_skip,
         is_active=True,
     )

@@ -119,7 +119,7 @@ gaps.
 | **NFR-SEC-1** | bcrypt, cost ≥ 12 | **Done** | `BCRYPT_ROUNDS = 12`, `bcrypt.gensalt(rounds=...)` in `app/auth/service.py`. Uses `bcrypt` directly rather than passlib, which is unmaintained and breaks against bcrypt 4.1+ |
 | **NFR-SEC-2** | Pre-signed URLs, 1-hour expiry; no public object URLs | **Done** | `ObjectStore.presign()`, `EVIDENCE_URL_TTL = 3600`. The bucket is not public |
 | **NFR-SEC-3** | Templated queries through a `GRANT SELECT`-only role; no model-composed SQL | **Half** | **The SQL half is done and proven structurally** (§2.1). **The role is not implemented** — templates execute as the ordinary application user. Tracked as **O-5** |
-| **NFR-SEC-4** | JWTs in HttpOnly `SameSite=Strict` cookies; CSRF double-submit | **Not done** | Tokens are `Authorization: Bearer`, held in `localStorage` (`nigraan-frontend/src/store/authSlice.ts`). **This is the largest unrecorded gap** — see §4.1 |
+| **NFR-SEC-4** | JWTs in HttpOnly `SameSite=Strict` cookies; CSRF double-submit | **Done 2026-10-16 (F1, B1)** | The web console's tokens are `HttpOnly` cookies set by `/auth/session`; every state-changing cookie request is checked against a double-submit token; the mobile app keeps bearer tokens in `expo-secure-store`. See §4.1 |
 | **NFR-SEC-5** | Socket.IO authenticated, rooms role-gated | **Done** | `app/auth/socket_auth.py` rejects the handshake on a missing, invalid, expired or revoked token; `rooms_for()` derives membership from the current role each sweep rather than accumulating it, so a demotion takes effect |
 | **NFR-SEC-6** | Per-IP rate limiting on auth; admin recovery without a working login | **Done** | `AUTH_RATE_LIMIT_PER_MINUTE = 30`, `app/auth/ratelimit.py`, evaluated before lockout per M01-R2. The console path is `app/unlock.py` — `make unlock EMAIL=…` and `make locked`, run through `compose run` so it works when the API is down. **Exercised while writing this**, not assumed |
 | **NFR-SEC-7** | HTTPS / TLS 1.3, internal CA | **Not done** | No TLS anywhere: `docker-compose.yml` exposes plain HTTP. A deployment step, and a real one — see §4.2 |
@@ -142,6 +142,17 @@ gaps.
 ## 4. The gaps that matter, in order
 
 ### 4.1 Tokens in `localStorage` (NFR-SEC-4)
+
+> **Resolved 2026-10-16, F1 part 2 (B1).** The web console now holds no token
+> in script's reach: `/auth/session` sets the access and refresh tokens as
+> `HttpOnly`, `SameSite=Strict` cookies, and every state-changing cookie
+> request must echo a double-submit CSRF token, checked in the one dependency
+> every protected route runs (`app/auth/deps.py`). The old `localStorage` key
+> is deleted on load. Fixing it found two more defects: `/auth/refresh` revoked
+> without issuing a successor, ending sessions about thirty minutes in, and
+> sign-out never revoked anything server-side. Both are fixed, and a replayed
+> refresh token now revokes every session for its user. The record below is
+> kept as written.
 
 **The most significant finding in this document, and it was not recorded
 anywhere before it.** NFR-SEC-4 asks for HttpOnly `SameSite=Strict` cookies

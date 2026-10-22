@@ -224,7 +224,7 @@ def status_in(question: str) -> str | None:
 def camera_in(question: str, cameras: dict[str, uuid.UUID] | None) -> uuid.UUID | None:
     """A camera named in the question, matched against real camera names.
 
-    **Longest name first.** "Main gate — entry" and "Main gate — exit" share a
+    **Longest name first.** "Main gate entry" and "Main gate exit" share a
     prefix, and matching the shorter one first would answer a question about the
     exit with the entry's numbers and never mention it.
     """

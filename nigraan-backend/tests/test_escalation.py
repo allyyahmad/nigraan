@@ -90,6 +90,9 @@ def test_the_beat_schedule_registers_both_sweeps():
         # mirror, scheduled after the retention purge so a backup never carries
         # off originals the purge has just destroyed.
         "nigraan.nightly_backup",
+        # FR-M07-11 and NFR-PART-3, B12 — whether the internet link is up, for
+        # the partition banner.
+        "nigraan.check_uplink",
         # FR-M10-09, task 5.11 — the active-learning export, scheduled before
         # the backup so a training set is never a day behind the estate.
         "nigraan.build_active_learning_export",
@@ -132,10 +135,15 @@ live = pytest.mark.skipif(not STACK_UP, reason=f"no stack at {E2E_URL}")
 class _RecordingEmitter:
     def __init__(self) -> None:
         self.escalated: list[uuid.UUID] = []
+        self.changed: list[uuid.UUID] = []
 
     async def incident_escalated(self, incident):
         self.escalated.append(incident.incident_id)
         return ("role:OPERATOR", "role:SECURITY_COMMAND")
+
+    async def incident_status_changed(self, incident):
+        self.changed.append(incident.incident_id)
+        return ()
 
 
 @pytest.fixture
@@ -433,3 +441,38 @@ async def test_a_routine_escalation_does_not_notify_admin(db, camera_id):
     rooms = await RealtimeEmitter(manager=_Capture()).incident_escalated(incident)
     assert ADMIN_ROOM not in rooms
     assert set(rooms) == {"role:OPERATOR", "role:SECURITY_COMMAND"}
+
+
+@live
+async def test_an_auto_assigned_guard_is_told(db, camera_id):
+    """FR-M06-04a's assignment reaches the guard: a dispatch notification is
+    queued for them and their room hears the status change. For three phases
+    the sweep told only the control room (found in F4)."""
+    import redis.asyncio as aioredis
+
+    from app.models.notification import Notification
+
+    incident = await _make(db, camera_id, IncidentStatus.VERIFIED, age_seconds=300)
+    emitter = _RecordingEmitter()
+    redis = aioredis.from_url(settings.REDIS_URL)
+    try:
+        await sweep_undispatched(db, emitter=emitter, redis=redis)
+    finally:
+        await redis.aclose()
+    await db.refresh(incident)
+    if incident.status is not IncidentStatus.DISPATCHED:
+        pytest.skip("no guard on duty to assign")
+    assert incident.incident_id in emitter.changed
+    rows = (
+        (
+            await db.execute(
+                select(Notification).where(
+                    Notification.incident_id == incident.incident_id,
+                    Notification.recipient == str(incident.guard_id),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert any((r.payload or {}).get("trigger") == "DISPATCHED" for r in rows)

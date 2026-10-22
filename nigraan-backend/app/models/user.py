@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, Enum, Float, Index, Integer, String, text
+from sqlalchemy import Boolean, DateTime, Enum, Float, Index, Integer, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -62,7 +62,13 @@ class User(Base):
         Enum(UserRole, name="userrole", values_callable=enum_values), nullable=False
     )
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
-    badge_number: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # The person's staff number and their ID across the system (FR-M13-02a,
+    # migration 021): assigned by the database when the account is created, in
+    # order, never reused or changed. Role-neutral, `NG-0007`, because a role
+    # can change and an ID must not.
+    badge_number: Mapped[str] = mapped_column(
+        String(64), unique=True, nullable=False, server_default=text("next_staff_number()")
+    )
     fcm_token: Mapped[str | None] = mapped_column(String(512), nullable=True)
     language: Mapped[Language] = mapped_column(
         Enum(Language, name="language", values_callable=enum_values),
@@ -74,6 +80,34 @@ class User(Base):
     failed_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_login: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # ── Account administration (B2, migration 020) ───────────────────────────
+    # Set when an administrator sets or resets the password, so they never know
+    # anyone's real one: until it is changed, the server allows nothing else
+    # (FR-M01-19).
+    must_change_password: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
+    # An administrator's lock, apart from `locked_until`: that one is the
+    # automatic lockout after wrong passwords and expires by itself; this lasts
+    # until an administrator or the console unlock lifts it.
+    locked_by_admin_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # ── Second factor (FR-M01-12, migration 022) ──────────────────────────────
+    # The authenticator secret, encrypted with the same Fernet key as camera
+    # credentials (`app/core/crypto.py`); set once enrolment is confirmed with a
+    # code, and cleared by an administrator's or the console's reset.
+    totp_secret_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    totp_enabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # SHA-256 of each unused recovery code; one is removed when it is used.
+    totp_recovery_hashes: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
+
+    @property
+    def totp_enabled(self) -> bool:
+        return self.totp_enabled_at is not None
+
     # ── Duty and position (D33) ───────────────────────────────────────────────
     # **The gap that blocked six requirements across three modules.** FR-M06-02a
     # and FR-M06-04a both dispatch "to the nearest **on-duty** guard";

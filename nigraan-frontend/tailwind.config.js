@@ -1,6 +1,8 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  darkMode: ["class"],
+  // Nothing writes `dark:`; the tokens carry both themes. Defined so a `dark:`
+  // written later follows the app's own theme attribute, not the OS setting.
+  darkMode: ["selector", ':root:not([data-theme="light"])'],
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     container: {
@@ -8,110 +10,138 @@ export default {
       padding: "2rem",
       screens: { "2xl": "1400px" },
     },
+    // **The whole palette, not an extension of Tailwind's** (FRONTEND_PLAN.md
+    // §4). `bg-blue-500`, `text-gray-400`, `bg-black` and their kind do not
+    // exist: colour comes from the semantic tokens in
+    // `src/design-system/tokens.css`, measured in both themes by
+    // `tokens.contrast.test.ts`, so a hue on screen always means something.
+    colors: {
+      transparent: "transparent",
+      current: "currentColor",
+      inherit: "inherit",
+
+      canvas: "rgb(var(--n-canvas) / <alpha-value>)",
+      panel: "rgb(var(--n-panel) / <alpha-value>)",
+      raised: "rgb(var(--n-raised) / <alpha-value>)",
+      line: {
+        DEFAULT: "rgb(var(--n-line) / <alpha-value>)",
+        strong: "rgb(var(--n-line-strong) / <alpha-value>)",
+      },
+      ink: {
+        DEFAULT: "rgb(var(--n-ink) / <alpha-value>)",
+        muted: "rgb(var(--n-ink-muted) / <alpha-value>)",
+      },
+      focus: "rgb(var(--n-focus) / <alpha-value>)",
+      sev: {
+        critical: "rgb(var(--n-sev-critical) / <alpha-value>)",
+        "on-critical": "rgb(var(--n-on-critical) / <alpha-value>)",
+        high: "rgb(var(--n-sev-high) / <alpha-value>)",
+        medium: "rgb(var(--n-sev-medium) / <alpha-value>)",
+        low: "rgb(var(--n-sev-low) / <alpha-value>)",
+      },
+      cam: {
+        healthy: "rgb(var(--n-cam-healthy) / <alpha-value>)",
+        degraded: "rgb(var(--n-cam-degraded) / <alpha-value>)",
+        offline: "rgb(var(--n-cam-offline) / <alpha-value>)",
+      },
+      video: "rgb(var(--n-video) / <alpha-value>)",
+      "on-video": "rgb(var(--n-on-video) / <alpha-value>)",
+
+      // ── Legacy names, aliased to the tokens ─────────────────────────────
+      // The screens built before F0 say `bg-background`, `text-muted-foreground`,
+      // `bg-primary`. Each now resolves to a semantic token, so those screens
+      // draw from the same measured palette as everything new, in both themes,
+      // without being rewritten first. A rebuilt screen uses the token names
+      // directly, and these go when the last screen using them does.
+      background: "rgb(var(--n-canvas) / <alpha-value>)",
+      foreground: "rgb(var(--n-ink) / <alpha-value>)",
+      surface: {
+        DEFAULT: "rgb(var(--n-canvas) / <alpha-value>)",
+        muted: "rgb(var(--n-panel) / <alpha-value>)",
+      },
+      card: {
+        DEFAULT: "rgb(var(--n-panel) / <alpha-value>)",
+        foreground: "rgb(var(--n-ink) / <alpha-value>)",
+      },
+      popover: {
+        DEFAULT: "rgb(var(--n-raised) / <alpha-value>)",
+        foreground: "rgb(var(--n-ink) / <alpha-value>)",
+      },
+      // The old blue brand colour. The design system has none: its primary
+      // action is ink on canvas, reversed.
+      primary: {
+        DEFAULT: "rgb(var(--n-ink) / <alpha-value>)",
+        foreground: "rgb(var(--n-canvas) / <alpha-value>)",
+        glow: "rgb(var(--n-ink-muted) / <alpha-value>)",
+      },
+      secondary: {
+        DEFAULT: "rgb(var(--n-raised) / <alpha-value>)",
+        foreground: "rgb(var(--n-ink) / <alpha-value>)",
+      },
+      muted: {
+        DEFAULT: "rgb(var(--n-raised) / <alpha-value>)",
+        foreground: "rgb(var(--n-ink-muted) / <alpha-value>)",
+      },
+      accent: {
+        DEFAULT: "rgb(var(--n-raised) / <alpha-value>)",
+        foreground: "rgb(var(--n-ink) / <alpha-value>)",
+      },
+      destructive: {
+        DEFAULT: "rgb(var(--n-sev-critical) / <alpha-value>)",
+        foreground: "rgb(var(--n-on-critical) / <alpha-value>)",
+      },
+      warning: {
+        DEFAULT: "rgb(var(--n-sev-high) / <alpha-value>)",
+        foreground: "rgb(var(--n-canvas) / <alpha-value>)",
+      },
+      success: {
+        DEFAULT: "rgb(var(--n-cam-healthy) / <alpha-value>)",
+        foreground: "rgb(var(--n-canvas) / <alpha-value>)",
+      },
+      info: {
+        DEFAULT: "rgb(var(--n-focus) / <alpha-value>)",
+        foreground: "rgb(var(--n-canvas) / <alpha-value>)",
+      },
+      border: "rgb(var(--n-line) / <alpha-value>)",
+      input: "rgb(var(--n-line-strong) / <alpha-value>)",
+      ring: "rgb(var(--n-focus) / <alpha-value>)",
+    },
     extend: {
-      colors: {
-        border: "hsl(var(--border))",
-        input: "hsl(var(--input))",
-        ring: "hsl(var(--ring))",
-        background: "hsl(var(--background))",
-        foreground: "hsl(var(--foreground))",
-        surface: {
-          DEFAULT: "hsl(var(--surface))",
-          muted: "hsl(var(--surface-muted))",
-        },
-        primary: {
-          DEFAULT: "hsl(var(--primary))",
-          foreground: "hsl(var(--primary-foreground))",
-          glow: "hsl(var(--primary-glow))",
-        },
-        secondary: {
-          DEFAULT: "hsl(var(--secondary))",
-          foreground: "hsl(var(--secondary-foreground))",
-        },
-        destructive: {
-          DEFAULT: "hsl(var(--destructive))",
-          foreground: "hsl(var(--destructive-foreground))",
-        },
-        warning: {
-          DEFAULT: "hsl(var(--warning))",
-          foreground: "hsl(var(--warning-foreground))",
-        },
-        success: {
-          DEFAULT: "hsl(var(--success))",
-          foreground: "hsl(var(--success-foreground))",
-        },
-        info: {
-          DEFAULT: "hsl(var(--info))",
-          foreground: "hsl(var(--info-foreground))",
-        },
-        muted: {
-          DEFAULT: "hsl(var(--muted))",
-          foreground: "hsl(var(--muted-foreground))",
-        },
-        accent: {
-          DEFAULT: "hsl(var(--accent))",
-          foreground: "hsl(var(--accent-foreground))",
-        },
-        popover: {
-          DEFAULT: "hsl(var(--popover))",
-          foreground: "hsl(var(--popover-foreground))",
-        },
-        card: {
-          DEFAULT: "hsl(var(--card))",
-          foreground: "hsl(var(--card-foreground))",
-        },
-        sidebar: {
-          DEFAULT: "hsl(var(--sidebar-background))",
-          foreground: "hsl(var(--sidebar-foreground))",
-          primary: "hsl(var(--sidebar-primary))",
-          "primary-foreground": "hsl(var(--sidebar-primary-foreground))",
-          accent: "hsl(var(--sidebar-accent))",
-          "accent-foreground": "hsl(var(--sidebar-accent-foreground))",
-          border: "hsl(var(--sidebar-border))",
-          ring: "hsl(var(--sidebar-ring))",
-        },
-      },
       borderRadius: {
-        lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
-      },
-      backgroundImage: {
-        "gradient-header": "var(--gradient-header)",
-        "gradient-accent": "var(--gradient-accent)",
-      },
-      boxShadow: {
-        elevated: "var(--shadow-elevated)",
-        card: "var(--shadow-card)",
-        popup: "var(--shadow-popup)",
+        tight: "2px",
+        soft: "4px",
+        // The legacy screens' radii, held to the system's 2 to 4px.
+        lg: "4px",
+        md: "4px",
+        sm: "2px",
       },
       fontFamily: {
-        sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
-        mono: ["'JetBrains Mono'", "ui-monospace", "monospace"],
-        serif: ["Fraunces", "ui-serif", "Georgia", "serif"],
+        // Type (src/design-system/fonts.ts).
+        ui: ['"Atkinson Hyperlegible Next Variable"', "ui-sans-serif", "system-ui", "sans-serif"],
+        data: ['"Atkinson Hyperlegible Mono Variable"', "ui-monospace", "monospace"],
+        urdu: ['"Noto Nastaliq Urdu"', "serif"],
+        "urdu-ui": ['"Noto Sans Arabic"', "sans-serif"],
+        // The legacy screens' names, pointed at the approved faces.
+        sans: ['"Atkinson Hyperlegible Next Variable"', "ui-sans-serif", "system-ui", "sans-serif"],
+        mono: ['"Atkinson Hyperlegible Mono Variable"', "ui-monospace", "monospace"],
       },
+      fontSize: {
+        caption: ["12px", { lineHeight: "16px" }],
+        label: ["13px", { lineHeight: "18px" }],
+        body: ["14px", { lineHeight: "20px" }],
+        "body-lg": ["16px", { lineHeight: "24px" }],
+        title: ["20px", { lineHeight: "28px", fontWeight: "600" }],
+        headline: ["24px", { lineHeight: "32px", fontWeight: "600" }],
+        display: ["32px", { lineHeight: "40px", fontWeight: "600" }],
+      },
+      // Legacy, for the operator console's alert pop-up until F2.
       keyframes: {
-        "accordion-down": {
-          from: { height: "0" },
-          to: { height: "var(--radix-accordion-content-height)" },
-        },
-        "accordion-up": {
-          from: { height: "var(--radix-accordion-content-height)" },
-          to: { height: "0" },
-        },
-        "pulse-dot": {
-          "0%, 100%": { boxShadow: "0 0 0 0 hsl(var(--destructive) / 0.55)" },
-          "70%": { boxShadow: "0 0 0 8px hsl(var(--destructive) / 0)" },
-        },
         blink: {
           "0%, 100%": { opacity: "1" },
           "50%": { opacity: "0.35" },
         },
       },
       animation: {
-        "accordion-down": "accordion-down 0.2s ease-out",
-        "accordion-up": "accordion-up 0.2s ease-out",
-        "pulse-dot": "pulse-dot 1.6s ease-out infinite",
         blink: "blink 1.2s ease-in-out infinite",
       },
     },

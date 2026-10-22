@@ -1,359 +1,197 @@
 /**
- * IncidentDetailScreen — full detail view for a single dispatched incident.
+ * One assignment (FR-M11-04 to -06; F3, scene 5): what, where, since when, a
+ * map of the place, and the next step, one large button at a time.
  *
- * Layout (top → bottom):
- *  1. Crime type header — LARGE text, priority badge, weapon indicator
- *  2. Incident map panel (native MapView, web-safe fallback)
- *  3. Suspect description block
- *  4. Location label + detection time
- *  5. Three large status action buttons (guard-facing transitions only)
+ * - **Assigned**: Accept, or Cannot go with a bounded reason, which returns it
+ *   to the control room for someone else (FR-M06-17).
+ * - **On the way**: I am on scene.
+ * - **On scene**: Resolve, saying what was found (FR-M11-06), the only ground
+ *   truth the system ever receives from the field.
  *
- * State machine (guard subset, FR-M06-02):
- *   DISPATCHED  → EN ROUTE / ACKNOWLEDGE  → ACKNOWLEDGED
- *   ACKNOWLEDGED → MARK ON SCENE          → ON_SCENE
- *   ON_SCENE    → RESOLVE                 → RESOLVED
+ * Which steps are offered comes from the server (`allowed_transitions`), so
+ * the app keeps no copy of the state machine to drift. A step that does not
+ * go through says so and stays, to be tried again; F4 adds the offline queue
+ * that keeps it and sends it when the link returns (FR-M11-08, -09).
  */
 
-import React, { useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, Alert, Pressable } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useAppDispatch, useAppSelector } from '../../../lib/store';
-import { useGetIncidentQuery, useTransitionIncidentMutation } from '../../../lib/api';
-import {
-  applyOptimisticTransition,
-  clearOptimisticTransition,
-  selectEffectiveStatus,
-  nextGuardStatus,
-} from '../../../lib/incidentSlice';
-import { selectUser } from '../../../lib/authSlice';
-import { PriorityBadge } from '../../../components/PriorityBadge';
-import { StatusButton } from '../../../components/StatusButton';
+import React, { useMemo, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+
 import { IncidentMap } from '../../../components/IncidentMap';
-import type { IncidentStatus } from '../../../types';
-import { enqueue } from '../../../lib/offlineQueue';
-import { newActionId } from '../../../lib/actionId';
+import { StateLine } from '../../../components/OutboxCard';
+import { Button, Card, Choice, Label, PriorityTag, Screen, Txt } from '../../../components/ui';
+import { useAssignmentsQuery } from '../../../lib/api';
+import { ago, useT, whatOf } from '../../../lib/i18n';
+import { shownStatus, submit, useOutbox } from '../../../lib/outbox';
+import { size, usePalette } from '../../../lib/theme';
+import type { GuardOutcome, IncidentStatus, RejectionReason } from '../../../types';
 
-// Button config keyed on the current status the guard sees
-const ACTION_CONFIG: Record<
-  IncidentStatus,
-  { label: string; variant: 'primary' | 'danger' | 'success' | 'muted' } | null
-> = {
-  DISPATCHED: { label: 'EN ROUTE — ACKNOWLEDGE', variant: 'primary' },
-  ACKNOWLEDGED: { label: 'MARK ON SCENE', variant: 'danger' },
-  ON_SCENE: { label: 'RESOLVE INCIDENT', variant: 'success' },
-  DETECTED: null,
-  PENDING_VERIFICATION: null,
-  VERIFIED: null,
-  RESOLVED: null,
-  DISMISSED: null,
+const REASONS: RejectionReason[] = ['ALREADY_ENGAGED', 'TOO_FAR', 'NEEDS_BACKUP', 'OFF_DUTY', 'OTHER'];
+const OUTCOMES: GuardOutcome[] = ['REAL_INCIDENT', 'NOTHING_FOUND', 'ALREADY_RESOLVED'];
+
+type Sheet = null | 'decline' | 'resolve';
+
+/** What a guard may do next after a step still on its way: the guard's half of the state machine. */
+const NEXT: Partial<Record<IncidentStatus, IncidentStatus[]>> = {
+  ACKNOWLEDGED: ['ON_SCENE'],
+  ON_SCENE: ['RESOLVED'],
 };
 
-const STATUS_DESCRIPTION: Record<IncidentStatus, string> = {
-  DETECTED: 'Detected by AI — pending operator verification.',
-  PENDING_VERIFICATION: 'Operator is reviewing this incident.',
-  VERIFIED: 'Verified — awaiting dispatch decision.',
-  DISPATCHED: 'You have been dispatched. Acknowledge to confirm.',
-  ACKNOWLEDGED: 'Acknowledged. Proceed to scene and mark arrival.',
-  ON_SCENE: 'You are on scene. Resolve when situation is contained.',
-  RESOLVED: 'Incident resolved.',
-  DISMISSED: 'Incident dismissed — false positive.',
-};
-
-export default function IncidentDetailScreen() {
-  const router = useRouter();
-  const dispatch = useAppDispatch();
+export default function Assignment() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const user = useAppSelector(selectUser);
+  const router = useRouter();
+  const { t, tx } = useT();
+  const p = usePalette();
+  const all = useAssignmentsQuery({ activeOnly: false });
+  const outbox = useOutbox();
+  const [sheet, setSheet] = useState<Sheet>(null);
+  const [reason, setReason] = useState<RejectionReason | null>(null);
+  const [outcome, setOutcome] = useState<GuardOutcome | null>(null);
 
-  const { data: incident, isLoading } = useGetIncidentQuery(id ?? '', {
-    skip: !id,
-  });
+  const a = useMemo(() => all.data?.find((x) => x.incident_id === id), [all.data, id]);
 
-  const [transitionIncident, { isLoading: isTransitioning }] = useTransitionIncidentMutation();
+  // Kept and sent by the outbox (FR-M11-08): the screen moves on at once, and
+  // the step's own line says whether the server has it yet.
+  const move = (
+    to: IncidentStatus,
+    extra: { guard_outcome?: GuardOutcome; rejection_reason?: RejectionReason } = {},
+  ) => {
+    if (!a) return;
+    submit({ kind: 'transition', incident_id: a.incident_id, to, ...extra });
+    setSheet(null);
+    if (to === 'VERIFIED' || to === 'RESOLVED') router.replace('/(guard)');
+  };
 
-  // Effective status accounts for optimistic update pending server confirmation
-  const effectiveStatus = useAppSelector((state) =>
-    incident ? selectEffectiveStatus(state, incident.incident_id, incident.status) : 'DETECTED',
-  );
-
-  const actionConfig = ACTION_CONFIG[effectiveStatus];
-  const nextStatus = nextGuardStatus(effectiveStatus);
-
-  const handleTransition = useCallback(async () => {
-    if (!incident || !user || !nextStatus) return;
-    const { incident_id } = incident;
-    // ONE id for this logical action — reused by the offline retry below so a
-    // send that succeeded but whose response was lost cannot apply twice.
-    const clientActionId = newActionId();
-    // Optimistic update
-    dispatch(applyOptimisticTransition({ id: incident_id, status: nextStatus }));
-    try {
-      // No `actor_id`: the server reads the actor from the bearer token. The
-      // mock accepted one, which is why it was here.
-      await transitionIncident({
-        incident_id,
-        new_status: nextStatus,
-        client_action_id: clientActionId,
-      }).unwrap();
-      dispatch(clearOptimisticTransition(incident_id));
-    } catch {
-      // Rollback optimistic update
-      dispatch(applyOptimisticTransition({ id: incident_id, status: effectiveStatus }));
-      dispatch(clearOptimisticTransition(incident_id));
-      // Enqueue for offline retry
-      await enqueue('INCIDENT_TRANSITION', {
-        incident_id,
-        new_status: nextStatus,
-        client_action_id: clientActionId,
-      });
-      Alert.alert('Offline', 'Update saved offline and will sync when connection is restored.');
-    }
-  }, [incident, user, nextStatus, effectiveStatus, transitionIncident, dispatch]);
-
-  if (isLoading || !incident) {
+  if (!a) {
     return (
-      <SafeAreaView style={styles.safe} edges={['top']}>
-        <View style={styles.loadingContainer}>
-          <Text style={styles.loadingText}>{isLoading ? 'Loading incident…' : 'Incident not found.'}</Text>
-        </View>
-      </SafeAreaView>
+      <Screen>
+        <Button label={t('common.back')} variant="quiet" onPress={() => router.back()} />
+        <Txt tone="muted">{all.isLoading ? t('incident.loading') : t('incident.gone')}</Txt>
+      </Screen>
     );
   }
 
-  const detectionDate = new Date(incident.detection_time);
-  const detectionLabel = detectionDate.toLocaleString([], {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const status = shownStatus(outbox, a.incident_id, a.status);
+  // While a step is on its way the server's list is for the old status; offer
+  // only what follows the step taken.
+  const allowed = new Set(status === a.status ? a.allowed_transitions : (NEXT[status] ?? []));
+  const mine = outbox.filter((e) => e.kind === 'transition' && e.incident_id === a.incident_id);
+  const latest = mine[mine.length - 1];
+  const detected = new Date(a.detection_time);
+  const clock = `${String(detected.getHours()).padStart(2, '0')}:${String(detected.getMinutes()).padStart(2, '0')}`;
+  const what = whatOf(tx, a);
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      {/* Back button */}
-      <Pressable
-        style={styles.backBtn}
-        onPress={() => router.back()}
-        accessibilityRole="button"
-        accessibilityLabel="Go back"
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-      >
-        <Text style={styles.backArrow}>←</Text>
-        <Text style={styles.backText}>Back</Text>
-      </Pressable>
+    <Screen>
+      <View style={styles.top}>
+        <Button label={`‹ ${t('common.back')}`} variant="quiet" onPress={() => router.back()} />
+      </View>
 
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* ── 1. Crime type header ── */}
-        <View style={styles.crimeHeader}>
-          <Text style={styles.crimeType}>{incident.crime_class.toUpperCase()}</Text>
-          <View style={styles.badgeRow}>
-            <PriorityBadge priority={incident.priority} />
-            {incident.weapon_signal && (
-              <View style={styles.weaponBadge}>
-                <Text style={styles.weaponText}>⚠️ WEAPON</Text>
-              </View>
-            )}
-          </View>
-          <Text style={styles.confidenceText}>AI confidence: {Math.round(incident.confidence * 100)}%</Text>
+      <View style={{ gap: 8 }}>
+        <Txt size={size.display} weight="700" role="header">
+          {what}
+        </Txt>
+        <View style={styles.row}>
+          <PriorityTag priority={a.priority} />
+          <Txt size={size.label} tone="muted">
+            {tx(`source.${a.source}`, a.source)}
+          </Txt>
         </View>
+        <Txt weight="600">{tx(`status.${status}`, status)}</Txt>
+      </View>
 
-        {/* ── 2. Embedded map ── */}
-        <View style={styles.mapContainer}>
-          <IncidentMap
-            latitude={incident.location_lat}
-            longitude={incident.location_lng}
-            title={incident.crime_class}
-            description={incident.location_label}
+      <Card>
+        <Label>{t('incident.where')}</Label>
+        <Txt size={20} weight="600">
+          {a.camera_name ?? '—'}
+        </Txt>
+        {a.camera_area && a.camera_area !== a.camera_name ? <Txt tone="muted">{a.camera_area}</Txt> : null}
+        <Label>{t('incident.reported')}</Label>
+        <Txt>
+          {clock} · {ago(t, a.detection_time)}
+        </Txt>
+      </Card>
+
+      <View style={[styles.map, { borderColor: p.line }]} accessibilityLabel={t('incident.map')}>
+        <IncidentMap
+          latitude={a.lat ?? undefined}
+          longitude={a.lng ?? undefined}
+          title={what}
+          description={a.camera_name ?? undefined}
+        />
+      </View>
+
+      {latest ? <StateLine entry={latest} /> : null}
+
+      {sheet === null ? (
+        <View style={{ gap: 10 }}>
+          {status === 'DISPATCHED' && allowed.has('ACKNOWLEDGED') ? (
+            <Button label={t('action.accept')} variant="primary" big onPress={() => move('ACKNOWLEDGED')} />
+          ) : null}
+          {status === 'ACKNOWLEDGED' && allowed.has('ON_SCENE') ? (
+            <Button label={t('action.onScene')} variant="primary" big onPress={() => move('ON_SCENE')} />
+          ) : null}
+          {status === 'ON_SCENE' && allowed.has('RESOLVED') ? (
+            <Button label={t('action.resolve')} variant="primary" big onPress={() => setSheet('resolve')} />
+          ) : null}
+          {allowed.has('VERIFIED') ? (
+            <Button label={t('action.decline')} onPress={() => setSheet('decline')} />
+          ) : null}
+        </View>
+      ) : null}
+
+      {sheet === 'decline' ? (
+        <Card>
+          <Txt size={18} weight="600" role="header">
+            {t('decline.title')}
+          </Txt>
+          <Choice
+            label={t('decline.title')}
+            options={REASONS.map((r) => ({ value: r, label: t(`decline.${r}`) }))}
+            value={reason}
+            onChange={(v) => setReason(v as RejectionReason)}
           />
-        </View>
+          <Button
+            label={t('decline.confirm')}
+            variant="primary"
+            big
+            disabled={!reason}
 
-        {/* ── 3. Suspect description ── */}
-        {incident.suspect_description && (
-          <View style={styles.section}>
-            <Text style={styles.sectionLabel}>SUSPECT DESCRIPTION</Text>
-            <Text style={styles.suspectText}>{incident.suspect_description}</Text>
-          </View>
-        )}
+            onPress={() => reason && move('VERIFIED', { rejection_reason: reason })}
+          />
+          <Button label={t('common.cancel')} variant="quiet" onPress={() => setSheet(null)} />
+        </Card>
+      ) : null}
 
-        {/* ── 4. Location & time ── */}
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>LOCATION</Text>
-          <Text style={styles.locationText}>{incident.location_label ?? incident.camera_id}</Text>
-          <Text style={styles.cameraId}>Camera: {incident.camera_id}</Text>
-          <Text style={styles.detectionTime}>Detected: {detectionLabel}</Text>
-        </View>
+      {sheet === 'resolve' ? (
+        <Card>
+          <Txt size={18} weight="600" role="header">
+            {t('outcome.title')}
+          </Txt>
+          <Choice
+            label={t('outcome.title')}
+            options={OUTCOMES.map((o) => ({ value: o, label: t(`outcome.${o}`) }))}
+            value={outcome}
+            onChange={(v) => setOutcome(v as GuardOutcome)}
+          />
+          <Button
+            label={t('outcome.confirm')}
+            variant="primary"
+            big
+            disabled={!outcome}
 
-        {/* ── Current status ── */}
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>CURRENT STATUS</Text>
-          <Text style={styles.statusDescription}>{STATUS_DESCRIPTION[effectiveStatus]}</Text>
-        </View>
-
-        {/* ── 5. Status action buttons ── */}
-        <View style={styles.actionsSection}>
-          {actionConfig && nextStatus ? (
-            <StatusButton
-              label={actionConfig.label}
-              variant={actionConfig.variant}
-              onPress={handleTransition}
-              loading={isTransitioning}
-            />
-          ) : (
-            <View style={styles.noActionBox}>
-              <Text style={styles.noActionText}>
-                {effectiveStatus === 'RESOLVED'
-                  ? 'Incident resolved — no further action required.'
-                  : effectiveStatus === 'DISMISSED'
-                    ? 'Incident was dismissed.'
-                    : 'Waiting for dispatch…'}
-              </Text>
-            </View>
-          )}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+            onPress={() => outcome && move('RESOLVED', { guard_outcome: outcome })}
+          />
+          <Button label={t('common.cancel')} variant="quiet" onPress={() => setSheet(null)} />
+        </Card>
+      ) : null}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: '#0A0A0F',
-  },
-  loadingContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  loadingText: {
-    color: '#6B7280',
-    fontSize: 16,
-  },
-  backBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    gap: 6,
-  },
-  backArrow: {
-    color: '#DC2626',
-    fontSize: 22,
-    fontWeight: '700',
-  },
-  backText: {
-    color: '#9CA3AF',
-    fontSize: 16,
-  },
-  scroll: {
-    flex: 1,
-  },
-  content: {
-    paddingHorizontal: 16,
-    paddingBottom: 40,
-  },
-  // Crime header
-  crimeHeader: {
-    marginBottom: 20,
-  },
-  crimeType: {
-    color: '#F9FAFB',
-    fontSize: 40,
-    fontWeight: '900',
-    letterSpacing: 2,
-    lineHeight: 48,
-    marginBottom: 10,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    gap: 10,
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  weaponBadge: {
-    backgroundColor: '#7F1D1D',
-    borderRadius: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderWidth: 1,
-    borderColor: '#DC2626',
-  },
-  weaponText: {
-    color: '#FCA5A5',
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  confidenceText: {
-    color: '#6B7280',
-    fontSize: 13,
-  },
-  // Map
-  mapContainer: {
-    borderRadius: 10,
-    overflow: 'hidden',
-    height: 200,
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: '#1F2937',
-  },
-  // Sections
-  section: {
-    marginBottom: 20,
-  },
-  sectionLabel: {
-    color: '#6B7280',
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1.5,
-    marginBottom: 8,
-  },
-  suspectText: {
-    color: '#D1D5DB',
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  locationText: {
-    color: '#F9FAFB',
-    fontSize: 16,
-    fontWeight: '600',
-    marginBottom: 4,
-  },
-  cameraId: {
-    color: '#6B7280',
-    fontSize: 13,
-    marginBottom: 2,
-  },
-  detectionTime: {
-    color: '#6B7280',
-    fontSize: 13,
-  },
-  statusDescription: {
-    color: '#D1D5DB',
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  // Actions
-  actionsSection: {
-    marginTop: 8,
-    gap: 12,
-  },
-  noActionBox: {
-    backgroundColor: '#111827',
-    borderRadius: 8,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: '#1F2937',
-  },
-  noActionText: {
-    color: '#6B7280',
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
+  top: { flexDirection: 'row' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  map: { height: 200, borderWidth: 1, borderRadius: size.radius, overflow: 'hidden' },
 });

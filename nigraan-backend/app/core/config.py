@@ -5,7 +5,20 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env")
 
     DEBUG: bool = True
-    ALLOWED_ORIGINS: list[str] = ["http://localhost:5173"]
+    # The browser origins allowed to call the API and open its socket: the dev
+    # server, and the Playwright suite's own dev server on 5198. Since F1 the
+    # web console reaches the API through its origin's proxy, so CORS barely
+    # applies to it; the Socket.IO handshake still checks `Origin` against
+    # this list, and that check is half of the defence against cross-site
+    # WebSocket hijacking now that the handshake carries a cookie.
+    # The console's dev server and its test server, and the guard app's browser
+    # build (Expo web, 8081) that its journeys run on. The phone app itself
+    # sends no Origin and is not subject to CORS.
+    ALLOWED_ORIGINS: list[str] = [
+        "http://localhost:5173",
+        "http://localhost:5198",
+        "http://localhost:8081",
+    ]
 
     DATABASE_URL: str = "postgresql+asyncpg://nigraan:nigraan@localhost:5432/nigraan"
     REDIS_URL: str = "redis://localhost:6379/0"
@@ -30,6 +43,37 @@ class Settings(BaseSettings):
     CAMERA_KEY_PATH: str = "/run/secrets/camera_key"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+
+    # ── Web session cookies (NFR-SEC-4, FR-M01-09; app/auth/cookies.py) ──────
+    # The `Secure` flag. Browsers treat http://localhost as a secure context, so
+    # development works with it on. A deployment served over plain HTTP on a LAN
+    # address must turn it off or the browser silently drops every cookie, and
+    # sign-in "succeeds" into a page that is still signed out; the real fix
+    # there is TLS (F9), not this flag.
+    COOKIE_SECURE: bool = True
+
+    # FR-M01-07: a rotated refresh token is remembered, so presenting it again
+    # can be told apart from presenting a token that never existed. Within this
+    # many seconds of its rotation that is a benign race (two tabs refreshing
+    # at once, and the slower one lost); after it, somebody is replaying a token
+    # the owner has already used, and every session for that user is revoked.
+    REFRESH_REUSE_GRACE_SECONDS: int = 20
+
+    # ── Session limits (FR-M01-16, FR-M01-17; app/auth/sessions.py) ──────────
+    # A session ends this long after the password sign-in that began it, however
+    # active, so a page left open cannot renew itself past a shift.
+    SESSION_MAX_HOURS: int = 12
+    # A desk role's web session (administrator, command, manager) ends after
+    # this long without the person touching the page; operators are exempt.
+    SESSION_IDLE_MINUTES: int = 15
+
+    # ── Second factor (FR-M01-12; app/auth/totp.py) ──────────────────────────
+    # Between the password and the code: how long the half-signed-in state
+    # lasts, and how many wrong codes an account may give inside the window
+    # before codes are refused until it passes.
+    SIGN_IN_PENDING_MINUTES: int = 5
+    TOTP_MAX_FAILURES: int = 5
+    TOTP_FAILURE_WINDOW_MINUTES: int = 10
 
     # Bcrypt cost factor (NFR-SEC-1: cost >= 12)
     BCRYPT_ROUNDS: int = 12
@@ -122,6 +166,17 @@ class Settings(BaseSettings):
     # How often the sweeps run. Finer than the thresholds, so an incident is
     # escalated close to its deadline rather than up to a full period late.
     ESCALATION_SWEEP_SECONDS: int = 15
+
+    # ── The partition signal (B12, FR-M07-11, NFR-PART-3; app/system/uplink.py) ─
+    # Outside services whose answering means the internet link is up: a public
+    # address that needs no DNS, and the push provider FR-M06-09's fan-out
+    # depends on. A TCP connection is opened and closed; nothing is sent. Empty
+    # disables the probe, and the state reads `unknown` rather than `up`.
+    UPLINK_PROBE_TARGETS: list[str] = ["1.1.1.1:443", "fcm.googleapis.com:443"]
+    UPLINK_PROBE_SECONDS: int = 15
+    UPLINK_PROBE_TIMEOUT_SECONDS: float = 3.0
+    # One lost probe on a busy link is not a partition.
+    UPLINK_DOWN_AFTER_FAILURES: int = 2
 
     # ── Pipeline implementation selection (plan §3.1) ─────────────────────────
     # Which Tier-1 and Tier-2 implementation the pipeline builds at start-up.
@@ -340,6 +395,12 @@ class Settings(BaseSettings):
     BACKUP_TIMEOUT_SECONDS: int = 900
 
     MINIO_ENDPOINT: str = "localhost:9000"
+
+    # ── The video gateway (B14, `app/cameras/live.py`) ───────────────────────
+    # MediaMTX: its control API, where each camera is registered as a path,
+    # and its HLS server, whose files the API relays to the browser.
+    VIDEO_GATEWAY_API: str = "http://rtsp:9997"
+    VIDEO_GATEWAY_HLS: str = "http://rtsp:8888"
     # **The address a pre-signed URL is signed for, which is not the address the
     # API talks to.** Inside compose the API reaches MinIO at `minio:9000`, and
     # a URL signed for that host resolves nowhere in an operator's browser —

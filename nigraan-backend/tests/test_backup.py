@@ -32,6 +32,7 @@ from app.backup.service import (
     redacted_settings,
     snapshots,
 )
+from tests import signin
 
 NOW = datetime(2026, 9, 15, 4, 0, tzinfo=timezone.utc)  # a Tuesday
 
@@ -501,13 +502,8 @@ live = pytest.mark.skipif(not _reachable(), reason=f"no stack at {E2E_URL}")
 
 
 def token(who: str) -> str:
-    r = httpx.post(
-        f"{E2E_URL}/auth/login",
-        json={"email": f"{who}@nigraan.example", "password": PASSWORD},
-        timeout=15,
-    )
-    r.raise_for_status()
-    return r.json()["access_token"]
+    # Administrators and security command need a code too (FR-M01-12).
+    return signin.token(who)
 
 
 @live
