@@ -1,10 +1,10 @@
 # Nigraan — Module Specifications
 
 > **Document type:** Implementation-ready module specification
-> **Version:** 2.9
+> **Version:** 2.10
 > **Date:** 2026-10-22
 > **Status:** CURRENT — supersedes MODULES v2.0 (2026-05-04) and `SRS_MODULES.md` v1.0
-> **Source-of-truth:** `IDEA.md` v1.3 + `SCOPE_v2.md` v2.3 + `SRS_v2.md` v2.7 (decisions BDR-001 … BDR-009)
+> **Source-of-truth:** `IDEA.md` v1.3 + `SCOPE_v2.md` v2.3 + `SRS_v2.md` v2.8 (decisions BDR-001 … BDR-009)
 > **Total modules:** 13 (M01–M13)
 > **Rule:** No statement here may contradict the locked upstream documents. If a contradiction is discovered, IDEA → SCOPE → SRS is updated first, then this file.
 > **Revision rationale:** §Revision History.
@@ -154,6 +154,7 @@ flowchart LR
 | FR-M01-03 | MUST | Write an immutable `audit_logs` row for every login, logout, refresh and permission denial: `(timestamp, user_id, ip, action, result)`. |
 | FR-M01-04 | MUST | Apply **per-IP rate limiting on `/auth/*` before any per-account lockout**, and use progressive delay rather than immediate hard lockout for `OPERATOR`. Hard lockout after 5 failures in 10 minutes applies to other roles. |
 | FR-M01-05 | MUST | Provide an **administrator unlock path that does not require a working login** (local console command), so a locked-out control room is recoverable. |
+| FR-M01-05a | MUST | **Console password reset** (`make reset-password`): a temporary password without a working login, replaced at the next sign-in; lifts any lock and ends the account's sessions. |
 | FR-M01-06 | MUST | Passwords stored as **bcrypt hashes (cost ≥ 12)**. Plaintext prohibited at every layer. |
 | FR-M01-07 | MUST | Rotate the refresh token on every refresh; blacklist the superseded token in Redis. |
 | FR-M01-08 | MUST | **Authenticate the Socket.IO handshake** by validating a JWT at connect time and assigning rooms from the role claim. A `FIELD_GUARD` SHALL receive incident events only for incidents assigned to them. Re-validate on reconnect; close on token expiry. |
@@ -167,7 +168,7 @@ flowchart LR
 | FR-M01-16 | MUST | **Sessions end with the shift**: no later than 12 hours after the password sign-in, however active; a refresh does not extend it; a warning 5 minutes before. |
 | FR-M01-17 | MUST | **Idle sign-out** after 15 minutes without interaction for `ADMIN`, `SECURITY_COMMAND` and `SOCIETY_MANAGER`, warned a minute before and enforced by the server; **`OPERATOR` consoles exempt**, so a quiet console keeps its alerts. |
 | FR-M01-19 | MUST | **A password an administrator set is replaced at the next sign-in**; until then the server refuses all but restoring the session, signing out and changing the password, the socket included. A change ends the person's other sessions. |
-| FR-M01-18 | MUST | **Password rules**: 12 characters at least, 72 bytes at most, not a commonly used password; enforced on the server with the reason stated. |
+| FR-M01-18 | MUST | **Password rules**: 12 characters at least, 72 bytes at most, not a commonly used password; enforced on the server with the reason stated. No composition rules. |
 
 ### 4. API Endpoints
 
@@ -1544,6 +1545,7 @@ app/assistant/
 |---|---|---|
 | FR-M13-01 | MUST | All `/admin/*` endpoints require `ADMIN`; non-admin → HTTP 403. |
 | FR-M13-02 | MUST | Create, read and update **users**: role, lock and unlock, deactivate and reactivate, a new password; each write audited. **Deactivated, never deleted.** |
+| FR-M13-02a | MUST | **Badge numbers are staff IDs**: assigned by the server at creation (`NG-0007`), in order, role-neutral, never reused or changed; the form shows the likely next one. |
 | FR-M13-03 | MUST | CRUD for **cameras** (RTSP URL encrypted, GPS, sub-stream preference, installation date) with a **Test Connection** action verifying RTSP and fetching one frame before save. |
 | FR-M13-04 | MUST | CRUD for **zones** — polygon, active schedule, default priority, guard-zone flag — propagated to M03 within 5 s. Polygon drawing happens in M07's editor; M13 owns the records. |
 | FR-M13-05 | MUST | AI pipeline configuration: gatekeeper thresholds, Tier-1 confidence, aggregator K and N, frame-skip stride, weapon-detector rate, low-light toggle, Re-ID threshold and embedding rate. Applied **without restart within 5 s**. |
@@ -1558,13 +1560,15 @@ app/assistant/
 | FR-M13-13 | MUST | Provide a **one-command bring-up** of the full stack with seed data covering all five roles. |
 | FR-M13-14 | SHOULD | Manual "restart service" actions with confirmation. |
 | FR-M13-15 | SHOULD | Integrate the UPS shutdown hook so the host powers down cleanly on sustained power loss. |
+| FR-M13-16 | MUST | **The administrator's overview**: what needs attention, and each part of the estate, in the order it is set up and run, with its live state and its screen. |
 
 ### 4. API Endpoints
 
 | Method | Path | Purpose | Roles |
 |---|---|---|---|
-| GET/POST | `/api/v1/admin/users` | List accounts; create one with a first password the person replaces | ADMIN |
-| PATCH | `/api/v1/admin/users/{id}` | Name, role, badge, language; a role change ends the person's sessions | ADMIN |
+| GET/POST | `/api/v1/admin/users` | List accounts; create one with a first password the person replaces and the next badge number | ADMIN |
+| GET | `/api/v1/admin/users/next-badge` | The badge number the next account will get, read without taking it (FR-M13-02a) | ADMIN |
+| PATCH | `/api/v1/admin/users/{id}` | Name, role, language (the badge number never changes); a role change ends the person's sessions | ADMIN |
 | POST | `/api/v1/admin/users/{id}/lock` · `/unlock` | Lock until an administrator unlocks; unlock also lifts a pause after wrong passwords | ADMIN |
 | POST | `/api/v1/admin/users/{id}/deactivate` · `/reactivate` | Deactivate (never delete) and back | ADMIN |
 | POST | `/api/v1/admin/users/{id}/password` | A new first password, replaced at the next sign-in | ADMIN |
@@ -1776,6 +1780,7 @@ CI runs tests, lint and type-check on every push. **No module is complete until 
 | **2.3** | 2026-09-05 | *(Backfilled.)* Realignment to the SRS v2.4 chain | As above |
 | **2.4** | 2026-09-05 | **Requirement-id audit against `SRS_v2.md`.** `FR-M07-11/12` and `FR-M12-09/10/11` were each defined twice, the newer requirements having been inserted at the top of a block over numbers already taken below; renumbered to **M07 16/17** and **M12 12/13/14**. `FR-M06-12a` was `FR-M06-09b` under a second name — the same 10-second transport acknowledgement — and is merged. `FR-M13-12` contradiction with the SRS resolved in this document's favour. Version removed from the H1, which said v2.1 while the version line said 2.3 | A duplicate id silently overwrites one of the two requirements in every reader's head, and the checklist that tracks it |
 | **2.5** | 2026-10-16 | **M01's web session (F1, B1).** `/auth/session` added for the browser on `HttpOnly` cookies with a double-submit CSRF token; `/auth/csrf` folded into it; `/auth/refresh` now returns the rotated pair; the socket handshake accepts the session cookie | NFR-SEC-4 had been unimplemented (O-19); the auth flow was rewritten in the frontend restructure |
+| **2.10** | 2026-10-22 | **Accounts revised on review (SRS v2.8).** M13 gains FR-M13-02a (badge numbers as staff IDs, with `GET /admin/users/next-badge`; the badge leaves the create and update bodies) and FR-M13-16 (the administrator's overview); M01 gains FR-M01-05a (the console password reset) and FR-M01-18 rules out composition rules | Asked for by the project lead on reviewing the accounts screen; the console reset closes the one account that had no recovery |
 | **2.9** | 2026-10-22 | **The accounts screen's contract (F2, B2; SRS v2.7).** M13's user endpoints written as built: no `DELETE`, since accounts are deactivated, never deleted; lock, unlock, deactivate, reactivate and a new password as actions of their own, each audited. M01 gains FR-M01-19 and `POST /auth/session/password` | `DELETE` would have erased the person the audit log names; separate actions make each change its own audited event |
 | **2.8** | 2026-10-22 | **M01 sign-in hardening (SRS v2.6).** FR-M01-11 and FR-M01-12 raised to MUST (an app lock on the guard app; a TOTP second factor for `ADMIN` and `SECURITY_COMMAND`); FR-M01-16 (12-hour sessions), FR-M01-17 (idle sign-out for desk roles, operators exempt) and FR-M01-18 (password rules) added | Decided with the project lead after a review of sign-in security in F2 |
 | **2.7** | 2026-10-22 | **M01: a refresh inside the grace window gets the same successor (B17).** `/auth/session/refresh` and `/auth/refresh` resend an unspent successor to a token presented again within 20 s of its rotation, instead of refusing it | A refresh whose answer never reached the client signed that client out, though the server had already rotated the token |

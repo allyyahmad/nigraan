@@ -408,6 +408,7 @@ these rather than restyling the old primitives.
 | `Kbd` | shortcut hints on the buttons that have them, as 18px key caps; Windows key names (Ctrl), since guard-room PCs run Windows |
 | `StateBlock` | empty, loading, error, stale, offline, built once |
 | `Field`, `FIELD` | a label above its control, a hint or an announced error below; the one control look for every form (F2) |
+| `Select` | a native select in the field's look, its arrow drawn inside the padding (the browser's own sits against the border and differs by browser); the list stays native (F2) |
 | `Dialog` | a form in a dialog, on Radix: focus trapped and returned, Escape closes (F2) |
 | `ConfirmDialog` | the question before a change that is hard to take back; Cancel has focus, and it stays open until the change is made so a refusal can be read (F2) |
 

@@ -1,6 +1,6 @@
 # Nigraan — Frontend Plan (task 6.0)
 
-> **Version:** 2.4
+> **Version:** 2.5
 > **Date:** 2026-10-22
 > **Branch:** `feat/fe-restructure`
 > **Status:** **F0 done 2026-10-16; F1 done 2026-10-21**, closed on the user's
@@ -249,7 +249,7 @@ checklist (§4) passes, its rows in §8 are marked `done`, and its section of
 
 - **F0** Design language — 2
 - **F1** Foundation — 23
-- **F2** Set up and run the estate — 21
+- **F2** Set up and run the estate — 23
 - **F3** Respond to an incident — 54
 - **F4** When things go wrong — 21
 - **F5** Investigate and report — 26
@@ -257,7 +257,7 @@ checklist (§4) passes, its rows in §8 are marked `done`, and its section of
 - **F7** Retired — 0
 - **F8** Project page — 0
 - **F9** Hardening — 2
-- **—** no UI surface — 89
+- **—** no UI surface — 90
 
 **Status at creation:** 120 todo · 37 blocked on backend items · 88 n/a · 2 deferred.
 
@@ -569,6 +569,24 @@ tests and quick resets.
    inside five seconds. Found on the way: `alembic check` had failed since
    migration 015, whose index the `Incident` model never declared; declared,
    so the check now covers migration 020 too.
+   **Revised 2026-10-22, on the user's review.** The administrator gains a
+   home (`/admin`, FR-M13-16): what needs them now, then the estate in the
+   order it is set up and run, each part with its live state and its screen;
+   steps 4 to 7 link their screens from it as they land, and the accounts
+   screen moves to `/admin/accounts` under an administration bar. Badge
+   numbers become staff IDs (FR-M13-02a, migration 021): the server gives the
+   next `NG-0007` at creation, the form shows it beforehand, and nobody edits
+   it. The generated first password grows to four groups of four with a
+   digit; composition rules were weighed and declined with the user (FR-M01-18
+   as clarified). A console password reset (`make reset-password`,
+   FR-M01-05a) closes the one account with no recovery, the only
+   administrator's; building it found `make unlock` had never cleared the
+   Redis failure count (it passed a client imported before it existed), now
+   fixed and tested. On the screen: a design-system `Select` with its arrow
+   inside the padding, a status filter with counts in place of the
+   deactivated checkbox, states as a dot and a word (locked in red), a row
+   menu behind a three-dot button centred in its row, a firmer rule under the
+   table header, and on a `page` screen the banners in the page's column.
 3. **Signing in safely.** Added 2026-10-22 after a review of sign-in security
    with the user (SRS v2.6). The administrator and security command enrol an
    authenticator app at their first sign-in, receive single-use recovery codes,
@@ -807,6 +825,7 @@ maintained by hand since; the CI check keeps it complete.
 | FR-M01-03 | MUST | Write an immutable audit-log entry for every login, logout, refresh, and permission denial… | — | no UI surface — backend, done | n/a |
 | FR-M01-04 | MUST | Apply per-IP rate limiting on all /auth/* endpoints before any per-account lockout is… | F1 | Login shows progressive delay and lockout plainly | done |
 | FR-M01-05 | MUST | Provide an administrator unlock path that does not itself require a working login (local… | — | console command `make unlock`, done | n/a |
+| FR-M01-05a | MUST | Console password reset: a temporary password without a working login, replaced at the next… | — | console command `make reset-password`, done | n/a |
 | FR-M01-06 | MUST | Passwords SHALL be stored as bcrypt hashes with cost factor ≥ 12. Plaintext storage… | — | no UI surface — backend, done | n/a |
 | FR-M01-07 | MUST | Rotate the refresh token on every refresh; add the superseded token to a Redis blacklist. | F1 | Auth client survives refresh-token rotation | done |
 | FR-M01-08 | MUST | Authenticate the Socket.IO handshake by validating a JWT presented at connect time, and… | F1 | Realtime service authenticates the socket handshake | done |
@@ -975,6 +994,7 @@ maintained by hand since; the CI check keeps it complete.
 | FR-M12-14 | MUST | Every assistant request SHALL record which engine served it (LOCAL / CLOUD / NONE) in… | — | no UI surface — backend, done | n/a |
 | FR-M13-01 | MUST | All /admin/* endpoints SHALL require ADMIN role; non-admin requests receive HTTP 403. | F1 | Admin routes gated in the client; the server enforces | done |
 | FR-M13-02 | MUST | Users: create, read and update, role, lock and unlock, deactivate and reactivate, a new password; never deleted… | F2 | The accounts screen | done |
+| FR-M13-02a | MUST | Badge numbers are staff IDs: assigned by the server in order, role-neutral, never reused or… | F2 | The next number on the new-account form; the number on every account | done |
 | FR-M13-03 | MUST | Provide CRUD for cameras (RTSP URL encrypted at rest, GPS, sub-stream preference… | F2 | Cameras with Test Connection | needs B3 |
 | FR-M13-04 | MUST | Provide CRUD for zones — polygon, active schedule, default priority, guard-zone flag — with… | F2 | Zones list and editor | todo |
 | FR-M13-05 | MUST | Provide AI pipeline configuration: gatekeeper thresholds, Tier-1 confidence, aggregator K… | F2 | AI pipeline configuration | todo |
@@ -989,6 +1009,7 @@ maintained by hand since; the CI check keeps it complete.
 | FR-M13-13 | MUST | Provide a one-command bring-up of the full stack with seed data covering all five roles, so… | — | no UI surface — backend, done | n/a |
 | FR-M13-14 | SHOULD | Provide manual "restart service" actions with confirmation for each container. | F2 | Restart-service actions with confirmation | needs B10 |
 | FR-M13-15 | SHOULD | Integrate the UPS shutdown hook so the host powers down cleanly on sustained power loss… | — | deployment: UPS shutdown hook | n/a |
+| FR-M13-16 | MUST | The administrator's overview: what needs attention, and each part of the estate with its… | F2 | The admin home, `/admin` | in progress |
 | NFR-PER-1 | NFR | End-to-end detection latency (frame arrival → operator alert delivery) < 3 s under 8+… | F3 | Alert reaches the queue within budget, measured in Playwright | todo |
 | NFR-PER-2 | NFR | The gatekeeper SHALL reduce frames reaching Tier-2 to < 10 % of input under typical… | — | no UI surface — backend | n/a |
 | NFR-PER-3 | NFR | YOLOv8n Bouncer 2 SHALL sustain the throughput required by the frame budget in §3.2.1 at… | — | no UI surface — backend | n/a |
@@ -1068,9 +1089,10 @@ added by §7 are entered here as they land — the CI check fails until they are
 | `PATCH /admin/ai-config` | F2 | AI configuration | todo |
 | `GET /admin/backups` | F2 | Backups | todo |
 | `GET /admin/exports` | F6 | Active-learning exports | todo |
-| `GET /admin/users` | F2 | Accounts list (B2) | done |
+| `GET /admin/users` | F2 | Accounts list (B2); the admin home's account figures | done |
+| `GET /admin/users/next-badge` | F2 | The next badge number on the new-account form (FR-M13-02a) | done |
 | `POST /admin/users` | F2 | New account, with a first password to be replaced (B2) | done |
-| `PATCH /admin/users/{user_id}` | F2 | Name, role, badge and language (B2) | done |
+| `PATCH /admin/users/{user_id}` | F2 | Name, role and language (B2) | done |
 | `POST /admin/users/{user_id}/deactivate` | F2 | Deactivate an account; never deleted (B2) | done |
 | `POST /admin/users/{user_id}/lock` | F2 | Lock until an administrator unlocks (B2) | done |
 | `POST /admin/users/{user_id}/password` | F2 | Set a new first password (B2) | done |
@@ -1114,8 +1136,8 @@ added by §7 are entered here as they land — the CI check fails until they are
 | `GET /missed-detections` | F4 | Missed-detection reports | todo |
 | `POST /missed-detections` | F4 | Missed-detection reporting | todo |
 | `GET /missed-detections/{missed_id}` | F4 | Missed-detection report detail | todo |
-| `GET /system/status` | F1 | The partition banner on a page that has just loaded; the `system:uplink` event keeps it current (B12) | done |
-| `GET /zones` | F2, F3 | Zones list; command map | todo |
+| `GET /system/status` | F1, F2 | The partition banner on a page that has just loaded; the `system:uplink` event keeps it current (B12); the admin home's link state | done |
+| `GET /zones` | F2, F3 | The admin home's zone count; zones list; command map | in progress |
 | `POST /zones` | F2 | Zone editor | todo |
 | `DELETE /zones/{zone_id}` | F2 | Zone editor | todo |
 | `GET /zones/{zone_id}` | F2 | Zone editor | todo |
@@ -1140,6 +1162,13 @@ added by §7 are entered here as they land — the CI check fails until they are
 ---
 
 ## 11. Change log
+
+- **2.5 · 2026-10-22** — **F2 scene 2 revised on the user's review.** The
+  administrator's home (FR-M13-16, in progress until steps 4 to 7 link their
+  screens), badge numbers as staff IDs (FR-M13-02a, `GET
+  /admin/users/next-badge`), the console password reset (FR-M01-05a), and the
+  accounts screen's changes, recorded in SRS v2.8; `make unlock`'s uncleared
+  failure count fixed on the way. Rows added in §8 and §9.
 
 - **2.4 · 2026-10-22** — **F2 scene 2 done: accounts.** B2 and B21 done; the
   forced password change after an administrator sets one (FR-M01-19) and
