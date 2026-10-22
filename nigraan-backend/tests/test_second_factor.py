@@ -68,11 +68,19 @@ def _reachable() -> bool:
         return False
 
 
-live = pytest.mark.skipif(not _reachable(), reason=f"no stack at {E2E_URL}")
+STACK_UP = _reachable()
+live = pytest.mark.skipif(not STACK_UP, reason=f"no stack at {E2E_URL}")
 
 
 @pytest.fixture(autouse=True)
 async def _fresh_budget():
+    """A clean sign-in budget for the live tests. Without the stack there is no
+    Redis to clear, and the code-arithmetic tests above need none: CI runs
+    them with no services at all."""
+    if not STACK_UP:
+        yield
+        return
+
     import redis.asyncio as aioredis
 
     from app.core.config import settings
