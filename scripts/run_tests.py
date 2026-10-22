@@ -23,6 +23,10 @@ Usage (via `make test`, which is where this belongs):
     python scripts/run_tests.py                 # whole suite, in batches
     python scripts/run_tests.py --batch 200     # smaller batches
     python scripts/run_tests.py -k evidence     # pass anything through to pytest
+    python scripts/run_tests.py --only tests/test_accounts.py   # these files only
+
+`docs/` is mounted read-only at `/docs`, so the plan checks run here too
+instead of skipping as they do in a bare `docker compose run`.
 """
 
 from __future__ import annotations
@@ -40,7 +44,7 @@ DEFAULT_BATCH = 250
 
 ROOT = Path(__file__).resolve().parent.parent
 BACKEND = ROOT / "nigraan-backend"
-COMPOSE = ["docker", "compose", "run", "--rm", "-T", "api"]
+COMPOSE = ["docker", "compose", "run", "--rm", "-T", "-v", f"{ROOT / 'docs'}:/docs:ro", "api"]
 
 #: What the OOM killer leaves behind. 128 + SIGKILL(9); Docker reports it
 #: verbatim, and it is indistinguishable from a normal failure unless you look.
@@ -49,7 +53,7 @@ SIGKILL_EXIT = 137
 SUMMARY = re.compile(r"(\d+) (passed|failed|skipped|error|errors|xfailed|xpassed)")
 
 
-def collect() -> dict[str, int]:
+def collect(only: list[str]) -> dict[str, int]:
     """How many tests each file holds, so batches are sized by tests not files.
 
     **File count is a bad proxy and that is not a guess either**: one four-file
@@ -57,7 +61,16 @@ def collect() -> dict[str, int]:
     would put those in the same bucket and learn nothing.
     """
     result = subprocess.run(  # noqa: S603
-        [*COMPOSE, "pytest", "--collect-only", "-q", "--no-header", "-p", "no:cacheprovider"],
+        [
+            *COMPOSE,
+            "pytest",
+            *only,
+            "--collect-only",
+            "-q",
+            "--no-header",
+            "-p",
+            "no:cacheprovider",
+        ],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -129,10 +142,11 @@ def run(files: list[str], extra: list[str]) -> tuple[int, str, list[str]]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--batch", type=int, default=DEFAULT_BATCH, help="tests per batch")
+    parser.add_argument("--only", nargs="+", default=[], help="run these test files only")
     args, extra = parser.parse_known_args()
 
     print(f"collecting from {BACKEND.name} ...")
-    counts = collect()
+    counts = collect(args.only)
     groups = batches(counts, args.batch)
     total = sum(counts.values())
     print(f"{total} tests in {len(counts)} files -> {len(groups)} batches of <= {args.batch}")

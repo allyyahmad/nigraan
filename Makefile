@@ -30,7 +30,7 @@ COMPOSE := docker compose
 .DEFAULT_GOAL := help
 
 .PHONY: help lock openapi openapi-schema demo up down stop restart ps logs migrate downgrade revision \
-        keys seed reseed unlock locked test lint shell psql redis ping urls clean nuke
+        keys seed reseed unlock locked reset-password test test-changed lint shell psql redis ping urls clean nuke
 
 # ── Everyday ──────────────────────────────────────────────────────────────────
 
@@ -55,9 +55,11 @@ help:
 	@echo psql      open a psql prompt
 	@echo unlock    clear a lockout without logging in - make unlock EMAIL=a@b.c
 	@echo locked    list accounts currently locked or delayed
+	@echo reset-password  a temporary password without logging in - make reset-password EMAIL=a@b.c
 	@echo ------------------------------------------------------------------
 	@echo CHECKS
 	@echo test      pytest inside the api container
+	@echo test-changed  only the tests the uncommitted change can affect - BASE=main for the branch
 	@echo lint      ruff check inside the api container
 	@echo ping      round-trip a task through the Celery worker
 	@echo openapi   refresh the API schema snapshot and the frontend types from it
@@ -188,6 +190,12 @@ unlock:
 locked:
 	$(COMPOSE) run --rm api python -m app.unlock --list
 
+# FR-M01-05a: the same for a forgotten password. The accounts screen resets
+# anyone's but the administrator's own, so the last administrator's is reset
+# here, by whoever holds the server.
+reset-password:
+	$(COMPOSE) run --rm api python -m app.reset_password $(EMAIL)
+
 psql:
 	$(COMPOSE) exec postgres psql -U nigraan -d nigraan
 
@@ -201,6 +209,11 @@ psql:
 # tests in one process pass, 464 are killed, and no single file leaks.
 test:
 	python scripts/run_tests.py
+
+# Only the tests the uncommitted change can affect (BASE=main for the branch);
+# anything shared by everything still runs the whole suite. See the script.
+test-changed:
+	python scripts/select_tests.py --run --base $(or $(BASE),HEAD)
 
 lint:
 	$(COMPOSE) run --rm api ruff check .
