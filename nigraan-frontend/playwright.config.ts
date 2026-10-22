@@ -36,7 +36,14 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
-      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 720 } },
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1280, height: 720 },
+        // In CI, the Google Chrome the GitHub runner already has: Playwright's
+        // own download comes from its CDN, which has failed whole runs on a bad
+        // certificate. Locally, Playwright's Chromium as before.
+        ...(process.env.CI ? { channel: "chrome" } : {}),
+      },
     },
     // F9: the cross-browser pass, only on request (CI installs Chromium alone):
     // `CROSS_BROWSER=1 npx playwright test e2e/browsers.spec.ts`.

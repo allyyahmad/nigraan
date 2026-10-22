@@ -15,7 +15,9 @@ const SCREENS = [
 ];
 export default async function warmUp(config: FullConfig): Promise<void> {
   const baseURL = config.projects[0].use.baseURL;
-  const browser = await chromium.launch();
+  // The project's browser: in CI that is the runner's own Chrome, and nothing
+  // else is installed there (playwright.config.ts).
+  const browser = await chromium.launch({ channel: config.projects[0].use.channel });
   try {
     const page = await browser.newPage();
     for (let pass = 0; pass < 2; pass++) {

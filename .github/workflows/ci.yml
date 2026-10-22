@@ -72,17 +72,12 @@ jobs:
         working-directory: nigraan-frontend
 
       # Every screen is audited with axe-core against WCAG 2.2 AA at 1280x720
-      # (FRONTEND_PLAN.md §5). The browser download is cached on the Playwright
-      # version; the system libraries it needs are installed every run.
-      - name: Cache Playwright's browser
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('nigraan-frontend/pnpm-lock.yaml') }}
-
-      - name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
-        working-directory: nigraan-frontend
+      # (FRONTEND_PLAN.md §5). The tests run in the Google Chrome the runner
+      # image already carries (playwright.config.ts, `channel: "chrome"` when
+      # CI is set), so no browser is downloaded: Playwright's CDN once failed
+      # the whole job on a certificate that did not match its host.
+      - name: Chrome on the runner
+        run: google-chrome --version
 
       - name: Browser tests (axe-core, WCAG 2.2 AA)
         run: pnpm e2e
