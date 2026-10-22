@@ -22,8 +22,10 @@ describe("sign-in errors (FR-M01-04: said plainly)", () => {
     );
   });
 
-  it("separates a disabled account and an unreachable server from bad credentials", () => {
-    expect(signInError({ status: 403, data: { detail: "Account is disabled" } })).toMatch(/disabled/);
+  it("separates a deactivated account and an unreachable server from bad credentials", () => {
+    expect(signInError({ status: 403, data: { detail: "Account is disabled" } })).toMatch(
+      /deactivated this account/,
+    );
     expect(signInError({ status: "FETCH_ERROR" })).toMatch(/cannot reach/i);
   });
 });
