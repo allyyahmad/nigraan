@@ -11,6 +11,7 @@ export { CriticalAlertDialog } from "./components/CriticalAlertDialog";
 export { ConfirmDialog, Dialog } from "./components/Dialog";
 export { FIELD, Field } from "./components/Field";
 export { IncidentRow } from "./components/IncidentRow";
+export { Select } from "./components/Select";
 export { CLASS_LABEL, elapsed, sourceLabel, type Incident } from "./incident-format";
 export { Kbd } from "./components/Kbd";
 export { SeverityBadge } from "./components/SeverityBadge";
