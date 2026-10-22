@@ -26,9 +26,14 @@ env:
   CI: "true"
 
 jobs:
+  # Job names are what branch protection on main requires by name: renaming a
+  # job leaves the old required check waiting forever. Change both together.
+  # Each job has a time limit, so a hung step stops instead of running for
+  # GitHub's default of six hours.
   frontend:
-    name: Frontend — typecheck · lint · test · build · browser
+    name: Frontend — typecheck · lint · test · build
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -86,6 +91,7 @@ jobs:
   mobile:
     name: Mobile — typecheck
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -105,6 +111,7 @@ jobs:
   backend:
     name: Backend — ruff · pytest
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -160,6 +167,7 @@ jobs:
   ai:
     name: AI — pytest
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
