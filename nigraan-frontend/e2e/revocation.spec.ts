@@ -28,7 +28,10 @@ test("no other browser test signs in as the account this file revokes", () => {
   const dir = test.info().project.testDir;
   const others = readdirSync(dir)
     .filter((file) => file.endsWith(".spec.ts") && file !== "revocation.spec.ts")
-    .filter((file) => new RegExp(`\\b${OWNED}\\b`).test(readFileSync(join(dir, file), "utf8")));
+    // The account as code uses it: a quoted name (`account: "manager"`) or its
+    // email (`manager@...`). Prose naming the role, such as a comment saying why
+    // a file does not use it, is not a sign-in.
+    .filter((file) => new RegExp(`["'\`]${OWNED}["'\`@]`).test(readFileSync(join(dir, file), "utf8")));
   expect(others, `these specs use "${OWNED}", which revocation.spec.ts revokes`).toEqual([]);
 });
 
