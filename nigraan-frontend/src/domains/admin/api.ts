@@ -16,6 +16,12 @@ export const adminApi = baseApi.injectEndpoints({
       query: () => "/admin/users",
       providesTags: LIST,
     }),
+    /** The staff number the next account will get (FR-M13-02a); moves on with each one made. */
+    nextBadge: builder.query<string, void>({
+      query: () => "/admin/users/next-badge",
+      transformResponse: (r: { badge_number: string }) => r.badge_number,
+      providesTags: LIST,
+    }),
     createAccount: builder.mutation<Account, AccountCreate>({
       query: (body) => ({ url: "/admin/users", method: "POST", body }),
       invalidatesTags: LIST,
@@ -41,6 +47,7 @@ export const adminApi = baseApi.injectEndpoints({
 
 export const {
   useAccountsQuery,
+  useNextBadgeQuery,
   useCreateAccountMutation,
   useUpdateAccountMutation,
   useAccountActionMutation,

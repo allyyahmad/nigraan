@@ -5,6 +5,7 @@ import { StateBlock } from "@/design-system";
 
 import { ErrorBoundary } from "./ErrorBoundary";
 import { StatusBar } from "./StatusBar";
+import { screenAt } from "./screens";
 import { SystemBanners } from "./SystemBanners";
 
 /**
@@ -18,7 +19,7 @@ export function AppShell() {
   return (
     <div className="flex h-screen flex-col bg-canvas font-ui text-ink">
       <StatusBar />
-      <SystemBanners />
+      <SystemBanners layout={screenAt(location.pathname)?.layout} />
       <main className="min-h-0 flex-1 overflow-auto">
         <ErrorBoundary resetKey={location.pathname}>
           <Suspense

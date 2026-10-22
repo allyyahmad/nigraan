@@ -1,15 +1,16 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { Ban, ChevronDown, Clock, KeyRound, Lock, Search, UserPlus } from "lucide-react";
+import { MoreHorizontal, Search, UserPlus } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
-import { ROLE_LABEL } from "@/app/shell/screens";
+import { PAGE, ROLE_LABEL } from "@/app/shell/screens";
 import { QueryState } from "@/app/states/QueryState";
 import { pakistanDateTime, pakistanTime } from "@/app/time";
-import { Button, ConfirmDialog, FIELD, cx } from "@/design-system";
+import { Button, ConfirmDialog, FIELD, Select, cx } from "@/design-system";
 import { useAppSelector } from "@/store";
 import type { Account, Role } from "@/types";
 
 import { AccountFormDialog, PasswordDialog } from "./AccountDialogs";
+import { AdminNav } from "./AdminNav";
 import { refusal, useAccountActionMutation, useAccountsQuery, type AccountAction } from "./api";
 
 /**
@@ -25,6 +26,42 @@ import { refusal, useAccountActionMutation, useAccountsQuery, type AccountAction
  */
 
 const ROLES: Role[] = ["ADMIN", "OPERATOR", "SECURITY_COMMAND", "FIELD_GUARD", "SOCIETY_MANAGER"];
+
+/**
+ * The states an account can be in, in the order they matter. More than one can
+ * hold (a locked account can also owe a password change); "active" is none.
+ */
+type State = "deactivated" | "locked" | "paused" | "pending" | "active";
+
+function statesOf(a: Account): State[] {
+  const states: State[] = [];
+  if (!a.is_active) states.push("deactivated");
+  if (a.locked_by_admin) states.push("locked");
+  if (a.paused_until) states.push("paused");
+  if (a.must_change_password && a.is_active) states.push("pending");
+  return states.length ? states : ["active"];
+}
+
+/**
+ * The status filter. Deactivated accounts stay for the audit log's sake (never
+ * deleted), so an estate with staff turnover gathers them; the default leaves
+ * them out.
+ */
+const STATUS_FILTERS = [
+  { value: "current", label: "Current accounts", keep: (a: Account) => a.is_active },
+  { value: "active", label: "Active", keep: (a: Account) => statesOf(a)[0] === "active" },
+  {
+    value: "pending",
+    label: "Password change pending",
+    keep: (a: Account) => statesOf(a).includes("pending"),
+  },
+  { value: "locked", label: "Locked", keep: (a: Account) => statesOf(a).includes("locked") },
+  { value: "paused", label: "Paused", keep: (a: Account) => statesOf(a).includes("paused") },
+  { value: "deactivated", label: "Deactivated", keep: (a: Account) => !a.is_active },
+  { value: "all", label: "All accounts", keep: () => true },
+] as const;
+
+type StatusFilter = (typeof STATUS_FILTERS)[number]["value"];
 
 type Confirming = { account: Account; action: Extract<AccountAction, "lock" | "deactivate"> };
 
@@ -50,9 +87,7 @@ export default function AccountsPage() {
   const myId = useAppSelector((s) => s.auth.user?.user_id);
   const [find, setFind] = useState("");
   const [roleFilter, setRoleFilter] = useState<Role | "ALL">("ALL");
-  // Deactivated accounts stay for the audit log's sake (never deleted), so an
-  // estate with staff turnover gathers them; they are out of the way by default.
-  const [showDeactivated, setShowDeactivated] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("current");
   const [notice, setNotice] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Account | null>(null);
@@ -63,17 +98,17 @@ export default function AccountsPage() {
 
   const shown = useMemo(() => {
     const needle = find.trim().toLowerCase();
+    const keep = STATUS_FILTERS.find((f) => f.value === statusFilter)!.keep;
     return (accounts.data ?? []).filter(
       (a) =>
-        (showDeactivated || a.is_active) &&
+        keep(a) &&
         (roleFilter === "ALL" || a.role === roleFilter) &&
         (!needle ||
           a.full_name.toLowerCase().includes(needle) ||
           a.email.includes(needle) ||
-          (a.badge_number ?? "").toLowerCase().includes(needle)),
+          a.badge_number.toLowerCase().includes(needle)),
     );
-  }, [accounts.data, find, roleFilter, showDeactivated]);
-  const deactivated = (accounts.data ?? []).filter((a) => !a.is_active).length;
+  }, [accounts.data, find, roleFilter, statusFilter]);
 
   const run = async (account: Account, action: AccountAction, message: string) => {
     try {
@@ -100,11 +135,11 @@ export default function AccountsPage() {
   };
 
   return (
-    <div className="mx-auto max-w-[1120px] px-6 py-8 font-ui">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+    <div className={cx(PAGE, "py-8 font-ui")}>
+      <AdminNav />
+      <header className="mt-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-caption uppercase tracking-[0.12em] text-ink-muted">Administration</p>
-          <h1 className="mt-1 text-headline">Accounts</h1>
+          <h1 className="text-headline">Accounts</h1>
           <p className="mt-1 text-body text-ink-muted">
             Who can sign in to Nigraan, and what each person can do.
           </p>
@@ -148,11 +183,11 @@ export default function AccountsPage() {
         <label htmlFor="role-filter" className="sr-only">
           Role
         </label>
-        <select
+        <Select
           id="role-filter"
           value={roleFilter}
           onChange={(e) => setRoleFilter(e.target.value as Role | "ALL")}
-          className={cx(FIELD, "w-auto min-w-[180px]")}
+          className="w-[200px]"
         >
           <option value="ALL">All roles</option>
           {ROLES.map((r) => (
@@ -160,18 +195,22 @@ export default function AccountsPage() {
               {ROLE_LABEL[r]}
             </option>
           ))}
-        </select>
-        {deactivated > 0 && (
-          <label className="flex items-center gap-2 text-label text-ink-muted">
-            <input
-              type="checkbox"
-              checked={showDeactivated}
-              onChange={(e) => setShowDeactivated(e.target.checked)}
-              className="size-4 accent-ink"
-            />
-            Show deactivated ({deactivated})
-          </label>
-        )}
+        </Select>
+        <label htmlFor="status-filter" className="sr-only">
+          Status
+        </label>
+        <Select
+          id="status-filter"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+          className="w-[260px]"
+        >
+          {STATUS_FILTERS.map((f) => (
+            <option key={f.value} value={f.value}>
+              {f.label} ({(accounts.data ?? []).filter(f.keep).length})
+            </option>
+          ))}
+        </Select>
       </div>
 
       <div className="mt-4">
@@ -188,7 +227,7 @@ export default function AccountsPage() {
               <div className="overflow-x-auto rounded-soft ring-1 ring-inset ring-line">
                 <table className="w-full min-w-[760px] text-left">
                   <caption className="sr-only">Accounts</caption>
-                  <thead className="border-b border-line bg-panel text-caption uppercase tracking-[0.08em] text-ink-muted">
+                  <thead className="border-b border-line-strong bg-panel text-caption uppercase tracking-[0.08em] text-ink-muted">
                     <tr>
                       <th scope="col" className="px-4 py-2.5 font-medium">
                         Person
@@ -282,14 +321,14 @@ interface RowProps {
 
 function AccountRow({ account: a, isSelf, busy, ...on }: RowProps) {
   return (
-    <tr className={cx("align-top", !a.is_active && "text-ink-muted")}>
+    <tr className={cx("align-middle", !a.is_active && "text-ink-muted")}>
       <td className="px-4 py-3">
         <div className="text-body font-medium">
           {a.full_name}
           {isSelf && <span className="ml-2 text-caption font-normal text-ink-muted">(you)</span>}
         </div>
         <div className="font-data text-caption text-ink-muted">{a.email}</div>
-        {a.badge_number && <div className="text-caption text-ink-muted">Badge {a.badge_number}</div>}
+        <div className="font-data text-caption text-ink-muted">{a.badge_number}</div>
       </td>
       <td className="px-4 py-3 text-body">{ROLE_LABEL[a.role]}</td>
       <td className="px-4 py-3">
@@ -302,17 +341,17 @@ function AccountRow({ account: a, isSelf, busy, ...on }: RowProps) {
           <span className="text-ink-muted">Never</span>
         )}
       </td>
-      <td className="px-4 py-3 text-right">
+      <td className="w-14 px-4 py-3 text-right">
         <Menu.Root>
           <Menu.Trigger asChild>
             <Button
-              size="sm"
+              variant="quiet"
               disabled={busy}
               aria-label={`Manage ${a.full_name}`}
-              icon={<ChevronDown aria-hidden className="size-4" />}
-            >
-              Manage
-            </Button>
+              title="Manage"
+              className="w-9 justify-center px-0 data-[state=open]:bg-raised data-[state=open]:text-ink"
+              icon={<MoreHorizontal aria-hidden className="size-5" />}
+            />
           </Menu.Trigger>
           <Menu.Portal>
             <Menu.Content
@@ -372,48 +411,31 @@ function Item({
   );
 }
 
-/** Each state as a word with an icon, never a colour alone (NFR-USA-6). */
-function Status({ account: a }: { account: Account }) {
-  const tags: ReactNode[] = [];
-  if (!a.is_active)
-    tags.push(
-      <Tag key="off" icon={<Ban aria-hidden className="size-3.5" />}>
-        Deactivated
-      </Tag>,
-    );
-  if (a.locked_by_admin)
-    tags.push(
-      <Tag key="lock" icon={<Lock aria-hidden className="size-3.5" />}>
-        Locked
-      </Tag>,
-    );
-  if (a.paused_until)
-    tags.push(
-      <Tag key="pause" icon={<Clock aria-hidden className="size-3.5" />}>
-        Paused until {pakistanTime(new Date(a.paused_until)).slice(0, 5)}
-      </Tag>,
-    );
-  if (a.must_change_password && a.is_active)
-    tags.push(
-      <Tag key="pw" icon={<KeyRound aria-hidden className="size-3.5" />}>
-        Password change pending
-      </Tag>,
-    );
-  if (tags.length === 0)
-    return (
-      <span className="inline-flex items-center gap-1.5 text-label">
-        <span aria-hidden className="size-2 rounded-full bg-cam-healthy" />
-        Active
-      </span>
-    );
-  return <div className="flex flex-wrap gap-1.5">{tags}</div>;
-}
+const STATE_LOOK: Record<State, { dot: string; text?: string }> = {
+  active: { dot: "bg-cam-healthy" },
+  pending: { dot: "bg-sev-medium" },
+  paused: { dot: "bg-sev-high" },
+  locked: { dot: "bg-sev-critical", text: "font-medium text-sev-critical" },
+  deactivated: { dot: "bg-ink-muted", text: "text-ink-muted" },
+};
 
-function Tag({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+/** Each state as a word beside a dot, never a colour alone (NFR-USA-6). */
+function Status({ account: a }: { account: Account }) {
+  const words: Record<State, string> = {
+    active: "Active",
+    pending: "Password change pending",
+    paused: a.paused_until ? `Paused until ${pakistanTime(new Date(a.paused_until)).slice(0, 5)}` : "Paused",
+    locked: "Locked",
+    deactivated: "Deactivated",
+  };
   return (
-    <span className="inline-flex items-center gap-1 rounded-tight px-1.5 py-0.5 text-caption ring-1 ring-inset ring-line-strong">
-      {icon}
-      {children}
-    </span>
+    <ul className="space-y-1">
+      {statesOf(a).map((state) => (
+        <li key={state} className={cx("flex items-center gap-2 text-label", STATE_LOOK[state].text)}>
+          <span aria-hidden className={cx("size-2 shrink-0 rounded-full", STATE_LOOK[state].dot)} />
+          {words[state]}
+        </li>
+      ))}
+    </ul>
   );
 }

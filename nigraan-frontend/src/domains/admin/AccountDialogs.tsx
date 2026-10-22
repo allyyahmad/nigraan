@@ -2,7 +2,7 @@ import { Check, Copy, RefreshCw } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { ROLE_LABEL } from "@/app/shell/screens";
-import { Button, Dialog, FIELD, Field } from "@/design-system";
+import { Button, Dialog, FIELD, Field, Select } from "@/design-system";
 import { PasswordRules } from "@/domains/auth/PasswordRules";
 import { generatePassword, meetsRules } from "@/domains/auth/passwordCheck";
 import type { Account, Language, Role } from "@/types";
@@ -12,6 +12,7 @@ import {
   useCreateAccountMutation,
   useSetAccountPasswordMutation,
   useUpdateAccountMutation,
+  useNextBadgeQuery,
 } from "./api";
 
 /**
@@ -40,7 +41,10 @@ function FirstPassword({ value, onChange }: { value: string; onChange: (v: strin
       hint={
         <div className="space-y-1.5">
           <PasswordRules password={value} />
-          <p>They choose their own at their first sign-in, so you never keep it.</p>
+          <p>
+            A temporary password to hand over. They replace it with their own when they first sign in, so
+            nobody else knows the password they use.
+          </p>
         </div>
       }
     >
@@ -66,13 +70,30 @@ function FirstPassword({ value, onChange }: { value: string; onChange: (v: strin
   );
 }
 
-/** After saving: the password to hand over, once. */
-function HandOver({ name, password, onDone }: { name: string; password: string; onDone: () => void }) {
+/** After saving: the password to hand over, once, and for a new account its badge number. */
+function HandOver({
+  name,
+  password,
+  badge,
+  onDone,
+}: {
+  name: string;
+  password: string;
+  badge?: string;
+  onDone: () => void;
+}) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="space-y-4">
+      {badge && (
+        <p className="text-body">
+          {name}&apos;s badge number is <span className="font-data font-medium">{badge}</span>. It is their ID
+          in Nigraan and never changes.
+        </p>
+      )}
       <p className="text-body">
-        Give {name} this first password. They will be asked to choose their own when they first sign in.
+        This is {name}&apos;s temporary password. Give it to them in person; when they first sign in, they
+        replace it with one of their own.
       </p>
       <div className="flex items-center justify-between gap-3 rounded-soft bg-panel px-3 py-2.5 ring-1 ring-inset ring-line">
         <span className="font-data text-body-lg" aria-label="First password">
@@ -125,11 +146,11 @@ export function AccountFormDialog({ open, onOpenChange, account, isSelf = false,
   const [fullName, setFullName] = useState(account?.full_name ?? "");
   const [email, setEmail] = useState(account?.email ?? "");
   const [role, setRole] = useState<Role>(account?.role ?? "OPERATOR");
-  const [badge, setBadge] = useState(account?.badge_number ?? "");
   const [language, setLanguage] = useState<Language>(account?.language ?? "EN");
   const [password, setPassword] = useState(() => (editing ? "" : generatePassword()));
   const [error, setError] = useState<string | null>(null);
-  const [created, setCreated] = useState<{ name: string; password: string } | null>(null);
+  const [created, setCreated] = useState<{ name: string; password: string; badge: string } | null>(null);
+  const nextBadge = useNextBadgeQuery(undefined, { skip: editing });
   const [create, creating] = useCreateAccountMutation();
   const [update, updating] = useUpdateAccountMutation();
   const busy = creating.isLoading || updating.isLoading;
@@ -147,7 +168,7 @@ export function AccountFormDialog({ open, onOpenChange, account, isSelf = false,
       if (editing) {
         await update({
           id: account.user_id,
-          changes: { full_name: fullName, role, badge_number: badge || null, language },
+          changes: { full_name: fullName, role, language },
         }).unwrap();
         onSaved(
           roleChanges
@@ -156,16 +177,9 @@ export function AccountFormDialog({ open, onOpenChange, account, isSelf = false,
         );
         close();
       } else {
-        await create({
-          email,
-          full_name: fullName,
-          role,
-          badge_number: badge || null,
-          language,
-          password,
-        }).unwrap();
-        onSaved(`Account created for ${fullName}.`);
-        setCreated({ name: fullName, password });
+        const made = await create({ email, full_name: fullName, role, language, password }).unwrap();
+        onSaved(`Account created for ${fullName}, badge ${made.badge_number}.`);
+        setCreated({ name: fullName, password, badge: made.badge_number });
       }
     } catch (err) {
       setError(refusal(err, "The account could not be saved. Try again."));
@@ -180,7 +194,7 @@ export function AccountFormDialog({ open, onOpenChange, account, isSelf = false,
       description={created ? undefined : editing ? account.email : "Someone who will sign in to Nigraan."}
     >
       {created ? (
-        <HandOver name={created.name} password={created.password} onDone={close} />
+        <HandOver name={created.name} password={created.password} badge={created.badge} onDone={close} />
       ) : (
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
           <Field id="full-name" label="Full name">
@@ -216,43 +230,45 @@ export function AccountFormDialog({ open, onOpenChange, account, isSelf = false,
                   : ROLE_PURPOSE[role]
             }
           >
-            <select
+            <Select
               id="role"
               disabled={isSelf}
               aria-describedby="role-hint"
               value={role}
               onChange={(e) => setRole(e.target.value as Role)}
-              className={FIELD}
             >
               {ROLES.map((r) => (
                 <option key={r} value={r}>
                   {ROLE_LABEL[r]}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field id="badge" label="Badge number" hint="Optional.">
+            <Field
+              id="badge"
+              label="Badge number"
+              hint={editing ? "Their ID in Nigraan; it never changes." : "Given when you save, in order."}
+            >
               <input
                 id="badge"
-                autoComplete="off"
+                readOnly
                 aria-describedby="badge-hint"
-                value={badge}
-                onChange={(e) => setBadge(e.target.value)}
-                className={FIELD}
+                value={editing ? account.badge_number : (nextBadge.data ?? "")}
+                placeholder={editing ? undefined : "Assigned on save"}
+                className={`${FIELD} font-data text-ink-muted`}
               />
             </Field>
             <Field id="language" label="Language" hint="Used by the guard app.">
-              <select
+              <Select
                 id="language"
                 aria-describedby="language-hint"
                 value={language}
                 onChange={(e) => setLanguage(e.target.value as Language)}
-                className={FIELD}
               >
                 <option value="EN">English</option>
                 <option value="UR">Urdu</option>
-              </select>
+              </Select>
             </Field>
           </div>
           {!editing && <FirstPassword value={password} onChange={setPassword} />}

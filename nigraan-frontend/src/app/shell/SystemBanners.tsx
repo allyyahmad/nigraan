@@ -1,11 +1,11 @@
-import { Banner, CLASS_LABEL } from "@/design-system";
+import { Banner, CLASS_LABEL, cx } from "@/design-system";
 import { useCamerasQuery } from "@/domains/cameras/api";
 import { useIncidentsQuery } from "@/domains/incidents/api";
 import { useSystemStatusQuery } from "@/domains/system/api";
 import { useAppSelector } from "@/store";
 import type { Incident } from "@/types";
 
-import { INCIDENT_ROLES } from "./screens";
+import { INCIDENT_ROLES, PAGE, type Screen } from "./screens";
 
 /**
  * The banners that persist on every screen while their condition holds, and
@@ -21,6 +21,9 @@ import { INCIDENT_ROLES } from "./screens";
  *
  * The incident banners count every open incident with the flag (B13), not the
  * ones on the latest page, and only for the roles allowed to list incidents.
+ *
+ * On a `page` screen they sit in the page's column, so they line up with what
+ * they are above; on a `wall` screen they span the window.
  */
 
 const PKT: Intl.DateTimeFormatOptions = {
@@ -49,7 +52,7 @@ function plural(n: number, one: string, many: string): string {
   return n === 1 ? one : many;
 }
 
-export function SystemBanners() {
+export function SystemBanners({ layout = "wall" }: { layout?: Screen["layout"] }) {
   const role = useAppSelector((s) => s.auth.user?.role);
   const seesIncidents = role ? INCIDENT_ROLES.has(role) : false;
   const { data: status } = useSystemStatusQuery();
@@ -69,7 +72,10 @@ export function SystemBanners() {
   if (!down && !failed?.total && !stranded?.total) return null;
 
   return (
-    <section aria-label="System alerts" className="shrink-0 space-y-px">
+    <section
+      aria-label="System alerts"
+      className={cx("shrink-0", layout === "page" ? cx(PAGE, "space-y-2 pt-4") : "space-y-px")}
+    >
       {down && (
         <Banner kind="partition" title="Internet link down. Running on the local network.">
           Detection, the consoles and on-site dispatch continue. Remote notifications are queued and replay

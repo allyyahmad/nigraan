@@ -17,6 +17,7 @@ import { HOME_ROUTE_BY_ROLE, screen } from "./shell/screens";
 const OperatorPage = lazy(() => import("@/legacy/operator/OperatorPage"));
 const CommandPage = lazy(() => import("@/legacy/command/CommandPage"));
 const PlaceholderPage = lazy(() => import("@/legacy/PlaceholderPage"));
+const AdminHome = lazy(() => import("@/domains/admin/AdminHome"));
 const AccountsPage = lazy(() => import("@/domains/admin/AccountsPage"));
 const ChangePasswordPage = lazy(() => import("@/domains/auth/ChangePasswordPage"));
 
@@ -77,7 +78,8 @@ export default function App() {
               <Route path="/command" element={<CommandPage />} />
             </Route>
             <Route element={<RequireAuth allow={screen("/admin").allow} />}>
-              <Route path="/admin" element={<AccountsPage />} />
+              <Route path="/admin" element={<AdminHome />} />
+              <Route path="/admin/accounts" element={<AccountsPage />} />
             </Route>
             <Route element={<RequireAuth allow={screen("/analytics").allow} />}>
               <Route

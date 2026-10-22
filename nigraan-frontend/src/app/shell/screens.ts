@@ -13,14 +13,33 @@ export interface Screen {
   path: string;
   label: string;
   allow: readonly Role[];
+  /**
+   * `wall`: a working surface that fills the window (the camera grid, the
+   * map), so the banners above it span the window too. `page`: a column of
+   * `PAGE` width, and the banners line up with it.
+   */
+  layout: "wall" | "page";
 }
 
 export const SCREENS = [
-  { path: "/operator", label: "Console", allow: ["OPERATOR", "ADMIN"] },
-  { path: "/command", label: "Command", allow: ["SECURITY_COMMAND", "ADMIN"] },
-  { path: "/analytics", label: "Analytics", allow: ["SOCIETY_MANAGER", "SECURITY_COMMAND", "ADMIN"] },
-  { path: "/admin", label: "Admin", allow: ["ADMIN"] },
+  { path: "/operator", label: "Console", allow: ["OPERATOR", "ADMIN"], layout: "wall" },
+  { path: "/command", label: "Command", allow: ["SECURITY_COMMAND", "ADMIN"], layout: "wall" },
+  {
+    path: "/analytics",
+    label: "Analytics",
+    allow: ["SOCIETY_MANAGER", "SECURITY_COMMAND", "ADMIN"],
+    layout: "wall",
+  },
+  { path: "/admin", label: "Admin", allow: ["ADMIN"], layout: "page" },
 ] as const satisfies readonly Screen[];
+
+/** The column a `page` screen sits in, and its banners with it. */
+export const PAGE = "mx-auto w-full max-w-[1120px] px-6";
+
+/** The screen a path belongs to, if any: `/admin/accounts` belongs to `/admin`. */
+export function screenAt(pathname: string): Screen | undefined {
+  return SCREENS.find((s) => pathname === s.path || pathname.startsWith(`${s.path}/`));
+}
 
 export type ScreenPath = (typeof SCREENS)[number]["path"];
 

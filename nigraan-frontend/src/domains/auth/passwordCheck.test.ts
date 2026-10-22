@@ -29,12 +29,13 @@ describe("the password rules on the page", () => {
 });
 
 describe("a generated first password", () => {
-  it("meets the rules, reads unambiguously, and differs each time", () => {
+  it("meets the rules, reads unambiguously, has a digit, and differs each time", () => {
     const seen = new Set<string>();
     for (let i = 0; i < 50; i++) {
       const p = generatePassword();
-      expect(p).toMatch(/^[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}$/);
+      expect(p).toMatch(/^[a-hjkmnp-z2-9]{4}(-[a-hjkmnp-z2-9]{4}){3}$/);
       expect(p).not.toMatch(/[01ilo]/);
+      expect(p).toMatch(/[2-9]/);
       expect(meetsRules(p)).toBe(true);
       seen.add(p);
     }

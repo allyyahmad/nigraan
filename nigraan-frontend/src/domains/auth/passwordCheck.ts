@@ -35,15 +35,24 @@ export function meetsRules(password: string): boolean {
 }
 
 /**
- * A first password for an administrator to hand over: three groups of four,
+ * A first password for an administrator to hand over: four groups of four,
  * from letters and digits that cannot be mistaken for each other when read
- * aloud or copied from paper (no 0 and O, no 1, l and I). Fourteen characters,
- * and replaced at the first sign-in anyway (FR-M01-19).
+ * aloud or copied from paper (no 0 and O, no 1, l and I), with at least one
+ * digit. Sixteen random characters from 31 is about 79 bits, and it is
+ * replaced at the first sign-in anyway (FR-M01-19). The console reset
+ * (`app/reset_password.py`) makes the same kind.
+ *
+ * Length and the list of well-known passwords are the rules (FR-M01-18); a
+ * required capital or symbol is not, because people meet one with a pattern
+ * (`Password1!`) that guessing tries first.
  */
 const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
+const DIGIT = /[2-9]/;
 
 export function generatePassword(): string {
-  const values = crypto.getRandomValues(new Uint32Array(12));
-  const chars = Array.from(values, (v) => ALPHABET[v % ALPHABET.length]);
-  return [chars.slice(0, 4), chars.slice(4, 8), chars.slice(8, 12)].map((g) => g.join("")).join("-");
+  for (;;) {
+    const values = crypto.getRandomValues(new Uint32Array(16));
+    const chars = Array.from(values, (v) => ALPHABET[v % ALPHABET.length]).join("");
+    if (DIGIT.test(chars)) return chars.match(/.{4}/g)!.join("-");
+  }
 }

@@ -18,7 +18,7 @@ export function PasswordRules({ password, id }: { password: string; id?: string 
       )}
       <li className="flex items-center gap-1.5 text-ink-muted">
         <Circle aria-hidden className="size-3.5 shrink-0" />
-        Not a commonly used password, checked when you save
+        Not on the list of well-known passwords, like password1234 (checked when you save)
       </li>
     </ul>
   );
