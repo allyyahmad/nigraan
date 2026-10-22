@@ -10,6 +10,9 @@ as the target (FR-M01-03).
   sign-in (FR-M01-19), and meets the password rules (FR-M01-18).
 - **A role change, a lock, a deactivation or a new password ends that person's
   sessions** within five seconds, open sockets included (FR-M01-13).
+- **The badge number is the server's** (FR-M13-02a): the next staff number,
+  `NG-0007`, given at creation and never changed or reused, so it can serve as
+  the person's ID everywhere. The screen shows the likely next one beforehand.
 - **An administrator cannot lock, deactivate, demote or reset their own
   account**: each is how a control room locks itself out, and the console
   unlock (FR-M01-05) is for the night that happens anyway, not for every day.
@@ -25,7 +28,7 @@ from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import require_role
@@ -35,7 +38,7 @@ from app.auth.revocation import revoke_sessions
 from app.auth.service import hash_password
 from app.db.session import get_db
 from app.models.user import User, UserRole
-from app.schemas.accounts import AccountCreate, AccountOut, AccountUpdate, PasswordSet
+from app.schemas.accounts import AccountCreate, AccountOut, AccountUpdate, NextBadge, PasswordSet
 from app.utils.audit import audit_log, client_ip
 from app.utils.redis_client import get_redis
 
@@ -90,6 +93,11 @@ async def _end_sessions(
     )
 
 
+def staff_number(n: int) -> str:
+    """`NG-0007`: as `next_staff_number()` in migration 021 formats it."""
+    return f"NG-{n:04d}"
+
+
 def _checked(password: str) -> str:
     problem = password_problem(password)
     if problem is not None:
@@ -108,6 +116,18 @@ async def list_accounts(admin: Admin, db: Db) -> list[AccountOut]:
     )
 
 
+@router.get("/next-badge", response_model=NextBadge)
+async def next_badge(admin: Admin, db: Db) -> NextBadge:
+    """The staff number the next account will get, for the form to show.
+
+    Read without taking it: the sequence moves only when an account is made.
+    """
+    last, called = (
+        await db.execute(text("SELECT last_value, is_called FROM staff_number_seq"))
+    ).one()
+    return NextBadge(badge_number=staff_number(last + 1 if called else last))
+
+
 @router.post("", response_model=AccountOut, status_code=status.HTTP_201_CREATED)
 async def create_account(body: AccountCreate, request: Request, admin: Admin, db: Db) -> AccountOut:
     email = body.email.lower()
@@ -120,7 +140,9 @@ async def create_account(body: AccountCreate, request: Request, admin: Admin, db
         email=email,
         full_name=body.full_name,
         role=body.role,
-        badge_number=body.badge_number,
+        # Taken here rather than left to the column default, so the number is
+        # known without reading the row back.
+        badge_number=await db.scalar(text("SELECT next_staff_number()")),
         language=body.language,
         password_hash=await asyncio.to_thread(hash_password, password),
         must_change_password=True,
@@ -141,8 +163,8 @@ async def update_account(
     db: Db,
     redis=Depends(get_redis),
 ) -> AccountOut:
-    """Name, role, badge and language. Only the fields sent are changed; a
-    badge sent as null is cleared."""
+    """Name, role and language; only the fields sent are changed. The badge
+    number is not among them (FR-M13-02a)."""
     user = await _account(db, user_id)
     sent = body.model_fields_set
     changes: dict[str, object] = {}
@@ -154,9 +176,6 @@ async def update_account(
     if "full_name" in sent and body.full_name is not None and body.full_name != user.full_name:
         changes["full_name"] = True
         user.full_name = body.full_name
-    if "badge_number" in sent and body.badge_number != user.badge_number:
-        changes["badge_number"] = True
-        user.badge_number = body.badge_number
     if "language" in sent and body.language is not None and body.language is not user.language:
         changes["language"] = body.language.value
         user.language = body.language

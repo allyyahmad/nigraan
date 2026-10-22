@@ -182,6 +182,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/users/next-badge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Next Badge
+         * @description The staff number the next account will get, for the form to show.
+         *
+         *     Read without taking it: the sequence moves only when an account is made.
+         */
+        get: operations["next_badge_api_v1_admin_users_next_badge_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users/{user_id}": {
         parameters: {
             query?: never;
@@ -197,8 +219,8 @@ export interface paths {
         head?: never;
         /**
          * Update Account
-         * @description Name, role, badge and language. Only the fields sent are changed; a
-         *     badge sent as null is cleared.
+         * @description Name, role and language; only the fields sent are changed. The badge
+         *     number is not among them (FR-M13-02a).
          */
         patch: operations["update_account_api_v1_admin_users__user_id__patch"];
         trace?: never;
@@ -1195,8 +1217,6 @@ export interface components {
             /** Full Name */
             full_name: string;
             role: components["schemas"]["UserRole"];
-            /** Badge Number */
-            badge_number?: string | null;
             /** @default EN */
             language: components["schemas"]["Language"];
             /** Password */
@@ -1215,7 +1235,7 @@ export interface components {
             full_name: string;
             role: components["schemas"]["UserRole"];
             /** Badge Number */
-            badge_number: string | null;
+            badge_number: string;
             language: components["schemas"]["Language"];
             /** Is Active */
             is_active: boolean;
@@ -1238,8 +1258,6 @@ export interface components {
             /** Full Name */
             full_name?: string | null;
             role?: components["schemas"]["UserRole"] | null;
-            /** Badge Number */
-            badge_number?: string | null;
             language?: components["schemas"]["Language"] | null;
         };
         /** AnswerOut */
@@ -2141,6 +2159,11 @@ export interface components {
             /** Candidates */
             candidates?: components["schemas"]["NearestGuard"][];
         };
+        /** NextBadge */
+        NextBadge: {
+            /** Badge Number */
+            badge_number: string;
+        };
         /** PaginatedIncidents */
         PaginatedIncidents: {
             /** Total */
@@ -2429,7 +2452,7 @@ export interface components {
             /** Full Name */
             full_name: string;
             /** Badge Number */
-            badge_number: string | null;
+            badge_number: string;
             language: components["schemas"]["Language"];
             /** Is Active */
             is_active: boolean;
@@ -2846,6 +2869,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    next_badge_api_v1_admin_users_next_badge_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NextBadge"];
                 };
             };
         };

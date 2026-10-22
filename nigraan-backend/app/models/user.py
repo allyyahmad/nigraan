@@ -62,7 +62,13 @@ class User(Base):
         Enum(UserRole, name="userrole", values_callable=enum_values), nullable=False
     )
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
-    badge_number: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # The person's staff number and their ID across the system (FR-M13-02a,
+    # migration 021): assigned by the database when the account is created, in
+    # order, never reused or changed. Role-neutral, `NG-0007`, because a role
+    # can change and an ID must not.
+    badge_number: Mapped[str] = mapped_column(
+        String(64), unique=True, nullable=False, server_default=text("next_staff_number()")
+    )
     fcm_token: Mapped[str | None] = mapped_column(String(512), nullable=True)
     language: Mapped[Language] = mapped_column(
         Enum(Language, name="language", values_callable=enum_values),

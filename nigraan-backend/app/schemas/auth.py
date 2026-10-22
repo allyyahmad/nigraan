@@ -32,7 +32,7 @@ class UserOut(BaseModel):
     email: str
     role: UserRole
     full_name: str
-    badge_number: str | None
+    badge_number: str
     # D9/BO-7. A property of the person, not the device, so a guard signing in
     # on a replacement handset keeps it. Exposed because the client cannot ask
     # for it anywhere else.

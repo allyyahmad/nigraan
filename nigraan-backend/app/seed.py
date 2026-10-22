@@ -33,7 +33,7 @@ import os
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 
 from app.auth.service import hash_password
 from app.core.crypto import encrypt_url
@@ -133,13 +133,18 @@ CAMERAS = [
 # refused for the same reason. `.example` is reserved by RFC 2606 for exactly
 # this, passes validation, and can never collide with a domain somebody owns.
 
+#
+# Badge numbers are the database's (FR-M13-02a, migration 021): staff numbers
+# in the order the accounts are created, so the administrator, who sets up the
+# estate, is NG-0001. `--reset` restarts the count with the accounts.
+
 USERS = [
-    # key         email                       full name        role                        badge
-    ("operator",  "operator@nigraan.example",   "Ayesha Khan",   UserRole.OPERATOR,          "OP-114"),
-    ("command",   "command@nigraan.example",    "Bilal Ahmed",   UserRole.SECURITY_COMMAND,  "SC-002"),
-    ("guard",     "guard@nigraan.example",      "Imran Shah",    UserRole.FIELD_GUARD,       "FG-207"),
-    ("admin",     "admin@nigraan.example",      "Sana Malik",    UserRole.ADMIN,             "AD-001"),
-    ("manager",   "manager@nigraan.example",    "Tariq Javed",   UserRole.SOCIETY_MANAGER,   "SM-001"),
+    # key         email                       full name        role
+    ("admin",     "admin@nigraan.example",      "Sana Malik",    UserRole.ADMIN),
+    ("operator",  "operator@nigraan.example",   "Ayesha Khan",   UserRole.OPERATOR),
+    ("command",   "command@nigraan.example",    "Bilal Ahmed",   UserRole.SECURITY_COMMAND),
+    ("guard",     "guard@nigraan.example",      "Imran Shah",    UserRole.FIELD_GUARD),
+    ("manager",   "manager@nigraan.example",    "Tariq Javed",   UserRole.SOCIETY_MANAGER),
 ]
 
 # ── Incidents ─────────────────────────────────────────────────────────────────
@@ -220,6 +225,8 @@ async def _wipe(session) -> None:
     """Remove everything this script creates, children before parents."""
     for model in (CoverageGap, IncidentEvent, Incident, Camera, Zone, User):
         await session.execute(delete(model))
+    # With every account gone, staff numbers start again at NG-0001.
+    await session.execute(text("ALTER SEQUENCE staff_number_seq RESTART"))
     await session.commit()
 
 
@@ -293,7 +300,8 @@ async def seed(reset: bool = False) -> None:
         # One bcrypt hash reused across the five accounts. At cost 12 each hash
         # is ~0.3 s, and hashing the same password five times proves nothing.
         pw = hash_password(DEV_PASSWORD)
-        for key, email, full_name, role, badge in USERS:
+        # One at a time, so each takes the next staff number in this order.
+        for key, email, full_name, role in USERS:
             session.add(
                 User(
                     user_id=sid("user", key),
@@ -301,12 +309,10 @@ async def seed(reset: bool = False) -> None:
                     password_hash=pw,
                     role=role,
                     full_name=full_name,
-                    badge_number=badge,
                     language=Language.EN,
                 )
             )
-
-        await session.flush()
+            await session.flush()
 
         operator_id = sid("user", "operator")
         guard_id = sid("user", "guard")

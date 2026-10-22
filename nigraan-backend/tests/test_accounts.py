@@ -1,4 +1,5 @@
-"""The administrator's accounts — B2, FR-M13-02, FR-M01-13, FR-M01-18, FR-M01-19.
+"""The administrator's accounts — B2, FR-M13-02, FR-M13-02a, FR-M01-13, FR-M01-18,
+FR-M01-19, and the console password reset, FR-M01-05a.
 
 Live against the stack, the way the accounts screen drives it. Each test makes
 its own account with a fresh address and removes it at the end through the
@@ -13,6 +14,8 @@ from __future__ import annotations
 
 import os
 import secrets
+import subprocess
+import sys
 import uuid
 
 import httpx
@@ -330,3 +333,106 @@ async def test_an_administrator_cannot_lock_deactivate_demote_or_reset_themselve
     )
     assert reset.status_code == 409
     assert (await client.get("/auth/me", headers=admin)).json()["role"] == "ADMIN"
+
+
+def _number(badge: str) -> int:
+    assert badge.startswith("NG-") and badge[3:].isdigit() and len(badge) >= 7, badge
+    return int(badge[3:])
+
+
+async def test_the_server_numbers_each_account_in_order_and_nobody_changes_it(client):
+    """FR-M13-02a: the badge number is the next staff number, role-neutral and
+    permanent; the form's preview reads it without taking it."""
+    admin = await _admin(client)
+    preview = (await client.get("/admin/users/next-badge", headers=admin)).json()["badge_number"]
+    assert (await client.get("/admin/users/next-badge", headers=admin)).json()[
+        "badge_number"
+    ] == preview, "reading the next number does not take it"
+
+    first, _ = await _create(client, admin, badge_number="CHOSEN-1")
+    second, _ = await _create(client, admin, role="FIELD_GUARD")
+    try:
+        # At least the preview: a test running alongside may take one first.
+        assert _number(first["badge_number"]) >= _number(preview)
+        assert first["badge_number"] != "CHOSEN-1", "the server assigns it"
+        assert _number(second["badge_number"]) > _number(first["badge_number"])
+
+        edited = await client.patch(
+            f"/admin/users/{first['user_id']}",
+            headers=admin,
+            json={"badge_number": "CHOSEN-2", "role": "SOCIETY_MANAGER"},
+        )
+        assert edited.status_code == 200, edited.text
+        assert edited.json()["badge_number"] == first["badge_number"], "a role change keeps it"
+    finally:
+        await _remove(first)
+        await _remove(second)
+
+
+def _console(module: str, email: str) -> subprocess.CompletedProcess[str]:
+    """A console command as it is run on the server: a process of its own, so
+    its database pool and event loop are its own too."""
+    return subprocess.run(  # noqa: S603 — this interpreter, a module the test names
+        [sys.executable, "-m", module, email],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+async def test_the_console_resets_a_forgotten_password(client):
+    """FR-M01-05a: from the server, with no sign-in; the temporary password
+    must be replaced, and a lock goes with the old one."""
+    admin = await _admin(client)
+    account, first = await _create(client, admin)
+    try:
+        await _ready(client, account, first)
+        await client.post(f"/admin/users/{account['user_id']}/lock", headers=admin)
+
+        done = _console("app.reset_password", account["email"].upper())
+        assert done.returncode == 0, done.stderr
+        temporary = done.stdout.split("\n\n")[1].strip()
+        assert len(temporary) == 19 and temporary.count("-") == 3, temporary
+
+        r = await client.post(
+            "/auth/session", json={"email": account["email"], "password": temporary}
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["user"]["must_change_password"] is True
+    finally:
+        await _remove(account)
+
+
+def test_a_temporary_password_reads_unambiguously_and_has_a_digit():
+    from app.auth.password_policy import password_problem
+    from app.reset_password import DIGITS, temporary_password
+
+    for _ in range(200):
+        p = temporary_password()
+        groups = p.split("-")
+        assert [len(g) for g in groups] == [4, 4, 4, 4]
+        assert not set(p) & set("01ilo")
+        assert set(p) & set(DIGITS)
+        assert password_problem(p) is None
+
+
+async def test_the_console_commands_clear_the_failure_count():
+    """FR-M01-05: the console unlock clears the Redis failure count as well as
+    the columns, or the next typo locks the account again. Both commands once
+    passed a `redis_client` imported before `init_redis()` bound it, which was
+    None, so the count survived."""
+    import redis.asyncio as aioredis
+
+    async with httpx.AsyncClient(base_url=E2E_URL, timeout=30) as client:
+        account, _ = await _create(client, await _admin(client))
+    key = f"authfail:{account['user_id']}"
+    r = aioredis.from_url(settings.REDIS_URL)
+    try:
+        for command in ("app.unlock", "app.reset_password"):
+            await r.set(key, 3, ex=600)
+            done = _console(command, account["email"])
+            assert done.returncode == 0, done.stderr
+            assert not await r.exists(key), command
+    finally:
+        await r.aclose()
+        await _remove(account)

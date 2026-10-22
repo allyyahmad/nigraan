@@ -376,13 +376,40 @@
         ]
       }
     },
+    "/api/v1/admin/users/next-badge": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Next Badge",
+        "description": "The staff number the next account will get, for the form to show.\n\nRead without taking it: the sequence moves only when an account is made.",
+        "operationId": "next_badge_api_v1_admin_users_next_badge_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NextBadge"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/admin/users/{user_id}": {
       "patch": {
         "tags": [
           "admin"
         ],
         "summary": "Update Account",
-        "description": "Name, role, badge and language. Only the fields sent are changed; a\nbadge sent as null is cleared.",
+        "description": "Name, role and language; only the fields sent are changed. The badge\nnumber is not among them (FR-M13-02a).",
         "operationId": "update_account_api_v1_admin_users__user_id__patch",
         "security": [
           {
@@ -2966,18 +2993,6 @@
           "role": {
             "$ref": "#/components/schemas/UserRole"
           },
-          "badge_number": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 64
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Badge Number"
-          },
           "language": {
             "$ref": "#/components/schemas/Language",
             "default": "EN"
@@ -3016,14 +3031,7 @@
             "$ref": "#/components/schemas/UserRole"
           },
           "badge_number": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Badge Number"
           },
           "language": {
@@ -3112,18 +3120,6 @@
                 "type": "null"
               }
             ]
-          },
-          "badge_number": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 64
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Badge Number"
           },
           "language": {
             "anyOf": [
@@ -5080,6 +5076,19 @@
         ],
         "title": "NearestGuardResponse"
       },
+      "NextBadge": {
+        "properties": {
+          "badge_number": {
+            "type": "string",
+            "title": "Badge Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "badge_number"
+        ],
+        "title": "NextBadge"
+      },
       "PaginatedIncidents": {
         "properties": {
           "total": {
@@ -5663,14 +5672,7 @@
             "title": "Full Name"
           },
           "badge_number": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Badge Number"
           },
           "language": {

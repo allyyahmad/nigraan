@@ -2,7 +2,8 @@
 
 Accounts are deactivated, never deleted (FR-M13-02 as amended): the audit log
 names who did what, and a deleted account would leave its rows pointing at
-nobody.
+nobody. The badge number is the server's to assign and nobody's to change
+(FR-M13-02a), so neither the create nor the update body carries one.
 """
 
 from __future__ import annotations
@@ -20,7 +21,8 @@ class AccountOut(BaseModel):
     email: str
     full_name: str
     role: UserRole
-    badge_number: str | None
+    #: The staff number, `NG-0007`: the person's ID across the system (FR-M13-02a).
+    badge_number: str
     language: Language
     is_active: bool
     #: Locked by an administrator, until one unlocks it.
@@ -51,18 +53,10 @@ class AccountOut(BaseModel):
         )
 
 
-def _trimmed(value: str | None) -> str | None:
-    if value is None:
-        return None
-    value = value.strip()
-    return value or None
-
-
 class AccountCreate(BaseModel):
     email: EmailStr
     full_name: str = Field(..., min_length=1, max_length=255)
     role: UserRole
-    badge_number: str | None = Field(None, max_length=64)
     language: Language = Language.EN
     #: The first password, which the person must replace at their first sign-in (FR-M01-19).
     password: str = Field(..., min_length=1)
@@ -75,16 +69,10 @@ class AccountCreate(BaseModel):
             raise ValueError("A name is needed.")
         return value
 
-    @field_validator("badge_number")
-    @classmethod
-    def _badge(cls, value: str | None) -> str | None:
-        return _trimmed(value)
-
 
 class AccountUpdate(BaseModel):
     full_name: str | None = Field(None, min_length=1, max_length=255)
     role: UserRole | None = None
-    badge_number: str | None = Field(None, max_length=64)
     language: Language | None = None
 
     @field_validator("full_name")
@@ -97,10 +85,11 @@ class AccountUpdate(BaseModel):
             raise ValueError("A name is needed.")
         return value
 
-    @field_validator("badge_number")
-    @classmethod
-    def _badge(cls, value: str | None) -> str | None:
-        return _trimmed(value)
+
+class NextBadge(BaseModel):
+    #: The number the next account will most likely get. Another administrator
+    #: creating one first takes it; the created account's own number is final.
+    badge_number: str
 
 
 class PasswordSet(BaseModel):
