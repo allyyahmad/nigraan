@@ -12,6 +12,12 @@ import { useServerPresence, type Presence } from "@/domains/system/useServerPres
  * Nastaliq, what the system is, and a plate of live facts: which system this
  * is and whether its server answers (both from the public discovery
  * document), and the time in Pakistan.
+ *
+ * Below the `lg` width (a tablet, or a browser snapped to half the screen) the
+ * panel folds to one row of the same facts with the form straight under it;
+ * at full height it pushed the form a screen down. The form starts at a fixed
+ * height rather than centring, so an error appearing grows it downwards
+ * instead of shifting every field up under the pointer.
  */
 export function SignInLayout({ children }: { children: ReactNode }) {
   const presence = useServerPresence();
@@ -25,29 +31,57 @@ function Layout({ presence, children }: { presence: Presence; children: ReactNod
       <aside
         aria-label="This system"
         data-theme="dark"
-        className="flex flex-col gap-10 bg-video px-8 py-8 text-ink lg:min-h-screen lg:justify-between lg:border-r lg:border-line lg:px-12 lg:py-12"
+        className="flex flex-col gap-2 border-b border-line bg-video px-6 py-4 text-ink lg:min-h-screen lg:justify-between lg:gap-10 lg:border-b-0 lg:border-r lg:px-12 lg:py-12"
       >
-        <p className="text-caption font-semibold uppercase tracking-[0.14em] text-ink-muted">
+        <Strip presence={presence} />
+        <p className="hidden text-caption font-semibold uppercase tracking-[0.14em] text-ink-muted lg:block">
           Estate security console
         </p>
-        <div className="text-center">
-          <Wordmark className="mx-auto text-[56px] leading-[2.2] lg:text-[88px]" />
+        <div className="hidden text-center lg:block">
+          <Wordmark className="mx-auto text-[88px] leading-[2.2]" />
           <p className="text-display">Nigraan</p>
           <p className="mt-1 text-body-lg text-ink-muted">Urdu for one who keeps watch.</p>
           <p className="mx-auto mt-6 max-w-[42ch] text-body text-ink-muted">
             Cameras, alerts and guard dispatch for this estate, run from its own server on the local network.
           </p>
         </div>
-        <Plate presence={presence} />
+        <div>
+          <Plate presence={presence} />
+          {presence.state === "unreachable" && (
+            <p className="mt-3 max-w-[46ch] text-label text-ink-muted">
+              Signing in needs the server. Check this computer&apos;s network connection, or ask your
+              administrator.
+            </p>
+          )}
+        </div>
       </aside>
 
-      <main className="relative flex min-h-screen items-center justify-center px-6 py-20 lg:px-16">
-        {/* Out of the flow, so the form centres in the whole height of the page. */}
+      <main className="relative flex justify-center px-6 pb-12 pt-20 lg:min-h-screen lg:items-start lg:px-16 lg:pb-16 lg:pt-[max(6rem,calc(50vh-11rem))]">
+        {/* Out of the flow, so it never moves the form. */}
         <div className="absolute right-6 top-6">
-          <ThemeToggle />
+          <ThemeToggle variant="pill" />
         </div>
         <div className="w-full max-w-[380px]">{children}</div>
       </main>
+    </div>
+  );
+}
+
+/** The panel folded to one row, below `lg`: the name, the server, the time. */
+function Strip({ presence }: { presence: Presence }) {
+  const now = useNow();
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 lg:hidden">
+      <div className="flex items-center gap-3">
+        <Wordmark className="text-[30px] leading-[1.9]" />
+        <span className="text-title">Nigraan</span>
+      </div>
+      <div className="flex items-center gap-5 text-label">
+        <ServerState presence={presence} />
+        <span className="font-data tabular-nums">
+          {pakistanTime(now)} <span className="text-ink-muted">PKT</span>
+        </span>
+      </div>
     </div>
   );
 }
@@ -69,7 +103,7 @@ function Wordmark({ className }: { className?: string }) {
 function Plate({ presence }: { presence: Presence }) {
   const now = useNow();
   return (
-    <div>
+    <div className="hidden lg:block">
       <dl className="divide-y divide-line border-y border-line">
         <Row label="System">
           {presence.state === "reachable"
@@ -88,12 +122,6 @@ function Plate({ presence }: { presence: Presence }) {
           <span className="mt-0.5 block text-label text-ink-muted">{pakistanDate(now)}</span>
         </Row>
       </dl>
-      {presence.state === "unreachable" && (
-        <p className="mt-3 max-w-[46ch] text-label text-ink-muted">
-          Signing in needs the server. Check this computer&apos;s network connection, or ask your
-          administrator.
-        </p>
-      )}
     </div>
   );
 }

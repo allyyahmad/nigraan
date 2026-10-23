@@ -39,3 +39,53 @@ test("a server that does not answer is shown, with what to do about it", async (
   await expect(panel).toContainText("Unknown");
   await expect(panel).toContainText("Signing in needs the server.");
 });
+
+test("the cursor starts in Email, and the tab names the page", async ({ page }) => {
+  await page.goto("/login");
+  await expect(page.getByLabel("Email")).toBeFocused();
+  await expect(page).toHaveTitle("Sign in · Nigraan");
+});
+
+test("Caps Lock is named while typing the password, and not after", async ({ page }) => {
+  await page.goto("/login");
+  const password = page.getByLabel("Password", { exact: true });
+  await password.focus();
+  // A key reported with Caps Lock on, as the keyboard would send it.
+  await password.dispatchEvent("keydown", { key: "A", modifierCapsLock: true });
+  await expect(page.getByText("Caps Lock is on")).toBeVisible();
+  await expect(password).toHaveAttribute("aria-describedby", "caps-lock");
+  await password.dispatchEvent("keydown", { key: "a", modifierCapsLock: false });
+  await expect(page.getByText("Caps Lock is on")).toHaveCount(0);
+});
+
+test("a refused password is emptied with the cursor back in it; the email stays", async ({
+  page,
+  stackUp,
+}) => {
+  test.skip(!stackUp, "needs the API to refuse the password");
+  await page.goto("/login");
+  // An address with no account: the same refusal as a wrong password.
+  await page.getByLabel("Email").fill("nobody@nigraan.example");
+  const password = page.getByLabel("Password", { exact: true });
+  await password.fill("not-the-password");
+  const form = page.getByRole("heading", { name: "Sign in" });
+  const before = await form.boundingBox();
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Email or password is incorrect.");
+  await expect(password).toHaveValue("");
+  await expect(password).toBeFocused();
+  await expect(page.getByLabel("Email")).toHaveValue("nobody@nigraan.example");
+  // The error grows the form downwards; nothing above it moves.
+  expect((await form.boundingBox())?.y).toBe(before?.y);
+});
+
+test("in a narrow window the panel folds to one row and the form is on the first screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 720 });
+  await page.goto("/login");
+  const panel = page.getByRole("complementary", { name: "This system" });
+  await expect(panel.getByRole("status")).toBeVisible();
+  expect((await panel.boundingBox())!.height).toBeLessThan(100);
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeInViewport();
+});

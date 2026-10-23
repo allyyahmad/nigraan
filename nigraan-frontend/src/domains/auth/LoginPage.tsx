@@ -1,8 +1,9 @@
-import { Clock, Eye, EyeOff, TriangleAlert } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { ArrowBigUp, Clock, Eye, EyeOff, TriangleAlert } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { HOME_ROUTE_BY_ROLE } from "@/app/shell/screens";
+import { useDocumentTitle } from "@/app/useDocumentTitle";
 import { Button, FIELD } from "@/design-system";
 import { useAppSelector } from "@/store";
 import { isSecondFactorStep, useSignInMutation, useSignOutMutation } from "./api";
@@ -31,6 +32,13 @@ import { signInError } from "./signInError";
  * An administrator or security command goes on to give an authenticator code
  * (F2, scene 3; FR-M01-12). A person whose session the server ended is told
  * why: fifteen idle minutes for a desk role, or the twelve-hour limit.
+ *
+ * Small things for a shared guard-room PC: the cursor starts in Email; Caps
+ * Lock is named while the password box has it; and a refused password is
+ * emptied with the cursor put back, the email kept. Keeping the email gives
+ * nothing away: the server answers an unknown email and a wrong password
+ * with the same words in the same time (O-29), so the page cannot tell them
+ * apart either, and does the same thing for both.
  */
 
 const ENDED_NOTICE = {
@@ -42,7 +50,10 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
 
   const [signIn, { isLoading }] = useSignInMutation();
   const [signOut] = useSignOutMutation();
@@ -51,6 +62,11 @@ export default function LoginPage() {
   const status = useAppSelector((s) => s.auth.status);
   const user = useAppSelector((s) => s.auth.user);
   const ended = useAppSelector((s) => s.auth.ended);
+
+  useDocumentTitle("Sign in");
+  // A ref rather than `autoFocus`: the redirect below returns before the form
+  // exists, and focus is only taken once, when the page first opens.
+  useEffect(() => emailRef.current?.focus(), []);
 
   // Already signed in with a web console role: go there. A field guard is the
   // exception; their home is the mobile app, and redirecting them here again
@@ -83,8 +99,16 @@ export default function LoginPage() {
       navigate(afterSignIn(answer.user, location), { replace: true });
     } catch (err) {
       setError(signInError(err));
+      if ((err as { status?: unknown } | null)?.status === 401) {
+        setPassword("");
+        passwordRef.current?.focus();
+      }
     }
   };
+
+  // The key's own report of Caps Lock, read on every key in the box, so it
+  // follows the light on the keyboard rather than guessing from letters.
+  const readCapsLock = (e: KeyboardEvent<HTMLInputElement>) => setCapsLock(e.getModifierState("CapsLock"));
 
   const form = (
     <>
@@ -107,6 +131,7 @@ export default function LoginPage() {
             Email
           </label>
           <input
+            ref={emailRef}
             id="email"
             type="email"
             autoComplete="username"
@@ -123,12 +148,17 @@ export default function LoginPage() {
           </label>
           <div className="relative">
             <input
+              ref={passwordRef}
               id="password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              onKeyDown={readCapsLock}
+              onKeyUp={readCapsLock}
+              onBlur={() => setCapsLock(false)}
+              aria-describedby={capsLock ? "caps-lock" : undefined}
               className={`${FIELD} pr-10`}
             />
             <button
@@ -145,6 +175,12 @@ export default function LoginPage() {
               )}
             </button>
           </div>
+          {capsLock && (
+            <p id="caps-lock" className="flex items-center gap-1.5 text-label font-medium text-ink">
+              <ArrowBigUp aria-hidden className="size-4 shrink-0" />
+              Caps Lock is on
+            </p>
+          )}
         </div>
 
         {error && (
@@ -162,7 +198,7 @@ export default function LoginPage() {
         </Button>
       </form>
 
-      <p className="mt-6 text-caption text-ink-muted">
+      <p className="mt-6 text-label text-ink-muted">
         Forgotten your password? An administrator can reset it.
       </p>
     </>
