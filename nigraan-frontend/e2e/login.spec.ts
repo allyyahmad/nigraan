@@ -71,7 +71,10 @@ test("a refused password is emptied with the cursor back in it; the email stays"
   const form = page.getByRole("heading", { name: "Sign in" });
   const before = await form.boundingBox();
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("alert")).toHaveText("Email or password is incorrect.");
+  await expect(page.getByRole("alert")).toContainText("Email or password is incorrect");
+  // Both boxes are marked, and say why, until either is typed in again.
+  await expect(password).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByLabel("Email")).toHaveAttribute("aria-describedby", "sign-in-problem");
   await expect(password).toHaveValue("");
   await expect(password).toBeFocused();
   await expect(page.getByLabel("Email")).toHaveValue("nobody@nigraan.example");

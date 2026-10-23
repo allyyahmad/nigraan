@@ -1,15 +1,26 @@
-import { ArrowBigUp, Clock, Eye, EyeOff, TriangleAlert } from "lucide-react";
+import {
+  ArrowBigUp,
+  ArrowRight,
+  CircleAlert,
+  Clock,
+  Eye,
+  EyeOff,
+  LoaderCircle,
+  LockKeyhole,
+  Mail,
+} from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { HOME_ROUTE_BY_ROLE } from "@/app/shell/screens";
 import { useDocumentTitle } from "@/app/useDocumentTitle";
-import { Button, FIELD } from "@/design-system";
+import { Button, FIELD, cx } from "@/design-system";
 import { useAppSelector } from "@/store";
 import { isSecondFactorStep, useSignInMutation, useSignOutMutation } from "./api";
 import { SIGN_IN_AUTHENTICATOR, SIGN_IN_CODE, afterSignIn, type SignInState } from "./afterSignIn";
 import { SignInLayout } from "./SignInLayout";
-import { signInError } from "./signInError";
+import { FIELD_GUARD_PROBLEM, signInError, type SignInProblem } from "./signInError";
 
 /**
  * Sign-in, the first screen anyone sees (F2, scene 1).
@@ -39,6 +50,11 @@ import { signInError } from "./signInError";
  * nothing away: the server answers an unknown email and a wrong password
  * with the same words in the same time (O-29), so the page cannot tell them
  * apart either, and does the same thing for both.
+ *
+ * A refusal is one short line that slides in again on each attempt, so a
+ * second wrong password visibly answers; a refused email or password marks
+ * both boxes until either is typed in again. Fields and card carry 1.5 px
+ * borders: at 1 px they all but vanished on the dark graphite.
  */
 
 const ENDED_NOTICE = {
@@ -46,12 +62,18 @@ const ENDED_NOTICE = {
   limit: "Your session reached its 12-hour limit. Sign in again to carry on.",
 } as const;
 
+/** The console's field, a size up for the one form everyone fills, with room for an icon. */
+const SIGN_IN_FIELD = cx(FIELD, "h-11 pl-10 ring-[1.5px] transition-colors focus:bg-canvas");
+
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<SignInProblem | null>(null);
+  // Counts refusals, so the same message slides in again on the next one.
+  const [attempt, setAttempt] = useState(0);
+  const still = useReducedMotion();
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
 
@@ -93,13 +115,16 @@ export default function LoginPage() {
       }
       if (answer.user.role === "FIELD_GUARD") {
         await signOut().catch(() => undefined);
-        setError("Field guards sign in on the Nigraan mobile app, not the web console.");
+        setError(FIELD_GUARD_PROBLEM);
+        setAttempt((n) => n + 1);
         return;
       }
       navigate(afterSignIn(answer.user, location), { replace: true });
     } catch (err) {
-      setError(signInError(err));
-      if ((err as { status?: unknown } | null)?.status === 401) {
+      const problem = signInError(err);
+      setError(problem);
+      setAttempt((n) => n + 1);
+      if (problem.credentials) {
         setPassword("");
         passwordRef.current?.focus();
       }
@@ -110,36 +135,54 @@ export default function LoginPage() {
   // follows the light on the keyboard rather than guessing from letters.
   const readCapsLock = (e: KeyboardEvent<HTMLInputElement>) => setCapsLock(e.getModifierState("CapsLock"));
 
-  const form = (
-    <>
+  // A refused email or password marks both boxes until either is typed in again.
+  const refused = error?.credentials === true;
+  const edited = () => {
+    if (refused) setError(null);
+  };
+  const describedBy = (...ids: (string | false)[]) => ids.filter(Boolean).join(" ") || undefined;
+
+  return (
+    <SignInLayout footer="Forgotten your password? An administrator can reset it.">
       <h1 className="text-headline">Sign in</h1>
       <p className="mt-1 text-body text-ink-muted">Use the account your administrator set up for you.</p>
 
       {ended && !error && (
         <p
           role="status"
-          className="mt-6 flex gap-2 rounded-soft bg-panel px-3 py-2 text-label ring-1 ring-inset ring-line"
+          className="mt-6 flex gap-2 rounded-soft bg-canvas px-3 py-2 text-label ring-1 ring-inset ring-line"
         >
           <Clock aria-hidden className="mt-0.5 size-4 shrink-0 text-ink-muted" />
           <span>{ENDED_NOTICE[ended]}</span>
         </p>
       )}
 
-      <form onSubmit={onSubmit} className="mt-8 space-y-4">
+      <form onSubmit={onSubmit} className="mt-7 space-y-4">
         <div className="space-y-1.5">
           <label htmlFor="email" className="block text-label font-medium">
             Email
           </label>
-          <input
-            ref={emailRef}
-            id="email"
-            type="email"
-            autoComplete="username"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className={FIELD}
-          />
+          <div className="relative">
+            <Mail
+              aria-hidden
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted"
+            />
+            <input
+              ref={emailRef}
+              id="email"
+              type="email"
+              autoComplete="username"
+              required
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                edited();
+              }}
+              aria-invalid={refused || undefined}
+              aria-describedby={describedBy(refused && "sign-in-problem")}
+              className={cx(SIGN_IN_FIELD, refused && "ring-sev-high")}
+            />
+          </div>
         </div>
 
         <div className="space-y-1.5">
@@ -147,6 +190,10 @@ export default function LoginPage() {
             Password
           </label>
           <div className="relative">
+            <LockKeyhole
+              aria-hidden
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted"
+            />
             <input
               ref={passwordRef}
               id="password"
@@ -154,19 +201,23 @@ export default function LoginPage() {
               autoComplete="current-password"
               required
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                edited();
+              }}
               onKeyDown={readCapsLock}
               onKeyUp={readCapsLock}
               onBlur={() => setCapsLock(false)}
-              aria-describedby={capsLock ? "caps-lock" : undefined}
-              className={`${FIELD} pr-10`}
+              aria-invalid={refused || undefined}
+              aria-describedby={describedBy(capsLock && "caps-lock", refused && "sign-in-problem")}
+              className={cx(SIGN_IN_FIELD, "pr-11", refused && "ring-sev-high")}
             />
             <button
               type="button"
               onClick={() => setShowPassword((s) => !s)}
               aria-label={showPassword ? "Hide password" : "Show password"}
               aria-pressed={showPassword}
-              className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-soft text-ink-muted hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-soft text-ink-muted hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
             >
               {showPassword ? (
                 <EyeOff aria-hidden className="size-4" />
@@ -184,25 +235,39 @@ export default function LoginPage() {
         </div>
 
         {error && (
-          <div
+          <motion.div
+            key={attempt}
             role="alert"
-            className="flex gap-2 rounded-soft bg-sev-high/10 px-3 py-2 text-label ring-1 ring-inset ring-sev-high/40"
+            id="sign-in-problem"
+            initial={still ? false : { opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+            className="flex items-center gap-2.5 rounded-soft bg-sev-high/10 px-3 py-2.5 ring-[1.5px] ring-inset ring-sev-high/50"
           >
-            <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-sev-high" />
-            <span>{error}</span>
-          </div>
+            <span className="grid size-5 shrink-0 place-items-center rounded-full bg-sev-high/15">
+              <CircleAlert aria-hidden className="size-3.5 text-sev-high" strokeWidth={2.25} />
+            </span>
+            <p className="text-label font-medium text-ink">{error.message}</p>
+          </motion.div>
         )}
 
-        <Button type="submit" variant="primary" className="w-full" disabled={isLoading}>
-          {isLoading ? "Signing in…" : "Sign in"}
+        <Button type="submit" variant="primary" className="group/submit h-11 w-full" disabled={isLoading}>
+          {isLoading ? (
+            <>
+              <LoaderCircle aria-hidden className="size-4 animate-spin [animation-duration:1.2s]" />
+              Signing in
+            </>
+          ) : (
+            <>
+              Sign in
+              <ArrowRight
+                aria-hidden
+                className="size-4 transition-transform duration-150 group-hover/submit:translate-x-0.5"
+              />
+            </>
+          )}
         </Button>
       </form>
-
-      <p className="mt-6 text-label text-ink-muted">
-        Forgotten your password? An administrator can reset it.
-      </p>
-    </>
+    </SignInLayout>
   );
-
-  return <SignInLayout>{form}</SignInLayout>;
 }

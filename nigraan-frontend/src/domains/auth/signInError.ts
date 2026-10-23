@@ -1,42 +1,44 @@
 /**
- * What went wrong with a sign-in, in words a person at the console can act on.
+ * What went wrong with a sign-in, in one short line a person at the console
+ * can act on.
  *
- * FR-M01-04's interface half: the progressive delay and the lockout are shown
- * plainly, with the time they end, rather than as a generic failure. Until F1
- * every refusal read "Sign in failed. Check your credentials.", because the
- * page looked for a `message` field and FastAPI sends `detail`.
+ * A locked account is refused in the words a wrong password gets (the server
+ * answers both alike, O-29), so there is no "locked" message to show: the
+ * page cannot tell, and saying it would tell anyone typing an email that the
+ * account exists. Until F1 every refusal read "Sign in failed. Check your
+ * credentials.", because the page looked for a `message` field and FastAPI
+ * sends `detail`.
  */
 
-const LOCKED = "Account locked until ";
+export interface SignInProblem {
+  message: string;
+  /** The email or password was refused: the page marks both boxes. */
+  credentials?: true;
+}
 
 interface ApiError {
   status?: number | string;
   data?: { detail?: unknown };
 }
 
-export function signInError(err: unknown): string {
+export function signInError(err: unknown): SignInProblem {
   const e = (err ?? {}) as ApiError;
   const detail = typeof e.data?.detail === "string" ? e.data.detail : "";
 
+  if (e.status === 401) return { message: "Email or password is incorrect.", credentials: true };
   if (e.status === 429) {
-    return "Too many sign-in attempts from this network address. Wait a minute, then try again.";
-  }
-  if (e.status === 403 && detail.startsWith(LOCKED)) {
-    const until = new Date(detail.slice(LOCKED.length));
-    const at = Number.isNaN(until.getTime())
-      ? "later"
-      : until.toLocaleTimeString("en-GB", { timeZone: "Asia/Karachi", hour12: false });
-    return `Sign-in is paused until ${at} after repeated wrong passwords. An administrator can unlock it sooner.`;
-  }
-  if (e.status === 403 && detail === "Account locked by an administrator") {
-    return "An administrator has locked this account. Ask an administrator to unlock it.";
+    return { message: "Too many attempts from this computer. Wait a minute, then try again." };
   }
   if (e.status === 403 && detail === "Account is disabled") {
-    return "An administrator has deactivated this account. Ask an administrator to reactivate it.";
+    return { message: "This account has been deactivated. Ask an administrator." };
   }
-  if (e.status === 401) return "Email or password is incorrect.";
   if (e.status === "FETCH_ERROR") {
-    return "Cannot reach the Nigraan server. Check this computer's network connection.";
+    return { message: "Cannot reach the Nigraan server. Check the network connection." };
   }
-  return "Sign-in failed. Try again.";
+  return { message: "Sign-in failed. Try again." };
 }
+
+/** A field guard's account on the web console: right password, wrong place. */
+export const FIELD_GUARD_PROBLEM: SignInProblem = {
+  message: "Field guards sign in on the Nigraan mobile app.",
+};

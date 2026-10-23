@@ -106,7 +106,9 @@ test("an account made on screen, its first sign-in, a lock that signs it out, an
   await person.getByLabel("Email").fill(email);
   await person.getByLabel("Password", { exact: true }).fill(chosen);
   await person.getByRole("button", { name: /sign in/i }).click();
-  await expect(person.getByRole("alert")).toContainText("An administrator has locked this account", {
+  // Refused as a wrong password is: a distinct "locked" answer would tell
+  // anyone typing the email that the account exists (O-29).
+  await expect(person.getByRole("alert")).toContainText("Email or password is incorrect", {
     timeout: SIGN_IN_TIMEOUT,
   });
   await theirs.close();
