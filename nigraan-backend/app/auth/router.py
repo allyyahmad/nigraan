@@ -155,34 +155,31 @@ async def _check_credentials(body: LoginRequest, ip: str, db: AsyncSession, redi
         await db.commit()
         raise _unauthorised("Invalid credentials")
 
-    # --- account locked
-    if user.locked_until and user.locked_until > datetime.now(timezone.utc):
+    # --- locked: by repeated wrong passwords, or by an administrator (B2).
+    # Refused with the wrong-password answer, at its cost, and without checking
+    # the password. A distinct "locked" answer told anyone who typed an email
+    # that it has an account (unknown emails never lock), and answering it at
+    # once told the same to anyone timing it. Checking the password during a
+    # lock would be worse: "locked" for a right guess and "incorrect" for a
+    # wrong one keeps guessing open through the very lock meant to end it. The
+    # person locked out is told the rule on the sign-in page instead, and the
+    # administrator sees the lock on the account (O-29, FR-M01-04).
+    timed_lock = bool(user.locked_until and user.locked_until > datetime.now(timezone.utc))
+    if timed_lock or user.locked_by_admin_at is not None:
+        await asyncio.to_thread(lambda: verify_password(body.password, _stand_in_hash()))
         await audit_log(
             db,
             action="LOGIN_LOCKED",
             user_id=user.user_id,
             ip_address=ip,
-            details={"locked_until": user.locked_until.isoformat()},
+            details=(
+                {"locked_until": user.locked_until.isoformat()}
+                if timed_lock and user.locked_until
+                else {"locked_by": "administrator"}
+            ),
         )
         await db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Account locked until {user.locked_until.isoformat()}",
-        )
-
-    # --- locked by an administrator (B2): until one, or the console, unlocks it
-    if user.locked_by_admin_at is not None:
-        await audit_log(
-            db,
-            action="LOGIN_LOCKED",
-            user_id=user.user_id,
-            ip_address=ip,
-            details={"locked_by": "administrator"},
-        )
-        await db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Account locked by an administrator"
-        )
+        raise _unauthorised("Invalid credentials")
 
     # --- wrong password
     # In a worker thread: bcrypt at cost 12 holds the thread for a quarter of a
