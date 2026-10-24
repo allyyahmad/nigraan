@@ -27,11 +27,23 @@ import { useServerPresence, type Presence } from "@/domains/system/useServerPres
  *
  * One entrance when the page opens (the card rises into place, the viewfinder
  * closes in), and none for anyone who has asked for less motion.
+ *
+ * Setting up the authenticator takes a `wide` card that starts higher: its QR
+ * code sits beside the key, and the whole setup stays on the first screen at
+ * 1280×720.
  */
-export function SignInLayout({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
+export function SignInLayout({
+  children,
+  footer,
+  wide,
+}: {
+  children: ReactNode;
+  footer?: ReactNode;
+  wide?: boolean;
+}) {
   const presence = useServerPresence();
   return (
-    <Layout presence={presence} footer={footer}>
+    <Layout presence={presence} footer={footer} wide={wide}>
       {children}
     </Layout>
   );
@@ -46,10 +58,12 @@ const FACTS = [
 function Layout({
   presence,
   footer,
+  wide,
   children,
 }: {
   presence: Presence;
   footer?: ReactNode;
+  wide?: boolean;
   children: ReactNode;
 }) {
   const still = useReducedMotion();
@@ -94,7 +108,14 @@ function Layout({
         </div>
       </aside>
 
-      <main className="relative flex justify-center px-4 pb-12 pt-20 sm:px-6 lg:min-h-screen lg:items-start lg:px-16 lg:pb-16 lg:pt-[max(5rem,calc(50vh-13rem))]">
+      <main
+        className={cx(
+          "relative flex justify-center px-4 pb-12 pt-20 sm:px-6 lg:min-h-screen lg:items-start lg:px-16",
+          wide
+            ? "lg:pb-12 lg:pt-[max(4.5rem,calc(50vh-19rem))]"
+            : "lg:pb-16 lg:pt-[max(5rem,calc(50vh-13rem))]",
+        )}
+      >
         {/* Out of the flow, so it never moves the form. */}
         <div className="absolute right-4 top-5 sm:right-6 sm:top-6">
           <ThemeToggle variant="pill" />
@@ -103,7 +124,10 @@ function Layout({
           initial={still ? false : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2, ease: "easeOut" }}
-          className="w-full max-w-[420px] overflow-hidden rounded-soft bg-raised shadow-[0_1px_2px_rgb(0_0_0/0.05),0_12px_32px_-12px_rgb(0_0_0/0.18)] ring-[1.5px] ring-line-strong/50"
+          className={cx(
+            "w-full overflow-hidden rounded-soft bg-raised shadow-[0_1px_2px_rgb(0_0_0/0.05),0_12px_32px_-12px_rgb(0_0_0/0.18)] ring-[1.5px] ring-line-strong/50",
+            wide ? "max-w-[460px]" : "max-w-[420px]",
+          )}
         >
           <div className="p-6 sm:p-8">{children}</div>
           {footer && (

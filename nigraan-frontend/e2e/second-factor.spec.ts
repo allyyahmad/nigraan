@@ -42,7 +42,6 @@ async function enrolled(page: Page, browser: Browser) {
   await expect(person).toHaveURL(/\/sign-in\/authenticator$/, { timeout: SIGN_IN_TIMEOUT });
   const key = ((await person.getByLabel("Authenticator key").textContent()) ?? "").replaceAll(" ", "");
   await person.getByLabel("Six-digit code").fill(totpCode(key));
-  await person.getByRole("button", { name: "Turn on the authenticator" }).click();
   const list = person.getByRole("list", { name: "Recovery codes" }).getByRole("listitem");
   await expect(list).toHaveCount(10);
   const recoveryCodes = (await list.allTextContents()).map((c) => c.trim());

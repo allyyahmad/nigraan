@@ -78,27 +78,50 @@ test.describe("setting up an authenticator", () => {
       await person.getByRole("button", { name: /sign in/i }).click();
       await expect(person).toHaveURL(/\/sign-in\/authenticator$/, { timeout: SIGN_IN_TIMEOUT });
 
-      // The key, drawn as a QR code in the page and written out to type.
+      // The key, drawn as a QR code in the page and written out to type or copy.
+      await expect(person).toHaveTitle("Set up authenticator · Nigraan");
       await expect(person.getByRole("img", { name: "QR code for your authenticator app" })).toBeVisible();
       const key = ((await person.getByLabel("Authenticator key").textContent()) ?? "").replaceAll(" ", "");
       expect(key).toMatch(/^[A-Z2-7]{32}$/);
+      await expect(person.getByRole("button", { name: "Copy key" })).toBeVisible();
+      const progress = person.getByRole("list", { name: "Setup progress" });
+      await expect(progress.locator("[aria-current=step]")).toHaveText("Scan");
+      // No button for the code: the line under the boxes says it is checked on its own.
+      await expect(person.getByText("Checked as soon as all six digits are in.")).toBeVisible();
+      await expect(person.getByRole("button", { name: "Turn on the authenticator" })).toHaveCount(0);
+      // The whole setup, code boxes included, on the first screen.
+      await expect(person.getByLabel("Six-digit code")).toBeInViewport();
       await expectAccessible(person);
 
       // A wrong code is refused (on this account, not the shared administrator's,
-      // whose wrong codes would count against every other test).
+      // whose wrong codes would count against every other test), emptied, with
+      // the cursor back for the next one.
       await person.getByLabel("Six-digit code").fill("000000");
-      await person.getByRole("button", { name: "Turn on the authenticator" }).click();
       await expect(person.getByRole("alert")).toContainText("That code didn't work");
+      await expect(person.getByLabel("Six-digit code")).toHaveValue("");
+      await expect(person.getByLabel("Six-digit code")).toBeFocused();
+      await expect(progress.locator("[aria-current=step]")).toHaveText("Confirm");
       await person.getByLabel("Six-digit code").fill(totpCode(key));
-      await person.getByRole("button", { name: "Turn on the authenticator" }).click();
 
       // The recovery codes, this once.
       const codes = person.getByRole("list", { name: "Recovery codes" }).getByRole("listitem");
       await expect(codes).toHaveCount(10);
+      await expect(person).toHaveTitle("Recovery codes · Nigraan");
+      await expect(person.getByText("Shown only once.")).toBeVisible();
+      await expect(progress.locator("[aria-current=step]")).toHaveText("Save codes");
       await expectAccessible(person);
+      // Leaving before they are marked saved asks first; after, it does not.
+      const leavingAsks = () =>
+        person.evaluate(() => {
+          const leaving = new Event("beforeunload", { cancelable: true });
+          window.dispatchEvent(leaving);
+          return leaving.defaultPrevented;
+        });
+      expect(await leavingAsks()).toBe(true);
       const continueButton = person.getByRole("button", { name: "Continue" });
       await expect(continueButton).toBeDisabled();
       await person.getByLabel("I have saved these codes").check();
+      expect(await leavingAsks()).toBe(false);
       await continueButton.click();
 
       // An administrator set the password, so it is replaced next (FR-M01-19).
