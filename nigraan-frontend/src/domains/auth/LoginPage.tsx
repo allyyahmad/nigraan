@@ -1,15 +1,4 @@
-import {
-  ArrowBigUp,
-  ArrowRight,
-  CircleAlert,
-  Clock,
-  Eye,
-  EyeOff,
-  LoaderCircle,
-  LockKeyhole,
-  Mail,
-} from "lucide-react";
-import { motion, useReducedMotion } from "framer-motion";
+import { ArrowBigUp, ArrowRight, Clock, Eye, EyeOff, LoaderCircle, LockKeyhole, Mail } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
@@ -19,6 +8,7 @@ import { Button, FIELD, cx } from "@/design-system";
 import { useAppSelector } from "@/store";
 import { isSecondFactorStep, useSignInMutation, useSignOutMutation } from "./api";
 import { SIGN_IN_AUTHENTICATOR, SIGN_IN_CODE, afterSignIn, type SignInState } from "./afterSignIn";
+import { ProblemLine } from "./ProblemLine";
 import { SignInLayout } from "./SignInLayout";
 import { FIELD_GUARD_PROBLEM, signInError, type SignInProblem } from "./signInError";
 
@@ -73,7 +63,6 @@ export default function LoginPage() {
   const [error, setError] = useState<SignInProblem | null>(null);
   // Counts refusals, so the same message slides in again on the next one.
   const [attempt, setAttempt] = useState(0);
-  const still = useReducedMotion();
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
 
@@ -235,20 +224,9 @@ export default function LoginPage() {
         </div>
 
         {error && (
-          <motion.div
-            key={attempt}
-            role="alert"
-            id="sign-in-problem"
-            initial={still ? false : { opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.18, ease: "easeOut" }}
-            className="flex items-center gap-2.5 rounded-soft bg-sev-high/10 px-3 py-2.5 ring-[1.5px] ring-inset ring-sev-high/50"
-          >
-            <span className="grid size-5 shrink-0 place-items-center rounded-full bg-sev-high/15">
-              <CircleAlert aria-hidden className="size-3.5 text-sev-high" strokeWidth={2.25} />
-            </span>
-            <p className="text-label font-medium text-ink">{error.message}</p>
-          </motion.div>
+          <ProblemLine id="sign-in-problem" attempt={attempt}>
+            {error.message}
+          </ProblemLine>
         )}
 
         <Button type="submit" variant="primary" className="group/submit h-11 w-full" disabled={isLoading}>

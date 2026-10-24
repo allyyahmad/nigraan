@@ -41,7 +41,7 @@ test.describe("the second factor", () => {
     await page.getByRole("button", { name: /sign in/i }).click();
     await expect(page).toHaveURL(/\/sign-in\/code$/, { timeout: SIGN_IN_TIMEOUT });
     await expect(page.getByRole("heading", { name: "Enter your code" })).toBeVisible();
-    await expect(page.getByText("Sana Malik, open")).toBeVisible();
+    await expect(page.getByText("Sana Malik", { exact: true })).toBeVisible();
     await expectAccessible(page);
 
     // Nothing behind the password alone.
@@ -89,7 +89,7 @@ test.describe("setting up an authenticator", () => {
       // whose wrong codes would count against every other test).
       await person.getByLabel("Six-digit code").fill("000000");
       await person.getByRole("button", { name: "Turn on the authenticator" }).click();
-      await expect(person.getByRole("alert")).toContainText("That code is not right");
+      await expect(person.getByRole("alert")).toContainText("That code didn't work");
       await person.getByLabel("Six-digit code").fill(totpCode(key));
       await person.getByRole("button", { name: "Turn on the authenticator" }).click();
 
