@@ -9,8 +9,8 @@ import { SIGN_IN_TIMEOUT, expect, needsStack, test, totpCode } from "./fixtures"
  * not, or every other journey would wait ten minutes.
  *
  * Six boxes checked the moment the sixth digit is in; a refused code empties
- * them with the cursor back; the count of tries left near the end; the person
- * named with a way back; a recovery code shown as printed, and what is left
+ * them with the cursor back; the count of tries left near the end; a
+ * recovery code shown as printed, with its own Verify button, and what is left
  * after one; and a sign-in that ran out, with a way to start again.
  *
  * Needs `make demo`; skips where there is no API (CI has none).
@@ -79,10 +79,7 @@ async function typeCode(page: Page, code: string) {
 test.describe("the code page", () => {
   test.use({ account: "admin" });
 
-  test("names the person, checks six digits at once, and counts the last tries", async ({
-    page,
-    browser,
-  }) => {
+  test("checks six digits at once, with no button, and counts the last tries", async ({ page, browser }) => {
     test.setTimeout(180_000);
     const account = await enrolled(page, browser);
     try {
@@ -90,8 +87,9 @@ test.describe("the code page", () => {
 
       await expect(code).toHaveTitle("Authenticator code · Nigraan");
       await expect(code.getByText("Step 2 of 2 · Authenticator")).toBeVisible();
-      await expect(code.getByText("Kamran Shah", { exact: true })).toBeVisible();
-      await expect(code.getByRole("link", { name: "Not you?" })).toHaveAttribute("href", "/login");
+      // No button for a code: the line under the boxes says it is checked on its own.
+      await expect(code.getByText("Checked as soon as all six digits are in.")).toBeVisible();
+      await expect(code.getByRole("button", { name: "Verify" })).toHaveCount(0);
       await expect(code.getByLabel("Six-digit code")).toBeFocused();
       await expectAccessible(code);
 

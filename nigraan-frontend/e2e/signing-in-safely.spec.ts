@@ -41,7 +41,6 @@ test.describe("the second factor", () => {
     await page.getByRole("button", { name: /sign in/i }).click();
     await expect(page).toHaveURL(/\/sign-in\/code$/, { timeout: SIGN_IN_TIMEOUT });
     await expect(page.getByRole("heading", { name: "Enter your code" })).toBeVisible();
-    await expect(page.getByText("Sana Malik", { exact: true })).toBeVisible();
     await expectAccessible(page);
 
     // Nothing behind the password alone.

@@ -17,7 +17,7 @@ import { Button, FIELD, cx } from "@/design-system";
 import { refusal } from "@/store/refusal";
 import type { Session } from "@/types";
 import { useSubmitCodeMutation } from "./api";
-import { afterSignIn, type SignInState } from "./afterSignIn";
+import { afterSignIn } from "./afterSignIn";
 import { CODE_LENGTH, CodeBoxes } from "./CodeBoxes";
 import { ProblemLine } from "./ProblemLine";
 import { SignInLayout } from "./SignInLayout";
@@ -32,9 +32,12 @@ import { SignInLayout } from "./SignInLayout";
  * The code goes into six boxes and is checked the moment the sixth digit is
  * in, typed or pasted. A refused code empties the boxes and puts the cursor
  * back; near the end the page says how many tries are left before codes
- * pause (the server counts, and says so from two left). The person signing in
- * is named at the top with a way back if it is not them. A recovery code is
- * shown as it was printed, five characters, a dash, five, whatever was typed.
+ * pause (the server counts, and says so from two left). There is no button
+ * for a code: the line under the boxes says it is checked on its own, which
+ * is also what tells a screen reader the page will act without one. A
+ * recovery code keeps its Verify button, since one typed wrong counts against
+ * the account, and is shown as it was printed, five characters, a dash, five,
+ * whatever was typed.
  */
 
 /** Recovery codes as printed: lower case, `abcde-fghjk`. */
@@ -44,11 +47,6 @@ function asRecoveryCode(typed: string): string {
     .replace(/[^a-z0-9]/g, "")
     .slice(0, 10);
   return chars.length > 5 ? `${chars.slice(0, 5)}-${chars.slice(5)}` : chars;
-}
-
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? (parts.at(-1)?.[0] ?? "") : "")).toUpperCase();
 }
 
 /** How many tries are left, said only near the end. */
@@ -61,7 +59,6 @@ function triesLeftLine(left: number | undefined): string | undefined {
 export default function SecondFactorPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const name = (location.state as SignInState | null)?.name;
   const [recovery, setRecovery] = useState(false);
   const [code, setCode] = useState("");
   const [error, setError] = useState<{ message: string; triesLeft?: number } | null>(null);
@@ -102,7 +99,7 @@ export default function SecondFactorPage() {
     void check(code);
   };
 
-  const complete = recovery ? code.replace("-", "").length === 10 : code.length === CODE_LENGTH;
+  const complete = code.replace("-", "").length === 10;
 
   if (usedRecovery) {
     return (
@@ -120,27 +117,6 @@ export default function SecondFactorPage() {
         Step 2 of 2 · {recovery ? "Recovery code" : "Authenticator"}
       </p>
       <h1 className="mt-2 text-headline">{recovery ? "Use a recovery code" : "Enter your code"}</h1>
-
-      {name && (
-        <div className="mt-3 inline-flex max-w-full items-center gap-2 rounded-full bg-panel py-1 pl-1 pr-3 ring-1 ring-inset ring-line">
-          <span
-            aria-hidden
-            className="grid size-6 shrink-0 place-items-center rounded-full bg-ink text-caption font-semibold text-canvas"
-          >
-            {initials(name)}
-          </span>
-          <span className="truncate text-label font-medium">{name}</span>
-          <span aria-hidden className="text-ink-muted">
-            ·
-          </span>
-          <Link
-            to="/login"
-            className="shrink-0 text-label text-ink-muted underline underline-offset-2 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
-          >
-            Not you?
-          </Link>
-        </div>
-      )}
 
       <p className="mt-3 text-body text-ink-muted">
         {recovery
@@ -195,7 +171,8 @@ export default function SecondFactorPage() {
                 autoFocus
                 value={code}
                 invalid={Boolean(error)}
-                describedBy={error ? "code-problem" : undefined}
+                disabled={submitting.isLoading}
+                describedBy={error ? "code-hint code-problem" : "code-hint"}
                 onChange={(digits) => {
                   setCode(digits);
                   if (error) setError(null);
@@ -203,6 +180,22 @@ export default function SecondFactorPage() {
                   if (digits.length === CODE_LENGTH) void check(digits);
                 }}
               />
+            )}
+            {!recovery && (
+              <p
+                id="code-hint"
+                role="status"
+                className="flex min-h-5 items-center gap-1.5 pt-0.5 text-caption text-ink-muted"
+              >
+                {submitting.isLoading ? (
+                  <>
+                    <LoaderCircle aria-hidden className="size-3.5 animate-spin [animation-duration:1.2s]" />
+                    Verifying
+                  </>
+                ) : (
+                  "Checked as soon as all six digits are in."
+                )}
+              </p>
             )}
           </div>
 
@@ -212,27 +205,29 @@ export default function SecondFactorPage() {
             </ProblemLine>
           )}
 
-          <Button
-            type="submit"
-            variant="primary"
-            className="group/submit h-11 w-full"
-            disabled={submitting.isLoading || !complete}
-          >
-            {submitting.isLoading ? (
-              <>
-                <LoaderCircle aria-hidden className="size-4 animate-spin [animation-duration:1.2s]" />
-                Verifying
-              </>
-            ) : (
-              <>
-                Verify
-                <ArrowRight
-                  aria-hidden
-                  className="size-4 transition-transform duration-150 group-hover/submit:translate-x-0.5"
-                />
-              </>
-            )}
-          </Button>
+          {recovery && (
+            <Button
+              type="submit"
+              variant="primary"
+              className="group/submit h-11 w-full"
+              disabled={submitting.isLoading || !complete}
+            >
+              {submitting.isLoading ? (
+                <>
+                  <LoaderCircle aria-hidden className="size-4 animate-spin [animation-duration:1.2s]" />
+                  Verifying
+                </>
+              ) : (
+                <>
+                  Verify
+                  <ArrowRight
+                    aria-hidden
+                    className="size-4 transition-transform duration-150 group-hover/submit:translate-x-0.5"
+                  />
+                </>
+              )}
+            </Button>
+          )}
 
           <button
             type="button"
