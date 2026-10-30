@@ -4,7 +4,7 @@
 > **Date:** 2026-09-05
 > **Status:** CURRENT — not yet applied to the `.docx`. The Word deliverable still reflects the v2.0 chain.
 > **Purpose:** Complete change list for updating the existing Word SDS to match the current locked document chain.
-> **Source-of-truth chain:** `IDEA.md` v1.3 → `SCOPE_v2.md` v2.3 → `SRS_v2.md` v2.5 → `MODULES_v2.md` v2.4 → `WORKFLOW_v2.md` v2.5 → `TECH_STACK_REVIEW.md` v1.2
+> **Source-of-truth chain:** `IDEA.md` v1.3 → `SCOPE_v2.md` v2.3 → `SRS_v2.md` v2.5 → `MODULES_v2.md` v2.5 → `WORKFLOW_v2.md` v2.5 → `TECH_STACK_REVIEW.md` v1.2
 > **Source docx:** `Nigraan_SDS_v2_M13.docx`
 > **Target filename:** `Nigraan_SDS_v3_M13.docx` (version bump so the old doc is preserved)
 

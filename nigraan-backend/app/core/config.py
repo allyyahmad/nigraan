@@ -68,6 +68,33 @@ class Settings(BaseSettings):
     PERSON_INTRA_OP_THREADS: int = 1
     CHAOS_THRESHOLD: float = 0.08
 
+    # ── Low-light enhancement (FR-M03-01, task 5.12) ──────────────────────────
+    # On/off is `ai_config.low_light_enabled` (FR-M13-05, hot-reloaded); these
+    # are the fixed parameters around it. Mean Y below the threshold switches
+    # CLAHE + gamma on, and it stays on until the frame is `HYSTERESIS` grey
+    # levels brighter — a scene sitting at the threshold would otherwise flip
+    # per frame, and MOG2 reads each flip as the whole frame moving.
+    #
+    # 60 of 255: dusk under sodium lighting reads ~70-90, a lit gate at night
+    # ~40-60, an unlit courtyard under 25. FR-M03-01 fixes gamma to 1.5-2.0.
+    LOW_LIGHT_LUMA_THRESHOLD: float = 60.0
+    LOW_LIGHT_HYSTERESIS: float = 8.0
+    LOW_LIGHT_GAMMA: float = 1.8
+
+    # ── Weapon sub-detector (FR-M03-09/10/11, task 5.9a) ──────────────────────
+    # A YOLO export trained on weapon classes, with `weapon_classes.json`
+    # beside it naming the class ids. **None exists yet** (task 5.9b is the
+    # fine-tune), so when this file is absent the detector falls back to
+    # Bouncer 2's COCO YOLOv8n, whose class 43 is `knife` — a real but
+    # partial signal: **COCO has no firearm class**, and the log says so.
+    WEAPON_MODEL_PATH: str = "/srv/models/weapon/weapon.onnx"
+    WEAPON_CONF_THRESHOLD: float = 0.35
+    WEAPON_INTRA_OP_THREADS: int = 1
+    # Workflow B3 step 2: a weapon counts only once it persists across this
+    # many consecutive detector samples, removing single-frame artefacts
+    # (dark objects, hand poses).
+    WEAPON_PERSISTENCE_SAMPLES: int = 3
+
     # Bouncer 2's exported YOLOv8n. **Not committed** — `.gitignore` excludes
     # `*.onnx`, and a 12 MB binary in git is a binary in every clone forever.
     # Absent, the detector reports no people and no Intrusion can fire, which
@@ -125,14 +152,16 @@ class Settings(BaseSettings):
 
     # ── Pipeline implementation selection (plan §3.1) ─────────────────────────
     # Which Tier-1 and Tier-2 implementation the pipeline builds at start-up.
-    # `heuristic` / `scripted` are the stubs that let every non-GPU phase
-    # proceed; `onnx` / `videomae` arrive with the trained weights in Phase 5.
+    # `onnx` / `videomae` are the trained models (Tier-1 v3, Tier-2 v4, landed
+    # 2026-10-29); `heuristic` / `scripted` are the stubs every non-GPU phase
+    # ran on, and remain the fallback.
     #
-    # **Swapping the real model in is this setting plus a file drop.** No call
-    # site anywhere names a concrete implementation, which is the property that
-    # makes the GPU deferral in plan §3 work at all.
-    TIER1_IMPL: str = "heuristic"
-    TIER2_IMPL: str = "scripted"
+    # **The trained models are the default, and a checkout without them still
+    # starts.** `.onnx` is git-ignored, so a fresh clone or CI has no weights;
+    # the factory then falls back to the stubs and says so at WARN. No call
+    # site names a concrete implementation (plan §3.1).
+    TIER1_IMPL: str = "onnx"
+    TIER2_IMPL: str = "videomae"
     # FR-M03-17 / FR-M10-07. Runs the full cascade and the zone rules and
     # publishes nothing, so a candidate configuration can be measured on
     # live footage without putting a single alert on an operator's screen.
@@ -140,8 +169,44 @@ class Settings(BaseSettings):
     # Where Phase 5 drops the exported models. Read only by the ONNX
     # implementations; a missing file falls back to the stub rather than
     # crashing the pipeline, and says so at WARN.
-    TIER1_MODEL_PATH: str = "/srv/models/tier1_screener.onnx"
-    TIER2_MODEL_PATH: str = "/srv/models/tier2_videomae.onnx"
+    #
+    # Each sits beside the config file its training notebook wrote —
+    # `preprocessing.json` and `tier2_config.json` — which carry the recipe the
+    # pipeline must rebuild (see `app/pipeline/model_manifest.py`). The int8
+    # Tier-2 is `tier2/tier2_videomae_int8.onnx`: ~35 % faster here and in
+    # top-1 agreement with fp32 on 92 % of check windows, so fp32 is the
+    # default, as the export recommends (D62).
+    TIER1_MODEL_PATH: str = "/srv/models/tier1/tier1_v3.onnx"
+    TIER2_MODEL_PATH: str = "/srv/models/tier2/tier2_videomae_fp32.onnx"
+    # One thread per inference, for the reason `PERSON_INTRA_OP_THREADS` gives.
+    # Tier-2 gets four: it runs on ~1 % of windows rather than per frame, its
+    # budget is a latency bound rather than a throughput one, and on an 8-core
+    # host 4 threads measured 2.7 s per window against 3.0 s for 2.
+    TIER1_INTRA_OP_THREADS: int = 1
+    TIER2_INTRA_OP_THREADS: int = 4
+    # FR-M03-17's budget. A Tier-2 call still running at this point is abandoned
+    # and the escalation is published as `UNCLASSIFIED` rather than late.
+    #
+    # **4 s, not the SRS's 1.5 s — drift D62.** The v4 fp32 model measured
+    # 2.7-3.0 s per window on this 8-core host (int8: 1.8-2.2 s). At 1.5 s every
+    # escalation would time out and the trained classifier would never name a
+    # class, which is the stub's behaviour at a model's cost.
+    TIER2_TIMEOUT_SECONDS: float = 4.0
+    # Windows averaged per escalation. Validation averaged 5 across 8 s of
+    # footage; each window is one more full VideoMAE pass, so 1 is what fits
+    # the budget on CPU. Raise it on faster hardware.
+    TIER2_EVAL_WINDOWS: int = 1
+    # Whether an escalation from the learned path reaches the `detection`
+    # stream. `auto` publishes only when Tier-1 is a trained model: the
+    # heuristic screener exists to keep the funnel instrumented, and an
+    # operator queue filled from it would be the stub output plan §9.1 forbids
+    # presenting as detection. `always` / `never` override for demos and soaks.
+    LEARNED_PATH_PUBLISH: str = "auto"
+    # FR-M03-17 treats "no loaded model" as Tier-2 unavailable, and
+    # `ScriptedClassifier` is not a model — so by default its class is replaced
+    # with `UNCLASSIFIED` before publishing. True only for a rehearsed demo
+    # that needs a named class from a fixture.
+    TIER2_SCRIPTED_PUBLISHES_CLASS: bool = False
 
     # ── Evidence capture (FR-M02-02/02a, FR-M05-01/01b/04b, task 4.4) ─────────
     # The rolling buffer, per camera. 150 MB is FR-M02-02's ceiling verbatim;

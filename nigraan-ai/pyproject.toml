@@ -38,7 +38,14 @@ target-version = "py310"
 # checkout, because ruff honours `.gitignore` there, which is exactly what
 # makes it a bad thing to rely on: the protection comes from a different
 # mechanism than the one that looks responsible.
-extend-exclude = ["notebooks"]
+#
+# **`tier1_backend/` and `tier2_backend/` likewise** (added 2026-10-29): the
+# reference inference scripts the Kaggle notebooks shipped beside the exported
+# models. `nigraan-backend/tests/test_model_parity.py` runs them against the
+# pipeline to prove the two feed the models identically — so they must stay
+# exactly what training used, and a lint-driven rewrite is the one edit that
+# would quietly weaken that proof.
+extend-exclude = ["notebooks", "tier1_backend", "tier2_backend"]
 
 [tool.ruff.lint]
 select = [

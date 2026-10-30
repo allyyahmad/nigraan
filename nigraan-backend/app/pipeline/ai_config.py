@@ -41,7 +41,7 @@ class AIConfigSnapshot:
     tier1_confidence: float
     aggregator_k: int
     aggregator_n: int
-    weapon_detector_fps: float
+    weapon_detector_stride: int
     low_light_enabled: bool
     reid_similarity_threshold: float
     reid_embedding_interval_seconds: float
@@ -71,22 +71,22 @@ class AIConfigSnapshot:
             tier1_confidence=row.tier1_confidence,
             aggregator_k=row.aggregator_k,
             aggregator_n=row.aggregator_n,
-            weapon_detector_fps=row.weapon_detector_fps,
+            weapon_detector_stride=row.weapon_detector_stride,
             low_light_enabled=row.low_light_enabled,
             reid_similarity_threshold=row.reid_similarity_threshold,
             reid_embedding_interval_seconds=row.reid_embedding_interval_seconds,
         )
 
     @property
-    def gatekeeper(self) -> dict[str, float]:
-        """Just the four the cascade applies today, ready to splat into
-        `Gatekeeper.retune`. Named so a caller does not have to know which of
-        the eleven fields currently reach anything."""
+    def gatekeeper(self) -> dict[str, float | bool]:
+        """What `Gatekeeper.retune` applies — the four gate thresholds and the
+        low-light toggle (FR-M03-01, task 5.12) — ready to splat into it."""
         return {
             "motion_min_ratio": self.motion_min_ratio,
             "motion_max_ratio": self.motion_max_ratio,
             "person_conf_threshold": self.person_conf_threshold,
             "chaos_threshold": self.chaos_threshold,
+            "low_light_enabled": self.low_light_enabled,
         }
 
 

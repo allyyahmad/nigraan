@@ -80,18 +80,28 @@ def test_the_snapshot_ignores_columns_that_are_not_its_business():
 def test_live_fields_names_only_fields_that_exist():
     live = AIConfig.live_fields()
     assert live <= set(AIConfigSnapshot.defaults().__dataclass_fields__)
-    # The four the cascade reads. If a Phase 5 task wires one of the others up,
-    # this test is the reminder to move it.
+    # What reaches a running pipeline. If a task wires one of the others up,
+    # this test is the reminder to move it — and tasks 5.4/5.5 wired three
+    # without doing so, which is how the admin surface came to say Tier-1's
+    # threshold reached nothing while the learned path was reading it.
     assert live == {
         "motion_min_ratio",
         "motion_max_ratio",
         "person_conf_threshold",
         "chaos_threshold",
+        "low_light_enabled",
+        "tier1_confidence",
+        "aggregator_k",
+        "aggregator_n",
+        "weapon_detector_stride",
     }
+    # Still inert: Re-ID is off until its threshold is calibrated (O-25).
+    assert "reid_similarity_threshold" not in live
 
 
-def test_the_gatekeeper_view_carries_exactly_the_live_set():
-    assert set(AIConfigSnapshot.defaults().gatekeeper) == AIConfig.live_fields()
+def test_the_gatekeeper_view_is_live():
+    """Everything `Gatekeeper.retune` receives must be reported as live."""
+    assert set(AIConfigSnapshot.defaults().gatekeeper) <= AIConfig.live_fields()
 
 
 # ── retune applies, and preserves everything else ─────────────────────────────
@@ -235,7 +245,7 @@ def test_an_empty_update_is_refused():
         ("person_conf_threshold", 0.0),
         ("chaos_threshold", -0.1),
         ("aggregator_k", 0),
-        ("weapon_detector_fps", 0.0),
+        ("weapon_detector_stride", 0),
         ("reid_similarity_threshold", 1.1),
         ("reid_embedding_interval_seconds", 0.0),
     ],

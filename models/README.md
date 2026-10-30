@@ -12,8 +12,9 @@ and a checkout has none of them.
 | `yolov8n.onnx` | Bouncer 2 (`PERSON_MODEL_PATH`) | **present** — see below |
 | `face_detection_yunet_2023mar.onnx` | Face blur (`FACE_MODEL_PATH`) | **present** — see below |
 | `osnet_x0_25.onnx` | Re-ID trail (`REID_MODEL_PATH`) | **present, and not enabled** — see below |
-| `tier1_screener.onnx` | Tier-1 (Phase 5) | absent; `HeuristicScreener` stands in |
-| `tier2_videomae.onnx` | Tier-2 (Phase 5) | absent; `ScriptedClassifier` stands in |
+| `tier1/tier1_v3.onnx` + `preprocessing.json` | Tier-1 (`TIER1_MODEL_PATH`, `TIER1_IMPL=onnx`) | **present** — Tier-1 v3, see below |
+| `tier2/tier2_videomae_fp32.onnx` (+ `_int8`) + `tier2_config.json` | Tier-2 (`TIER2_MODEL_PATH`, `TIER2_IMPL=videomae`) | **present** — Tier-2 v4, see below |
+| `weapon/weapon.onnx` + `weapon_classes.json` | Weapon branch (`WEAPON_MODEL_PATH`) | **absent — task 5.9b**; the COCO `yolov8n.onnx` stands in with class 43 `knife` only. See below |
 
 Without `yolov8n.onnx`, `build_person_detector()` returns `NoPersonDetector`,
 which detects nobody — and FR-M03-08 needs a person's ground point, so **no
@@ -26,6 +27,60 @@ extractor wrote the result to the operator-facing prefix and set
 `is_blurred = True`; returning `None` keeps every clip restricted and
 unpresignable, exactly as it was before task 4.5. The log says so on start-up
 and the consumer says `RESTRICTED ONLY` on every extraction.
+
+---
+
+## Tier-1 and Tier-2 — the trained models
+
+Delivered from Kaggle on 2026-10-29. The training notebooks are in
+`nigraan-ai/notebooks/`; each export arrived with the config file its notebook
+wrote and a reference inference script, kept in `nigraan-ai/tier1_backend/`
+and `nigraan-ai/tier2_backend/`. **The config file travels with the model** —
+the pipeline reads its recipe from it and will not load a model without it.
+
+| File | What it is | Measured |
+| --- | --- | --- |
+| `tier1/tier1_v3.onnx` | EfficientNet-B0, motion-only stack, one logit | md5 `1ad9bbf85cf3…`, 16 MB, **17 ms** per stack on 1 thread |
+| `tier1/preprocessing.json` | 10 fps, offsets 2/5/10, gain 4, blur 3; threshold **0.10** (recall ≥ 0.95 on validation) | — |
+| `tier2/tier2_videomae_fp32.onnx` | VideoMAE-base v4-merged, 16 frames, **3 outputs** | md5 `97317aa77ca2…`, 350 MB, **2.4–3.1 s** per window, 4 threads |
+| `tier2/tier2_videomae_int8.onnx` | The same, int8-quantised | md5 `a2bfcd22ab08…`, 96 MB, 1.8–2.2 s; top-1 agrees with fp32 on 92 % of check windows |
+| `tier2/tier2_config.json` | 8 fps, stride 2, short side 256, person crop, `uncertain_below` 0.431 | — |
+
+Three things about them disagree with the SRS and are recorded as drift in the
+plan rather than hidden: **D61** — Tier-2 has three outputs, `Fight/Assault`
+merged, stored as `Fighting`; **D62** — Tier-2 takes 2–3 s on this CPU against
+a 1.5 s budget, so `TIER2_TIMEOUT_SECONDS` is 4; **D63** — Tier-1's stack is
+three motion channels with no raw frame, at time-based offsets.
+
+**Replacing a model** — a retrain, or the int8 Tier-2:
+
+1. Copy the `.onnx` **and** its config file into `tier1/` or `tier2/`. If the
+   exporter also wrote an `.onnx.data`, the weights are external; re-export
+   with them embedded.
+2. Point `TIER1_MODEL_PATH` / `TIER2_MODEL_PATH` at it in `.env` if the file
+   name changed, then `make restart`.
+3. Run `pytest tests/test_model_parity.py` from a checkout. It runs the
+   notebook's reference script beside the pipeline on the same frames and
+   fails if they feed the model differently. Update the reference script in
+   `nigraan-ai/tier*_backend/` with the model.
+4. The pipeline log names what it loaded (`IMPL=onnx — Tier-1 … loaded`). If it
+   says *falling back*, the line above says why. If it warns that the applied
+   Tier-1 threshold differs from the calibrated one, set
+   `ai_config.tier1_confidence` from the admin surface.
+
+**The weapon branch has no model of its own yet.** Without `weapon/weapon.onnx`
+it decodes COCO class 43, `knife`, from `yolov8n.onnx` and logs at WARN that
+**COCO has no firearm class** — a pistol is invisible to it. Task 5.9b's
+fine-tune adds firearms: drop its YOLO export as `weapon/weapon.onnx` with a
+`weapon/weapon_classes.json` beside it, `{"classes": {"0": "pistol", "1": "knife"}}`
+(the ids are the export's own), and restart. No code changes.
+
+**`yolov8n.onnx` on this machine is the 320 px export** that came with Tier-2
+(`tier2_backend/yolov8n_person.onnx`, md5 `bac32e6ba52c…`). The 640 px file
+described below was never generated here, and without any detector nothing
+reaches Tier-1. 320 px is also D43's first option for Bouncer 2's CPU cost, and
+it is the detector Tier-2's person crops were trained with. `make weights`
+still produces the 640 px export described below.
 
 ---
 

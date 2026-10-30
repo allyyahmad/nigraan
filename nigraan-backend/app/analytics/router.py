@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import require_role
 from app.db.session import get_db
-from app.models.metrics import CASCADE_ORDER, GatekeeperMetric, GatekeeperStage
+from app.models.metrics import FUNNEL_ORDER, GatekeeperMetric, GatekeeperStage
 from app.models.user import User, UserRole
 from app.schemas.analytics import FunnelResponse, FunnelStage
 
@@ -89,7 +89,9 @@ async def gatekeeper_funnel(
             frames_passed=totals[stage][1],
             pass_rate=(totals[stage][1] / totals[stage][0]) if totals[stage][0] else 0.0,
         )
-        for stage in CASCADE_ORDER
+        # FUNNEL_ORDER, so TIER1 and TIER2 appear once the learned path runs —
+        # the "all five stages carrying real numbers" Phase 5's demo promises.
+        for stage in FUNNEL_ORDER
         if stage in totals
     ]
 

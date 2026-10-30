@@ -55,7 +55,7 @@ from app.incidents.priority import assign_priority
 from app.incidents.service import create_incident
 from app.incidents.socketio_emitter import RealtimeEmitter
 from app.models.incident import CrimeClass, IncidentPriority, IncidentSource
-from app.pipeline.events import GROUP, STREAM, DetectionEvent
+from app.pipeline.events import GROUP, STREAM, DetectionEvent, WeaponSignal, entry_kind
 
 log = logging.getLogger(__name__)
 
@@ -218,6 +218,13 @@ class TriageConsumer:
         violation against a camera that does not exist cannot ever succeed, and
         the cost of that retry is the whole alert path.
         """
+        # **A weapon signal is not a detection**, and branches before anything
+        # tries to decode one (BDR-007): it may change an open incident, and it
+        # may never create one.
+        if entry_kind(fields) == WeaponSignal.KIND:
+            await self._handle_weapon(message_id, fields)
+            return
+
         try:
             event = DetectionEvent.from_fields(fields)
         except Exception:
@@ -248,6 +255,12 @@ class TriageConsumer:
             zone_active = await self._any_covering_zone_armed(event.camera_id, event.detection_time)
 
         priority = assign_priority(event, zone_priority, zone_active=zone_active)
+
+        # FR-M03-18, closing D60: the second sighting of one occurrence folds
+        # into the first rather than raising a second row.
+        if event.corroborates and await self._fold(message_id, event, priority):
+            return
+
         incident_id = incident_id_for(message_id)
 
         try:
@@ -310,6 +323,102 @@ class TriageConsumer:
         # has a live tile meanwhile and the clip attaches when it is ready.
         await self._request_evidence(event, snapshot, priority)
 
+        await self._ack(message_id)
+
+    async def _fold(self, message_id: str, event: DetectionEvent, priority) -> bool:
+        """Fold a corroborating detection into the other source's open alert.
+
+        False — create as usual — when there is no such alert: the other
+        source's incident may have been dismissed in the meantime, and a
+        corroboration of nothing is a detection in its own right.
+        """
+        from app.incidents.fold import find_open_alert, fold_detection
+
+        if event.source not in (IncidentSource.MODEL, IncidentSource.ZONE_RULE):
+            return False
+        other = (
+            IncidentSource.ZONE_RULE
+            if event.source is IncidentSource.MODEL
+            else IncidentSource.MODEL
+        )
+        try:
+            async with self._session_factory() as db:
+                incident = await find_open_alert(
+                    db, event.camera_id, sources=(other,), at=event.detection_time
+                )
+                if incident is None:
+                    return False
+                await fold_detection(db, incident, event, priority)
+                await db.commit()
+                await db.refresh(incident)
+                snapshot = incident
+        except Exception:
+            log.exception("could not fold detection %s; creating it instead", message_id)
+            return False
+
+        log.info(
+            "detection %s folded into incident %s (%s, sources %s) — FR-M03-18",
+            message_id,
+            snapshot.incident_id,
+            snapshot.priority.value,
+            snapshot.contributing_sources,
+        )
+        try:
+            await self._emitter.incident_status_changed(snapshot)
+        except Exception:
+            log.exception("incident %s folded but not announced", snapshot.incident_id)
+        await self._ack(message_id)
+        return True
+
+    async def _handle_weapon(self, message_id: str, fields: dict) -> None:
+        """FR-M03-11: attach to an open action or zone alert, or do nothing.
+
+        "Nothing" is correct and not a loss: the weapon branch also held the
+        signal in Redis for the correlation window, so an alert raised inside it
+        carries `weapon_signal` from creation (WORKFLOW B3 step 7). No
+        standalone weapon alert exists.
+        """
+        from app.incidents.fold import attach_weapon, find_open_alert
+
+        try:
+            signal = WeaponSignal.from_fields(fields)
+        except Exception:
+            log.exception("undecodable weapon signal %s; acknowledging", message_id)
+            await self._ack(message_id)
+            return
+
+        try:
+            async with self._session_factory() as db:
+                incident = await find_open_alert(db, signal.camera_id, at=signal.detected_at)
+                if incident is None:
+                    log.info(
+                        "weapon signal %s on camera %s: no open alert to attach to — held, "
+                        "not raised (BDR-007)",
+                        message_id,
+                        signal.camera_id,
+                    )
+                    await self._ack(message_id)
+                    return
+                raised = await attach_weapon(db, incident, signal)
+                await db.commit()
+                await db.refresh(incident)
+                snapshot = incident
+        except Exception:
+            log.exception("could not attach weapon signal %s", message_id)
+            await self._ack(message_id)
+            return
+
+        log.warning(
+            "weapon signal %s attached to incident %s — %s%s",
+            message_id,
+            snapshot.incident_id,
+            snapshot.priority.value,
+            "" if raised else " (already weapon-flagged)",
+        )
+        try:
+            await self._emitter.incident_status_changed(snapshot)
+        except Exception:
+            log.exception("incident %s weapon-flagged but not announced", snapshot.incident_id)
         await self._ack(message_id)
 
     async def _request_evidence(self, event: DetectionEvent, incident, priority) -> None:

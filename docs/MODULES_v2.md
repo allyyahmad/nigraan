@@ -1,8 +1,8 @@
 # Nigraan — Module Specifications
 
 > **Document type:** Implementation-ready module specification
-> **Version:** 2.4
-> **Date:** 2026-09-05
+> **Version:** 2.5
+> **Date:** 2026-10-29
 > **Status:** CURRENT — supersedes MODULES v2.0 (2026-05-04) and `SRS_MODULES.md` v1.0
 > **Source-of-truth:** `IDEA.md` v1.3 + `SCOPE_v2.md` v2.3 + `SRS_v2.md` v2.5 (decisions BDR-001 … BDR-009)
 > **Total modules:** 13 (M01–M13)
@@ -35,7 +35,7 @@ Each of the 13 modules below has the same structure — read it once, you can re
 |---|---|---|---|---|---|
 | **M01** | User Authentication & Access Control | CRITICAL | Sarwat | FastAPI · `fastapi-users` · JWT RS256 · Postgres + RLS · bcrypt · Redis | Backend scaffolded; Supabase removal outstanding |
 | **M02** | Video Ingestion & Stream Management | CRITICAL | Sarwat | Python · OpenCV · FFmpeg · asyncio · AES-256 (Fernet) | Pending — buffer design revised this version |
-| **M03** | AI Video Pipeline + Zone Rules | CRITICAL | Hashir | Python · OpenCV · YOLOv8n · ONNX Runtime CPU · EfficientNet-B0 · VideoMAE · Shapely | **Bouncers 1–2 implemented**; rest pending |
+| **M03** | AI Video Pipeline + Zone Rules | CRITICAL | Hashir | Python · OpenCV · YOLOv8n · ONNX Runtime CPU · EfficientNet-B0 · VideoMAE · Shapely | **Complete on CPU**: low-light → Bouncers 1–3 → Tier-1 v3 → K-of-N → Tier-2 v4, zone rules, weapon branch, cross-source fold · GPU work left: weapon firearm fine-tune, DarkFace fine-tune |
 | **M04** | Person Re-Identification & Tracking | HIGH | Hashir | Python · OSNet-x0.25 (TorchReID) · Redis index · IoU tracker | Pending |
 | **M05** | Evidence Capture, Storage & Privacy Blurring | HIGH | Ali | Python · OpenCV · MediaPipe · FFmpeg · MinIO · Celery · boto3 | Pending |
 | **M06** | Incident Lifecycle & Partition-Tolerant Dispatch | CRITICAL | Sarwat | FastAPI · dedicated triage consumer · Redis Streams · Celery · Socket.IO · Twilio · FCM | State machine scaffolded; rest pending |
@@ -435,7 +435,8 @@ app/ingestion/
 |---|---|---|
 | `pipeline_config` | ✓ | ✗ (M13 writes) |
 | `zones` | ✓ | ✗ (M13 writes) |
-| `guard_shifts` | ✓ | ✗ |
+| `zones` (guard zones; **the zone's schedule is its registered shift** — WORKFLOW B3) | ✓ | ✗ |
+| `audit_logs` | ✗ | ✓ (`AUTHORISED_GUARD`, once per zone per window) |
 | `gatekeeper_metrics` | ✗ | ✓ (batched every 60 s) |
 
 ### 6. Dependencies
@@ -447,29 +448,53 @@ app/ingestion/
 
 ```
 app/pipeline/
-├── enhance.py             LowLightEnhancer (CLAHE + gamma)
+├── enhance.py             LowLightEnhancer (CLAHE + gamma, hysteresis)         [new, 2.5]
+├── correlation.py         Cross-source facts per camera: boxes + held weapon   [new, 2.5]
+├── replay.py              Runs a video file through the deployed cascade       [new, 2.5]
 ├── gatekeeper/
 │   ├── bouncer1_motion.py    MOG2Bouncer          [implemented]
 │   ├── bouncer2_person.py    YOLOPersonBouncer    [implemented]
 │   └── bouncer3_chaos.py     OpticalFlowChaosBouncer
 ├── motion_stack.py        MotionStackBuilder — 3-channel temporal composite   [new]
+├── model_manifest.py      The export contract — sidecar .json per model       [new, 2.5]
 ├── tier1/
-│   └── binary_screener.py Tier1BinaryScreener (ONNX)                          [renamed]
+│   ├── base.py            BinaryScreener Protocol + HeuristicScreener (stub)
+│   ├── binary_screener.py OnnxScreener — EfficientNet-B0 (ONNX)               [renamed]
+│   └── aggregator.py      EscalationWindow (Redis-backed K-of-N)
 ├── tier2/
-│   └── videomae.py        Tier2Classifier (ONNX, 4 classes)
-├── aggregator.py          SlidingWindowAggregator (Redis-backed K-of-N)
+│   ├── base.py            Tier2Classifier Protocol + ScriptedClassifier (stub)
+│   ├── clip_buffer.py     ClipBuffer — the 16-frame window                    [new, 2.5]
+│   └── videomae.py        VideoMAEClassifier (ONNX, 4 classes)
+├── factory.py             The only module naming a concrete Tier-1/Tier-2 class
+├── learned_path.py        LearnedPath — stack → Tier-1 → K-of-N → Tier-2      [new, 2.5]
+├── model_publisher.py     MODEL DetectionEvent publisher + FR-M03-18 claim    [new, 2.5]
 ├── zones/
 │   ├── rule_engine.py     ZoneRuleEngine — point-in-polygon + schedule        [new]
 │   └── schedule.py        ScheduleMatcher — day/time-window evaluation        [new]
 ├── weapon/
-│   ├── detector.py        WeaponDetector (YOLO, reduced rate)
-│   └── suppression.py     ZoneShiftSuppressor                                 [replaces whitelist.py]
+│   ├── detector.py        WeaponDetector (YOLO; COCO `knife` until 5.9b)       [new, 2.5]
+│   └── branch.py          WeaponBranch — duty cycle, persistence, guard-zone/shift suppression, hold + signal [new, 2.5]
 ├── events.py              DetectionEvent / ZoneEvent dataclasses + stream publisher
 ├── shadow.py              ShadowModeRecorder                                  [new]
 └── runner.py              PipelineRunner (asyncio orchestrator per camera)
 ```
 
 *(`ptz_decision.py` from v2.0 is removed — BDR-006.)*
+
+### 7a. The trained models and what the pipeline feeds them *(new in 2.5)*
+
+Tier-1 and Tier-2 are trained on Kaggle and delivered as **bundles**: the `.onnx`, the config file the training notebook wrote, and a reference inference script. The pipeline reads its recipe from the config — never from constants of its own — and `tests/test_model_parity.py` runs the reference script beside the pipeline on the same frames, asserting identical stacks, identical Tier-2 tensors and matching probabilities. A config naming a class outside the learned set, `Intrusion` above all, is **refused at load** and the stub stays in place.
+
+| | Tier-1 v3 (`models/tier1/tier1_v3.onnx`) | Tier-2 v4 (`models/tier2/tier2_videomae_fp32.onnx`) |
+|---|---|---|
+| Config | `preprocessing.json` | `tier2_config.json` |
+| Frames | **Every decoded frame**, resampled to **10 fps by timestamp** | Every decoded frame, resampled to **8 fps by timestamp**, short side 256 |
+| Input | `(N, 3, 224, 224)`: `[¦g_t − g_(t−2)¦, ¦g_t − g_(t−5)¦, ¦g_t − g_(t−10)¦] × 4`, clipped; grey → 160 → 224, blur 3; `/255` (ImageNet normalisation is inside the graph) | `(N, 16, 3, 224, 224)`: 16 frames at stride 2 (~3.9 s), RGB, cropped to the square around every person in the window (+15 %, ≥ 35 % of the short side), PIL bilinear to 224, ImageNet mean/std |
+| Output | One logit → sigmoid. Calibrated threshold **0.10** (recall ≥ 0.95, validation) — the `ai_config.tier1_confidence` default since migration 020 | Three logits → softmax over `Fight/Assault, Robbery, Shooting`; `Fight/Assault` stored as **Fighting** (D61). Top probability below **0.431** → `UNCLASSIFIED` |
+| Scored | On frames that passed all three Bouncers, at most every 0.5 s | On escalation, one window (validation averaged five — D62) |
+| Cost here | 17 ms | 2.4–3.1 s fp32 · 1.8–2.2 s int8 (D62) |
+
+**Person boxes for Tier-2's crop come from Bouncer 2**, filtered at the training detector's confidence (0.30), rather than from a second YOLO pass per frame — the cascade has already run the same network on most of the window, and a second pass would spend the latency budget on detection. **Selection never crashes the pipeline**: an absent or unloadable model leaves the stub running and says why (plan §3.1). Stub escalations are not published (`LEARNED_PATH_PUBLISH=auto`).
 
 ### 8. Module-Specific NFRs
 
@@ -500,22 +525,23 @@ app/pipeline/
 
 - [x] Bouncer 1 (MOG2) productionised
 - [x] Bouncer 2 (YOLOv8n)
-- [ ] Bouncer 3 (optical flow)
-- [ ] CLAHE + gamma enhancer, applied pre-MOG2
-- [ ] **Motion-stack builder**
-- [ ] **Tier-1 binary screener trained on frame-level-annotated sources**
-- [ ] Tier-1 ONNX export (+ INT8)
+- [x] Bouncer 3 (optical flow)
+- [x] CLAHE + gamma enhancer, applied pre-MOG2 *(2.5; SC-4 not yet measured)*
+- [x] **Motion-stack builder**
+- [x] **Tier-1 / Tier-2 runtime classes and learned-path wiring** — `OnnxScreener`, `VideoMAEClassifier`, `LearnedPath`, §7a *(2.5)*
+- [x] **Tier-1 binary screener trained** — v3, val AUC 0.83 *(2.5)*
+- [x] Tier-1 ONNX export *(INT8 not produced; 17 ms in fp32)*
 - [ ] **Scene-bias ablation control trained and reported** (feeds M10)
-- [ ] Tier-2 VideoMAE fine-tuned on trimmed clips, 4 classes
-- [ ] Tier-2 ONNX export (+ INT8)
-- [ ] Sliding-window aggregator with configurable K/N
-- [ ] **Zone rule engine + schedule matcher**
-- [ ] Weapon detector with reduced duty cycle
-- [ ] **Zone-and-shift suppression** (no appearance signatures)
-- [ ] **Durable stream publisher**
-- [ ] Drop-log batched writer
-- [ ] Hot-config consumer
-- [ ] **Shadow-mode recorder**
+- [x] Tier-2 VideoMAE fine-tuned — v4, **3 classes** (Fight/Assault merged, D61), 5-fold macro-F1 0.67 *(2.5)*
+- [x] Tier-2 ONNX export (+ INT8) *(2.5)*
+- [x] Sliding-window aggregator with configurable K/N — *wired between Tier-1 and Tier-2 in 2.5*
+- [x] **Zone rule engine + schedule matcher**
+- [x] Weapon detector with reduced duty cycle *(2.5; COCO `knife` only until the 5.9b fine-tune — no firearm class)*
+- [x] **Zone-and-shift suppression** (no appearance signatures) *(2.5)*
+- [x] **Durable stream publisher**
+- [x] Drop-log batched writer — *TIER1/TIER2 counted from 2.5*
+- [x] Hot-config consumer
+- [x] **Shadow-mode recorder**
 - [ ] PyTest ≥ 75 % (inference mocked); zone-rule unit tests with polygon fixtures
 - [ ] End-to-end test against the RTSP simulator with a recorded clip
 
@@ -1754,7 +1780,8 @@ CI runs tests, lint and type-check on every push. **No module is complete until 
 | **2.2** | 2026-09-05 | *(Backfilled — this row and 2.3 were never recorded at the time.)* **M06:** four requirements sharing two numbers, corrected | The version advanced twice with no history entry, so the document could not explain its own state |
 | **2.3** | 2026-09-05 | *(Backfilled.)* Realignment to the SRS v2.4 chain | As above |
 | **2.4** | 2026-09-05 | **Requirement-id audit against `SRS_v2.md`.** `FR-M07-11/12` and `FR-M12-09/10/11` were each defined twice, the newer requirements having been inserted at the top of a block over numbers already taken below; renumbered to **M07 16/17** and **M12 12/13/14**. `FR-M06-12a` was `FR-M06-09b` under a second name — the same 10-second transport acknowledgement — and is merged. `FR-M13-12` contradiction with the SRS resolved in this document's favour. Version removed from the H1, which said v2.1 while the version line said 2.3 | A duplicate id silently overwrites one of the two requirements in every reader's head, and the checklist that tracks it |
+| **2.5** | 2026-10-29 | **M03's learned path wired and running on the trained models** (plan tasks 5.2–5.5). §7 tree updated to the files that exist; **§7a added** — the Tier-1 v3 and Tier-2 v4 bundles and exactly what the pipeline feeds each. §10 checklist brought up to date: eight items built in Phases 3–6 were still unticked, and the training items are now done. Status row in the module index corrected from "Bouncers 1–2 implemented" **Low-light enhancer, weapon branch and cross-source fold built** the same day — §7 tree, §5 tables (no `guard_shifts`: a guard zone's schedule is its shift, per WORKFLOW B3) and §10 updated | The models were trained on Kaggle with recipes of their own — time-based resampling, motion-only stacks, person crops, a merged class — and a model fed differently from how it was trained loads, runs and is wrong on every frame. The recipe is therefore read from each model's own config and proven against its reference script |
 
 ---
 
-*End of MODULES_v2.md — version 2.4, 2026-09-05. All 13 modules locked. No overlap, no cycles, panel-defensible.*
+*End of MODULES_v2.md — version 2.5, 2026-10-29. All 13 modules locked. No overlap, no cycles, panel-defensible.*

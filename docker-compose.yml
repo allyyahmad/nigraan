@@ -463,6 +463,15 @@ services:
       # FR-M10-07: names the configuration a shadow run represents, so two
       # candidates over the same footage can be told apart in `shadow_alerts`.
       SHADOW_CONFIG_LABEL: ${SHADOW_CONFIG_LABEL:-}
+      # Plan §3.1 / task 5.4: the trained models by default — Tier-1 v3 from
+      # ./models/tier1, Tier-2 v4 from ./models/tier2. A missing or unloadable
+      # file falls back to the stubs and says so on boot.
+      TIER1_IMPL: ${TIER1_IMPL:-onnx}
+      TIER2_IMPL: ${TIER2_IMPL:-videomae}
+      # D62: the int8 Tier-2 is ~35 % faster and agrees with fp32 on 92 % of
+      # check windows. Point this at tier2/tier2_videomae_int8.onnx to trade.
+      TIER2_MODEL_PATH: ${TIER2_MODEL_PATH:-/srv/models/tier2/tier2_videomae_fp32.onnx}
+      LEARNED_PATH_PUBLISH: ${LEARNED_PATH_PUBLISH:-auto}
     volumes:
       - ./nigraan-backend/app:/srv/app
       - jwtkeys:/run/secrets:ro

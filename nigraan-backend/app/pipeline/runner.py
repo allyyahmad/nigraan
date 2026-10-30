@@ -1,18 +1,20 @@
-"""M03 as a running service — task 3.5.
+"""M03 as a running service — tasks 3.5 and 5.4/5.5.
 
-    RTSP -> StreamReader -> Gatekeeper -> ZoneRuleEngine -> detection stream
+    RTSP -> StreamReader -> Gatekeeper -+-> ZoneRuleEngine ------------------> detection stream
+                                        +-> Tier-1 -> K-of-N -> Tier-2 ------> detection stream
 
 This is the module that turns every Phase 3 component from a tested function
 into something that fires on its own. It is also where FR-M13-04's claim
 finally becomes testable end to end: a zone saved in the dashboard reaches a
 running pipeline in under five seconds **without a restart**.
 
-**Scope stops at the zone rules, deliberately.** The learned path —
-Tier-1 score, the K-of-N sliding window, Tier-2 — is task **5.5**, alongside
-the models it needs. Running the stub screener here and publishing on a single
-frame's score would bypass FR-M03-05 entirely and flood the operator, while
-looking from the outside exactly like a working detector. The frames reach the
-seam and stop there.
+**The learned path is wired as of task 5.4/5.5** — see `learned_path.py`.
+Until then this module stopped at the zone rules, because publishing on a
+single frame's stub score would have bypassed FR-M03-05 and flooded the
+operator. It now runs through the K-of-N window, and with the heuristic
+screener it still publishes nothing by default (`LEARNED_PATH_PUBLISH=auto`):
+the funnel fills, Tier-2 is exercised, and the operator's queue only receives
+learned detections once a trained Tier-1 is loaded.
 
 **One asyncio task per camera, one thread per camera under it.** Decode blocks
 in C (`StreamReader`), and the gatekeeper is 20-40 ms of OpenCV per frame, so
@@ -64,10 +66,12 @@ from app.pipeline.evidence_buffer import (
     report_usage,
     required_retention,
 )
+from app.pipeline.factory import build_classifier, build_screener
 from app.pipeline.gatekeeper.bouncer2_person import PersonDetector, build_person_detector
 from app.pipeline.gatekeeper.cascade import Gatekeeper
 from app.pipeline.gatekeeper.metrics import BUCKET_MINUTES, GatekeeperCounters
 from app.pipeline.health import record_status
+from app.pipeline.learned_path import LearnedPath, Tier2Budget
 from app.pipeline.reid.embedder import build_embedder
 from app.pipeline.reid.index import EmbeddingIndex
 from app.pipeline.reid.recorder import SightingRecorder, box_from
@@ -81,6 +85,9 @@ from app.pipeline.snapshots import (
     snapshot_key,
 )
 from app.pipeline.stream_reader import StreamConfig, StreamReader
+from app.pipeline.tier1.base import BinaryScreener
+from app.pipeline.weapon.branch import WeaponBranch
+from app.pipeline.weapon.detector import WeaponDetector, build_weapon_detector
 from app.pipeline.zones.publisher import publish_zone_event
 from app.pipeline.zones.rule_engine import ZoneRuleEngine
 
@@ -187,6 +194,10 @@ class CameraPipeline:
         recorder: SightingRecorder | None = None,
         session_factory: Callable[[], AsyncSession] | None = None,
         shadow_label: str | None = None,
+        screener: BinaryScreener | None = None,
+        tier2: Tier2Budget | None = None,
+        weapon_detector: WeaponDetector | None = None,
+        audit_session_factory: Callable[[], AsyncSession] | None = None,
     ) -> None:
         self.camera_id = camera.camera_id
         self.name = camera.name
@@ -217,6 +228,38 @@ class CameraPipeline:
         self._gatekeeper = Gatekeeper(person_detector, frame_skip=camera.frame_skip)
         self.counters = GatekeeperCounters(camera.camera_id, shadow_mode=shadow_mode)
 
+        # Stages 4-5. Per camera, because the stack history, the clip and the
+        # escalation window are all scene state; the screener and Tier-2 are
+        # shared, for the reason the person detector is. `None` when the
+        # runner was built without them — a test driving only the zone path.
+        self._learned: LearnedPath | None = None
+        if screener is not None and tier2 is not None:
+            self._learned = LearnedPath(
+                camera.camera_id,
+                redis=redis,
+                screener=screener,
+                tier2=tier2,
+                counters=self.counters,
+                shadow_mode=shadow_mode,
+                session_factory=session_factory,
+                shadow_label=shadow_label,
+            )
+
+        # FR-M03-09/10/11 — the weapon branch, beside the cascade. Per camera
+        # for its duty-cycle phase and persistence run; the detector session is
+        # shared, like the person detector's.
+        self._weapon: WeaponBranch | None = None
+        if weapon_detector is not None:
+            self._weapon = WeaponBranch(
+                camera.camera_id,
+                redis=redis,
+                detector=weapon_detector,
+                # Live as well as shadow: AUTHORISED_GUARD is an audit record
+                # (WORKFLOW B3 step 5), which is a write the live path needs.
+                session_factory=audit_session_factory,
+                publish_signals=not shadow_mode,
+            )
+
         # FR-M02-02: the rolling pre-incident window. Per camera, because it is
         # per camera that the budget is specified and per camera that a clip is
         # cut.
@@ -242,6 +285,10 @@ class CameraPipeline:
         duplicated.
         """
         self._gatekeeper.retune(frame_skip=frame_skip, **config.gatekeeper)
+        if self._learned is not None:
+            self._learned.retune(config)
+        if self._weapon is not None:
+            self._weapon.retune(stride=config.weapon_detector_stride)
 
     async def start(self) -> None:
         self._reader.start()
@@ -253,6 +300,8 @@ class CameraPipeline:
             with contextlib.suppress(asyncio.CancelledError):
                 await self._task
             self._task = None
+        if self._learned is not None:
+            await self._learned.stop()
         # After the task, so a frame in flight is never read from a released
         # capture.
         self._reader.stop()
@@ -309,6 +358,33 @@ class CameraPipeline:
         result = await asyncio.to_thread(self._gatekeeper.process, frame.image)
         self.counters.record(result)
 
+        # **Stages 4-5, before the zone gate and guarded on their own.** The
+        # learned path needs every non-skipped frame for its history, not only
+        # frames with people in a zone; and a failure in it must not cost this
+        # frame its zone rule, which is the one path that alerts with no model
+        # at all (BDR-003).
+        if self._learned is not None:
+            try:
+                await self._learned.observe(frame.image, result, at=captured_utc)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("camera %s: learned path failed on a frame", self.camera_id)
+
+        # The weapon branch, before the zone rules: a weapon confirmed on this
+        # frame is held in Redis, so an Intrusion raised on the same frame below
+        # already carries it (WORKFLOW B3's 18:05 example). Guarded on its own,
+        # for the learned path's reason.
+        if self._weapon is not None:
+            try:
+                await self._weapon.observe(
+                    frame.image, result, at=captured_utc, binding=self._binding
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("camera %s: weapon branch failed on a frame", self.camera_id)
+
         if not result.people:
             return
 
@@ -331,7 +407,11 @@ class CameraPipeline:
             return
 
         for person in result.people:
-            match = self._binding.engine.evaluate(person.box, now=captured_utc, zone_ids=zone_ids)
+            # Guard zones never raise an Intrusion (WORKFLOW B2 step 6); they
+            # exist for the weapon branch's suppression rule.
+            match = self._binding.engine.evaluate(
+                person.box, now=captured_utc, zone_ids=zone_ids, guard_zones=False
+            )
             if match is None:
                 continue
             if self._shadow:
@@ -438,6 +518,9 @@ class PipelineRunner:
         #: camera started before the database is reachable still has numbers.
         self._ai_config = AIConfigSnapshot.defaults()
         self._detector: PersonDetector | None = None
+        self._screener: BinaryScreener | None = None
+        self._tier2: Tier2Budget | None = None
+        self._weapon_detector: WeaponDetector | None = None
         self._tasks: list[asyncio.Task] = []
         self._evidence: EvidenceConsumer | None = None
         self._missed: MissedClipConsumer | None = None
@@ -467,6 +550,13 @@ class PipelineRunner:
         # when no weights are installed, which is the normal state today — the
         # recorder then runs its tracker and records nothing.
         self._embedder = build_embedder()
+        # Tier-1 and Tier-2, once each for the process — plan §3.1's factory,
+        # which logs what it chose and falls back to the stubs when a weights
+        # file is absent or will not load.
+        self._screener = build_screener()
+        self._tier2 = Tier2Budget(build_classifier())
+        # FR-M03-09. Once per process, like the person detector.
+        self._weapon_detector = build_weapon_detector()
 
         async with self._session_factory() as session:
             self._binding = await load_zones(session)
@@ -477,16 +567,23 @@ class PipelineRunner:
             # config table.
             self._ai_config = await load_ai_config(session)
 
+        self._report_tier1_threshold()
+
         for camera in cameras:
             await self._add(camera)
             self._pipelines[camera.camera_id].retune(self._ai_config, frame_skip=camera.frame_skip)
         self._rebalance_buffers()
 
         log.info(
-            "pipeline runner up: %d cameras, %d armed zones, person detector IMPL=%s%s",
+            "pipeline runner up: %d cameras, %d armed zones, person detector IMPL=%s, "
+            "Tier-1 IMPL=%s, Tier-2 IMPL=%s, weapon IMPL=%s, low-light %s%s",
             len(self._pipelines),
             len(self._binding.engine),
             getattr(self._detector, "impl_name", "?"),
+            self._screener.impl_name,
+            self._tier2.impl_name,
+            self._weapon_detector.impl_name,
+            "on" if self._ai_config.low_light_enabled else "off",
             " [SHADOW MODE — nothing will be published]" if self._shadow else "",
         )
         self._report_buffer_allocation()
@@ -510,6 +607,32 @@ class PipelineRunner:
             asyncio.create_task(self._evidence.run(), name="pipeline-evidence"),
             asyncio.create_task(self._missed.run(), name="pipeline-missed-clips"),
         ]
+
+    def _report_tier1_threshold(self) -> None:
+        """Say which Tier-1 threshold is applied, against the one the model was
+        calibrated at.
+
+        `ai_config.tier1_confidence` is what the pipeline applies — FR-M03-16
+        makes it an administrator's setting. A trained screener also carries the
+        operating point its validation numbers were measured at, and a gap
+        between the two means the deployed recall is not the reported one.
+        Warned rather than corrected: overriding an administrator's value from a
+        file would make the admin surface lie.
+        """
+        calibrated = getattr(self._screener, "threshold", None)
+        if calibrated is None:
+            return
+        applied = self._ai_config.tier1_confidence
+        if abs(applied - calibrated) > 1e-6:
+            log.warning(
+                "Tier-1 applies ai_config.tier1_confidence=%.2f but %s was calibrated at %.2f "
+                "(recall >= 0.95 on validation) — its reported recall does not hold here",
+                applied,
+                getattr(self._screener, "model_version", "the model"),
+                calibrated,
+            )
+        else:
+            log.info("Tier-1 threshold %.2f — the model's calibrated operating point", applied)
 
     def _rebalance_buffers(self) -> None:
         """Share NFR-PER-8's total budget across however many cameras there are.
@@ -589,6 +712,10 @@ class PipelineRunner:
             ),
             binding=self._binding,
             shadow_mode=self._shadow,
+            screener=self._screener,
+            tier2=self._tier2,
+            weapon_detector=self._weapon_detector,
+            audit_session_factory=self._session_factory,
         )
         self._pipelines[camera.camera_id] = pipeline
         await pipeline.start()
@@ -649,12 +776,18 @@ class PipelineRunner:
         for camera_id, pipeline in self._pipelines.items():
             pipeline.retune(self._ai_config, frame_skip=strides.get(camera_id, 3))
         log.info(
-            "AI config applied to %d camera(s): motion %.3f-%.3f, person %.2f, chaos %.3f",
+            "AI config applied to %d camera(s): motion %.3f-%.3f, person %.2f, chaos %.3f, "
+            "tier-1 %.2f, K/N %d/%d, weapon 1 in %d, low-light %s",
             len(self._pipelines),
             self._ai_config.motion_min_ratio,
             self._ai_config.motion_max_ratio,
             self._ai_config.person_conf_threshold,
             self._ai_config.chaos_threshold,
+            self._ai_config.tier1_confidence,
+            self._ai_config.aggregator_k,
+            self._ai_config.aggregator_n,
+            self._ai_config.weapon_detector_stride,
+            "on" if self._ai_config.low_light_enabled else "off",
         )
 
     async def reconcile_cameras(self) -> None:

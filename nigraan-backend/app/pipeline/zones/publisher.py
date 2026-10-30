@@ -36,6 +36,7 @@ import redis.asyncio as aioredis
 
 from app.core.config import settings
 from app.models.incident import CrimeClass, IncidentSource
+from app.pipeline import correlation
 from app.pipeline.events import DetectionEvent, publish
 from app.pipeline.zones.rule_engine import BoundingBox, ZoneMatch
 
@@ -45,27 +46,25 @@ log = logging.getLogger(__name__)
 # key needs no sweeper, and there is no cleanup path to forget to run.
 _SUPPRESS_PREFIX = "zoneseen"
 
-# Recorded by the classifier's own publisher so a zone event can notice it.
-# Same window, same shape.
-_MODEL_PREFIX = "modelseen"
+# The cross-source facts — where the classifier and the zone rules last fired,
+# and any held weapon — live in `app/pipeline/correlation.py`, shared with the
+# classifier's publisher.
 
 
 def _zone_key(camera_id: uuid.UUID, zone_id: uuid.UUID) -> str:
     return f"{_SUPPRESS_PREFIX}:{camera_id}:{zone_id}"
 
 
-def _model_key(camera_id: uuid.UUID) -> str:
-    return f"{_MODEL_PREFIX}:{camera_id}"
+async def zone_fired_recently(redis: aioredis.Redis, camera_id: uuid.UUID) -> bool:
+    """Whether any zone on this camera raised an Intrusion inside the window."""
+    return await correlation.zone_seen(redis, camera_id) is not None
 
 
-async def note_model_detection(redis: aioredis.Redis, camera_id: uuid.UUID) -> None:
-    """Record that the classifier fired on this camera.
-
-    Called by M03 when it publishes a `MODEL` event, so a zone match landing in
-    the same window can mark itself corroborated instead of raising a second
-    incident.
-    """
-    await redis.set(_model_key(camera_id), "1", ex=settings.ZONE_CORRELATION_WINDOW_SECONDS)
+async def note_model_detection(
+    redis: aioredis.Redis, camera_id: uuid.UUID, bbox: correlation.Box | None = None
+) -> None:
+    """Record that the classifier fired on this camera, and where."""
+    await correlation.note_model(redis, camera_id, bbox)
 
 
 async def publish_zone_event(
@@ -96,12 +95,19 @@ async def publish_zone_event(
         )
         return None
 
-    # FR-M03-18: if the classifier fired on this camera inside the window, this
-    # is one occurrence seen two ways.
-    corroborated = await redis.get(_model_key(camera_id)) is not None
+    box = (bbox.x1, bbox.y1, bbox.x2, bbox.y2) if bbox is not None else None
+    await correlation.note_zone(redis, camera_id, box)
+
+    # FR-M03-18: if the classifier fired on this camera inside the window, and
+    # where it fired overlaps this person, this is one occurrence seen two
+    # ways — and M06 folds it into the classifier's open incident.
+    corroborated = correlation.corroborated_by(await correlation.model_seen(redis, camera_id), box)
     sources = [IncidentSource.ZONE_RULE.value]
     if corroborated:
         sources.append(IncidentSource.MODEL.value)
+    # FR-M03-11 / WORKFLOW B3 step 7: a weapon held on this camera attaches to
+    # the alert raised inside its window.
+    weapon = await correlation.held_weapon(redis, camera_id)
 
     event = DetectionEvent(
         camera_id=camera_id,
@@ -114,7 +120,7 @@ async def publish_zone_event(
         # "Deterministic" rather than "0%", precisely so a correct rule finding
         # is not displayed as a failed detection.
         confidence=0.0,
-        weapon_signal=False,
+        weapon_signal=weapon is not None,
         detection_time=detected_at or datetime.now(timezone.utc),
         zone_id=match.zone_id,
         # FR-M03-07 lists `bbox` among the fields an event carries, and until
@@ -124,7 +130,8 @@ async def publish_zone_event(
         bbox=(bbox.x1, bbox.y1, bbox.x2, bbox.y2) if bbox is not None else None,
         correlation_id=correlation_id,
         contributing_sources=sources,
-        modality="zone_rule",
+        modality="zone_rule" + (f":weapon={weapon.get('label')}" if weapon else ""),
+        corroborates=corroborated,
     )
 
     message_id = await publish(redis, event)

@@ -1,0 +1,25 @@
+{
+  "model": "Tier-1 v3: EfficientNet-B0, motion-only input, binary",
+  "input_name": "input_motion_stack",
+  "output_name": "output_logit",
+  "output": "logit; P(anomalous) = sigmoid(logit)",
+  "threshold": 0.09999999999999998,
+  "threshold_rule": "highest threshold reaching recall >= 0.95 on validation",
+  "resample_fps": 10,
+  "channels": [
+    "|gray_t - gray_t-2| * 4.0, clipped to 255",
+    "|gray_t - gray_t-5| * 4.0, clipped to 255",
+    "|gray_t - gray_t-10| * 4.0, clipped to 255"
+  ],
+  "gray": "cv2 BGR2GRAY, resize to 160x160 INTER_AREA, then to 224x224 INTER_LINEAR, then Gaussian blur 3x3",
+  "scaling": "uint8 stack / 255, NCHW float32; ImageNet normalisation is inside the model",
+  "note": "The backend MotionStackBuilder must use this recipe (10 fps frames, offsets 2/5/10, no raw-frame channel).",
+  "recipe": {
+    "target_fps": 10,
+    "offsets": [2, 5, 10],
+    "gain": 4.0,
+    "blur": 3,
+    "pre_size": 160,
+    "size": 224
+  }
+}
