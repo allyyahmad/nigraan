@@ -11,6 +11,8 @@ from jose import JWTError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth import sessions
+from app.auth.cookies import ACCESS_COOKIE, SAFE_METHODS, csrf_ok
 from app.auth.revocation import is_token_revoked
 from app.auth.service import verify_access_token
 from app.db.rls import Actor, adopt
@@ -32,22 +34,40 @@ from app.utils.redis_client import get_redis
 _bearer = HTTPBearer(auto_error=False)
 
 
-async def get_current_user(
+async def get_current_user_allowing_password_change(
+    request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> User:
     """
-    Extract and validate Bearer JWT.  Raises 401 on invalid token,
-    403 if the user account is inactive.
+    Validate the request's JWT, letting through a person who must still change
+    their password (FR-M01-19). Only the few routes that person needs use this
+    directly: restoring the session, signing out, and changing the password.
+    Everything else uses `get_current_user`. Raises 401 on a missing or invalid token, 403
+    if the account is inactive or a cookie request fails the CSRF check.
+
+    **Two ways in (NFR-SEC-4).** A bearer header is the mobile app's; the
+    `nigraan_access` cookie is the web session's. The header wins when both
+    are present, since it is the explicit one.
+
+    **Every cookie request that changes state must carry the CSRF token**
+    (FR-M01-09). Checked here, in the one dependency every protected route
+    already runs, so a new state-changing route is covered the moment it
+    requires a user, rather than when somebody remembers. Bearer requests are
+    exempt: a cross-site page cannot make a browser attach a header, which is
+    precisely why bearer tokens are immune to CSRF and cookies are not.
     """
-    if credentials is None:
+    from_cookie = credentials is None
+    token = (
+        credentials.credentials if credentials is not None else request.cookies.get(ACCESS_COOKIE)
+    )
+    if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Not authenticated",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    token = credentials.credentials
     try:
         payload = verify_access_token(token)
     except JWTError as err:
@@ -60,12 +80,29 @@ async def get_current_user(
     # FR-M01-13. A valid signature is not enough: the account may have been
     # deactivated, locked or re-roled since this token was minted, and the whole
     # point of revocation is that it does not wait for expiry.
-    if await is_token_revoked(await get_redis(), payload):
+    redis = await get_redis()
+    if await is_token_revoked(redis, payload):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Session has been revoked",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    # FR-M01-16/17: the session behind the token must still be live. Checked on
+    # every request, so the limits hold even for a page that ignores its own
+    # timer. A token without `sid` predates sessions and is held to its own
+    # fifteen minutes alone.
+    sid = payload.get("sid")
+    if sid is not None:
+        session = await sessions.load(redis, sid)
+        ended = sessions.ENDED if session is None else session.ended()
+        if ended:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=ended,
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        request.state.session = session
 
     user_id_raw: str | None = payload.get("sub")
     if user_id_raw is None:
@@ -97,6 +134,27 @@ async def get_current_user(
             detail="Account is disabled",
         )
 
+    # After the token is known good, so the refusal can say whose session it
+    # was: a CSRF failure on a real session is somebody else's page trying to
+    # act as this user, which is exactly what the audit log is for (FR-M01-03).
+    if from_cookie and request.method not in SAFE_METHODS and not csrf_ok(request):
+        await audit_log(
+            db,
+            action="CSRF_REJECTED",
+            user_id=user.user_id,
+            ip_address=client_ip(request),
+            details={
+                "path": request.url.path,
+                "method": request.method,
+                "origin": request.headers.get("origin"),
+            },
+        )
+        await db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="CSRF token missing or invalid",
+        )
+
     # **FR-M01-02: tell the database who this is.** Until this line the request
     # carries `ANONYMOUS`, which migration 019's policies grant nothing — so
     # every `incidents` read before authentication returns zero rows and every
@@ -119,6 +177,25 @@ async def get_current_user(
     # of 2,901 incidents, with a 200.
     await adopt(db, Actor(role=user.role.value, user_id=user.user_id))
 
+    return user
+
+
+async def get_current_user(
+    user: Annotated[User, Depends(get_current_user_allowing_password_change)],
+) -> User:
+    """The signed-in user, refused while they must change their password.
+
+    FR-M01-19: an administrator who set or reset a password knows it, so until
+    the person chooses their own, their session can restore itself, sign out and
+    change the password, and nothing else. Enforced here, in the dependency
+    every other protected route runs, so a page that skipped its own redirect
+    still gets nothing.
+    """
+    if user.must_change_password:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Password change required",
+        )
     return user
 
 

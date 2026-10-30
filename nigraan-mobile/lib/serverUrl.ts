@@ -25,7 +25,7 @@
  * used rather than failing silently.
  */
 
-import * as SecureStore from 'expo-secure-store';
+import { getItem, setItem } from './secureStore';
 
 const CONFIGURED_KEY = 'nigraan.server_url';
 
@@ -45,7 +45,7 @@ let cached: string | null = null;
 export async function getServerUrl(): Promise<string> {
   if (cached) return cached;
   try {
-    const stored = await SecureStore.getItemAsync(CONFIGURED_KEY);
+    const stored = await getItem(CONFIGURED_KEY);
     if (stored) {
       cached = stored;
       return stored;
@@ -60,13 +60,13 @@ export async function getServerUrl(): Promise<string> {
 
 export async function setServerUrl(url: string): Promise<void> {
   cached = url;
-  await SecureStore.setItemAsync(CONFIGURED_KEY, url);
+  await setItem(CONFIGURED_KEY, url);
 }
 
 /** For a settings screen: which of the three answered. */
 export async function serverUrlSource(): Promise<'configured' | 'build' | 'fallback'> {
   try {
-    if (await SecureStore.getItemAsync(CONFIGURED_KEY)) return 'configured';
+    if (await getItem(CONFIGURED_KEY)) return 'configured';
   } catch {
     /* fall through */
   }

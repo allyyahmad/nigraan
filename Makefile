@@ -29,8 +29,8 @@ COMPOSE := docker compose
 
 .DEFAULT_GOAL := help
 
-.PHONY: help demo up down stop restart ps logs migrate downgrade revision \
-        keys seed reseed unlock locked test lint shell psql redis ping urls clean nuke
+.PHONY: help lock openapi openapi-schema demo up down stop restart ps logs migrate downgrade revision \
+        keys seed reseed unlock locked reset-password reset-totp empty-estate test test-changed lint shell psql redis ping urls clean nuke
 
 # ── Everyday ──────────────────────────────────────────────────────────────────
 
@@ -50,16 +50,21 @@ help:
 	@echo keys      generate the JWT signing keypair if absent
 	@echo seed      load demo data - no-op if the database already has any
 	@echo reseed    wipe the seeded data and load it again
+	@echo empty-estate  wipe everything but the administrator - the F2 demo's start
 	@echo downgrade alembic downgrade by one revision
 	@echo revision  autogenerate a migration - make revision M=describe_it
 	@echo psql      open a psql prompt
 	@echo unlock    clear a lockout without logging in - make unlock EMAIL=a@b.c
 	@echo locked    list accounts currently locked or delayed
+	@echo reset-password  a temporary password without logging in - make reset-password EMAIL=a@b.c
+	@echo reset-totp  forget an account's authenticator - make reset-totp EMAIL=a@b.c
 	@echo ------------------------------------------------------------------
 	@echo CHECKS
 	@echo test      pytest inside the api container
+	@echo test-changed  only the tests the uncommitted change can affect - BASE=main for the branch
 	@echo lint      ruff check inside the api container
 	@echo ping      round-trip a task through the Celery worker
+	@echo openapi   refresh the API schema snapshot and the frontend types from it
 	@echo ------------------------------------------------------------------
 	@echo SHELLS AND CLEANUP
 	@echo shell     bash prompt inside the api container
@@ -114,6 +119,33 @@ weights:
 	@echo
 	@echo "Compare the checksums above against models/README.md before trusting the files."
 
+# **Refresh the backend's lock file (O-28).** Resolved inside python:3.11-slim,
+# not on the host: the pins must be the ones Linux and Python 3.11 resolve,
+# because that is what CI and the image install. Existing pins are kept unless
+# a package is named for upgrade, so adding one dependency does not drag every
+# other version forward with it:
+#
+#     make lock                                       # add new deps, keep the rest
+#     make lock UPGRADE="--upgrade-package fastapi"
+#     make lock UPGRADE=--upgrade                     # a deliberate full upgrade
+#
+# Run the full suite against the result before committing it — upgrading on
+# purpose, with the suite run against it, is the whole point.
+lock:
+	docker run --rm -v "$(CURDIR)/nigraan-backend:/src" -w /src python:3.11-slim sh -c "pip install -q pip-tools && pip-compile --quiet --extra=dev --extra=pipeline --strip-extras --output-file=requirements.lock $(UPGRADE) pyproject.toml"
+
+# **Refresh the frontend's API types (FRONTEND_PLAN.md F1).** The schema is
+# dumped from the running api container, which mounts the live backend code,
+# into a committed snapshot; the types are generated from that file, not from a
+# server. A backend test fails when the API changes and the snapshot does not,
+# and a frontend test fails when the types fall behind the snapshot. Run this
+# after changing a route or a response model, and commit both files.
+openapi: openapi-schema
+	pnpm -C nigraan-frontend types:api
+
+openapi-schema:
+	$(COMPOSE) exec -T api python -m app.openapi_snapshot > nigraan-frontend/src/types/openapi.json
+
 restart:
 	$(COMPOSE) restart api worker triage beat pipeline
 
@@ -151,6 +183,11 @@ seed:
 reseed:
 	$(COMPOSE) run --rm api python -m app.seed --reset
 
+# B16: the F2 demo's start, one administrator and nothing configured. Wipes
+# everything, as reseed does; `make reseed` brings the full demo data back.
+empty-estate:
+	$(COMPOSE) run --rm api python -m app.seed --empty
+
 # FR-M01-05: recovery must not depend on the thing that is broken. If the
 # control room is locked out the administrator is too, so the unlock path is
 # a console command whose authorisation is shell access to the edge server.
@@ -159,6 +196,17 @@ unlock:
 
 locked:
 	$(COMPOSE) run --rm api python -m app.unlock --list
+
+# FR-M01-05a: the same for a forgotten password. The accounts screen resets
+# anyone's but the administrator's own, so the last administrator's is reset
+# here, by whoever holds the server.
+reset-password:
+	$(COMPOSE) run --rm api python -m app.reset_password $(EMAIL)
+
+# FR-M01-12: a lost phone. The accounts screen resets anyone's authenticator
+# but the administrator's own; this resets any, from the server.
+reset-totp:
+	$(COMPOSE) run --rm api python -m app.reset_totp $(EMAIL)
 
 psql:
 	$(COMPOSE) exec postgres psql -U nigraan -d nigraan
@@ -173,6 +221,11 @@ psql:
 # tests in one process pass, 464 are killed, and no single file leaks.
 test:
 	python scripts/run_tests.py
+
+# Only the tests the uncommitted change can affect (BASE=main for the branch);
+# anything shared by everything still runs the whole suite. See the script.
+test-changed:
+	python scripts/select_tests.py --run --base $(or $(BASE),HEAD)
 
 lint:
 	$(COMPOSE) run --rm api ruff check .

@@ -38,6 +38,7 @@ celery_app = Celery(
         "app.tasks.briefing_tasks",
         "app.tasks.backup_tasks",
         "app.tasks.export_tasks",
+        "app.tasks.uplink_tasks",
     ],
 )
 
@@ -80,11 +81,11 @@ celery_app.conf.beat_schedule = {
         "task": "nigraan.escalate_undispatched",
         "schedule": float(settings.ESCALATION_SWEEP_SECONDS),
     },
-    # FR-M05-04b. **Daily, and at an hour nobody is watching cameras.** The
-    # escalation sweeps chase a sixty-second deadline; this one chases thirty
-    # days, so running it more often would only add noise around the one pass
-    # a month that finds anything. 03:30 Asia/Karachi — `celery_app` is
-    # configured in that timezone, which is what a cron entry here means.
+    # B12: is the internet link up? FR-M07-11's partition banner reads it.
+    "check-uplink": {
+        "task": "nigraan.check_uplink",
+        "schedule": float(settings.UPLINK_PROBE_SECONDS),
+    },
     # FR-M06-10: "replay automatically within 60 seconds of reconnection".
     # Every 30 s gives two chances inside that window, and a sweep that simply
     # asks what is still owed needs no partition detector to notice the link
@@ -93,6 +94,11 @@ celery_app.conf.beat_schedule = {
         "task": "nigraan.drain_notifications",
         "schedule": 30.0,
     },
+    # FR-M05-04b. **Daily, and at an hour nobody is watching cameras.** The
+    # escalation sweeps chase a sixty-second deadline; this one chases thirty
+    # days, so running it more often would only add noise around the one pass
+    # a month that finds anything. 03:30 Asia/Karachi — `celery_app` is
+    # configured in that timezone, which is what a cron entry here means.
     "purge-expired-originals": {
         "task": "nigraan.purge_expired_originals",
         "schedule": crontab(hour=3, minute=30),

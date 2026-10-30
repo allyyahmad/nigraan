@@ -1,18 +1,12 @@
-/**
- * Auth group layout — unauthenticated screens (login only for 30% milestone).
- */
-
+import { Redirect, Stack } from 'expo-router';
 import React from 'react';
-import { Stack } from 'expo-router';
+
+import { useAppSelector } from '../../lib/store';
+import { usePalette } from '../../lib/theme';
 
 export default function AuthLayout() {
-  return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        contentStyle: { backgroundColor: '#0A0A0F' },
-        animation: 'fade',
-      }}
-    />
-  );
+  const p = usePalette();
+  const status = useAppSelector((s) => s.auth.status);
+  if (status === 'signedIn') return <Redirect href="/(guard)" />;
+  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: p.canvas } }} />;
 }

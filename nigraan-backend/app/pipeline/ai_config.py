@@ -18,8 +18,10 @@ back changes nothing about how the cascade behaves.
 
 from __future__ import annotations
 
+import json
 import logging
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -28,6 +30,29 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.ai_config import SINGLETON_ID, AIConfig
 
 log = logging.getLogger(__name__)
+
+
+#: Which version of `ai_config` the running pipeline has applied, and when:
+#: `{"version": <the row's updated_at>, "at": <when it was applied>}`. Read by
+#: `GET /admin/ai-config` so the page can say a change has taken effect rather
+#: than only that it was saved (F2 scene 6).
+APPLIED_KEY = "pipeline:ai_config_applied"
+
+
+async def acknowledge(redis, session) -> None:
+    """Record that the pipeline now runs the stored configuration."""
+    version = await session.scalar(
+        select(AIConfig.updated_at).where(AIConfig.config_id == SINGLETON_ID)
+    )
+    await redis.set(
+        APPLIED_KEY,
+        json.dumps(
+            {
+                "version": version.isoformat() if version else None,
+                "at": datetime.now(timezone.utc).isoformat(),
+            }
+        ),
+    )
 
 
 @dataclass(frozen=True, slots=True)

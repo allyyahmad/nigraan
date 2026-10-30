@@ -57,9 +57,15 @@ WORKDIR /srv
 # write the editable path hook; the real sources arrive in the next layer and
 # are found through that hook at runtime.
 #
-# pyproject.toml is the single source of dependency truth here. requirements.txt
-# still exists and duplicates it — see nigraan-backend/README.md.
-COPY pyproject.toml ./
+# **`pyproject.toml` declares the ranges; `requirements.lock` pins the exact
+# versions, and the image installs the pins (O-28).** Until 2026-10-14 the image
+# installed straight from the ranges, so each build froze whatever was newest on
+# the day its cached layer was made. Six images built weeks apart ended up on
+# three different SQLAlchemy releases, and CI — resolving fresh on every run —
+# met SQLAlchemy 2.1 the week it shipped while the stack stayed on 2.0. Same
+# code, different libraries, different results. requirements.txt still exists
+# and duplicates the ranges by hand — see nigraan-backend/README.md.
+COPY pyproject.toml requirements.lock ./
 COPY app/__init__.py ./app/__init__.py
 # The cache mount is what stops every rebuild re-downloading the whole
 # dependency set. It lives in the builder, never in the image, so wheels are
@@ -73,9 +79,34 @@ COPY app/__init__.py ./app/__init__.py
 # `__init__.py` files. Task 2.5 (`MotionStackBuilder`) is the first code that
 # actually needs numpy, so it goes back in here rather than at the top of the
 # phase. The libGL and glib packages installed above were always waiting for it.
+#
+# Two steps: the pinned set first, then the project itself with `--no-deps`, so
+# nothing outside the lock can be resolved in behind it.
+#
+# **Then precompile every module's bytecode, here, while the build is still
+# root — measured as the floor under O-13's slow health probe.** The official
+# `python:3.11-slim` image strips all `.pyc` files to save space, this image
+# sets `PYTHONDONTWRITEBYTECODE=1`, and it runs as the non-root `nigraan` user
+# who could not write a cache anyway. So every Python process compiled the
+# standard library from source, every time it started — and the editable
+# install's import hook pulls in `pathlib`, `re`, `collections` and
+# `contextlib` on *every* start, so even `python -c pass` paid for it. Measured
+# in the worker image, best of three:
+#
+#     bare start                0.99 s  ->  0.27 s
+#     import redis              4.17 s  ->  1.48 s
+#     the health-probe import   3.67 s  ->  1.38 s
+#     import celery_app         5.20 s  ->  2.20 s
+#
+# for +20 MB and ~20 s of build. It surfaced when four services went unhealthy
+# on a loaded host: they were working, but their probes compiled the standard
+# library before they could answer, and timed out. `/usr/local/lib` rather than
+# a versioned path, so a minor-version bump of the base image stays covered.
 RUN --mount=type=cache,target=/root/.cache/pip \
     python -m pip install --upgrade pip \
- && python -m pip install -e ".[dev,pipeline]"
+ && python -m pip install -r requirements.lock \
+ && python -m pip install --no-deps -e . \
+ && python -m compileall -q -j 0 /usr/local/lib
 
 # ── Application layer ─────────────────────────────────────────────────────────
 COPY alembic.ini ./

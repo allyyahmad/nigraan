@@ -175,7 +175,30 @@ async def test_a_camera_loss_consults_the_zones_in_its_own_frame(session_factory
     armed = [{"days": [0, 1, 2, 3, 4, 5, 6], "start_time": "00:00", "end_time": "23:59"}]
 
     async with session_factory() as session:
-        watched, other = (await session.execute(select(Camera.camera_id).limit(2))).scalars().all()
+        # **Two cameras with no active zone of their own, in a stable order.**
+        # This was `select(Camera.camera_id).limit(2)` — no ORDER BY, and an
+        # assumption that the second camera covered nothing. Postgres does not
+        # promise row order, and the pipeline rewrites camera rows with every
+        # heartbeat, so on 2026-10-15 the second row became `Main gate entry`,
+        # which carries the seeded guard-post zone armed 00:00-23:59. The
+        # resolver correctly said "armed" and the test failed on its own
+        # premise. The cameras are now chosen for the property the test needs.
+        zoned = select(Zone.camera_id).where(Zone.is_active.is_(True), Zone.camera_id.is_not(None))
+        candidates = (
+            (
+                await session.execute(
+                    select(Camera.camera_id)
+                    .where(Camera.camera_id.not_in(zoned))
+                    .order_by(Camera.name)
+                    .limit(2)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if len(candidates) < 2:
+            pytest.skip("needs two cameras with no active zone of their own")
+        watched, other = candidates
         zone = Zone(
             zone_id=uuid.uuid4(),
             name=f"D36 binding probe {uuid.uuid4().hex[:6]}",
@@ -268,7 +291,7 @@ async def test_the_offline_event_no_longer_carries_a_guessed_zone():
         rtsp_url_encrypted="x",
         gps_lat=0.0,
         gps_lng=0.0,
-        area="Perimeter — north wall",
+        area="North wall perimeter",
         status=CameraStatus.OFFLINE,
     )
     assert not hasattr(camera, "zone_id"), (

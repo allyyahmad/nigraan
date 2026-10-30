@@ -82,7 +82,7 @@ class AIConfig(Base):
     #: **0.10 — the trained v3 model's calibrated operating point**, from its
     #: `preprocessing.json`: the highest threshold reaching recall >= 0.95 on
     #: validation (FR-M03-13). It was 0.50, a placeholder from before any model
-    #: existed, at which v3's recall is 0.80. Migration 020 moved the seeded row.
+    #: existed, at which v3's recall is 0.80. Migration 024 moved the seeded row.
     tier1_confidence: Mapped[float] = mapped_column(Float, default=0.10, nullable=False)
     #: Task 5.5, FR-M03-05: escalate to Tier-2 when K of the last N sampled
     #: frames are anomalous, over a 15-second per-camera window.
@@ -101,10 +101,10 @@ class AIConfig(Base):
     #: Bouncer-2 passes** (default 3). Was `weapon_detector_fps`, a rate in
     #: frames per second the requirement never used — "1 in 3 B2 passes" is a
     #: duty cycle over frames that contain people, which a per-second rate
-    #: cannot express. Migration 021, drift D64.
+    #: cannot express. Migration 025, drift D64.
     weapon_detector_stride: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
     #: FR-M03-01, task 5.12: CLAHE + gamma on dark frames, before MOG2. **On by
-    #: default** (migration 022) — the enhancer acts only below the luminance
+    #: default** (migration 026) — the enhancer acts only below the luminance
     #: threshold, so this is an administrator's override, not an opt-in.
     low_light_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     #: Task 5.10. Cosine similarity above which two appearance embeddings are

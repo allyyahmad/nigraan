@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
+import redis.asyncio as aioredis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -34,11 +35,13 @@ log = logging.getLogger(__name__)
 async def _run(sweep) -> int:
     engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
     factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    redis = aioredis.from_url(settings.REDIS_URL)
     try:
         async with factory() as db:
-            touched = await sweep(db, emitter=RealtimeEmitter())
+            touched = await sweep(db, emitter=RealtimeEmitter(), redis=redis)
             return len(touched)
     finally:
+        await redis.aclose()
         await engine.dispose()
 
 

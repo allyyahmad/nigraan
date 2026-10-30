@@ -120,6 +120,12 @@ class RealtimeEmitter:
             await self._manager.emit("incident:escalated", body, room=room, namespace="/")
         return tuple(rooms)
 
+    async def broadcast(self, event: str, body: dict) -> None:
+        """Every connected socket. Only for system-wide state, such as the
+        partition signal (B12): every socket is authenticated at handshake, and
+        nothing incident-specific may ever travel this way."""
+        await self._manager.emit(event, body, namespace="/")
+
     async def emit_to_guard(self, guard_id: uuid.UUID, event: str, body: dict) -> None:
         """Address one guard and nobody else.
 

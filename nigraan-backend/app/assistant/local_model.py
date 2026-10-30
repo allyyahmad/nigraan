@@ -224,7 +224,7 @@ def build_narrator() -> tuple[object, str]:
 FALLBACK_LIMITATION = (
     "Narration and briefings are generated on this machine, which shares its "
     "processor with the cameras. Generation is available for a briefing you ask "
-    "for or one that is scheduled — not as a back-and-forth conversation."
+    "for or one that is scheduled; it does not hold a back-and-forth conversation."
 )
 
 

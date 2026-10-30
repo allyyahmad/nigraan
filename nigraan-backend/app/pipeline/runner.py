@@ -56,7 +56,8 @@ from app.evidence.consumer import EvidenceConsumer
 from app.missed.clips import MissedClipConsumer
 from app.models.camera import Camera
 from app.models.zone import Zone
-from app.pipeline.ai_config import AIConfigSnapshot, load_ai_config
+from app.pipeline import live_frames
+from app.pipeline.ai_config import AIConfigSnapshot, acknowledge, load_ai_config
 from app.pipeline.config_channel import watch_config
 from app.pipeline.evidence_buffer import (
     MIN_RETENTION_SECONDS,
@@ -174,6 +175,14 @@ async def load_zones(session: AsyncSession) -> ZoneBinding:
     return ZoneBinding(engine=ZoneRuleEngine(rows), by_camera=by_camera)
 
 
+def stream_of(camera: Camera) -> str:
+    """The encrypted address this camera is ingested from: its sub-stream when
+    one is stored and preferred (FR-M02-03), else its main stream."""
+    if camera.prefer_substream and camera.rtsp_substream_url_encrypted:
+        return camera.rtsp_substream_url_encrypted
+    return camera.rtsp_url_encrypted
+
+
 async def load_cameras(session: AsyncSession) -> list[Camera]:
     return list(
         (await session.execute(select(Camera).where(Camera.is_active.is_(True)))).scalars().all()
@@ -219,7 +228,7 @@ class CameraPipeline:
         self._recorder = recorder
 
         self._reader = StreamReader(
-            camera.camera_id, decrypt_url(camera.rtsp_url_encrypted), StreamConfig()
+            camera.camera_id, decrypt_url(stream_of(camera)), StreamConfig()
         )
         # The detector is shared across cameras: an ONNX session is thread-safe
         # for inference and holds ~12 MB of weights, so one per camera would
@@ -513,6 +522,9 @@ class PipelineRunner:
         self._session_factory = session_factory or SessionLocal
         self._shadow = shadow_mode
         self._pipelines: dict[uuid.UUID, CameraPipeline] = {}
+        #: The encrypted address each running pipeline was started on, so a changed
+        #: stream is noticed and restarted (`reconcile_cameras`).
+        self._streams: dict[uuid.UUID, str] = {}
         self._binding = ZoneBinding(engine=ZoneRuleEngine([]))
         #: Last read of `ai_config`. Defaults until the first load, so a
         #: camera started before the database is reachable still has numbers.
@@ -566,6 +578,7 @@ class PipelineRunner:
             # to edit the configuration, which is the D39 behaviour wearing a
             # config table.
             self._ai_config = await load_ai_config(session)
+            await acknowledge(self._redis, session)
 
         self._report_tier1_threshold()
 
@@ -604,6 +617,10 @@ class PipelineRunner:
             asyncio.create_task(self._watch_config(), name="pipeline-config-watch"),
             asyncio.create_task(self._flush_metrics(), name="pipeline-metrics-flush"),
             asyncio.create_task(self._heartbeat(), name="pipeline-heartbeat"),
+            # The console grid's frames (FR-M07-01, M07-R1), for watched cameras only.
+            asyncio.create_task(
+                live_frames.publish_loop(self._redis, self._pipelines), name="pipeline-live-frames"
+            ),
             asyncio.create_task(self._evidence.run(), name="pipeline-evidence"),
             asyncio.create_task(self._missed.run(), name="pipeline-missed-clips"),
         ]
@@ -718,6 +735,7 @@ class PipelineRunner:
             audit_session_factory=self._session_factory,
         )
         self._pipelines[camera.camera_id] = pipeline
+        self._streams[camera.camera_id] = stream_of(camera)
         await pipeline.start()
 
     # -- hot reload -----------------------------------------------------------
@@ -773,8 +791,10 @@ class PipelineRunner:
             rows = (await session.execute(select(Camera.camera_id, Camera.frame_skip))).all()
             strides = {camera_id: frame_skip for camera_id, frame_skip in rows}
 
-        for camera_id, pipeline in self._pipelines.items():
-            pipeline.retune(self._ai_config, frame_skip=strides.get(camera_id, 3))
+            for camera_id, pipeline in self._pipelines.items():
+                pipeline.retune(self._ai_config, frame_skip=strides.get(camera_id, 3))
+            # After the retune, so "applied" is true when the page says it.
+            await acknowledge(self._redis, session)
         log.info(
             "AI config applied to %d camera(s): motion %.3f-%.3f, person %.2f, chaos %.3f, "
             "tier-1 %.2f, K/N %d/%d, weapon 1 in %d, low-light %s",
@@ -791,12 +811,14 @@ class PipelineRunner:
         )
 
     async def reconcile_cameras(self) -> None:
-        """Start pipelines for new cameras, stop them for removed ones.
+        """Start pipelines for new cameras, stop them for removed ones, and
+        restart one whose stream changed (a new address, or the sub-stream
+        chosen or dropped, B3).
 
-        Cameras that merely changed are left running: a restart drops the MOG2
-        background model and the optical-flow reference, so the camera is blind
-        to the band for its whole warm-up. Nothing an edit changes today —
-        name, GPS, zone label — affects a running pipeline.
+        Cameras that otherwise changed are left running: a restart drops the
+        MOG2 background model and the optical-flow reference, so the camera is
+        blind to the band for its whole warm-up. Nothing else an edit changes
+        (name, GPS, area label) affects a running pipeline.
         """
         async with self._session_factory() as session:
             cameras = await load_cameras(session)
@@ -804,7 +826,12 @@ class PipelineRunner:
         wanted = {c.camera_id: c for c in cameras}
         for camera_id in set(self._pipelines) - set(wanted):
             log.info("camera %s deactivated; stopping its pipeline", camera_id)
+            self._streams.pop(camera_id, None)
             await self._pipelines.pop(camera_id).stop()
+        for camera_id in set(self._pipelines) & set(wanted):
+            if self._streams.get(camera_id) != stream_of(wanted[camera_id]):
+                log.info("camera %s changed stream; restarting its pipeline", camera_id)
+                await self._pipelines.pop(camera_id).stop()
         for camera_id in set(wanted) - set(self._pipelines):
             log.info("camera %s activated; starting its pipeline", camera_id)
             await self._add(wanted[camera_id])

@@ -39,6 +39,7 @@ from app.incidents.priority import (
 from app.incidents.triage_consumer import GROUP, STREAM, TriageConsumer, incident_id_for
 from app.models.incident import CrimeClass, IncidentPriority, IncidentSource
 from app.pipeline.events import SCHEMA_VERSION, DetectionEvent, publish
+from tests import signin
 
 NOW = datetime(2026, 9, 5, 12, 0, tzinfo=timezone.utc)
 
@@ -232,13 +233,7 @@ live = pytest.mark.skipif(not STACK_UP, reason=f"no stack at {SOCKET_URL}")
 
 
 def _token(who: str = "operator") -> str:
-    r = httpx.post(
-        f"{E2E_URL}/auth/login",
-        json={"email": f"{who}@nigraan.example", "password": PASSWORD},
-        timeout=10.0,
-    )
-    r.raise_for_status()
-    return r.json()["access_token"]
+    return signin.token(who)
 
 
 def _a_camera_id() -> uuid.UUID:

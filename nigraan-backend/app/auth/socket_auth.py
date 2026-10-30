@@ -36,12 +36,14 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from http.cookies import SimpleCookie
 from typing import Any
 
 from jose import JWTError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.cookies import ACCESS_COOKIE
 from app.auth.service import verify_access_token
 from app.models.user import User, UserRole
 
@@ -72,18 +74,34 @@ class SocketIdentity:
         return self.role is UserRole.FIELD_GUARD
 
 
-def extract_token(auth: Any) -> str:
-    """Pull the JWT out of the handshake auth payload.
+def handshake_auth(auth: Any, environ: dict[str, Any]) -> Any:
+    """The credential a handshake presented, from one of exactly two carriers.
 
-    `MODULES_v2.md` §M01 specifies the auth payload — `io(url, {auth: {token}})`
-    — and that is the only shape accepted. A second, undocumented path (an
-    `Authorization` header, a query parameter) is how a contract quietly grows
-    a version the documents do not describe, and query parameters in particular
-    land the token in access logs and browser history.
+    1. **The auth payload**, `io(url, {auth: {token}})`, as `MODULES_v2.md`
+       §M01 specifies. The mobile app's way in.
+    2. **The `nigraan_access` cookie**, which the browser attaches to the
+       handshake by itself. The web console's way in since F1: its JWT is
+       `HttpOnly` (NFR-SEC-4), so script cannot read it to put it in a payload,
+       and a cookie the page cannot read is the point.
 
-    If the guard app needs a different shape at task 2.7, the contract changes
-    first and this function follows it.
+    The payload wins when both are present. Nothing else is accepted: no
+    `Authorization` header and no query parameter, which would land the token
+    in access logs and browser history.
+
+    A cookie on a WebSocket opens the door to cross-site WebSocket hijacking,
+    and two things close it: `SameSite=Strict` keeps the cookie off any
+    handshake a cross-site page starts, and the server's
+    `cors_allowed_origins` refuses a handshake from any origin not allowed.
     """
+    if isinstance(auth, dict) and auth.get("token"):
+        return auth
+    cookies = SimpleCookie(environ.get("HTTP_COOKIE", ""))
+    morsel = cookies.get(ACCESS_COOKIE)
+    return {"token": morsel.value} if morsel is not None else auth
+
+
+def extract_token(auth: Any) -> str:
+    """Pull the JWT out of the handshake auth payload (see `handshake_auth`)."""
     if not isinstance(auth, dict):
         raise HandshakeRejected("no auth payload")
 
@@ -132,14 +150,30 @@ async def authenticate(auth: Any, db: AsyncSession) -> SocketIdentity:
     from app.auth.revocation import is_token_revoked
     from app.utils.redis_client import get_redis
 
-    if await is_token_revoked(await get_redis(), payload):
+    redis = await get_redis()
+    if await is_token_revoked(redis, payload):
         raise HandshakeRejected("session has been revoked")
+
+    # FR-M01-16/17, as `deps.py` holds every request to it: the session behind
+    # the token must be live, so the re-authorisation sweep (FR-M01-14) closes a
+    # socket whose session reached its limit.
+    from app.auth import sessions
+
+    sid = payload.get("sid")
+    if sid is not None:
+        session = await sessions.load(redis, sid)
+        if session is None or session.ended():
+            raise HandshakeRejected("session ended")
 
     user = (await db.execute(select(User).where(User.user_id == user_id))).scalar_one_or_none()
     if user is None:
         raise HandshakeRejected("user not found")
     if not user.is_active:
         raise HandshakeRejected("account is disabled")
+    # FR-M01-19, as `deps.get_current_user` refuses it over HTTP: a person who
+    # must still change their password gets no live feed either.
+    if user.must_change_password:
+        raise HandshakeRejected("password change required")
 
     # The role comes from the **database row**, not from the token's role claim.
     # A token minted before a demotion still carries the old role for up to its

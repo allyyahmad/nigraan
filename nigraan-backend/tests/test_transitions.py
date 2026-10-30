@@ -24,6 +24,7 @@ from app.incidents.state_machine import TRANSITIONS
 from app.models.incident import IncidentStatus
 from app.models.user import UserRole
 from app.schemas.incident import TransitionRequest
+from tests import signin
 
 # ── Unit ──────────────────────────────────────────────────────────────────────
 
@@ -102,7 +103,7 @@ def api():
 @pytest.fixture(scope="module")
 def headers(api):
     def token(who: str) -> dict[str, str]:
-        r = api.post("/auth/login", json={"email": f"{who}@nigraan.example", "password": PASSWORD})
+        r = signin.post_login(api, who)
         r.raise_for_status()
         return {"Authorization": f"Bearer {r.json()['access_token']}"}
 

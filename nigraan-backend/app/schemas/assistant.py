@@ -46,6 +46,15 @@ class AnswerOut(BaseModel):
     capabilities: list[dict] | None = None
 
 
+class UsageOut(BaseModel):
+    """FR-M12-08's limit, as the reader stands against it. Reading it costs nothing."""
+
+    used: int
+    limit: int
+    #: Seconds until the hour's window starts again; `None` when nothing is used.
+    resets_in: int | None = None
+
+
 class CapabilitiesOut(BaseModel):
     capabilities: list[dict]
 

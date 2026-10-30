@@ -22,6 +22,8 @@ import os
 import httpx
 import pytest
 
+from tests import signin
+
 E2E_URL = os.environ.get("NIGRAAN_E2E_URL", "http://api:8000/api/v1")
 PASSWORD = "nigraan-dev-1234"  # noqa: S105 — the seeded development password
 
@@ -41,13 +43,8 @@ CASCADE = ["FRAME_SKIP", "MOTION", "PERSON", "CHAOS"]
 
 
 def token(who: str) -> str:
-    r = httpx.post(
-        f"{E2E_URL}/auth/login",
-        json={"email": f"{who}@nigraan.example", "password": PASSWORD},
-        timeout=15,
-    )
-    r.raise_for_status()
-    return r.json()["access_token"]
+    # Administrators and security command need a code too (FR-M01-12).
+    return signin.token(who)
 
 
 @pytest.fixture

@@ -5,6 +5,10 @@ node_modules/
 dist/
 dist-ssr/
 
+# Playwright
+playwright-report/
+test-results/
+
 # Environment & secrets
 .env
 .env.local

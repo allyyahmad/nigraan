@@ -41,6 +41,7 @@ from app.schemas.guard import (
     NearestGuard,
     NearestGuardResponse,
     PositionUpdate,
+    PushToken,
 )
 
 log = logging.getLogger(__name__)
@@ -131,6 +132,25 @@ async def report_my_location(
     await db.commit()
     await db.refresh(user)
     return _state(user, now)
+
+
+@router.put("/me/push-token", status_code=status.HTTP_204_NO_CONTENT)
+async def register_push_token(
+    body: PushToken,
+    user: Annotated[User, Depends(require_role(UserRole.FIELD_GUARD))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Where FCM reaches this guard's phone — FR-M11-01, the app's half.
+
+    The guard app sends it after signing in and whenever the platform rotates
+    it, and sends `null` on signing out, so a phone handed to the next shift
+    does not keep receiving the last guard's dispatches. Sending through FCM
+    needs a Firebase service account this deployment does not have yet
+    (`notifications/channels.py`); the LAN socket is the primary path either
+    way (BDR-009).
+    """
+    user.fcm_token = body.token
+    await db.commit()
 
 
 @router.get("/on-duty", response_model=list[GuardOnDuty])

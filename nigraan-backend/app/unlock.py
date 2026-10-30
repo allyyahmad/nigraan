@@ -22,19 +22,26 @@ import argparse
 import asyncio
 import sys
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from app.auth.ratelimit import clear_failed_logins
 from app.db.session import SessionLocal
 from app.models.user import User
+from app.utils import redis_client as redis_module
 from app.utils.audit import audit_log
-from app.utils.redis_client import close_redis, init_redis, redis_client
+from app.utils.redis_client import close_redis, init_redis
 
 
 async def _list_locked() -> int:
     async with SessionLocal() as session:
         rows = (
-            (await session.execute(select(User).where(User.locked_until.isnot(None))))
+            (
+                await session.execute(
+                    select(User).where(
+                        or_(User.locked_until.isnot(None), User.locked_by_admin_at.isnot(None))
+                    )
+                )
+            )
             .scalars()
             .all()
         )
@@ -43,7 +50,12 @@ async def _list_locked() -> int:
             return 0
         print(f"{len(rows)} account(s) with an active lock or delay:\n")
         for u in rows:
-            print(f"  {u.email:32} {u.role.value:18} until {u.locked_until.isoformat()}")
+            state = (
+                "locked by an administrator"
+                if u.locked_by_admin_at is not None
+                else f"until {u.locked_until.isoformat()}"
+            )
+            print(f"  {u.email:32} {u.role.value:18} {state}")
     return 0
 
 
@@ -59,11 +71,20 @@ async def _unlock(email: str) -> int:
                 print(f"No account with email {email!r}.", file=sys.stderr)
                 return 1
 
-            was_locked = user.locked_until is not None or user.failed_attempts
+            was_locked = (
+                user.locked_until is not None
+                or user.failed_attempts
+                or user.locked_by_admin_at is not None
+            )
 
             user.failed_attempts = 0
             user.locked_until = None
-            await clear_failed_logins(redis_client, user.user_id)
+            # An administrator's lock too (B2): the night every administrator is
+            # locked out is the night this command exists for.
+            user.locked_by_admin_at = None
+            # Through the module: its `redis_client` is bound by `init_redis()`, so
+            # a copy imported before that stays None and nothing was cleared.
+            await clear_failed_logins(redis_module.redis_client, user.user_id)
 
             # Recorded like any other privileged action. `user_id` is the
             # account acted upon rather than an actor: whoever ran this had

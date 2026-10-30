@@ -28,6 +28,7 @@ import pytest
 
 from app.incidents.duty import Candidate, rank
 from app.models.user import DutyStatus
+from tests import signin
 
 E2E_URL = os.environ.get("NIGRAAN_E2E_URL", "http://api:8000/api/v1")
 PASSWORD = "nigraan-dev-1234"  # noqa: S105 — the seeded development password
@@ -45,13 +46,8 @@ live = pytest.mark.skipif(not STACK_UP, reason=f"no stack at {E2E_URL}")
 
 
 def token(who: str) -> str:
-    r = httpx.post(
-        f"{E2E_URL}/auth/login",
-        json={"email": f"{who}@nigraan.example", "password": PASSWORD},
-        timeout=15,
-    )
-    r.raise_for_status()
-    return r.json()["access_token"]
+    # Administrators and security command need a code too (FR-M01-12).
+    return signin.token(who)
 
 
 @pytest.fixture
@@ -117,6 +113,23 @@ def test_assignments_come_back_scoped_to_the_caller(api, headers):
     me = api.get("/guards/me/duty", headers=headers["guard"]).json()["user_id"]
     for incident in api.get("/guards/me/incidents", headers=headers["guard"]).json():
         assert incident["guard_id"] == me
+
+
+@live
+def test_an_assignment_says_where_to_go(api, headers):
+    """F3, scene 5: a guard cannot read `/cameras`, so the assignment itself
+    carries its camera's name, area and position."""
+    cameras = {c["camera_id"]: c for c in api.get("/cameras", headers=headers["operator"]).json()}
+    mine = api.get(
+        "/guards/me/incidents", params={"active_only": False}, headers=headers["guard"]
+    ).json()
+    if not mine:
+        pytest.skip("this guard has never been assigned anything")
+    for incident in mine:
+        camera = cameras[incident["camera_id"]]
+        assert incident["camera_name"] == camera["name"]
+        assert incident["camera_area"] == camera.get("area")
+        assert (incident["lat"], incident["lng"]) == (camera["gps_lat"], camera["gps_lng"])
 
 
 @live

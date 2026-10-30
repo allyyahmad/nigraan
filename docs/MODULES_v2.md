@@ -1,10 +1,10 @@
 # Nigraan — Module Specifications
 
 > **Document type:** Implementation-ready module specification
-> **Version:** 2.5
-> **Date:** 2026-10-29
+> **Version:** 2.20
+> **Date:** 2026-10-30
 > **Status:** CURRENT — supersedes MODULES v2.0 (2026-05-04) and `SRS_MODULES.md` v1.0
-> **Source-of-truth:** `IDEA.md` v1.3 + `SCOPE_v2.md` v2.3 + `SRS_v2.md` v2.5 (decisions BDR-001 … BDR-009)
+> **Source-of-truth:** `IDEA.md` v1.3 + `SCOPE_v2.md` v2.3 + `SRS_v2.md` v2.9 (decisions BDR-001 … BDR-009)
 > **Total modules:** 13 (M01–M13)
 > **Rule:** No statement here may contradict the locked upstream documents. If a contradiction is discovered, IDEA → SCOPE → SRS is updated first, then this file.
 > **Revision rationale:** §Revision History.
@@ -154,30 +154,46 @@ flowchart LR
 | FR-M01-03 | MUST | Write an immutable `audit_logs` row for every login, logout, refresh and permission denial: `(timestamp, user_id, ip, action, result)`. |
 | FR-M01-04 | MUST | Apply **per-IP rate limiting on `/auth/*` before any per-account lockout**, and use progressive delay rather than immediate hard lockout for `OPERATOR`. Hard lockout after 5 failures in 10 minutes applies to other roles. |
 | FR-M01-05 | MUST | Provide an **administrator unlock path that does not require a working login** (local console command), so a locked-out control room is recoverable. |
+| FR-M01-05a | MUST | **Console password reset** (`make reset-password`): a temporary password without a working login, replaced at the next sign-in; lifts any lock and ends the account's sessions. |
 | FR-M01-06 | MUST | Passwords stored as **bcrypt hashes (cost ≥ 12)**. Plaintext prohibited at every layer. |
 | FR-M01-07 | MUST | Rotate the refresh token on every refresh; blacklist the superseded token in Redis. |
 | FR-M01-08 | MUST | **Authenticate the Socket.IO handshake** by validating a JWT at connect time and assigning rooms from the role claim. A `FIELD_GUARD` SHALL receive incident events only for incidents assigned to them. Re-validate on reconnect; close on token expiry. |
 | FR-M01-09 | MUST | Protect all state-changing HTTP routes against **CSRF** via `SameSite=Strict` cookies plus a double-submit token. |
 | FR-M01-10 | MUST | Apply the role guard as a **FastAPI dependency at router level** for `/admin/*`, `/operator/*`, `/command/*`, `/mobile/*`. |
-| FR-M01-11 | SHOULD | Support **biometric login** on mobile after the initial password login. |
-| FR-M01-12 | COULD | Support TOTP-based MFA without schema migration. |
+| FR-M01-11 | MUST | **Biometric re-login and an app lock on mobile**: the phone's own biometric unlock after the initial password sign-in, and a lock after 5 minutes in the background or idle. No biometric data reaches the system. |
+| FR-M01-12 | MUST | **TOTP second factor for `ADMIN` and `SECURITY_COMMAND`** at every password sign-in, enrolled at first sign-in, with single-use recovery codes and a console reset that needs no working login. Other roles may enrol. |
 | FR-M01-13 | MUST | **Immediate revocation.** Deactivation, lock, deletion **or role change** SHALL blacklist that user's tokens and **force-close every open Socket.IO connection** within **5 s** — not at token expiry. Otherwise disabling an account leaves ~15 min of API access and an indefinitely long live feed. |
 | FR-M01-14 | MUST | **Re-authorise long-lived sockets** every 5 min and immediately on role change; room membership derived once at handshake goes stale the moment a role is edited. |
 | FR-M01-15 | MUST | Write `SESSION_REVOKED` to `audit_logs` with `(target_user_id, actor_id, reason, connections_closed)`. |
+| FR-M01-16 | MUST | **Sessions end with the shift**: no later than 12 hours after the password sign-in, however active; a refresh does not extend it; a warning 5 minutes before. |
+| FR-M01-17 | MUST | **Idle sign-out** after 15 minutes without interaction for `ADMIN`, `SECURITY_COMMAND` and `SOCIETY_MANAGER`, warned a minute before and enforced by the server; **`OPERATOR` consoles exempt**, so a quiet console keeps its alerts. |
+| FR-M01-19 | MUST | **A password an administrator set is replaced at the next sign-in**; until then the server refuses all but restoring the session, signing out and changing the password, the socket included. A change ends the person's other sessions. |
+| FR-M01-18 | MUST | **Password rules**: 12 characters at least, 72 bytes at most, not a commonly used password; enforced on the server with the reason stated. No composition rules. |
 
 ### 4. API Endpoints
 
 | Method | Path | Purpose | Roles |
 |---|---|---|---|
-| POST | `/api/v1/auth/login` | Email + password → token pair | Anonymous |
-| POST | `/api/v1/auth/refresh` | Rotate refresh → new access token | Authenticated |
+| POST | `/api/v1/auth/login` | Email + password → token pair (bearer clients: the mobile app) | Anonymous |
+| POST | `/api/v1/auth/refresh` | Rotate refresh → new token pair | Holder of a refresh token |
 | POST | `/api/v1/auth/logout` | Revoke refresh token | Authenticated |
 | GET | `/api/v1/auth/me` | Current user profile | Authenticated |
-| GET | `/api/v1/auth/csrf` | Issue CSRF token for the session | Authenticated |
+| POST | `/api/v1/auth/session` | Web sign-in: tokens set as `HttpOnly` cookies; body is the user, the CSRF token and the access expiry | Anonymous |
+| GET | `/api/v1/auth/session` | The web session, for a page that has just loaded | Authenticated (cookie) |
+| POST | `/api/v1/auth/session/refresh` | Rotate the refresh cookie, renew the access cookie | Holder of the refresh cookie + CSRF |
+| POST | `/api/v1/auth/session/code` | The second factor after the password: an authenticator or recovery code; the session begins (FR-M01-12) | The half-finished sign-in's cookie |
+| POST | `/api/v1/auth/session/enrol` · `/enrol/confirm` | A new authenticator secret, then its first code: kept, recovery codes shown once, session begins (FR-M01-12) | The half-finished sign-in's cookie |
+| POST | `/api/v1/auth/session/activity` | The person did something: a desk role's idle clock starts again (FR-M01-17) | Authenticated (cookie) + CSRF |
+| POST | `/api/v1/auth/session/password` | Choose a new password; ends the person's other sessions and starts a fresh one here (FR-M01-19, FR-M01-18) | Authenticated (cookie) + CSRF, including a pending change |
+| DELETE | `/api/v1/auth/session` | Web sign-out: revoke and expire the cookies | CSRF |
 | POST | `/api/v1/auth/forgot-password` | Send reset email (24-hour token) | Anonymous |
 | POST | `/api/v1/auth/reset-password` | Consume reset token, set new password | Anonymous |
 
-**Socket.IO:** `connect` handler validates the JWT supplied in the handshake auth payload and joins the socket to `role:{ROLE}` plus, for guards, `guard:{user_id}`.
+**Socket.IO:** `connect` handler validates the JWT supplied in the handshake auth payload (the mobile app) or, absent that, in the `nigraan_access` cookie (the web console, whose token is `HttpOnly` and cannot be put in a payload), and joins the socket to `role:{ROLE}` plus, for guards, `guard:{user_id}`.
+
+*v2.5:* the planned `GET /auth/csrf` was folded into the session resource: every `/auth/session` answer carries the CSRF token, and the CSRF cookie is readable so a reloaded page can echo it.
+
+*v2.7:* a refresh token presented again within `REFRESH_REUSE_GRACE_SECONDS` (20 s) of its rotation gets the same successor back, with a fresh access token, while that successor is unspent; once it is spent the old token is refused, and after the grace a replay revokes every session as before. A client whose refresh answer was lost (a reload or a dropped connection mid-refresh) used to be signed out (`FRONTEND_PLAN.md` B17).
 
 ### 5. Pydantic Schemas (key)
 
@@ -311,8 +327,9 @@ app/auth/
 | GET | `/api/v1/cameras/{id}` | Single camera detail | OPERATOR, COMMAND, ADMIN |
 | GET | `/api/v1/cameras/{id}/health` | Real-time health snapshot | OPERATOR, ADMIN |
 | GET | `/api/v1/cameras/{id}/snapshot` | Still frame — used by M07's zone editor as the drawing canvas | OPERATOR, ADMIN |
-| POST/PUT/DELETE | `/api/v1/cameras[/{id}]` | Registry writes (delegated from M13) | ADMIN |
-| POST | `/api/v1/cameras/{id}/test` | Try connection, fetch one frame | ADMIN |
+| POST · PATCH | `/api/v1/cameras` · `/cameras/{id}` | Add a camera; change only the fields sent. The main and sub-stream addresses are write-only, and a new address or stream choice restarts that camera's pipeline | ADMIN |
+| DELETE | `/api/v1/cameras/{id}` | Take out of service (kept, since incidents name it); `PATCH is_active` returns it | ADMIN |
+| POST | `/api/v1/cameras/test-connection` · `/cameras/{id}/test-connection` | Test Connection: one frame and its size, or a reason in words, for a typed address or a saved camera's own; `rtsp://` and `rtsps://` only, and the address never echoed | ADMIN |
 
 **Internal contracts (not over HTTP):** `frame_buffer[camera_id]` accessor consumed by M03 and M05. **Socket.IO event** `camera:health_changed` emitted to M07 and M13.
 
@@ -490,7 +507,7 @@ Tier-1 and Tier-2 are trained on Kaggle and delivered as **bundles**: the `.onnx
 | Config | `preprocessing.json` | `tier2_config.json` |
 | Frames | **Every decoded frame**, resampled to **10 fps by timestamp** | Every decoded frame, resampled to **8 fps by timestamp**, short side 256 |
 | Input | `(N, 3, 224, 224)`: `[¦g_t − g_(t−2)¦, ¦g_t − g_(t−5)¦, ¦g_t − g_(t−10)¦] × 4`, clipped; grey → 160 → 224, blur 3; `/255` (ImageNet normalisation is inside the graph) | `(N, 16, 3, 224, 224)`: 16 frames at stride 2 (~3.9 s), RGB, cropped to the square around every person in the window (+15 %, ≥ 35 % of the short side), PIL bilinear to 224, ImageNet mean/std |
-| Output | One logit → sigmoid. Calibrated threshold **0.10** (recall ≥ 0.95, validation) — the `ai_config.tier1_confidence` default since migration 020 | Three logits → softmax over `Fight/Assault, Robbery, Shooting`; `Fight/Assault` stored as **Fighting** (D61). Top probability below **0.431** → `UNCLASSIFIED` |
+| Output | One logit → sigmoid. Calibrated threshold **0.10** (recall ≥ 0.95, validation) — the `ai_config.tier1_confidence` default since migration 024 | Three logits → softmax over `Fight/Assault, Robbery, Shooting`; `Fight/Assault` stored as **Fighting** (D61). Top probability below **0.431** → `UNCLASSIFIED` |
 | Scored | On frames that passed all three Bouncers, at most every 0.5 s | On escalation, one window (validation averaged five — D62) |
 | Cost here | 17 ms | 2.4–3.1 s fp32 · 1.8–2.2 s int8 (D62) |
 
@@ -804,13 +821,16 @@ app/evidence/
 
 | Method | Path | Purpose | Roles |
 |---|---|---|---|
-| GET | `/api/v1/incidents` | Paginated list (date, class, status, camera, zone filters) | OPERATOR, COMMAND |
+| GET | `/api/v1/incidents` | Paginated list (date, class, status, camera, zone filters; `notification_failed`, `unassignable` and `open` for the persistent banners, so they count every affected incident) | OPERATOR, COMMAND |
 | GET | `/api/v1/incidents/{id}` | Full detail + evidence + trail | OPERATOR, COMMAND, FIELD_GUARD (assigned) |
 | **POST** | **`/api/v1/incidents/{id}/transitions`** | **All state changes, role-guarded per target state** | per target |
 | GET | `/api/v1/incidents/{id}/events` | Full event audit trail | OPERATOR, COMMAND, ADMIN |
 | POST | `/api/v1/panic` | Panic alert from mobile | FIELD_GUARD |
+| GET | `/api/v1/system/status` | The internet uplink (`up`, `down` or `unknown`, and since when) for a page that has just loaded (FR-M07-11, NFR-PART-3), and the status page's plain facts: cameras in service and watched, whether detection is running, the disk, and the training export's size (FR-M13-09, FR-M10-09b) | Authenticated |
 
-**Socket.IO emitted:** `incident:created` · `incident:status_changed` · `incident:escalated` · `incident:notification_failed`.
+**Socket.IO emitted:** `incident:created` · `incident:status_changed` · `incident:escalated` · `incident:notification_failed` · `system:uplink` (to every connected client, when the uplink changes state).
+
+*v2.6:* the uplink is probed by a Celery beat task every 15 seconds: a TCP connection to each of `UPLINK_PROBE_TARGETS`, down after two failed rounds and up after one success, the state kept in Redis under `system:uplink`. Nothing on the server knew the link's state before; the partition banner had nothing real to show.
 
 > **Note on the endpoint change:** v2.0 exposed six verb-shaped routes (`/verify`, `/dismiss`, `/dispatch`, `/ack`, `/onscene`, `/resolve`). A single transitions endpoint halves the surface and, more importantly, forces every state change through one guard — so the state machine cannot be bypassed by a route someone forgot to protect.
 
@@ -938,14 +958,18 @@ app/incidents/
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/v1/cameras` · `/cameras/{id}/snapshot` | Grid metadata · zone-editor canvas |
-| GET | `/api/v1/incidents?status=PENDING_VERIFICATION` | Alert queue |
+| GET | `/api/v1/cameras/{id}/live/{file}` | The full-size camera's HLS, relayed from the gateway (D35); the grid takes frames over the socket instead (M07-R1) |
+| GET | `/api/v1/incidents?status=PENDING_VERIFICATION&order=priority` · `?status=VERIFIED&status=DISPATCHED&status=ACKNOWLEDGED&status=ON_SCENE&order=priority` | The queue's two lists, in priority order over the whole set; the status header's pending count |
+| GET | `/api/v1/guards/nearest?camera_id=` | Dispatch from the operator surface, nearest guard pre-selected (FR-M07-16) |
+| GET | `/api/v1/incidents?notification_failed=true&open=true` · `?unassignable=true&open=true` | Persistent banners (FR-M06-11, FR-M06-04b) |
+| GET | `/api/v1/system/status` | Partition banner on load (FR-M07-11) |
 | GET | `/api/v1/incidents/{id}` · `/evidence/{id}` | Detail · evidence URLs |
 | POST | `/api/v1/incidents/{id}/transitions` | Verify / Dismiss |
 | POST | `/api/v1/missed-detections` | Missed-detection report |
 | GET/POST/PUT/DELETE | `/api/v1/zones` | Zone editor CRUD |
 | POST | `/api/v1/suspects/{id}/unlink` | Identity unlink |
 
-**Socket.IO subscribed:** `incident:created`, `incident:status_changed`, `incident:escalated`, `camera:health_changed`.
+**Socket.IO subscribed:** `incident:created`, `incident:status_changed`, `incident:escalated`, `camera:health_changed`, `system:uplink`, `live:frame` (a 320-pixel JPEG of each shown camera, five a second, after the page emits `live:watch` with the cameras it shows, renewed every five seconds; M07-R1: a grid of HLS streams used up the browser's six connections per server).
 
 ### 5. Internal Components / Pages
 
@@ -1009,7 +1033,7 @@ src/
 - [ ] **10-second undo**
 - [ ] **Missed-detection dialog**
 - [ ] **Zone editor: canvas, polygon drawing, schedule form, list**
-- [ ] **Partition banner**
+- [x] **Partition banner** (F1, on B12's uplink probe)
 - [ ] **Keyboard shortcuts**
 - [ ] Priority badges with non-colour encoding
 - [ ] Vitest tests for verify / dismiss / undo / missed-detection flows
@@ -1049,13 +1073,16 @@ src/
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/v1/incidents?status=VERIFIED,DISPATCHED,ACKNOWLEDGED,ON_SCENE` | Active incidents |
-| GET | `/api/v1/guards/locations` | Live guard GPS |
+| GET | `/api/v1/incidents/by-camera` | Open incidents per camera and status, over the whole set: the map's pins |
+| GET | `/api/v1/incidents?status=…&order=priority` · `?camera_id=&open=true&order=priority&page_size=1` | The shared queue · a pin's most urgent incident |
+| GET | `/api/v1/guards/on-duty` | Guards on duty and their last position, every 30 s (FR-M08-02); `/guards/nearest` pre-selects |
 | GET | `/api/v1/zones` | Zone polygons for the map layer |
 | POST | `/api/v1/incidents/{id}/transitions` | Dispatch |
 | GET | `/api/v1/suspects/by-incident/{id}` | Trail polyline |
 
-**Socket.IO subscribed:** `incident:status_changed`, `incident:escalated`, `guard:location_updated`.
+**Socket.IO subscribed:** `incident:created`, `incident:status_changed`, `incident:escalated`. Guard positions are polled every 30 s, the rate the guard app reports at; there is no `guard:location_updated` event.
+
+**Tiles:** the estate's own vector tiles, served by the console (`public/tiles/estate`, cut from a Protomaps build), so the map draws with the internet down and no tile server learns where the estate is.
 
 ### 5. Internal Components / Pages
 
@@ -1339,11 +1366,15 @@ app/evaluation/
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/api/v1/auth/login` · `/auth/refresh` | M01 |
-| GET | `/api/v1/incidents/{id}` · `/evidence/{id}` | Read |
-| POST | `/api/v1/incidents/{id}/transitions` | All status writes, with `client_action_id` |
-| POST | `/api/v1/guards/location` | GPS ping (30 s) |
-| POST | `/api/v1/panic` | Panic alert |
+| POST | `/api/v1/auth/login` · `/auth/refresh` · `/auth/logout` · GET `/auth/me` | M01, bearer tokens kept in the secure store |
+| GET | `/api/v1/guards/me/incidents?active_only=` | The guard's assignments with `allowed_transitions` and where to go (the camera's name, area and position) |
+| GET/POST | `/api/v1/guards/me/duty` | The duty toggle |
+| POST | `/api/v1/guards/me/location` | GPS ping, every 30 s on duty (refused off duty) |
+| POST | `/api/v1/incidents/{id}/transitions` | Accept, decline with `rejection_reason`, on scene, resolve with `guard_outcome`; each with `client_action_id` |
+| PUT | `/api/v1/guards/me/push-token` | The phone's FCM address; `null` on sign-out |
+| POST | `/api/v1/guards/me/panic` | Panic alert |
+
+**Socket.IO:** receives `notification` (a dispatch, in the guard's own room) and answers `notification:ack` with its `incident_id`, which marks the LAN notification delivered (FR-M06-09b); receives `incident:status_changed` for the guard's own incidents.
 
 ### 5. Internal Screens / Components
 
@@ -1552,7 +1583,8 @@ app/assistant/
 | ID | Priority | Requirement |
 |---|---|---|
 | FR-M13-01 | MUST | All `/admin/*` endpoints require `ADMIN`; non-admin → HTTP 403. |
-| FR-M13-02 | MUST | CRUD for **users** (role assignment, lock/unlock, password reset), each write producing an audit entry. |
+| FR-M13-02 | MUST | Create, read and update **users**: role, lock and unlock, deactivate and reactivate, a new password; each write audited. **Deactivated, never deleted.** |
+| FR-M13-02a | MUST | **Badge numbers are staff IDs**: assigned by the server at creation (`NG-0007`), in order, role-neutral, never reused or changed; the form shows the likely next one. |
 | FR-M13-03 | MUST | CRUD for **cameras** (RTSP URL encrypted, GPS, sub-stream preference, installation date) with a **Test Connection** action verifying RTSP and fetching one frame before save. |
 | FR-M13-04 | MUST | CRUD for **zones** — polygon, active schedule, default priority, guard-zone flag — propagated to M03 within 5 s. Polygon drawing happens in M07's editor; M13 owns the records. |
 | FR-M13-05 | MUST | AI pipeline configuration: gatekeeper thresholds, Tier-1 confidence, aggregator K and N, frame-skip stride, weapon-detector rate, low-light toggle, Re-ID threshold and embedding rate. Applied **without restart within 5 s**. |
@@ -1567,18 +1599,24 @@ app/assistant/
 | FR-M13-13 | MUST | Provide a **one-command bring-up** of the full stack with seed data covering all five roles. |
 | FR-M13-14 | SHOULD | Manual "restart service" actions with confirmation. |
 | FR-M13-15 | SHOULD | Integrate the UPS shutdown hook so the host powers down cleanly on sustained power loss. |
+| FR-M13-16 | MUST | **What needs the administrator, on the tabs**: counts on the administration tabs (accounts locked or paused, cameras offline; a mark for the internet link down), their total on the header's Admin tab, and a role with no active account stated on the accounts screen. |
 
 ### 4. API Endpoints
 
 | Method | Path | Purpose | Roles |
 |---|---|---|---|
-| GET/POST/PUT/DELETE | `/api/v1/admin/users` | User CRUD | ADMIN |
-| GET/POST/PUT/DELETE | `/api/v1/admin/cameras` | Camera CRUD | ADMIN |
-| GET/POST/PUT/DELETE | `/api/v1/admin/zones` | Zone CRUD | ADMIN |
-| GET/PUT | `/api/v1/admin/pipeline-config` | Hot config | ADMIN |
-| GET | `/api/v1/admin/audit-logs` · `/export` | Log browser · CSV | ADMIN |
-| GET | `/api/v1/admin/health` | Full health snapshot | ADMIN |
-| GET | `/api/v1/status` | **Plain-language status page data** | Authenticated |
+| GET/POST | `/api/v1/admin/users` | List accounts; create one with a first password the person replaces and the next badge number | ADMIN |
+| GET | `/api/v1/admin/users/next-badge` | The badge number the next account will get, read without taking it (FR-M13-02a) | ADMIN |
+| PATCH | `/api/v1/admin/users/{id}` | Name, role, language (the badge number never changes); a role change ends the person's sessions | ADMIN |
+| POST | `/api/v1/admin/users/{id}/lock` · `/unlock` | Lock until an administrator unlocks; unlock also lifts a pause after wrong passwords | ADMIN |
+| POST | `/api/v1/admin/users/{id}/deactivate` · `/reactivate` | Deactivate (never delete) and back | ADMIN |
+| POST | `/api/v1/admin/users/{id}/password` | A new first password, replaced at the next sign-in | ADMIN |
+| POST | `/api/v1/admin/users/{id}/totp/reset` | Forget someone else's authenticator, for a lost phone; they set a new one up at their next sign-in (FR-M01-12) | ADMIN |
+| — | `/api/v1/cameras` | The camera registry, written by ADMIN through M02's routes (listed under M02) | ADMIN |
+| GET/POST/PATCH/DELETE | `/api/v1/zones` | Zones; drawn by the operator, command or administrator (FR-M07-09), removal keeps the row | OPERATOR, COMMAND, ADMIN |
+| GET/PATCH | `/api/v1/admin/ai-config` | The AI configuration (FR-M13-05); the answer also says whether a pipeline is running and whether it has applied the stored version | ADMIN |
+| GET | `/api/v1/admin/audit-logs` · `/actions` · `/export` | The log by date range, action and actor, a page at a time, newest first; its action names; the same as CSV, the export itself audited (FR-M13-06) | ADMIN |
+| GET | `/api/v1/admin/health` | Each service's state from the signal it gives off, the detection queue, load, memory and disk (FR-M13-07); no Docker socket | ADMIN |
 | POST | `/api/v1/admin/backup/run` · `/restore/verify` | Manual backup · restore drill | ADMIN |
 | POST | `/api/v1/admin/services/{name}/restart` | Manual restart | ADMIN |
 
@@ -1780,8 +1818,23 @@ CI runs tests, lint and type-check on every push. **No module is complete until 
 | **2.2** | 2026-09-05 | *(Backfilled — this row and 2.3 were never recorded at the time.)* **M06:** four requirements sharing two numbers, corrected | The version advanced twice with no history entry, so the document could not explain its own state |
 | **2.3** | 2026-09-05 | *(Backfilled.)* Realignment to the SRS v2.4 chain | As above |
 | **2.4** | 2026-09-05 | **Requirement-id audit against `SRS_v2.md`.** `FR-M07-11/12` and `FR-M12-09/10/11` were each defined twice, the newer requirements having been inserted at the top of a block over numbers already taken below; renumbered to **M07 16/17** and **M12 12/13/14**. `FR-M06-12a` was `FR-M06-09b` under a second name — the same 10-second transport acknowledgement — and is merged. `FR-M13-12` contradiction with the SRS resolved in this document's favour. Version removed from the H1, which said v2.1 while the version line said 2.3 | A duplicate id silently overwrites one of the two requirements in every reader's head, and the checklist that tracks it |
-| **2.5** | 2026-10-29 | **M03's learned path wired and running on the trained models** (plan tasks 5.2–5.5). §7 tree updated to the files that exist; **§7a added** — the Tier-1 v3 and Tier-2 v4 bundles and exactly what the pipeline feeds each. §10 checklist brought up to date: eight items built in Phases 3–6 were still unticked, and the training items are now done. Status row in the module index corrected from "Bouncers 1–2 implemented" **Low-light enhancer, weapon branch and cross-source fold built** the same day — §7 tree, §5 tables (no `guard_shifts`: a guard zone's schedule is its shift, per WORKFLOW B3) and §10 updated | The models were trained on Kaggle with recipes of their own — time-based resampling, motion-only stacks, person crops, a merged class — and a model fed differently from how it was trained loads, runs and is wrong on every frame. The recipe is therefore read from each model's own config and proven against its reference script |
+| **2.5** | 2026-10-16 | **M01's web session (F1, B1).** `/auth/session` added for the browser on `HttpOnly` cookies with a double-submit CSRF token; `/auth/csrf` folded into it; `/auth/refresh` now returns the rotated pair; the socket handshake accepts the session cookie | NFR-SEC-4 had been unimplemented (O-19); the auth flow was rewritten in the frontend restructure |
+| **2.18** | 2026-10-22 | **The review as built (F6, B6, B9 in part).** M09 serves `/analytics/heatmap`, `/trends` and `/patrol` over incidents a person verified, in the estate's time, patrol planning by counts and recency only; M10 serves `/analytics/model-review` with shadow-mode false alarms per camera-hour, alerts per zone and the dismissal rate by day, and states SRS §9.1's rule and that no evaluation run exists; the society manager may read the gatekeeper funnel | The review had no data source, and the evaluation figures cannot exist before trained models are evaluated |
+| **2.19** | 2026-10-18 | **FR-M13-16 revised (SRS v2.10):** M13's administrator overview gives way to counts on the administration tabs and the header's Admin tab; `/admin` opens the accounts screen. No route changes: the counts are read from `GET /admin/users`, `GET /cameras` and `GET /system/status` | The lead's review: the overview repeated the tabs |
+| **2.17** | 2026-10-22 | **Investigation as built (F5, B7, B15).** `GET /incidents` takes `q`, matching an id from its start, a camera's name or area, or the class, across every incident; M12 answers in the reader's language (narration, briefing and query explanations in Urdu by rules), states its limitation with every narration, and reports usage at `GET /assistant/usage`; the narrator speaks the outcomes guards record | Search had covered only the loaded page (D58), the assistant answered only in English (O-6), and the narrator was keyed by outcomes the enum never had |
+| **2.16** | 2026-10-22 | **Failing safely as built (F4, B27, B28).** M06's 90-second auto-assignment now notifies the assigned guard and emits the status change to their room; a guard's panic is a `PANIC` notification to every other guard on duty (FR-M11-07a), each carrying the camera's name and who pressed it; M07 holds a dismissal for its ten-second undo before sending it, and reopens a day's dismissals with a reason; M11 keeps every action in a local outbox with its state until the server has it; the coverage view reads `GET /coverage/gaps` from the status page | The auto-assigned guard was never told, a panic reached one colleague, and an undone dismissal would have been written as a training label before being reversed |
+| **2.15** | 2026-10-22 | **The incident loop as built (F3, B14, B23 to B25).** M07's grid takes frames over the socket (`live:watch`, `live:frame`) and HLS only for the full-size camera, relayed at `/cameras/{id}/live/{file}`; M08 counts pins with `GET /incidents/by-camera` on self-hosted tiles and polls guard positions; M11's endpoints are the `/guards/me/…` routes as served, with `notification:ack` and `PUT /guards/me/push-token`; a notification fan-out starts a drain at once, the 30-second sweep remaining the replay | The tables named routes that never existed (`/guards/locations`, `/panic`), and a dispatch waited up to 30 s for the sweep against FR-M06-12's ten |
+| **2.14** | 2026-10-22 | **Running the estate as built (F2, B4, B5).** The plain status lives on `GET /system/status` (the planned `GET /status` folded into it, as B5 said); `/admin/health` and `/admin/audit-logs` (with `/actions` and `/export`) as built. Restarting a service from the browser (FR-M13-14, SHOULD) is deferred: it needs the Docker socket, which is root on the host | The routes that exist; the restart decision was taken in the project lead's absence and is open to review |
+| **2.13** | 2026-10-22 | **M13's endpoint table written as built (F2).** Cameras are written through M02's `/cameras`, zones through `/zones` (editable by operator and command as well), and the AI configuration is `GET/PATCH /admin/ai-config`, not `/admin/pipeline-config`; its answer reports `pipeline_running`, `pipeline_current` and `pipeline_applied_at`, from a version the pipeline records after each reload | The planned paths were never built; these are the ones that exist |
+| **2.12** | 2026-10-22 | **The camera registry as built (F2, B3).** `POST`/`PATCH`/`DELETE /cameras`, Test Connection on a typed address or a saved camera (`/test-connection`, replacing the planned `/test`), and a sub-stream address beside the main one (migration 023), which the pipeline ingests when preferred; `GET /cameras` reports when the running pipeline last heard from each camera | The routes as they were built; the sub-stream address gives FR-M02-03's preference something to switch to |
+| **2.11** | 2026-10-22 | **Signing in safely, as built (F2, B18–B20; SRS v2.9).** M01 gains the second-factor routes (`/auth/session/code`, `/enrol`, `/enrol/confirm`), `/auth/session/activity`, and sessions: a password sign-in starts one, every token carries its id, and the server refuses a request or refresh past twelve hours, or past fifteen idle minutes for a desk role; `/auth/login` takes `totp_code`. M13 gains `POST /admin/users/{id}/totp/reset` | The routes as they were built; the administrator reset is recorded in SRS v2.9 |
+| **2.10** | 2026-10-22 | **Accounts revised on review (SRS v2.8).** M13 gains FR-M13-02a (badge numbers as staff IDs, with `GET /admin/users/next-badge`; the badge leaves the create and update bodies) and FR-M13-16 (the administrator's overview); M01 gains FR-M01-05a (the console password reset) and FR-M01-18 rules out composition rules | Asked for by the project lead on reviewing the accounts screen; the console reset closes the one account that had no recovery |
+| **2.9** | 2026-10-22 | **The accounts screen's contract (F2, B2; SRS v2.7).** M13's user endpoints written as built: no `DELETE`, since accounts are deactivated, never deleted; lock, unlock, deactivate, reactivate and a new password as actions of their own, each audited. M01 gains FR-M01-19 and `POST /auth/session/password` | `DELETE` would have erased the person the audit log names; separate actions make each change its own audited event |
+| **2.8** | 2026-10-22 | **M01 sign-in hardening (SRS v2.6).** FR-M01-11 and FR-M01-12 raised to MUST (an app lock on the guard app; a TOTP second factor for `ADMIN` and `SECURITY_COMMAND`); FR-M01-16 (12-hour sessions), FR-M01-17 (idle sign-out for desk roles, operators exempt) and FR-M01-18 (password rules) added | Decided with the project lead after a review of sign-in security in F2 |
+| **2.7** | 2026-10-22 | **M01: a refresh inside the grace window gets the same successor (B17).** `/auth/session/refresh` and `/auth/refresh` resend an unspent successor to a token presented again within 20 s of its rotation, instead of refusing it | A refresh whose answer never reached the client signed that client out, though the server had already rotated the token |
+| **2.6** | 2026-10-21 | **M06's partition signal and banner filters (F1, B12 and B13).** `GET /system/status` and the `system:uplink` event report the internet uplink, probed every 15 seconds; `GET /incidents` gains `notification_failed`, `unassignable` and `open`. M07 consumes both for its status header and persistent banners | The partition banner (FR-M07-11, NFR-PART-3) had no server-side signal, and the NOTIFICATION_FAILED and UNASSIGNABLE banners could only count the incidents on the latest page |
+| **2.20** | 2026-10-30 | **M03's learned path wired and running on the trained models** (plan tasks 5.2–5.5). §7 tree updated to the files that exist; **§7a added** — the Tier-1 v3 and Tier-2 v4 bundles and exactly what the pipeline feeds each. §10 checklist brought up to date: eight items built in Phases 3–6 were still unticked, and the training items are now done. Status row in the module index corrected from "Bouncers 1–2 implemented" **Low-light enhancer, weapon branch and cross-source fold built** the same day — §7 tree, §5 tables (no `guard_shifts`: a guard zone's schedule is its shift, per WORKFLOW B3) and §10 updated | The models were trained on Kaggle with recipes of their own — time-based resampling, motion-only stacks, person crops, a merged class — and a model fed differently from how it was trained loads, runs and is wrong on every frame. The recipe is therefore read from each model's own config and proven against its reference script |
 
 ---
 
-*End of MODULES_v2.md — version 2.5, 2026-10-29. All 13 modules locked. No overlap, no cycles, panel-defensible.*
+*End of MODULES_v2.md — version 2.20, 2026-10-30. All 13 modules locked. No overlap, no cycles, panel-defensible.*

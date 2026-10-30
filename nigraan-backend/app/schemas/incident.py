@@ -172,6 +172,14 @@ class IncidentDetail(IncidentOut):
 # ── Paginated list ─────────────────────────────────────────────────────────────
 
 
+class CameraOpenCount(BaseModel):
+    """How many incidents in one open status at one camera — the command map's pins."""
+
+    camera_id: uuid.UUID
+    status: IncidentStatus
+    count: int
+
+
 class PaginatedIncidents(BaseModel):
     total: int
     page: int

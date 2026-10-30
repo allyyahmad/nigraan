@@ -33,6 +33,7 @@ from app.auth.socket_auth import (
 )
 from app.core.config import settings
 from app.models.user import UserRole
+from tests import signin
 
 # ── Unit: token extraction ────────────────────────────────────────────────────
 
@@ -132,13 +133,7 @@ live = pytest.mark.skipif(not STACK_UP, reason=f"no stack at {SOCKET_URL}")
 
 
 def _token(who: str) -> str:
-    r = httpx.post(
-        f"{E2E_URL}/auth/login",
-        json={"email": f"{who}@nigraan.example", "password": PASSWORD},
-        timeout=10.0,
-    )
-    r.raise_for_status()
-    return r.json()["access_token"]
+    return signin.token(who)
 
 
 def _user_id(token: str) -> str:

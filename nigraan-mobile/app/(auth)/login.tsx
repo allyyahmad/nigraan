@@ -1,314 +1,183 @@
 /**
- * LoginScreen — email + password form for FIELD_GUARD authentication.
+ * Sign-in (FR-M11-02, FR-M11-10; F3, scene 5).
  *
- * Features:
- *  - Email + password inputs
- *  - "Enable biometric on next sign-in" hint checkbox (persisted via secure store)
- *  - Error display on invalid credentials
- *  - Navigates to HomeScreen on success
+ * The language comes first, on this screen, before anything is asked. Email
+ * and password, then, on a phone with a fingerprint or face unlock, the offer
+ * to use it next time. Nothing is prefilled: the old screen arrived with a
+ * guard's email and password already typed in.
  */
 
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  StyleSheet,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
-  ActivityIndicator,
-  Switch,
-} from 'react-native';
 import { useRouter } from 'expo-router';
-import { useAppDispatch } from '../../lib/store';
-import { useLoginMutation } from '../../lib/api';
-import { setAccessToken, setUser, setBiometricOptIn, persistTokens } from '../../lib/authSlice';
-import { saveUser, setBiometricOptIn as storeSetBiometricOptIn } from '../../lib/secureStore';
+import React, { useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-export default function LoginScreen() {
+import { Button, LanguageSwitch, Screen, Txt } from '../../components/ui';
+import { signedIn } from '../../lib/authSlice';
+import { biometricAvailable, biometricChosen, chooseBiometric } from '../../lib/biometric';
+import { useT } from '../../lib/i18n';
+import { SignInRefused, Unreachable, signIn } from '../../lib/session';
+import { useAppDispatch, useAppSelector } from '../../lib/store';
+import { size, usePalette } from '../../lib/theme';
+import type { User } from '../../types';
+
+export default function SignIn() {
+  const { t } = useT();
+  const p = usePalette();
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const [login, { isLoading }] = useLoginMutation();
+  const notice = useAppSelector((s) => s.auth.notice);
+  const remembered = useAppSelector((s) => s.auth.user?.email ?? '');
+  const [email, setEmail] = useState(remembered);
+  const [password, setPassword] = useState('');
+  const [visible, setVisible] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [offer, setOffer] = useState<User | null>(null);
 
-  const [email, setEmail] = useState('guard@nigraan.io');
-  const [password, setPassword] = useState('guard123');
-  const [biometricHint, setBiometricHint] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [passwordVisible, setPasswordVisible] = useState(false);
+  const finish = (user: User) => {
+    dispatch(signedIn(user));
+    router.replace('/(guard)');
+  };
 
-  async function handleLogin() {
-    setErrorMsg(null);
-    if (!email.trim() || !password.trim()) {
-      setErrorMsg('Email and password are required.');
+  const submit = async () => {
+    if (!email.trim() || !password) {
+      setError(t('signIn.missing'));
       return;
     }
+    setBusy(true);
+    setError(null);
     try {
-      const result = await login({ email: email.trim(), password }).unwrap();
-      dispatch(setAccessToken(result.access_token));
-      dispatch(setUser(result.user));
-      dispatch(setBiometricOptIn(biometricHint));
-
-      try {
-        await dispatch(
-          persistTokens({
-            accessToken: result.access_token,
-            refreshToken: result.refresh_token,
-          }),
-        ).unwrap();
-        await saveUser(result.user);
-        await storeSetBiometricOptIn(biometricHint);
-      } catch {
-        // Keep the demo usable even when secure storage is unavailable.
-      }
-
-      router.replace('/');
-    } catch (err: unknown) {
-      const apiError = err as { data?: { detail?: string } };
-      setErrorMsg(apiError?.data?.detail ?? 'Login failed. Check your credentials.');
+      const user = await signIn(email.trim(), password);
+      if ((await biometricAvailable()) && !(await biometricChosen())) setOffer(user);
+      else finish(user);
+    } catch (e) {
+      if (e instanceof Unreachable) setError(t('signIn.unreachable'));
+      else if (e instanceof SignInRefused) {
+        if (e.status === 429) setError(t('signIn.tooMany'));
+        else if (/locked/i.test(e.detail)) setError(t('signIn.locked'));
+        else if (e.detail === 'not a field guard') setError(t('signIn.notGuard'));
+        else if (/password/i.test(e.detail) && e.status === 403) setError(t('signIn.changePassword'));
+        else setError(t('signIn.wrong'));
+      } else setError(t('signIn.wrong'));
+    } finally {
+      setBusy(false);
     }
+  };
+
+  const field = [styles.input, { color: p.ink, borderColor: p.lineStrong, backgroundColor: p.raised }];
+
+  if (offer) {
+    return (
+      <Screen>
+        <View style={styles.column}>
+          <Txt size={size.title} weight="600" role="header">
+            {t('biometric.offer')}
+          </Txt>
+          <Txt tone="muted">{t('biometric.offerBody')}</Txt>
+          <Button
+            label={t('biometric.yes')}
+            variant="primary"
+            big
+            onPress={async () => {
+              await chooseBiometric(true);
+              finish(offer);
+            }}
+          />
+          <Button label={t('biometric.no')} onPress={() => finish(offer)} />
+        </View>
+      </Screen>
+    );
   }
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        {/* Branding */}
-        <View style={styles.brandRow}>
-          <View style={styles.brandDot} />
-          <Text style={styles.brandName}>NIGRAAN</Text>
-        </View>
-        <Text style={styles.tagline}>Field Guard Portal</Text>
-
-        {/* Form card */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Sign In</Text>
-
-          {/* Email */}
-          <Text style={styles.fieldLabel}>EMAIL</Text>
-          <TextInput
-            style={styles.input}
-            value={email}
-            onChangeText={setEmail}
-            placeholder="guard@nigraan.io"
-            placeholderTextColor="#4B5563"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="next"
-            accessibilityLabel="Email address"
-          />
-
-          {/* Password */}
-          <Text style={styles.fieldLabel}>PASSWORD</Text>
-          <View style={styles.passwordRow}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <Screen>
+        <View style={styles.column}>
+          <LanguageSwitch />
+          <View style={{ gap: 2, marginTop: 24 }}>
+            <Txt size={size.display} weight="700">
+              {t('appName')}
+            </Txt>
+            <Txt tone="muted">{t('appRole')}</Txt>
+          </View>
+          {notice === 'ended' ? <Txt role="alert">{t('signIn.ended')}</Txt> : null}
+          <View style={{ gap: 8 }}>
+            <Txt size={size.label} weight="600">
+              {t('signIn.email')}
+            </Txt>
             <TextInput
-              style={[styles.input, styles.passwordInput]}
-              value={password}
-              onChangeText={setPassword}
-              placeholder="••••••••"
-              placeholderTextColor="#4B5563"
-              secureTextEntry={!passwordVisible}
-              returnKeyType="done"
-              onSubmitEditing={handleLogin}
-              accessibilityLabel="Password"
+              value={email}
+              onChangeText={setEmail}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="email-address"
+              autoComplete="email"
+              textContentType="username"
+              accessibilityLabel={t('signIn.email')}
+              style={field}
             />
-            <Pressable
-              style={styles.eyeBtn}
-              onPress={() => setPasswordVisible((v) => !v)}
-              accessibilityLabel={passwordVisible ? 'Hide password' : 'Show password'}
-            >
-              <Text style={styles.eyeIcon}>{passwordVisible ? '🙈' : '👁️'}</Text>
-            </Pressable>
           </View>
-
-          {/* Error */}
-          {errorMsg && (
-            <View style={styles.errorBox}>
-              <Text style={styles.errorText}>{errorMsg}</Text>
+          <View style={{ gap: 8 }}>
+            <Txt size={size.label} weight="600">
+              {t('signIn.password')}
+            </Txt>
+            <View style={styles.row}>
+              <TextInput
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry={!visible}
+                autoComplete="password"
+                textContentType="password"
+                onSubmitEditing={submit}
+                accessibilityLabel={t('signIn.password')}
+                style={[field, { flex: 1 }]}
+              />
+              <Pressable
+                onPress={() => setVisible((v) => !v)}
+                accessibilityRole="button"
+                style={[styles.show, { borderColor: p.lineStrong }]}
+              >
+                <Text style={{ color: p.ink, fontSize: size.label, fontWeight: '600' }}>
+                  {visible ? t('signIn.hide') : t('signIn.show')}
+                </Text>
+              </Pressable>
             </View>
-          )}
-
-          {/* Biometric opt-in hint */}
-          <View style={styles.biometricRow}>
-            <Text style={styles.biometricLabel}>Enable biometric on next sign-in</Text>
-            <Switch
-              value={biometricHint}
-              onValueChange={setBiometricHint}
-              thumbColor={biometricHint ? '#DC2626' : '#6B7280'}
-              trackColor={{ false: '#374151', true: '#7F1D1D' }}
-              accessibilityLabel="Enable biometric authentication on next sign-in"
-            />
           </View>
-
-          {/* Submit */}
-          <Pressable
-            style={({ pressed }) => [
-              styles.loginBtn,
-              pressed && styles.loginBtnPressed,
-              isLoading && styles.loginBtnDisabled,
-            ]}
-            onPress={handleLogin}
-            disabled={isLoading}
-            accessibilityRole="button"
-            accessibilityLabel="Sign in"
-          >
-            {isLoading ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.loginBtnText}>SIGN IN</Text>
-            )}
-          </Pressable>
+          {error ? (
+            <Txt tone="critical" role="alert">
+              {error}
+            </Txt>
+          ) : null}
+          <Button
+            label={busy ? t('signIn.busy') : t('signIn.submit')}
+            variant="primary"
+            big
+            busy={busy}
+            onPress={submit}
+          />
         </View>
-
-        {/* Demo hint */}
-        <Text style={styles.demoHint}>Demo: guard@nigraan.io / guard123</Text>
-        <Text style={styles.demoHintMuted}>Also accepts guard@nigraan.local / demo</Text>
-      </ScrollView>
+      </Screen>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: {
-    flex: 1,
-    backgroundColor: '#0A0A0F',
-  },
-  container: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    padding: 24,
-  },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginBottom: 4,
-  },
-  brandDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: '#DC2626',
-  },
-  brandName: {
-    color: '#F9FAFB',
-    fontSize: 28,
-    fontWeight: '900',
-    letterSpacing: 6,
-  },
-  tagline: {
-    color: '#6B7280',
-    fontSize: 14,
-    letterSpacing: 1.5,
-    marginBottom: 36,
-  },
-  card: {
-    backgroundColor: '#111827',
-    borderRadius: 12,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: '#1F2937',
-  },
-  cardTitle: {
-    color: '#F9FAFB',
-    fontSize: 20,
-    fontWeight: '700',
-    marginBottom: 24,
-  },
-  fieldLabel: {
-    color: '#9CA3AF',
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1.2,
-    marginBottom: 6,
-  },
+  column: { gap: 16, maxWidth: 480, width: '100%', alignSelf: 'center' },
+  row: { flexDirection: 'row', gap: 8 },
   input: {
-    backgroundColor: '#1F2937',
+    minHeight: size.touch,
     borderWidth: 1,
-    borderColor: '#374151',
-    borderRadius: 8,
-    color: '#F9FAFB',
-    fontSize: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    marginBottom: 18,
+    borderRadius: size.radius,
+    paddingHorizontal: 12,
+    fontSize: size.body,
   },
-  passwordRow: {
-    position: 'relative',
-    marginBottom: 18,
-  },
-  passwordInput: {
-    marginBottom: 0,
-    paddingRight: 50,
-  },
-  eyeBtn: {
-    position: 'absolute',
-    right: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    width: 44,
-    height: 44,
-    top: '50%',
-    transform: [{ translateY: -22 }],
-  },
-  eyeIcon: {
-    fontSize: 18,
-  },
-  errorBox: {
-    backgroundColor: '#7F1D1D',
-    borderRadius: 6,
-    padding: 12,
-    marginBottom: 18,
-    borderLeftWidth: 3,
-    borderLeftColor: '#DC2626',
-  },
-  errorText: {
-    color: '#FCA5A5',
-    fontSize: 14,
-  },
-  biometricRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 24,
-  },
-  biometricLabel: {
-    color: '#9CA3AF',
-    fontSize: 14,
-    flex: 1,
-    marginRight: 12,
-  },
-  loginBtn: {
-    backgroundColor: '#DC2626',
-    borderRadius: 8,
-    height: 52,
+  show: {
+    minHeight: size.touch,
+    minWidth: 72,
+    borderWidth: 1,
+    borderRadius: size.radius,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  loginBtnPressed: {
-    opacity: 0.8,
-    transform: [{ scale: 0.98 }],
-  },
-  loginBtnDisabled: {
-    opacity: 0.5,
-  },
-  loginBtnText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700',
-    letterSpacing: 2,
-  },
-  demoHint: {
-    color: '#4B5563',
-    fontSize: 12,
-    textAlign: 'center',
-    marginTop: 24,
-  },
-  demoHintMuted: {
-    color: '#374151',
-    fontSize: 11,
-    textAlign: 'center',
-    marginTop: 6,
+    paddingHorizontal: 12,
   },
 });

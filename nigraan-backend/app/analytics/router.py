@@ -37,7 +37,8 @@ router = APIRouter(prefix="/analytics", tags=["analytics"])
 
 # The funnel is an operations question. A guard has no use for it, and a
 # society manager's surface is incidents rather than pipeline internals.
-_READERS = (UserRole.OPERATOR, UserRole.SECURITY_COMMAND, UserRole.ADMIN)
+# The society manager too: the funnel is part of their review of the AI (F6).
+_READERS = (UserRole.OPERATOR, UserRole.SECURITY_COMMAND, UserRole.SOCIETY_MANAGER, UserRole.ADMIN)
 
 MAX_WINDOW_HOURS = 24 * 30
 

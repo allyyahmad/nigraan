@@ -1,0 +1,44 @@
+import { Suspense } from "react";
+import { Outlet, useLocation } from "react-router-dom";
+
+import { StateBlock } from "@/design-system";
+
+import { SessionGuard } from "@/domains/auth/SessionGuard";
+
+import { ErrorBoundary } from "./ErrorBoundary";
+import { StatusBar } from "./StatusBar";
+import { screenAt } from "./screens";
+import { SystemBanners } from "./SystemBanners";
+
+/**
+ * The frame every signed-in screen sits in (F1): the status header, the
+ * persistent banners, and the screen, behind its own error boundary and
+ * loaded on demand. Screens fill the space below; none of them draws its own
+ * frame.
+ */
+export function AppShell() {
+  const location = useLocation();
+  return (
+    <div className="flex h-screen flex-col bg-canvas font-ui text-ink print:block print:h-auto print:bg-transparent">
+      {/* Paper carries the report alone (FR-M08-06), not the console around it. */}
+      <div className="contents print:hidden">
+        <StatusBar />
+        <SessionGuard />
+        <SystemBanners layout={screenAt(location.pathname)?.layout} />
+      </div>
+      <main className="min-h-0 flex-1 overflow-auto print:overflow-visible">
+        <ErrorBoundary resetKey={location.pathname}>
+          <Suspense
+            fallback={
+              <div className="grid h-full place-items-center">
+                <StateBlock state="loading" title="Opening the screen" />
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
+        </ErrorBoundary>
+      </main>
+    </div>
+  );
+}

@@ -46,7 +46,7 @@ def payload(**overrides) -> NarrationPayload:
         "weapon_signal": False,
         "detected_at": NOW,
         "onset_at": None,
-        "camera_name": "Main gate — entry",
+        "camera_name": "Main gate entry",
         "zone_name": None,
     }
     return NarrationPayload(**{**base, **overrides})
@@ -205,7 +205,7 @@ def test_the_briefing_covers_everything_the_requirement_lists():
         briefing(
             unresolved=((uuid.uuid4(), "Fighting", "HIGH", "North wall"),),
             busiest_zone="Guard post",
-            busiest_camera="Main gate — entry",
+            busiest_camera="Main gate entry",
         )
     )
     assert "Fighting" in text  # by class

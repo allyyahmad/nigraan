@@ -1,0 +1,157 @@
+import type { ReactNode } from "react";
+
+import { PAGE } from "@/app/shell/screens";
+import { StateBlock, cx } from "@/design-system";
+import { bytes, percent } from "@/domains/system/format";
+
+import { AdminNav } from "./AdminNav";
+import { useAdminHealthQuery, useBackupsQuery } from "./api";
+
+/**
+ * System (F2, scene 7; FR-M13-07, FR-M13-08, FR-M13-08a).
+ *
+ * Each service with its state in words (from the signal it gives off, never
+ * from a Docker socket the API must not hold), the detection queue and the
+ * machine, then the backups: the newest snapshot's age, whether one was
+ * missed, and whether evidence is copied with the database, which a restore
+ * without it would leave as broken links.
+ *
+ * Restarts are not offered here (FR-M13-14, a SHOULD): restarting a container
+ * from the browser needs the Docker socket, which is root on the host, and
+ * Docker's restart policies already restart a failed service.
+ */
+
+const STATE: Record<string, { dot: string; word: string }> = {
+  ok: { dot: "bg-cam-healthy", word: "Working" },
+  down: { dot: "bg-sev-high", word: "Not working" },
+  unknown: { dot: "bg-ink-muted", word: "Not known yet" },
+};
+
+export default function SystemPage() {
+  const health = useAdminHealthQuery(undefined, { pollingInterval: 10_000 });
+  const backups = useBackupsQuery(undefined, { pollingInterval: 60_000 });
+  const h = health.data;
+  const b = backups.data;
+
+  return (
+    <div className={cx(PAGE, "py-8 font-ui")}>
+      <AdminNav />
+      <header className="mt-6">
+        <h1 className="text-headline">System</h1>
+        <p className="mt-1 text-body text-ink-muted">
+          The services behind Nigraan, the machine they run on, and its backups.
+        </p>
+      </header>
+
+      <Section id="services" title="Services">
+        {!h ? (
+          <StateBlock
+            state={health.isError ? "error" : "loading"}
+            title={health.isError ? "Health could not be read" : "Checking the services"}
+          />
+        ) : (
+          <ul className="divide-y divide-line rounded-soft ring-1 ring-inset ring-line">
+            {h.services.map((s) => {
+              const look = STATE[s.state] ?? STATE.unknown;
+              return (
+                <li key={s.name} className="flex flex-wrap items-center gap-x-6 gap-y-1 px-4 py-3">
+                  <span className="w-[200px] text-body font-medium">{s.name}</span>
+                  <span className="flex w-[140px] items-center gap-2 text-label">
+                    <span aria-hidden className={cx("size-2 rounded-full", look.dot)} />
+                    {look.word}
+                  </span>
+                  <span className="min-w-[200px] flex-1 text-label text-ink-muted">{s.detail}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <p className="text-caption text-ink-muted">
+          Docker restarts a service that stops by itself. Restarting one from here is not offered, because it
+          would give this server control of the whole machine.
+        </p>
+      </Section>
+
+      {h && (
+        <Section id="machine" title="The machine">
+          <dl className="grid gap-px overflow-hidden rounded-soft bg-line ring-1 ring-inset ring-line sm:grid-cols-4">
+            <Fact label="Detection queue">
+              {h.queue_pending ?? 0} waiting
+              {h.queue_length !== null ? ` of ${h.queue_length.toLocaleString("en-GB")} kept` : ""}
+            </Fact>
+            <Fact label="Streams">
+              {h.streams_connected ?? 0} of {h.streams_total ?? 0} connected
+            </Fact>
+            <Fact label="Load">
+              {h.load_1m !== null ? h.load_1m.toFixed(1) : "not known"}
+              {h.cpu_count ? ` on ${h.cpu_count} processors` : ""}
+            </Fact>
+            <Fact label="Memory and disk">
+              {percent(h.memory_used_fraction)} memory; {bytes(h.disk_free_bytes)} disk free
+            </Fact>
+          </dl>
+        </Section>
+      )}
+
+      <Section id="backups" title="Backups">
+        {!b ? (
+          <StateBlock
+            state={backups.isError ? "error" : "loading"}
+            title={backups.isError ? "Backups could not be read" : "Reading the backups"}
+          />
+        ) : (
+          <div className="space-y-3">
+            <ul className="divide-y divide-line rounded-soft ring-1 ring-inset ring-line">
+              <BackupRow tone={b.stale ? "attention" : "good"}>
+                {b.newest
+                  ? `The newest snapshot is from ${b.newest}, ${b.age_hours !== null ? `${Math.round(b.age_hours)} hours ago` : "age not known"}.${b.stale ? " One is overdue." : ""}`
+                  : "There are no snapshots yet. The first runs tonight."}
+              </BackupRow>
+              <BackupRow tone={b.evidence_included ? "good" : "attention"}>
+                {b.evidence_included
+                  ? "Evidence clips are copied with each snapshot, so a restore keeps them."
+                  : "Evidence clips are not copied, so a restore would keep incident records but not their clips."}
+              </BackupRow>
+              <BackupRow tone="neutral">
+                {`${b.snapshots.length} snapshot${b.snapshots.length === 1 ? "" : "s"} kept: the last ${b.keep_daily} days and ${b.keep_weekly} weeks.`}
+              </BackupRow>
+            </ul>
+            {b.snapshots.length > 0 && (
+              <p className="font-data text-caption text-ink-muted">{b.snapshots.join("  ")}</p>
+            )}
+          </div>
+        )}
+      </Section>
+    </div>
+  );
+}
+
+function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section id={id} aria-labelledby={`${id}-title`} className="mt-8 space-y-3">
+      <h2 id={`${id}-title`} className="text-title">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="bg-canvas px-4 py-3">
+      <dt className="text-caption uppercase tracking-[0.08em] text-ink-muted">{label}</dt>
+      <dd className="mt-1 text-body">{children}</dd>
+    </div>
+  );
+}
+
+function BackupRow({ tone, children }: { tone: "good" | "attention" | "neutral"; children: ReactNode }) {
+  const dot = tone === "good" ? "bg-cam-healthy" : tone === "attention" ? "bg-sev-high" : "bg-ink-muted";
+  return (
+    <li className="flex items-start gap-3 px-4 py-3 text-body">
+      <span aria-hidden className={cx("mt-2 size-2 shrink-0 rounded-full", dot)} />
+      {children}
+    </li>
+  );
+}

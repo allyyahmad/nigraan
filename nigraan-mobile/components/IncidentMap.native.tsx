@@ -1,72 +1,47 @@
-import React from 'react';
-import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
-import { View, Text, StyleSheet } from 'react-native';
+/**
+ * The place on a map, on the phone. Still, so a scroll of the screen does not
+ * pan it away. The camera's name and area above it carry the meaning; the map
+ * shows the way there, and needs the platform's map tiles (on Android, a
+ * Google Maps key in `app.json`), which an internet outage takes away.
+ */
 
-interface IncidentMapProps {
+import React from 'react';
+import { useColorScheme } from 'react-native';
+import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
+
+import { usePalette } from '../lib/theme';
+import { PlainPlace as Plain } from './PlainPlace';
+
+interface Props {
   latitude?: number;
   longitude?: number;
   title: string;
   description?: string;
 }
 
-export function IncidentMap({ latitude, longitude, title, description }: IncidentMapProps) {
-  const hasCoords = typeof latitude === 'number' && typeof longitude === 'number';
-
-  if (!hasCoords) {
-    return (
-      <View style={styles.placeholder}>
-        <Text style={styles.placeholderTitle}>Map unavailable</Text>
-        <Text style={styles.placeholderText}>No GPS data was attached.</Text>
-      </View>
-    );
-  }
-
+export function IncidentMap(props: Props) {
+  const p = usePalette();
+  const scheme = useColorScheme();
+  const { latitude, longitude, title, description } = props;
+  if (typeof latitude !== 'number' || typeof longitude !== 'number') return <Plain {...props} />;
   return (
     <MapView
-      style={styles.map}
+      style={{ flex: 1 }}
       provider={PROVIDER_DEFAULT}
-      initialRegion={{
-        latitude,
-        longitude,
-        latitudeDelta: 0.004,
-        longitudeDelta: 0.004,
-      }}
+      initialRegion={{ latitude, longitude, latitudeDelta: 0.004, longitudeDelta: 0.004 }}
       scrollEnabled={false}
       zoomEnabled={false}
       pitchEnabled={false}
       rotateEnabled={false}
-      userInterfaceStyle="dark"
+      userInterfaceStyle={scheme === 'light' ? 'light' : 'dark'}
+      showsUserLocation
     >
       <Marker
         coordinate={{ latitude, longitude }}
         title={title}
         description={description}
-        pinColor="#DC2626"
+        pinColor={p.critical}
       />
     </MapView>
   );
 }
-
-const styles = StyleSheet.create({
-  map: {
-    flex: 1,
-  },
-  placeholder: {
-    flex: 1,
-    backgroundColor: '#111827',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 18,
-  },
-  placeholderTitle: {
-    color: '#F9FAFB',
-    fontSize: 15,
-    fontWeight: '800',
-    marginBottom: 4,
-  },
-  placeholderText: {
-    color: '#6B7280',
-    fontSize: 13,
-    textAlign: 'center',
-  },
-});
