@@ -503,14 +503,14 @@ async def test_a_weapon_alone_creates_nothing(consumer, session_factory, camera_
 async def test_a_weapon_on_an_unclassified_anomaly_does_not_reach_critical(
     consumer, session_factory, camera_id
 ):
-    """MEDIUM + weapon = HIGH. CRITICAL needs a detection that names something."""
+    """An unclassified anomaly is LOW (D66); a weapon raises it one level, to
+    MEDIUM, so it is shown. CRITICAL needs a detection that names something."""
     await consumer.handle(
         _mid(),
         _model_event(camera_id, crime_class=CrimeClass.UNCLASSIFIED, confidence=0.6).to_fields(),
     )
     await consumer.handle(_mid(), WeaponSignal(camera_id, "knife", 0.9, NOW).to_fields())
-    # And one bump per incident: from MEDIUM a second bump would be visible as
-    # CRITICAL, where from HIGH it would saturate and hide.
+    # And one bump per incident: a second would show as HIGH.
     await consumer.handle(_mid(), WeaponSignal(camera_id, "knife", 0.9, NOW).to_fields())
     [row] = await _incidents(session_factory, camera_id)
-    assert row.priority is IncidentPriority.HIGH
+    assert row.priority is IncidentPriority.MEDIUM

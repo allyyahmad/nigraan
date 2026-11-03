@@ -76,15 +76,15 @@ def _event(**kw) -> DetectionEvent:
     "confidence,expected",
     [
         (1.00, IncidentPriority.HIGH),
-        (0.90, IncidentPriority.HIGH),  # boundary: >= 90 is HIGH
-        (0.8999, IncidentPriority.MEDIUM),
-        (0.60, IncidentPriority.MEDIUM),  # boundary: >= 60 is MEDIUM
-        (0.5999, IncidentPriority.LOW),
+        (0.85, IncidentPriority.HIGH),  # boundary: >= 85 is HIGH (D66)
+        (0.8499, IncidentPriority.MEDIUM),
+        (0.65, IncidentPriority.MEDIUM),  # boundary: >= 65 is MEDIUM (D66)
+        (0.6499, IncidentPriority.LOW),
         (0.00, IncidentPriority.LOW),
     ],
 )
 def test_confidence_thresholds(confidence, expected):
-    """The exact boundaries, because "60-89%" is where off-by-one lives."""
+    """The exact boundaries, because "65-84%" is where off-by-one lives."""
     assert base_priority(_event(confidence=confidence)) is expected
 
 
@@ -130,14 +130,44 @@ def test_a_zone_event_defaults_to_high():
     assert assign_priority(event) is IncidentPriority.HIGH
 
 
-def test_an_unclassified_anomaly_is_medium_not_dropped():
-    """FR-M03-17. Tier-2 failed to name a class; that is not the same as nothing.
-
-    High confidence must not promote it — the confidence is the *anomaly*
-    score, and there is no class behind it to act on.
-    """
+def test_an_unclassified_anomaly_is_logged_not_dropped():
+    """FR-M03-17 keeps it (written, never discarded); D66 shows an operator only
+    the model's classifications. High confidence must not promote it — the
+    confidence is the *anomaly* score, and there is no class behind it."""
     event = _event(crime_class=CrimeClass.UNCLASSIFIED, confidence=0.99)
-    assert assign_priority(event) is IncidentPriority.MEDIUM
+    assert assign_priority(event) is IncidentPriority.LOW
+
+
+def test_an_unsure_model_is_logged_not_shown():
+    """D66: Tier-2 looked and named nothing; on the test clips that was mostly
+    normal footage. Logged at LOW — no room, no alert."""
+    event = _event(
+        crime_class=CrimeClass.UNCLASSIFIED,
+        confidence=1.0,
+        modality="tier1:onnx+tier2:videomae:label=Robbery:unavailable=uncertain",
+    )
+    assert assign_priority(event) is IncidentPriority.LOW
+    assert rooms_for(assign_priority(event)) == ()
+
+
+def test_a_classifier_that_never_looked_is_logged_too():
+    """A timeout: the camera escalates again within seconds and that one is
+    classified; shown, these were a CPU queue overflowing (D66)."""
+    event = _event(
+        crime_class=CrimeClass.UNCLASSIFIED,
+        confidence=1.0,
+        modality="tier1:onnx+tier2:videomae:unavailable=timeout",
+    )
+    assert assign_priority(event) is IncidentPriority.LOW
+
+
+def test_what_surfaces_is_one_rule_for_both_modules():
+    from app.incidents.priority import surfaces
+
+    assert surfaces(CrimeClass.FIGHTING, 0.65, None)
+    assert not surfaces(CrimeClass.ROBBERY, 0.64, None)
+    assert not surfaces(CrimeClass.UNCLASSIFIED, 1.0, "timeout")
+    assert not surfaces(CrimeClass.UNCLASSIFIED, 1.0, "uncertain")
 
 
 # ── Unit: routing (FR-M06-02a) ────────────────────────────────────────────────
@@ -478,3 +508,40 @@ async def test_a_published_detection_reaches_an_operator_socket(redis):
         assert _incident(uuid.UUID(mine["incident_id"])) is not None
     finally:
         await client.disconnect()
+
+
+class _RedisThatLostItsGroup:
+    """Redis flushed while the consumer runs: its first read finds no group."""
+
+    def __init__(self):
+        self.groups_created = 0
+        self.reads = 0
+        self.consumer = None
+
+    async def xgroup_create(self, *args, **kwargs):
+        self.groups_created += 1
+
+    async def xautoclaim(self, *args, **kwargs):
+        self.reads += 1
+        if self.reads == 1:
+            raise aioredis.ResponseError(
+                "NOGROUP No such key 'detection' or consumer group 'triage'"
+            )
+        return ["0-0", []]
+
+    async def xreadgroup(self, *args, **kwargs):
+        self.consumer.stop()  # one clean read is the proof; end the loop
+        return []
+
+
+async def test_a_lost_consumer_group_is_recreated_not_retried_forever():
+    """With the group gone, every read fails the same way. The demo logged it
+    510 times while the pipeline published and no incident was created."""
+    redis = _RedisThatLostItsGroup()
+    consumer = TriageConsumer(redis, emitter=_RecordingEmitter(), consumer_name="pytest")
+    redis.consumer = consumer
+
+    await asyncio.wait_for(consumer.run(), timeout=5)
+
+    assert redis.groups_created == 2  # at start-up, and again when it was lost
+    assert redis.reads == 2

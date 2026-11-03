@@ -46,6 +46,12 @@ LABEL_MAP = {
     "Fight/Assault": "Fighting",
 }
 
+#: **Tier-2 v5's fourth output: nothing criminal is happening.** Not a crime
+#: class and never an incident class, so it maps to no `CrimeClass`: the
+#: classifier reports it, the learned path logs it as "normal", and nobody is
+#: alerted (D66). A v4 bundle without it loads unchanged.
+NORMAL_LABEL = "Normal"
+
 TIER1_CONFIG_NAME = "preprocessing.json"
 TIER2_CONFIG_NAME = "tier2_config.json"
 
@@ -156,14 +162,14 @@ def load_tier2_config(weights: Path) -> Tier2Config:
     raw = json.loads(path.read_text(encoding="utf-8"))
     labels = tuple(str(c) for c in raw["classes"])
 
-    unknown = [label for label in labels if label not in LABEL_MAP]
+    unknown = [label for label in labels if label not in LABEL_MAP and label != NORMAL_LABEL]
     if unknown:
         # BDR-003: Intrusion is a rule, never a model output. Anything else
         # unmapped would be a class the incident table cannot hold.
         raise ValueError(
             f"Tier-2 labels {unknown} map to none of {LEARNED_CLASSES} (FR-M03-06, BDR-003)"
         )
-    classes = tuple(LABEL_MAP[label] for label in labels)
+    classes = tuple(LABEL_MAP.get(label, NORMAL_LABEL) for label in labels)
     if len(set(classes)) != len(classes):
         raise ValueError(f"two Tier-2 outputs map to the same class: {labels} → {classes}")
 
@@ -190,6 +196,7 @@ def load_tier2_config(weights: Path) -> Tier2Config:
 
 __all__ = [
     "LABEL_MAP",
+    "NORMAL_LABEL",
     "LEARNED_CLASSES",
     "TIER1_CONFIG_NAME",
     "TIER2_CONFIG_NAME",

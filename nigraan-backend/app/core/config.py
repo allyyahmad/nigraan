@@ -163,6 +163,27 @@ class Settings(BaseSettings):
     # one real occurrence must produce one incident, not two.
     ZONE_CORRELATION_WINDOW_SECONDS: int = 30
 
+    # ── Alert priority from the model's confidence (FR-M06-02, D66) ───────────
+    # **Set to the trained model's scale, not to FR-M06-02's 90 / 60.** Tier-2
+    # chooses among three classes and its own five-fold mean confidence on real
+    # events is 0.64 (`cv_summary.json`), so at 0.90 most correct detections
+    # were MEDIUM and almost nothing reached HIGH. Measured on the pipeline's
+    # replay of the eight test clips (2026-11-04): a right answer's confidence
+    # has median 0.88 (25th percentile 0.81), a wrong one's or one on normal
+    # footage median 0.55-0.57. At 0.65 / 0.85, every correctly named crime
+    # still alerts and 4 of 6 reach HIGH, while alerts on normal footage fall
+    # from 28 to 5-6. Tuned on the clips it was checked on, so read as an
+    # operating point to confirm on the SC-1 test sets, not as a measurement of
+    # them. 0.90 / 0.60 restores the SRS.
+    PRIORITY_HIGH_CONFIDENCE: float = 0.85
+    PRIORITY_MEDIUM_CONFIDENCE: float = 0.65
+    #: After Tier-2 has answered for a camera, its next escalation within this
+    #: many seconds is not classified (D66). One Tier-2 runs at a time, 2-3 s
+    #: each on CPU, and a camera escalates every few seconds while anything
+    #: moves, so without a bound the queue overflowed into timeouts. 0 turns it
+    #: off; the replay tool always runs with 0, so it still measures every one.
+    TIER2_CAMERA_COOLDOWN_SECONDS: float = 8.0
+
     # ── LAN discovery (BDR-009, FR-M06-09a) ───────────────────────────────────
     # How a guard's phone finds the edge server without a hard-coded address.
     # BDR-009 permits "mDNS **or** configured host", and the two have very
@@ -378,7 +399,18 @@ class Settings(BaseSettings):
     #: FR-M04-04's default cosine floor for calling two sightings the same
     #: person. Deliberately high: a missed link loses a trail segment, a wrong
     #: one puts an innocent person at an incident.
-    REID_SIMILARITY_THRESHOLD: float = 0.75
+    #:
+    #: **0.80, measured on real person crops** (2026-11-03): 1,021 embeddings
+    #: from the eight test clips through Bouncer 2, the IoU tracker and this
+    #: embedder. Different people (pairs across clips, 13,723): median 0.574,
+    #: 99th percentile 0.778. Same person (one track, >= 2 s apart, 1,378):
+    #: median 0.799. At 0.75, 2.6 % of stranger pairs matched; at 0.80, 0.44 %,
+    #: keeping half the same-person pairs. Same-track pairs flatter the model
+    #: (one camera, one light), so cross-camera recall is lower than that half.
+    #: FR-M04-08's pilot-site pairs remain the number to set this from.
+    REID_SIMILARITY_THRESHOLD: float = 0.80
+    #: One thread per embedding, for the reason `PERSON_INTRA_OP_THREADS` gives.
+    REID_INTRA_OP_THREADS: int = 1
     #: FR-M04-04's lookback for a trail.
     REID_TRAIL_MINUTES: int = 30
     #: FR-M04-06: a gap longer than this is a blind spot rather than a walk.

@@ -39,7 +39,7 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import cv2
 import redis.asyncio as aioredis
@@ -53,10 +53,12 @@ from app.core.logging import configure as configure_logging
 from app.core.logging import correlation_scope
 from app.db.session import SessionLocal
 from app.evidence.consumer import EvidenceConsumer
+from app.evidence.faces import build_face_blurrer
+from app.evidence.storage import ObjectStore
 from app.missed.clips import MissedClipConsumer
 from app.models.camera import Camera
 from app.models.zone import Zone
-from app.pipeline import live_frames
+from app.pipeline import live_frames, verifying
 from app.pipeline.ai_config import AIConfigSnapshot, acknowledge, load_ai_config
 from app.pipeline.config_channel import watch_config
 from app.pipeline.evidence_buffer import (
@@ -68,11 +70,13 @@ from app.pipeline.evidence_buffer import (
     required_retention,
 )
 from app.pipeline.factory import build_classifier, build_screener
+from app.pipeline.frame_clock import FrameClock
 from app.pipeline.gatekeeper.bouncer2_person import PersonDetector, build_person_detector
 from app.pipeline.gatekeeper.cascade import Gatekeeper
 from app.pipeline.gatekeeper.metrics import BUCKET_MINUTES, GatekeeperCounters
 from app.pipeline.health import record_status
 from app.pipeline.learned_path import LearnedPath, Tier2Budget
+from app.pipeline.reid.crops import CropStore
 from app.pipeline.reid.embedder import build_embedder
 from app.pipeline.reid.index import EmbeddingIndex
 from app.pipeline.reid.recorder import SightingRecorder, box_from
@@ -230,6 +234,7 @@ class CameraPipeline:
         self._reader = StreamReader(
             camera.camera_id, decrypt_url(stream_of(camera)), StreamConfig()
         )
+        self._clock = FrameClock()
         # The detector is shared across cameras: an ONNX session is thread-safe
         # for inference and holds ~12 MB of weights, so one per camera would
         # cost eight copies of the same model for nothing. The gatekeeper's
@@ -252,6 +257,8 @@ class CameraPipeline:
                 shadow_mode=shadow_mode,
                 session_factory=session_factory,
                 shadow_label=shadow_label,
+                # FR-M07-12. Shadow mode raises nothing, so it has nothing to show.
+                on_verifying=None if shadow_mode else verifying.announce,
             )
 
         # FR-M03-09/10/11 — the weapon branch, beside the cascade. Per camera
@@ -280,6 +287,8 @@ class CameraPipeline:
 
         self._last_sequence = 0
         self._task: asyncio.Task | None = None
+        #: The sightings being recorded, off the frame loop (see `_process`).
+        self._reid_task: asyncio.Task | None = None
 
     def rebind(self, binding: ZoneBinding) -> None:
         """Adopt a reloaded zone set. Atomic — one reference assignment."""
@@ -309,6 +318,11 @@ class CameraPipeline:
             with contextlib.suppress(asyncio.CancelledError):
                 await self._task
             self._task = None
+        if self._reid_task is not None:
+            self._reid_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._reid_task
+            self._reid_task = None
         if self._learned is not None:
             await self._learned.stop()
         # After the task, so a frame in flight is never read from a released
@@ -354,9 +368,10 @@ class CameraPipeline:
         # measured from that, and anchoring to now would quietly consume the
         # budget it is supposed to prove. The evidence buffer needs the same
         # instant for the same reason: its window is arithmetic on event time.
-        captured_utc = datetime.now(timezone.utc) - timedelta(
-            seconds=time.monotonic() - frame.captured_at
-        )
+        # Through one clock offset, so frames keep their capture order (see
+        # `frame_clock.py`: per-frame conversion put frames out of order and
+        # reset Tier-2's clip).
+        captured_utc = self._clock.to_utc(frame.captured_at)
 
         # **Before the gatekeeper, and every frame.** The buffer exists to hold
         # what happened *before* anything fired, so sampling only frames that
@@ -404,12 +419,25 @@ class CameraPipeline:
         # with holes exactly where somebody walked through unwatched ground,
         # which is the shape of evidence FR-M04-06 exists to mark rather than
         # to create.
+        #
+        # **Beside the frame loop, not in it.** Awaited inline, a sighting's
+        # embedding, index search and database write held the camera's next
+        # frame: measured in the demo at 1.5-26 s per frame, every one of the
+        # 98 slow frames in two minutes, and each stall reset Tier-2's clip, so
+        # alerts arrived `clip-not-full`. The recorder's own rule is that the
+        # trail never costs a detection. One recording per camera at a time;
+        # a frame that arrives while one is running records nothing, which
+        # FR-M04-02's rate bound makes cheap — the tracker still sees every
+        # frame, and the same people are due again at the next interval.
         if self._recorder is not None:
-            await self._recorder.observe(
-                frame.image,
-                [box_from(p.box, frame.image) for p in result.people],
-                at=captured_utc,
+            due = self._recorder.track(
+                [box_from(p.box, frame.image) for p in result.people], at=captured_utc
             )
+            if due and (self._reid_task is None or self._reid_task.done()):
+                self._reid_task = asyncio.create_task(
+                    self._recorder.record(frame.image, due, at=captured_utc),
+                    name=f"reid-{self.camera_id}",
+                )
 
         zone_ids = self._binding.for_camera(self.camera_id)
         if not zone_ids:
@@ -562,6 +590,14 @@ class PipelineRunner:
         # when no weights are installed, which is the normal state today — the
         # recorder then runs its tracker and records nothing.
         self._embedder = build_embedder()
+        # One index for every camera, so its vector cache is shared: a sighting
+        # on one camera is searched against all of them (FR-M04-04).
+        self._reid_index = EmbeddingIndex(self._redis)
+        # FR-M04-04a: each sighting's picture, face-blurred, so the operator can
+        # see whom they are choosing. Only where Re-ID runs at all.
+        self._reid_crops = (
+            CropStore(ObjectStore(), build_face_blurrer()) if self._embedder is not None else None
+        )
         # Tier-1 and Tier-2, once each for the process — plan §3.1's factory,
         # which logs what it chose and falls back to the stubs when a weights
         # file is absent or will not load.
@@ -723,7 +759,8 @@ class PipelineRunner:
             recorder=SightingRecorder(
                 camera.camera_id,
                 embedder=self._embedder,
-                index=EmbeddingIndex(self._redis),
+                index=self._reid_index,
+                crops=self._reid_crops,
                 session_factory=self._session_factory,
                 interval_s=self._ai_config.reid_embedding_interval_seconds,
             ),

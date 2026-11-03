@@ -42,6 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.deps import require_role
 from app.core.config import settings
 from app.db.session import get_db
+from app.evidence.storage import ObjectStore
 from app.models.incident import Incident
 from app.models.person import PersonSighting
 from app.models.user import User, UserRole
@@ -63,6 +64,20 @@ Reader = Annotated[
     User,
     Depends(require_role(UserRole.OPERATOR, UserRole.SECURITY_COMMAND, UserRole.ADMIN)),
 ]
+
+
+_store = ObjectStore()
+
+
+def _snapshot(key: str | None) -> str | None:
+    """A signed URL for a sighting's face-blurred picture (FR-M04-04a)."""
+    if not key:
+        return None
+    try:
+        return _store.presign(key)
+    except Exception:
+        log.warning("could not sign the picture %s", key)
+        return None
 
 
 async def _incident(incident_id: uuid.UUID, db: AsyncSession) -> Incident:
@@ -113,7 +128,7 @@ async def trail_candidates(
             camera_id=row.camera_id,
             ts=row.ts,
             bbox=row.bbox,
-            snapshot_url=row.snapshot_url,
+            snapshot_url=_snapshot(row.snapshot_url),
             is_new_identity=row.is_new_identity,
         )
         for row in rows

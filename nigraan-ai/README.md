@@ -7,6 +7,9 @@ Research, training and model-export workspace for FYP Nigraan.
 > never imported into the backend — production inference is rewritten cleanly on
 > the backend side. See `docs/IMPLEMENTATION_PLAN.md` §7.
 
+**How the trained models were integrated, measured and fixed, what is still wrong and what comes next:
+[`MODEL_INTEGRATION.md`](MODEL_INTEGRATION.md).**
+
 ## Directory layout
 
 ```

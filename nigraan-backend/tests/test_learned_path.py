@@ -38,7 +38,7 @@ from app.pipeline.ai_config import AIConfigSnapshot
 from app.pipeline.gatekeeper.bouncer2_person import PersonDetection
 from app.pipeline.gatekeeper.cascade import CascadeResult
 from app.pipeline.gatekeeper.metrics import GatekeeperCounters
-from app.pipeline.learned_path import LearnedPath, Tier2Budget, _union_box
+from app.pipeline.learned_path import LearnedPath, Tier2Budget, Tier2Outcome, _union_box
 from app.pipeline.model_manifest import load_tier1_recipe, load_tier2_config
 from app.pipeline.tier1.base import BinaryScreener, HeuristicScreener
 from app.pipeline.tier1.binary_screener import OnnxScreener, decode_logit, preprocess_stack
@@ -176,7 +176,7 @@ def test_the_merged_label_maps_to_fighting(tmp_path):
     "classes",
     [
         ["Fight/Assault", "Robbery", "Intrusion"],
-        ["Fight/Assault", "Robbery", "Normal"],
+        ["Fight/Assault", "Robbery", "Loitering"],
         ["Fight/Assault", "Fighting", "Robbery"],
     ],
 )
@@ -185,6 +185,33 @@ def test_tier2_refuses_labels_the_system_cannot_hold(tmp_path, classes):
     and two outputs both meaning Fighting would split one class's probability."""
     with pytest.raises(ValueError):
         load_tier2_config(tier2_bundle(tmp_path, {**TIER2_CONFIG, "classes": classes}))
+
+
+def test_tier2_v5s_normal_output_is_accepted_as_no_crime(tmp_path):
+    """Tier-2 v5 can say "nothing criminal": loaded, mapped to no crime class."""
+    config = load_tier2_config(
+        tier2_bundle(tmp_path, {**TIER2_CONFIG, "classes": ["Fight/Assault", "Robbery", "Normal"]})
+    )
+    assert config.classes == ("Fighting", "Robbery", "Normal")
+
+
+async def test_a_normal_answer_is_logged_and_never_shown(tmp_path):
+    """D66: the model said Normal, so there is no incident to raise."""
+    from app.incidents.priority import surfaces
+
+    classifier = VideoMAEClassifier(
+        tier2_bundle(
+            tmp_path, {**TIER2_CONFIG, "classes": ["Fight/Assault", "Robbery", "Normal"]}, gain=50.0
+        )
+    )
+    # BGR (255, 0, 0) is blue, the third output: Normal.
+    outcome = await Tier2Budget(classifier, timeout=10).classify(
+        a_clip(classifier, (255, 0, 0)), fallback_confidence=0.6
+    )
+    assert outcome.crime_class is CrimeClass.UNCLASSIFIED
+    assert outcome.unavailable == "normal"
+    assert outcome.label == "Normal"
+    assert not surfaces(outcome.crime_class, outcome.confidence, outcome.unavailable)
 
 
 # ── Tier-1 ────────────────────────────────────────────────────────────────────
@@ -470,6 +497,9 @@ class FixedScreener:
 
 
 def a_path(screener, *, redis=None, mode=None, classifier=None, **kw):
+    # No Tier-2 cooldown unless a test asks for one: these drive escalations
+    # milliseconds apart, and the cooldown is wall-clock time (D66).
+    kw.setdefault("cooldown_s", 0)
     return LearnedPath(
         uuid.uuid4(),
         redis=redis,
@@ -571,6 +601,95 @@ async def test_an_escalation_is_published_as_a_model_event(redis_client):
     assert event["event_onset_time"] < event["detection_time"]
     assert event["bbox"] == [0.1, 0.2, 0.3, 0.9]
     assert path._counters.snapshot()[GatekeeperStage.TIER2] == (1, 1)
+
+
+async def test_the_tile_is_told_while_tier2_runs(redis_client):
+    """FR-M07-12: on, then off, around the one classification, so the
+    console's tile says "verifying" for exactly the gap and no longer."""
+    seen = []
+
+    async def on_verifying(camera_id, verifying):
+        # With the stream's length, to prove "off" comes before the publish.
+        seen.append((camera_id, verifying, len(await events_for(redis_client, camera_id))))
+
+    path = a_path(
+        FixedScreener(), redis=redis_client, config=eight_of_eight(), on_verifying=on_verifying
+    )
+    await drive(path, 20)
+
+    assert seen == [(path.camera_id, True, 0), (path.camera_id, False, 0)]
+    assert len(await events_for(redis_client, path.camera_id)) == 1
+
+
+async def test_a_failed_announcement_does_not_lose_the_alert(redis_client):
+    async def broken(camera_id, verifying):
+        raise ConnectionError("socket layer down")
+
+    path = a_path(FixedScreener(), redis=redis_client, config=eight_of_eight(), on_verifying=broken)
+    await drive(path, 20)
+    assert len(await events_for(redis_client, path.camera_id)) == 1
+
+
+async def test_an_answer_nobody_will_see_does_not_claim_the_camera(redis_client):
+    """D66: a Robbery at 0.55 is logged at LOW. Had it taken the camera's
+    30-second claim, the fight that follows would go unclassified."""
+    from app.pipeline.model_publisher import claim_active
+
+    path = a_path(
+        FixedScreener(), redis=redis_client, config=eight_of_eight(), classifier=SlowClassifier(0)
+    )
+    path._tier2.classify = _answer(CrimeClass.ROBBERY, 0.55)
+    await drive(path, 20)
+
+    assert len(await events_for(redis_client, path.camera_id)) == 1  # still logged
+    assert not await claim_active(redis_client, path.camera_id)
+
+
+async def test_an_answer_someone_will_see_does_claim_it(redis_client):
+    from app.pipeline.model_publisher import claim_active
+
+    path = a_path(
+        FixedScreener(), redis=redis_client, config=eight_of_eight(), classifier=SlowClassifier(0)
+    )
+    path._tier2.classify = _answer(CrimeClass.FIGHTING, 0.91)
+    await drive(path, 20)
+    assert await claim_active(redis_client, path.camera_id)
+
+
+async def test_tier2_rests_between_a_cameras_classifications(redis_client):
+    """D66: one Tier-2 at a time for every camera, so a camera escalating every
+    few seconds is classified at most once per cooldown and the queue cannot
+    overflow into timeouts."""
+    calls = []
+
+    async def classify(clip, *, fallback_confidence):
+        calls.append(1)
+        return Tier2Outcome(crime_class=CrimeClass.ROBBERY, confidence=0.5, label=None)
+
+    path = a_path(
+        FixedScreener(),
+        redis=redis_client,
+        config=eight_of_eight(),
+        cooldown_s=60,
+        classifier=SlowClassifier(0),
+    )
+    path._tier2.classify = classify
+    await drive(path, 20)
+    await drive(path, 20, start=NOW + timedelta(seconds=5))
+    assert len(calls) == 1
+
+    path._cooldown_s = 0  # the replay tool's setting: every escalation classified
+    await drive(path, 20, start=NOW + timedelta(seconds=10))
+    assert len(calls) > 1
+
+
+def _answer(crime_class, confidence):
+    async def classify(clip, *, fallback_confidence):
+        return Tier2Outcome(
+            crime_class=crime_class, confidence=confidence, label=None, unavailable=None
+        )
+
+    return classify
 
 
 async def test_a_second_run_inside_the_window_is_one_incident(redis_client):

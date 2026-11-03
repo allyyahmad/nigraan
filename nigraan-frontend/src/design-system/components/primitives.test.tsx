@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { INCIDENTS, NOW } from "../specimen/fixtures";
 import { PRIORITIES } from "../severity";
+import { CameraTile } from "./CameraTile";
 import { CriticalAlertDialog } from "./CriticalAlertDialog";
 import { elapsed, sourceLabel } from "../incident-format";
 import { IncidentRow } from "./IncidentRow";
@@ -115,5 +116,26 @@ describe("CriticalAlertDialog — the one blocking surface", () => {
     open(onOpenChange);
     await userEvent.click(screen.getByRole("button", { name: /acknowledge/i }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("CameraTile: what is happening on the camera, not only its health", () => {
+  it("names an open alert over the frame, a MEDIUM one included", () => {
+    render(
+      <CameraTile name="Rear service lane" status="HEALTHY" alert="MEDIUM" alertLabel="Fighting · Medium" />,
+    );
+    expect(screen.getByText("Fighting · Medium")).toBeInTheDocument();
+  });
+
+  it("says Normal on a quiet camera, without an outline's severity", () => {
+    render(<CameraTile name="North wall east" status="HEALTHY" alertLabel="Normal" />);
+    expect(screen.getByText("Normal")).toBeInTheDocument();
+    expect(screen.getByText("Normal").className).toContain("text-cam-healthy");
+  });
+
+  it("shows Tier-2 at work instead of Healthy (FR-M07-12)", () => {
+    render(<CameraTile name="Main gate entry" status="HEALTHY" verifying />);
+    expect(screen.getByText("Verifying")).toBeInTheDocument();
+    expect(screen.queryByText("Healthy")).not.toBeInTheDocument();
   });
 });

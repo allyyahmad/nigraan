@@ -26,8 +26,15 @@ import { IN_PROGRESS, NEEDS_DECISION, REASONS, incidentFromEvent } from "./queue
  * is the shell's no-guard banner already.
  */
 
+/** How long a HIGH alert's siren sounds unless answered first. */
+const HIGH_SIREN_MS = 10_000;
+
 export type Escalation = { incident: Incident; kind: "unattended" | "auto-assigned" };
-export function useArrivals() {
+export function useArrivals({ onHigh }: { onHigh?: (incident: Incident) => void } = {}) {
+  const onHighRef = useRef(onHigh);
+  useEffect(() => {
+    onHighRef.current = onHigh;
+  }, [onHigh]);
   const dispatch = useAppDispatch();
   const { sound } = usePreferences();
   const [critical, setCritical] = useState<Incident | null>(null);
@@ -78,7 +85,19 @@ export function useArrivals() {
         }
       } else if (incident.priority === "HIGH") {
         setHigh(incident);
-        if (sound) playCue("high");
+        onHighRef.current?.(incident);
+        // **The siren for a HIGH crime too, for at most ten seconds** (the
+        // project lead's decision, D65, departing from FR-M07-03's chime): a
+        // fight at 0.9 is a crime in progress, and the chime went unheard.
+        // Stopped by Open or Later, or by itself; CRITICAL's runs until acknowledged.
+        if (sound) {
+          stopSiren();
+          siren.current = playCue("critical", { loop: true });
+          const stop = siren.current;
+          window.setTimeout(() => {
+            if (siren.current === stop) stopSiren();
+          }, HIGH_SIREN_MS);
+        }
       }
     },
     [dispatch, sound, stopSiren],
@@ -105,7 +124,10 @@ export function useArrivals() {
     armed,
     arm: () => void armSound().then(setArmed),
     high,
-    clearHigh: () => setHigh(null),
+    clearHigh: () => {
+      stopSiren();
+      setHigh(null);
+    },
     escalation,
     clearEscalation: () => setEscalation(null),
     critical,

@@ -139,6 +139,18 @@ class TriageConsumer:
                 await self._read_batch()
             except asyncio.CancelledError:
                 raise
+            except aioredis.ResponseError as err:
+                # **The group itself is gone** — Redis restarted without its
+                # data, or was flushed. Retrying the same read can never
+                # succeed: the demo logged this 510 times while the pipeline
+                # kept publishing and not one incident was created. Make the
+                # group again and carry on from the stream's start.
+                if "NOGROUP" not in str(err):
+                    log.exception("triage loop error; retrying")
+                    await asyncio.sleep(1.0)
+                    continue
+                log.warning("consumer group %s on %s is gone; recreating it", GROUP, STREAM)
+                await self.ensure_group()
             except Exception:
                 # A consumer that exits on a transient Redis blip stops the
                 # entire alert path. Log, pause, continue — the entries stay

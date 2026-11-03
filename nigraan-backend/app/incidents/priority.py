@@ -13,12 +13,27 @@ the consumer happened to do.
 
 from __future__ import annotations
 
+from app.core.config import settings
 from app.models.incident import CrimeClass, IncidentPriority, IncidentSource
 from app.pipeline.events import DetectionEvent
 
-# FR-M06-02's thresholds, named rather than inlined.
-HIGH_CONFIDENCE = 0.90
-MEDIUM_CONFIDENCE = 0.60
+# FR-M06-02's thresholds, set to the model's own scale (D66): see
+# `PRIORITY_HIGH_CONFIDENCE` in `app/core/config.py` for the measurement.
+HIGH_CONFIDENCE = settings.PRIORITY_HIGH_CONFIDENCE
+MEDIUM_CONFIDENCE = settings.PRIORITY_MEDIUM_CONFIDENCE
+
+
+def surfaces(crime_class: CrimeClass, confidence: float, unavailable: str | None) -> bool:  # noqa: ARG001
+    """Whether a learned detection would reach anyone, before the weapon bump.
+
+    Shared with M03 (`learned_path.py`) so that a detection nobody will be
+    shown does not take its camera's 30-second claim and block the
+    classification of the next one — the fight that starts a few seconds later.
+    """
+    if crime_class is CrimeClass.UNCLASSIFIED:
+        return False
+    return confidence >= MEDIUM_CONFIDENCE
+
 
 # Ordered low to high, so "raise by one level" is an index step.
 _LADDER: tuple[IncidentPriority, ...] = (
@@ -63,8 +78,17 @@ def base_priority(
     # FR-M03-17. Tier-2 could not name a class, so there is a real anomaly with
     # no label. It is routed at MEDIUM — an operator looks at it — rather than
     # being dropped or given an invented class.
+    #
+    # **D66: logged at LOW, not shown — an alert is the model's classification
+    # or nothing.** Where Tier-2 looked and was unsure, that is the model saying
+    # "none of my three classes", which on the test clips was mostly normal
+    # footage. Where it could not look (a timeout, a busy classifier, a short
+    # clip), the camera escalates again within seconds while anything is still
+    # happening, and that escalation is classified: shown as "unusual activity",
+    # these were mostly a CPU queue overflowing, and they buried the real
+    # alerts. Still written, so analytics and the active-learning export see it.
     if event.crime_class is CrimeClass.UNCLASSIFIED:
-        return IncidentPriority.MEDIUM
+        return IncidentPriority.LOW
 
     # **FR-M02-04a, stated precisely in SRS §FR-M02-04a**: MEDIUM, or HIGH when
     # the camera covers a zone that is *currently* active.

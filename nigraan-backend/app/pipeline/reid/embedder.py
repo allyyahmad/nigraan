@@ -144,7 +144,18 @@ class OSNetEmbedder:
     def __init__(self, weights: Path) -> None:
         import onnxruntime as ort
 
-        self._session = ort.InferenceSession(str(weights), providers=["CPUExecutionProvider"])
+        from app.core.config import settings
+
+        # One thread per inference, as Bouncer 2's detector (see
+        # `PERSON_INTRA_OP_THREADS`). Left at the library default, every
+        # embedding spawned a thread per core, and a crowded frame (one
+        # embedding per new track) starved every other camera's loop for
+        # long enough to break Tier-2's clip.
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = settings.REID_INTRA_OP_THREADS
+        self._session = ort.InferenceSession(
+            str(weights), sess_options=options, providers=["CPUExecutionProvider"]
+        )
         self._input = self._session.get_inputs()[0].name
 
     def embed(self, crop: np.ndarray) -> np.ndarray:

@@ -120,15 +120,15 @@ def test_candidates_below_the_threshold_are_dropped():
 
 
 def test_every_point_carries_the_score_that_put_it_there():
-    """A 0.76 link and a 0.98 link are different claims and an operator is owed
+    """A 0.81 link and a 0.98 link are different claims and an operator is owed
     the difference."""
     trail = build_trail(
         subject_sighting_id=uuid.uuid4(),
         subject_camera_id=uuid.uuid4(),
         subject_ts=NOW,
-        candidates=[candidate(5, 0.76), candidate(6, 0.98)],
+        candidates=[candidate(5, 0.81), candidate(6, 0.98)],
     )
-    assert sorted(p.score for p in trail.points if not p.is_subject) == [0.76, 0.98]
+    assert sorted(p.score for p in trail.points if not p.is_subject) == [0.81, 0.98]
 
 
 def test_cameras_are_listed_in_order_of_first_appearance():

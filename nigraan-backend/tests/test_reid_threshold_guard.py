@@ -111,20 +111,24 @@ def test_it_stops_warning_once_the_threshold_is_raised(monkeypatch, caplog, tmp_
     )
 
 
-def test_the_default_is_still_the_uncalibrated_one():
-    """**Deliberately pinned.** Raising `REID_SIMILARITY_THRESHOLD` to silence
-    the warning, without the measurement that justifies the new number, is the
-    tempting wrong move — it looks like progress and removes the only signal.
+def test_the_default_is_the_measured_one():
+    """**Deliberately pinned, to the measurement.** Raising
+    `REID_SIMILARITY_THRESHOLD` to silence the warning, without a measurement
+    behind the new number, is the tempting wrong move.
 
-    When FR-M04-08 sets a real threshold, this test fails and is rewritten
-    *with the figure it measured*, which is the point.
+    0.80 is measured (2026-11-03) on 1,021 real person crops from the eight
+    test clips, through Bouncer 2, the IoU tracker and the OSNet embedder:
+    stranger pairs matched 2.6 % at 0.75 and 0.44 % at 0.80, which keeps half
+    the same-person pairs. FR-M04-08's pilot-site pairs replace it, and this
+    test moves with them.
     """
     from app.core.config import settings
 
-    assert settings.REID_SIMILARITY_THRESHOLD == 0.75, (
+    assert settings.REID_SIMILARITY_THRESHOLD == 0.80, (
         "if this has moved, the change belongs with FR-M04-08's measurement "
         "and this test should carry the number it produced"
     )
+    assert settings.REID_SIMILARITY_THRESHOLD > UNCALIBRATED_THRESHOLD
 
 
 def test_the_warning_is_not_a_refusal():

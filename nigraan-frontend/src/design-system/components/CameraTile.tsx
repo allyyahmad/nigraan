@@ -2,7 +2,7 @@ import { Video, VideoOff } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cx } from "../cx";
-import type { Priority } from "../severity";
+import { SEVERITY, type Priority } from "../severity";
 import { CameraHealthBadge, type CameraStatus } from "./CameraHealthBadge";
 
 interface CameraTileProps {
@@ -10,8 +10,12 @@ interface CameraTileProps {
   status: CameraStatus;
   /** Tier-2 is classifying this camera's clip (FR-M07-12). */
   verifying?: boolean;
-  /** An open CRITICAL or HIGH incident on this camera outlines the tile. */
-  alert?: Extract<Priority, "CRITICAL" | "HIGH"> | null;
+  /** An open CRITICAL, HIGH or MEDIUM incident on this camera outlines the tile. */
+  alert?: Extract<Priority, "CRITICAL" | "HIGH" | "MEDIUM"> | null;
+  /** What is happening on the camera, in words: "Fighting · High" (FR-M07-02:
+   *  priority by text as well as colour), or "Normal". Shown over the frame,
+   *  in the severity's style with `alert` and in the healthy style without. */
+  alertLabel?: string;
   /** The frame — a live `<video>` or a snapshot `<img>` in the console. */
   children?: ReactNode;
   /** Shown over the frame: wall-clock time of the last frame, 24-hour PKT. */
@@ -38,6 +42,7 @@ export function CameraTile({
   status,
   verifying = false,
   alert = null,
+  alertLabel,
   children,
   timestamp,
   detail,
@@ -57,6 +62,23 @@ export function CameraTile({
               <Video aria-hidden className="size-6" strokeWidth={1.5} />
             </div>
           ))
+        )}
+        {/* What is happening here, not only that something is: a tile whose
+            caption still read "Healthy" during a fight looked like a quiet
+            camera, and the operator had to find it in the queue by name. */}
+        {alertLabel && !offline && (
+          <span className="absolute left-2 top-1.5 rounded-tight bg-canvas">
+            <span
+              className={cx(
+                "block rounded-tight px-1.5 py-0.5 text-caption",
+                alert
+                  ? SEVERITY[alert].badge
+                  : "font-medium text-cam-healthy ring-1 ring-inset ring-cam-healthy/40",
+              )}
+            >
+              {alertLabel}
+            </span>
+          </span>
         )}
         {timestamp && !offline && (
           <span className="absolute bottom-1.5 left-2 rounded-tight bg-canvas/80 px-1 font-data text-caption tabular-nums text-ink">
@@ -85,6 +107,7 @@ export function CameraTile({
           "pointer-events-none absolute inset-0 rounded-soft ring-inset",
           alert === "CRITICAL" && "ring-2 ring-sev-critical",
           alert === "HIGH" && "ring-2 ring-sev-high",
+          alert === "MEDIUM" && "ring-2 ring-sev-medium",
           !alert && status === "DEGRADED" && "ring-1 ring-cam-degraded/60",
           !alert && status !== "DEGRADED" && "ring-1 ring-line",
         )}

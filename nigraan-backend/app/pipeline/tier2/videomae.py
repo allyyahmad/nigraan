@@ -37,7 +37,7 @@ import cv2
 import numpy as np
 
 from app.core.config import settings
-from app.pipeline.model_manifest import Tier2Config, load_tier2_config
+from app.pipeline.model_manifest import NORMAL_LABEL, Tier2Config, load_tier2_config
 from app.pipeline.tier2.base import ModelCrimeClass
 from app.pipeline.tier2.clip_buffer import ResampledClipBuffer, Tier2Clip
 
@@ -46,7 +46,8 @@ log = logging.getLogger(__name__)
 
 @dataclass(frozen=True, slots=True)
 class Tier2Result:
-    crime_class: ModelCrimeClass
+    #: `None` when the winning output is v5's Normal: nothing criminal.
+    crime_class: ModelCrimeClass | None
     #: The model's own label for the winning output — `Fight/Assault`, say.
     label: str
     confidence: float
@@ -68,7 +69,10 @@ class VideoMAEClassifier:
         import onnxruntime as ort
 
         self.config = config or load_tier2_config(weights)
-        self._classes = tuple(ModelCrimeClass(c) for c in self.config.classes)
+        # `None` for v5's Normal output, which is no crime class (NORMAL_LABEL).
+        self._classes = tuple(
+            None if c == NORMAL_LABEL else ModelCrimeClass(c) for c in self.config.classes
+        )
         self._mean = np.asarray(self.config.mean, np.float32)
         self._std = np.asarray(self.config.std, np.float32)
         self.eval_windows = max(1, settings.TIER2_EVAL_WINDOWS)

@@ -48,7 +48,7 @@ import logging
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -59,6 +59,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.logging import correlation_scope
+from app.incidents.priority import surfaces
 from app.models.incident import CrimeClass
 from app.models.metrics import GatekeeperStage
 from app.pipeline.ai_config import AIConfigSnapshot
@@ -161,6 +162,17 @@ class Tier2Budget:
             return _unclassified(fallback_confidence, "error")
 
         latency_ms = (time.monotonic() - started) * 1000
+        if model_class is None:
+            # Tier-2 v5's Normal output: the model says nothing criminal is
+            # happening. Not a class, and never shown (D66) — logged as "normal".
+            log.info("Tier-2 says normal (%.2f in %.0f ms)", confidence, latency_ms)
+            return Tier2Outcome(
+                crime_class=CrimeClass.UNCLASSIFIED,
+                confidence=fallback_confidence,
+                unavailable="normal",
+                latency_ms=latency_ms,
+                label=label,
+            )
         if uncertain:
             # The model looked and saw nothing clearly criminal. Not a class,
             # and not to be dressed up as one — FR-M03-17's UNCLASSIFIED.
@@ -224,12 +236,24 @@ class LearnedPath:
         shadow_label: str | None = None,
         publish_mode: str | None = None,
         on_outcome: Callable[[Verdict, Tier2Outcome, datetime], None] | None = None,
+        on_verifying: Callable[[uuid.UUID, bool], Awaitable[None]] | None = None,
+        cooldown_s: float | None = None,
     ) -> None:
         self.camera_id = camera_id
         #: Called with every escalation's outcome, before publishing. The replay
         #: tool (`app/pipeline/replay.py`) collects predictions through it; the
         #: running pipeline passes nothing.
         self._on_outcome = on_outcome
+        #: FR-M07-12: told `True` when Tier-2 starts on this camera and `False`
+        #: when it has answered, so the console's tile shows the ~2 s gap
+        #: instead of looking like a quiet camera. The runner announces it on
+        #: the socket; a failure to announce never touches the escalation.
+        self._on_verifying = on_verifying
+        #: D66's per-camera bound on Tier-2 demand; see `TIER2_CAMERA_COOLDOWN_SECONDS`.
+        self._cooldown_s = (
+            settings.TIER2_CAMERA_COOLDOWN_SECONDS if cooldown_s is None else cooldown_s
+        )
+        self._tier2_done_at: float | None = None
         self._redis = redis
         self._screener = screener
         self._tier2 = tier2
@@ -367,6 +391,13 @@ class LearnedPath:
             # claim would suppress a second publish anyway.
             log.info("camera %s: escalation while Tier-2 is still running; folded", self.camera_id)
             return
+        if (
+            self._cooldown_s > 0
+            and self._tier2_done_at is not None
+            and time.monotonic() - self._tier2_done_at < self._cooldown_s
+        ):
+            log.debug("camera %s: escalation inside the Tier-2 cooldown; skipped", self.camera_id)
+            return
         clip = self._clip.snapshot()
         self._inflight = asyncio.create_task(
             self._classify_and_publish(verdict, clip, _union_box(result), at=at),
@@ -398,9 +429,14 @@ class LearnedPath:
                 "camera %s: escalation inside the claim window; Tier-2 skipped", self.camera_id
             )
             return
+        await self._announce_verifying(True)
         try:
             with correlation_scope() as correlation_id:
-                outcome = await self._tier2.classify(clip, fallback_confidence=anomaly)
+                try:
+                    outcome = await self._tier2.classify(clip, fallback_confidence=anomaly)
+                finally:
+                    self._tier2_done_at = time.monotonic()
+                    await self._announce_verifying(False)
                 self._counters.record_learned(
                     GatekeeperStage.TIER2, passed=outcome.unavailable is None
                 )
@@ -438,6 +474,10 @@ class LearnedPath:
                     bbox=bbox,
                     modality=modality,
                     correlation_id=correlation_id,
+                    # Only what someone will be shown claims the camera (D66):
+                    # an unsure or low answer is logged, and the next
+                    # escalation is still classified.
+                    claim=surfaces(outcome.crime_class, outcome.confidence, outcome.unavailable),
                 )
         except asyncio.CancelledError:
             raise
@@ -445,6 +485,16 @@ class LearnedPath:
             # Same rule as the frame loop: one failed escalation must not take
             # the camera with it.
             log.exception("camera %s: escalation failed", self.camera_id)
+
+    async def _announce_verifying(self, verifying: bool) -> None:
+        if self._on_verifying is None:
+            return
+        try:
+            await self._on_verifying(self.camera_id, verifying)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.warning("camera %s: could not announce verification state", self.camera_id)
 
     async def _record_shadow(self, outcome: Tier2Outcome, *, at: datetime, correlation_id) -> None:
         log.info(

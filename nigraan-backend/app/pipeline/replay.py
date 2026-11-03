@@ -110,6 +110,8 @@ async def replay(
         config=config,
         publish_mode="never",
         on_outcome=record,
+        # Every escalation classified: this measures, it does not ration.
+        cooldown_s=0,
     )
 
     index = 0

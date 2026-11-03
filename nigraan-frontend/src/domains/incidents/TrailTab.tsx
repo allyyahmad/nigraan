@@ -13,8 +13,8 @@ import { useTrailCandidatesQuery, useTrailQuery } from "./api";
  * estate, each with its match score shown, and the gaps where no camera saw
  * them marked as gaps, not as standing still.
  *
- * Empty until re-identification runs: no model is installed yet (O-25), so no
- * sightings are recorded, and the tab says so rather than hiding.
+ * Empty where re-identification recorded nobody around the incident (or no
+ * model is installed, O-25), and the tab says so rather than hiding.
  */
 export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras: Camera[] }) {
   const candidates = useTrailCandidatesQuery(incidentId);
@@ -27,8 +27,9 @@ export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras:
   if (people.length === 0) {
     return (
       <p className="rounded-soft bg-panel px-4 py-3 text-body text-ink-muted ring-1 ring-inset ring-line">
-        No one was recorded around this incident. Following a person across cameras needs the
-        re-identification model, which is not installed yet; trails appear here once it is.
+        No one was recorded around this incident. People are recorded where the person detector found them,
+        about once every two seconds each, when the re-identification model is installed; a trail can be
+        followed from any of them.
       </p>
     );
   }

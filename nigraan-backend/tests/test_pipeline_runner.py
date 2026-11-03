@@ -412,3 +412,46 @@ async def test_stopping_flushes_the_final_bucket():
 
     assert written, "shutdown flushed nothing"
     assert runner._pipelines == {}
+
+
+# -- Re-ID beside the frame loop ---------------------------------------------
+
+
+class SlowRecorder:
+    """Tracks synchronously and records until released, like a loaded host."""
+
+    def __init__(self):
+        self.tracked = 0
+        self.recordings = 0
+        self.release = asyncio.Event()
+
+    def track(self, boxes, *, at):
+        self.tracked += 1
+        return ["due"]
+
+    async def record(self, frame, due, *, at):
+        self.recordings += 1
+        await self.release.wait()
+        return []
+
+
+async def test_a_slow_sighting_does_not_hold_the_next_frame(published):
+    """Awaited inline, recording a sighting held the camera's next frame for
+    1.5-26 s in the demo and reset Tier-2's clip. The frame must finish while
+    the recording is still running, and the tracker must still see the next
+    frame, which records nothing until the first recording is done."""
+    camera = camera_row()
+    pipeline = pipeline_with(
+        CascadeResult(stopped_at=None, people=[person_at(0.5, 0.5)]), [], camera=camera
+    )
+    recorder = SlowRecorder()
+    pipeline._recorder = recorder
+
+    await asyncio.wait_for(pipeline._process(a_frame(1)), timeout=1.0)
+    await asyncio.sleep(0)  # let the recording start
+    await asyncio.wait_for(pipeline._process(a_frame(2)), timeout=1.0)
+
+    assert recorder.tracked == 2
+    assert recorder.recordings == 1
+    recorder.release.set()
+    await pipeline._reid_task

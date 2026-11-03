@@ -66,8 +66,13 @@ async def publish_model_event(
     bbox: tuple[float, float, float, float] | None = None,
     modality: str | None = None,
     correlation_id: str | None = None,
+    claim: bool = True,
 ) -> str | None:
-    """Publish one learned detection, or `None` if it duplicates a recent one."""
+    """Publish one learned detection, or `None` if it duplicates a recent one.
+
+    `claim=False` publishes without taking the camera's correlation window: a
+    detection that will only be logged (LOW) must not suppress the next one.
+    """
     if crime_class in (CrimeClass.INTRUSION, CrimeClass.CAMERA_OFFLINE):
         # BDR-003 and FR-M02-04a. Neither is something the learned path can
         # say; reaching here would mean a caller widened a class it should not
@@ -75,7 +80,7 @@ async def publish_model_event(
         # certainty belongs.
         raise ValueError(f"{crime_class.value} is not a learned class")
 
-    claimed = await redis.set(
+    claimed = not claim or await redis.set(
         _claim_key(camera_id), "1", ex=settings.ZONE_CORRELATION_WINDOW_SECONDS, nx=True
     )
     if not claimed:
