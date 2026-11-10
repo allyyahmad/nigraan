@@ -1,4 +1,4 @@
-import { useEvidenceQuery } from "./api";
+import { evidenceApi, useEvidenceQuery } from "./api";
 
 /**
  * An incident's evidence (FR-M07-10, FR-M08-05): the blurred clip with
@@ -8,7 +8,11 @@ import { useEvidenceQuery } from "./api";
  * incident's record.
  */
 export function EvidenceView({ incidentId }: { incidentId: string }) {
-  const evidence = useEvidenceQuery(incidentId, { pollingInterval: 4000 });
+  // Poll only until the record exists. Every answer carries freshly signed URLs,
+  // so polling on gave the <video> a new source every 4 s and it never played,
+  // and the keyframes, keyed by URL, were rebuilt before they could load.
+  const loaded = evidenceApi.endpoints.evidence.useQueryState(incidentId).data;
+  const evidence = useEvidenceQuery(incidentId, { pollingInterval: loaded ? 0 : 4000 });
   const e = evidence.data;
   if (!e) {
     return (

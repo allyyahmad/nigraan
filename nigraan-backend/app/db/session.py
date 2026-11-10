@@ -34,7 +34,9 @@ log = logging.getLogger(__name__)
 #: because that is the import every session-creating module actually shares.
 install_rls()
 
-engine = create_async_engine(settings.DATABASE_URL, echo=settings.DEBUG)
+# `pool_pre_ping`: a connection dropped while idle (a Docker or WSL restart, a
+# network blip) is replaced, rather than failing whoever draws it next with a 500.
+engine = create_async_engine(settings.DATABASE_URL, echo=settings.DEBUG, pool_pre_ping=True)
 
 SessionLocal = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 

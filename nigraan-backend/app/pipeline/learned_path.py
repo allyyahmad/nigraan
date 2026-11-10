@@ -59,7 +59,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.logging import correlation_scope
-from app.incidents.priority import surfaces
+from app.incidents.priority import is_high, surfaces
 from app.models.incident import CrimeClass
 from app.models.metrics import GatekeeperStage
 from app.pipeline.ai_config import AIConfigSnapshot
@@ -93,6 +93,11 @@ class Tier2Outcome:
     latency_ms: float | None = None
     #: The model's own label for its top output (`Fight/Assault`), when it ran.
     label: str | None = None
+    #: The model's probability for its answer, kept for Normal too, whose
+    #: `confidence` is the aggregator's share by FR-M03-17.
+    model_confidence: float | None = None
+    #: Of `latency_ms`, how long was spent waiting for another camera's turn.
+    waited_ms: float | None = None
 
 
 class Tier2Budget:
@@ -131,7 +136,12 @@ class Tier2Budget:
             return settings.TIER2_SCRIPTED_PUBLISHES_CLASS
         return True
 
-    async def classify(self, clip, *, fallback_confidence: float) -> Tier2Outcome:
+    async def classify(
+        self, clip, *, fallback_confidence: float, fresh=None, camera: object = None
+    ) -> Tier2Outcome:
+        """`fresh` returns the camera's newest clip once this call has the
+        model. Waiting behind other cameras must not mean classifying the moment
+        the camera escalated: the operator wants to know what is happening now."""
         if clip is None:
             return _unclassified(fallback_confidence, "clip-not-full")
         if not self.is_model:
@@ -142,9 +152,10 @@ class Tier2Budget:
         if not acquired:
             return _unclassified(fallback_confidence, "busy")
 
-        remaining = self._timeout - (time.monotonic() - started)
+        waited_ms = (time.monotonic() - started) * 1000
+        remaining = self._timeout - waited_ms / 1000
         loop = asyncio.get_running_loop()
-        future = loop.run_in_executor(None, self._run_locked, clip)
+        future = loop.run_in_executor(None, self._run_locked, clip, fresh)
         try:
             # `shield`: on timeout, stop *waiting* — do not try to cancel a
             # future whose thread cannot be stopped.
@@ -165,22 +176,33 @@ class Tier2Budget:
         if model_class is None:
             # Tier-2 v5's Normal output: the model says nothing criminal is
             # happening. Not a class, and never shown (D66) — logged as "normal".
-            log.info("Tier-2 says normal (%.2f in %.0f ms)", confidence, latency_ms)
+            log.info(
+                "camera %s: Tier-2 says normal (%.2f; waited %.0f ms, ran %.0f ms)",
+                camera,
+                confidence,
+                waited_ms,
+                latency_ms - waited_ms,
+            )
             return Tier2Outcome(
                 crime_class=CrimeClass.UNCLASSIFIED,
                 confidence=fallback_confidence,
                 unavailable="normal",
                 latency_ms=latency_ms,
                 label=label,
+                model_confidence=confidence,
+                waited_ms=waited_ms,
             )
         if uncertain:
             # The model looked and saw nothing clearly criminal. Not a class,
             # and not to be dressed up as one — FR-M03-17's UNCLASSIFIED.
             log.info(
-                "Tier-2 uncertain (%s %.2f in %.0f ms); publishing UNCLASSIFIED",
+                "camera %s: Tier-2 uncertain (%s %.2f; waited %.0f ms, ran %.0f ms); "
+                "publishing UNCLASSIFIED",
+                camera,
                 label,
                 confidence,
-                latency_ms,
+                waited_ms,
+                latency_ms - waited_ms,
             )
             return Tier2Outcome(
                 crime_class=CrimeClass.UNCLASSIFIED,
@@ -189,17 +211,33 @@ class Tier2Budget:
                 latency_ms=latency_ms,
                 label=label,
             )
+        log.info(
+            "camera %s: Tier-2 says %s %.2f (waited %.0f ms, ran %.0f ms)",
+            camera,
+            label,
+            confidence,
+            waited_ms,
+            latency_ms - waited_ms,
+        )
         return Tier2Outcome(
             crime_class=model_class.to_crime_class(),
             confidence=confidence,
             latency_ms=latency_ms,
             label=label,
+            model_confidence=confidence,
+            waited_ms=waited_ms,
         )
 
-    def _run_locked(self, clip):
+    def _run_locked(self, clip, fresh=None):
         """`(class, confidence, label, uncertain)` — the detailed call where the
         classifier has one, the bare Protocol otherwise."""
         try:
+            if fresh is not None:
+                try:
+                    newest = fresh()
+                    clip = clip if newest is None else newest
+                except (RuntimeError, ValueError):
+                    pass  # A generic buffer changing under us: the escalation's clip will do.
             detailed = getattr(self._classifier, "classify_detailed", None)
             if detailed is not None:
                 r = detailed(clip)
@@ -254,6 +292,10 @@ class LearnedPath:
             settings.TIER2_CAMERA_COOLDOWN_SECONDS if cooldown_s is None else cooldown_s
         )
         self._tier2_done_at: float | None = None
+        #: The last answer named something, so the shorter cooldown applies.
+        self._hot = False
+        #: D67: `(class, answers so far, when the last was)`.
+        self._streak: tuple[CrimeClass, int, datetime] | None = None
         self._redis = redis
         self._screener = screener
         self._tier2 = tier2
@@ -394,7 +436,7 @@ class LearnedPath:
         if (
             self._cooldown_s > 0
             and self._tier2_done_at is not None
-            and time.monotonic() - self._tier2_done_at < self._cooldown_s
+            and time.monotonic() - self._tier2_done_at < self._current_cooldown()
         ):
             log.debug("camera %s: escalation inside the Tier-2 cooldown; skipped", self.camera_id)
             return
@@ -403,6 +445,11 @@ class LearnedPath:
             self._classify_and_publish(verdict, clip, _union_box(result), at=at),
             name=f"tier2-{self.camera_id}",
         )
+
+    def _current_cooldown(self) -> float:
+        if self._hot:
+            return min(self._cooldown_s, settings.TIER2_HOT_COOLDOWN_SECONDS)
+        return self._cooldown_s
 
     async def _classify_and_publish(
         self,
@@ -433,10 +480,24 @@ class LearnedPath:
         try:
             with correlation_scope() as correlation_id:
                 try:
-                    outcome = await self._tier2.classify(clip, fallback_confidence=anomaly)
+                    outcome = await self._tier2.classify(
+                        clip,
+                        fallback_confidence=anomaly,
+                        fresh=self._clip.snapshot if clip is not None else None,
+                        camera=self.camera_id,
+                    )
                 finally:
                     self._tier2_done_at = time.monotonic()
                     await self._announce_verifying(False)
+                shown = surfaces(outcome.crime_class, outcome.confidence, outcome.unavailable)
+                # Looked again sooner after a crime, and after a Normal the model
+                # was unsure of: test6's shooting read Normal in a third of its
+                # windows, and the 8 s rest after each let it go by (D71).
+                self._hot = outcome.unavailable is None or (
+                    outcome.unavailable == "normal"
+                    and (outcome.model_confidence or 1.0) < settings.TIER2_UNSURE_NORMAL_BELOW
+                )
+                sustained = self._note_answer(outcome.crime_class, at) if shown else False
                 self._counters.record_learned(
                     GatekeeperStage.TIER2, passed=outcome.unavailable is None
                 )
@@ -477,7 +538,9 @@ class LearnedPath:
                     # Only what someone will be shown claims the camera (D66):
                     # an unsure or low answer is logged, and the next
                     # escalation is still classified.
-                    claim=surfaces(outcome.crime_class, outcome.confidence, outcome.unavailable),
+                    claim=shown,
+                    high=shown and is_high(outcome.confidence, sustained=sustained),
+                    sustained=sustained,
                 )
         except asyncio.CancelledError:
             raise
@@ -485,6 +548,24 @@ class LearnedPath:
             # Same rule as the frame loop: one failed escalation must not take
             # the camera with it.
             log.exception("camera %s: escalation failed", self.camera_id)
+
+    def _note_answer(self, crime_class: CrimeClass, at: datetime) -> bool:
+        """D67: whether this answer completes a run of crime answers.
+
+        **Any crime, not the same one (D71).** On the robbery clip the model's
+        answers alternated Robbery and Fight/Assault, so a same-class run never
+        formed and the robbery never reached HIGH. Two crime answers at the MEDIUM
+        threshold inside the window are repeated evidence that something is
+        happening; the alert names what this answer says.
+        """
+        count = 1
+        if self._streak is not None:
+            _, last_count, last_at = self._streak
+            within = (at - last_at).total_seconds() <= settings.PRIORITY_SUSTAINED_WINDOW_SECONDS
+            if within:
+                count = last_count + 1
+        self._streak = (crime_class, count, at)
+        return count >= settings.PRIORITY_SUSTAINED_ANSWERS
 
     async def _announce_verifying(self, verifying: bool) -> None:
         if self._on_verifying is None:

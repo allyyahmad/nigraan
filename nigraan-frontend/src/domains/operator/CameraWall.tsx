@@ -75,6 +75,11 @@ function alertFor(cameraId: string, open: Incident[], now: number): TileAlert {
   };
 }
 
+/** "Normal" is a finding, so a camera whose footage is with the model does not say it. */
+function tileLabel(label: string, checking: boolean): string {
+  return checking && label === "Normal" ? "Checking…" : label;
+}
+
 function heard(camera: Camera): string | undefined {
   return camera.last_heartbeat ? pakistanTime(new Date(camera.last_heartbeat)).slice(0, 5) : undefined;
 }
@@ -93,9 +98,12 @@ export function CameraWall({ cameras, open, layout, onLayout, focused, onFocus }
     const timer = setInterval(() => setNow(Date.now()), 5_000);
     return () => clearInterval(timer);
   }, []);
-  // Frames for the tiles on screen; none while one camera is shown full size,
-  // which plays its HLS stream instead.
-  useWatchCameras(focus ? [] : shown.filter((c) => c.status !== "OFFLINE").map((c) => c.camera_id));
+  // Frames for the tiles on screen. A camera shown full size keeps its frames
+  // too: its HLS stream takes seconds to start, and a HIGH alert cannot open on
+  // a spinner.
+  useWatchCameras(
+    focus ? [focus.camera_id] : shown.filter((c) => c.status !== "OFFLINE").map((c) => c.camera_id),
+  );
 
   if (focus) {
     return (
@@ -113,9 +121,13 @@ export function CameraWall({ cameras, open, layout, onLayout, focused, onFocus }
               status={focus.status}
               verifying={verifying.has(focus.camera_id)}
               alert={alertFor(focus.camera_id, open, now).priority}
-              alertLabel={alertFor(focus.camera_id, open, now).label}
+              alertLabel={tileLabel(
+                alertFor(focus.camera_id, open, now).label,
+                verifying.has(focus.camera_id),
+              )}
               timestamp={heard(focus)}
             >
+              <GridFrame cameraId={focus.camera_id} name={focus.name} />
               <LiveVideo cameraId={focus.camera_id} name={focus.name} />
             </CameraTile>
           </div>
@@ -191,7 +203,7 @@ export function CameraWall({ cameras, open, layout, onLayout, focused, onFocus }
                 status={c.status}
                 verifying={verifying.has(c.camera_id)}
                 alert={alertFor(c.camera_id, open, now).priority}
-                alertLabel={alertFor(c.camera_id, open, now).label}
+                alertLabel={tileLabel(alertFor(c.camera_id, open, now).label, verifying.has(c.camera_id))}
                 timestamp={heard(c)}
               >
                 <GridFrame cameraId={c.camera_id} name={c.name} />

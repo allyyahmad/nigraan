@@ -30,9 +30,10 @@ a map of a resident's afternoon.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -48,7 +49,14 @@ from app.models.person import PersonSighting
 from app.models.user import User, UserRole
 from app.pipeline.reid.index import Candidate, EmbeddingIndex
 from app.pipeline.reid.trail import build_trail
-from app.schemas.reid import CandidateOut, TrailOut, TrailPointOut
+from app.pipeline.reid.verify import PossibleStop, check, get_verifier, possible_elsewhere
+from app.schemas.reid import (
+    CandidateOut,
+    PossibleStopOut,
+    TrailOut,
+    TrailPointOut,
+    TrailStopOut,
+)
 from app.utils.redis_client import get_redis
 
 log = logging.getLogger(__name__)
@@ -59,6 +67,12 @@ router = APIRouter(prefix="/incidents", tags=["reid"])
 #: Narrow: these are candidates for *this* incident, not everybody who passed
 #: the camera that hour.
 CANDIDATE_WINDOW = timedelta(seconds=30)
+#: Who to choose from: those in frame this close to the alert, when anybody was.
+#: A sighting every 2 s for a minute showed the same few people 50 times over.
+CANDIDATE_MOMENT = timedelta(seconds=8)
+#: Boxes overlapping this much are taken to be the same person.
+CANDIDATE_SAME_PERSON_IOU = 0.2
+CANDIDATE_LIMIT = 12
 
 Reader = Annotated[
     User,
@@ -67,6 +81,90 @@ Reader = Annotated[
 
 
 _store = ObjectStore()
+
+
+def _iou(a: list, b: list) -> float:
+    """Overlap of two `[x, y, w, h]` boxes."""
+    width = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
+    height = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+    if width <= 0 or height <= 0:
+        return 0.0
+    both = width * height
+    return both / (a[2] * a[3] + b[2] * b[3] - both)
+
+
+def people_at_the_moment(rows: list[PersonSighting], at: datetime) -> list[PersonSighting]:
+    """One sighting per person in frame at the alert, nearest the alert first.
+
+    By position in the frame, not by `person_id`: identities chain (one held 58
+    of 59 sightings) and also fragment (12 for a fight between a few people), so
+    neither count is a count of people. Which of them to follow stays the
+    operator's choice (FR-M04-04a).
+    """
+    near = [r for r in rows if abs(r.ts - at) <= CANDIDATE_MOMENT] or rows
+    kept: list[PersonSighting] = []
+    for row in sorted(near, key=lambda r: abs(r.ts - at)):
+        if row.bbox and any(
+            other.bbox and _iou(row.bbox, other.bbox) >= CANDIDATE_SAME_PERSON_IOU for other in kept
+        ):
+            continue
+        kept.append(row)
+        if len(kept) == CANDIDATE_LIMIT:
+            break
+    return kept
+
+
+#: A trail's second check costs seconds; the console asks for the same trail
+#: again as it re-renders, so the answer is kept per subject for a while.
+_checked: dict[uuid.UUID, tuple[list[PossibleStop], str | None]] = {}
+
+
+def _pictures(keys: dict[uuid.UUID, str]) -> dict[uuid.UUID, object]:
+    import cv2
+    import numpy as np
+
+    out = {}
+    for sighting, key in keys.items():
+        try:
+            image = cv2.imdecode(np.frombuffer(_store.get(key), np.uint8), cv2.IMREAD_COLOR)
+        except Exception:
+            log.warning("could not read the picture %s", key)
+            continue
+        if image is not None:
+            out[sighting] = image
+    return out
+
+
+async def _possible(
+    db: AsyncSession, subject: PersonSighting, candidates: list[Candidate], shown: set[uuid.UUID]
+) -> tuple[list[PossibleStop], str | None]:
+    """D70: look-alikes on other cameras, each re-checked by the stronger model."""
+    if subject.sighting_id in _checked:
+        return _checked[subject.sighting_id]
+    stops = possible_elsewhere(
+        subject_sighting_id=subject.sighting_id,
+        subject_camera_id=subject.camera_id,
+        subject_ts=subject.ts,
+        candidates=candidates,
+        shown=shown,
+    )
+    verifier = get_verifier()
+    if stops and verifier is not None:
+        wanted = [subject.sighting_id, *(s for stop in stops for s in stop.sighting_ids)]
+        rows = await db.execute(
+            select(PersonSighting.sighting_id, PersonSighting.snapshot_url).where(
+                PersonSighting.sighting_id.in_(wanted)
+            )
+        )
+        keys = {sighting: key for sighting, key in rows.all() if key}
+        pictures = await asyncio.to_thread(_pictures, keys)
+        if subject.sighting_id in pictures:
+            await asyncio.to_thread(check, verifier, pictures[subject.sighting_id], pictures, stops)
+    result = (stops, verifier.name if verifier else None)
+    if len(_checked) > 128:
+        _checked.clear()
+    _checked[subject.sighting_id] = result
+    return result
 
 
 def _snapshot(key: str | None) -> str | None:
@@ -131,7 +229,7 @@ async def trail_candidates(
             snapshot_url=_snapshot(row.snapshot_url),
             is_new_identity=row.is_new_identity,
         )
-        for row in rows
+        for row in people_at_the_moment(list(rows), at)
     ]
 
 
@@ -170,7 +268,12 @@ async def incident_trail(
     candidates: list[Candidate] = []
     vector = await index.vector_for(subject.sighting_id)
     if vector is not None:
-        candidates = await index.search(vector, within=window, now=subject.ts)
+        # Oldest and newest alike: the default cap of 200 keeps only the newest,
+        # which cut a person's earlier movements off the trail.
+        # Below the floor too: those are the rivals `build_trail` checks a link against (D69).
+        candidates = await index.search(
+            vector, within=window, now=subject.ts, threshold=-1.0, limit=20000
+        )
     else:
         log.info(
             "no embedding left for sighting %s — its trail has aged out of the index",
@@ -185,7 +288,52 @@ async def incident_trail(
         window=window,
     )
 
+    stops = trail.stops
+    possible, verifier = await _possible(
+        db, subject, candidates, {p.sighting_id for p in trail.points}
+    )
+    floor = settings.REID_VERIFY_THRESHOLD
+    offered = [p for p in possible if verifier is None or (p.check_score or 0.0) >= floor]
+    pictures: dict[uuid.UUID, str | None] = {}
+    wanted = [s.sighting_id for s in stops] + [p.sighting_ids[0] for p in offered]
+    if wanted:
+        rows = await db.execute(
+            select(PersonSighting.sighting_id, PersonSighting.snapshot_url).where(
+                PersonSighting.sighting_id.in_(wanted)
+            )
+        )
+        pictures = {sighting: key for sighting, key in rows.all()}
+
     return TrailOut(
+        stops=[
+            TrailStopOut(
+                camera_id=s.camera_id,
+                first_seen=s.first_seen,
+                last_seen=s.last_seen,
+                sightings=s.sightings,
+                best_score=s.best_score,
+                snapshot_url=_snapshot(pictures.get(s.sighting_id)),
+                has_subject=s.has_subject,
+            )
+            for s in stops
+        ],
+        possible=[
+            PossibleStopOut(
+                camera_id=p.camera_id,
+                first_seen=p.first_seen,
+                last_seen=p.last_seen,
+                sightings=p.sightings,
+                quick_score=p.best_score,
+                check_score=p.check_score,
+                snapshot_url=_snapshot(pictures.get(p.sighting_ids[0])),
+            )
+            for p in sorted(offered, key=lambda p: -(p.check_score or p.best_score))
+        ],
+        possible_ruled_out=len(possible) - len(offered),
+        verify_threshold=floor,
+        verifier=verifier,
+        cross_camera_threshold=settings.REID_CROSS_CAMERA_THRESHOLD,
+        weak_links_hidden=trail.links_left_out,
         incident_id=incident.incident_id,
         subject_sighting_id=trail.subject_sighting_id,
         threshold=trail.threshold,

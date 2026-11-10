@@ -4,7 +4,7 @@
 > they were put into the backend, how the pipeline runs from an RTSP camera to the operator's screen, what was
 > measured, what was found broken and fixed, what is still wrong today, and what has to happen next.
 > **Written:** 2026-11-04, on branch `model-integration`. **Companion documents:** `docs/IMPLEMENTATION_PLAN.md`
-> (v3.89: history rows 3.82-3.89, decisions D61-D66), `docs/MODULES_v2.md` §M03, `docs/EVAL_PLAN.md`,
+> (v3.90: history rows 3.82-3.90, decisions D61-D71), `docs/MODULES_v2.md` §M03, `docs/EVAL_PLAN.md`,
 > `models/README.md`.
 
 ---
@@ -359,19 +359,28 @@ browser keeps the siren muted.
 `notebooks/nigraan-tier2-training-v5-normal.ipynb` (generated from v4-merged by
 `evaluation/integration/make_v5_notebook.py`). Changes from v4-merged:
 
-- `Normal` as a 4th class; same-camera ordinary windows (6 per video) labelled `Normal` instead of "equal
+- `Normal` as a 4th class; same-camera ordinary windows (4 per video) labelled `Normal` instead of "equal
   probabilities";
-- hard negatives from UCF-Crime's own Normal videos (Cell 8c, 200 videos × 2 windows; skipped if absent);
-- Normal windows validated in cross-validation; the "uncertain" floor computed from real events only.
+- hard negatives from `Training-Normal-Videos-Part-1` and `-Part-2` (Cell 8c: 200 videos, the 2 of 3 sampled windows
+  with the most people);
+- **`Testing_Normal_Videos` never trained on**: Cell 14b measures false alarms on it with the final model.
+  `Normal_Videos_for_Event_Recognition` is not used, since that split can repeat testing videos;
+- a Normal window sampled once per epoch and evaluated once; class weights counted in training windows, so Normal
+  carries the same total weight as each crime;
+- Cell 13 reports crime-only accuracy and macro-F1 (comparable with v4-merged's 0.694 and 0.668), crimes lost to
+  Normal, and how many Normal windows would still alert at 0.65 and 0.85;
+- the export is a code cell and the video demo is off by default, so Run All reaches the bundle.
+
+These cells were executed against a mock of the dataset's folders with stubbed models; the real training has not run.
 
 Steps:
 
 1. Kaggle → New notebook → upload `nigraan-tier2-training-v5-normal.ipynb`.
 2. Add the same inputs as v4 (UCF-Crime full dataset + `ucf_crime_manual_annotations` CSV); **GPU T4/P100, internet
    on**.
-3. Run all (about 3-4 h; resumable). Check Cell 13's report: the Normal row of the confusion matrix, and the crime
-   classes' F1 against v4-merged's 0.67.
-4. Download the bundle zip from Cell 20; replace `models/tier2/` with its files (**keep the old folder**).
+3. Run all (estimated 5-6 h; resumable). Adopt on Cell 13's crime-only scores against v4-merged and on Cell 14b's
+   held-out figures: crimes lost to Normal, and held-out Normal windows that would alert.
+4. Download `tier2_backend_full.zip` from Cell 20; replace `models/tier2/` with its files (**keep the old folder**).
 5. The backend already accepts a `Normal` output (`model_manifest.NORMAL_LABEL`): it is logged as "normal" and
    never shown.
 6. Re-run the replay and `score_replay.py` / `alert_policy.py` on both models; adopt v5 only if it is better, then

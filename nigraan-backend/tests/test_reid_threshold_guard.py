@@ -116,15 +116,16 @@ def test_the_default_is_the_measured_one():
     `REID_SIMILARITY_THRESHOLD` to silence the warning, without a measurement
     behind the new number, is the tempting wrong move.
 
-    0.80 is measured (2026-11-03) on 1,021 real person crops from the eight
-    test clips, through Bouncer 2, the IoU tracker and the OSNet embedder:
-    stranger pairs matched 2.6 % at 0.75 and 0.44 % at 0.80, which keeps half
-    the same-person pairs. FR-M04-08's pilot-site pairs replace it, and this
-    test moves with them.
+    0.76 is measured (2026-11-08, D69) for the Re-ID-trained weights,
+    `osnet_x0_25_msmt17.onnx`, by `nigraan-ai/evaluation/integration/compare_reid.py`
+    on 280 crops from 28 tracks in the eight test clips: the best lookalike among
+    other videos clears 0.747 in 1 % of searches. The 0.80 before it was measured
+    (2026-11-03) for the ImageNet weights, whose scores run higher. FR-M04-08's
+    pilot-site pairs replace both, and this test moves with them.
     """
     from app.core.config import settings
 
-    assert settings.REID_SIMILARITY_THRESHOLD == 0.80, (
+    assert settings.REID_SIMILARITY_THRESHOLD == 0.76, (
         "if this has moved, the change belongs with FR-M04-08's measurement "
         "and this test should carry the number it produced"
     )

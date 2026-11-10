@@ -45,6 +45,32 @@ class TrailPointOut(BaseModel):
     is_subject: bool
 
 
+class TrailStopOut(BaseModel):
+    """One stop on the route: an unbroken stay on one camera."""
+
+    camera_id: uuid.UUID
+    first_seen: datetime
+    last_seen: datetime
+    sightings: int
+    best_score: float | None
+    snapshot_url: str | None
+    has_subject: bool
+
+
+class PossibleStopOut(BaseModel):
+    """D70: look-alikes on another camera, for the operator to judge. Not a move."""
+
+    camera_id: uuid.UUID
+    first_seen: datetime
+    last_seen: datetime
+    sightings: int
+    #: The live model's best score for this run.
+    quick_score: float
+    #: The stronger model's second opinion, or `None` if it could not run.
+    check_score: float | None
+    snapshot_url: str | None
+
+
 class TrailOut(BaseModel):
     """A chosen person's movements, and the gaps in them."""
 
@@ -59,3 +85,15 @@ class TrailOut(BaseModel):
     #: FR-M04-06. Periods where no camera saw the subject for longer than the
     #: configured gap: **"we were not watching", not "they were not moving."**
     blind_spots: list[dict]
+    #: The route, in order. What a person reads; `points` is the detail behind it.
+    stops: list[TrailStopOut] = []
+    #: What a link to another camera had to clear, and how many did not (D68).
+    cross_camera_threshold: float = 0.0
+    weak_links_hidden: int = 0
+    #: D70: possibly seen on other cameras, best first, and how many look-alikes
+    #: the second check turned down.
+    possible: list[PossibleStopOut] = []
+    possible_ruled_out: int = 0
+    verify_threshold: float = 0.0
+    #: The model that made the second check, or `None` when none is installed.
+    verifier: str | None = None

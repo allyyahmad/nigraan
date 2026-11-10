@@ -1258,14 +1258,19 @@
             "schema": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/IncidentPriority"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IncidentPriority"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
+              "description": "One or more priorities, repeated. The operator's queue leaves out LOW, which D66 logs and never shows.",
               "title": "Priority"
-            }
+            },
+            "description": "One or more priorities, repeated. The operator's queue leaves out LOW, which D66 logs and never shows."
           },
           {
             "name": "camera_id",
@@ -7317,6 +7322,67 @@
         "title": "PositionUpdate",
         "description": "A GPS ping. FR-M08-02 expects one every 30 seconds while on duty."
       },
+      "PossibleStopOut": {
+        "properties": {
+          "camera_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Camera Id"
+          },
+          "first_seen": {
+            "type": "string",
+            "format": "date-time",
+            "title": "First Seen"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen"
+          },
+          "sightings": {
+            "type": "integer",
+            "title": "Sightings"
+          },
+          "quick_score": {
+            "type": "number",
+            "title": "Quick Score"
+          },
+          "check_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Score"
+          },
+          "snapshot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "camera_id",
+          "first_seen",
+          "last_seen",
+          "sightings",
+          "quick_score",
+          "check_score",
+          "snapshot_url"
+        ],
+        "title": "PossibleStopOut",
+        "description": "D70: look-alikes on another camera, for the operator to judge. Not a move."
+      },
       "PushToken": {
         "properties": {
           "token": {
@@ -7702,6 +7768,53 @@
             },
             "type": "array",
             "title": "Blind Spots"
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/TrailStopOut"
+            },
+            "type": "array",
+            "title": "Stops",
+            "default": []
+          },
+          "cross_camera_threshold": {
+            "type": "number",
+            "title": "Cross Camera Threshold",
+            "default": 0.0
+          },
+          "weak_links_hidden": {
+            "type": "integer",
+            "title": "Weak Links Hidden",
+            "default": 0
+          },
+          "possible": {
+            "items": {
+              "$ref": "#/components/schemas/PossibleStopOut"
+            },
+            "type": "array",
+            "title": "Possible",
+            "default": []
+          },
+          "possible_ruled_out": {
+            "type": "integer",
+            "title": "Possible Ruled Out",
+            "default": 0
+          },
+          "verify_threshold": {
+            "type": "number",
+            "title": "Verify Threshold",
+            "default": 0.0
+          },
+          "verifier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verifier"
           }
         },
         "type": "object",
@@ -7753,6 +7866,67 @@
         ],
         "title": "TrailPointOut",
         "description": "One stop on a trail."
+      },
+      "TrailStopOut": {
+        "properties": {
+          "camera_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Camera Id"
+          },
+          "first_seen": {
+            "type": "string",
+            "format": "date-time",
+            "title": "First Seen"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen"
+          },
+          "sightings": {
+            "type": "integer",
+            "title": "Sightings"
+          },
+          "best_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Score"
+          },
+          "snapshot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Url"
+          },
+          "has_subject": {
+            "type": "boolean",
+            "title": "Has Subject"
+          }
+        },
+        "type": "object",
+        "required": [
+          "camera_id",
+          "first_seen",
+          "last_seen",
+          "sightings",
+          "best_score",
+          "snapshot_url",
+          "has_subject"
+        ],
+        "title": "TrailStopOut",
+        "description": "One stop on the route: an unbroken stay on one camera."
       },
       "TransitionRequest": {
         "properties": {

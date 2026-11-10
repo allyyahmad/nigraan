@@ -56,7 +56,7 @@ log = logging.getLogger(__name__)
 KEYFRAME_OFFSETS: tuple[float, ...] = (-10.0, 0.0, 10.0)
 
 #: FR-M05-06's budget, measured from the moment the post-roll elapses.
-EXTRACTION_BUDGET_SECONDS = 10.0
+EXTRACTION_BUDGET_SECONDS = settings.EVIDENCE_EXTRACTION_BUDGET_SECONDS
 
 
 @dataclass(slots=True)

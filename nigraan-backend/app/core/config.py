@@ -110,6 +110,10 @@ class Settings(BaseSettings):
     # Parallelism here belongs across cameras, where it is already expressed.
     # Set to 0 to restore the library default.
     PERSON_INTRA_OP_THREADS: int = 1
+    # OpenCV's own thread pool, per call, in every camera's loop. Its default of
+    # one per core had 4 cameras using 5 of 8 logical cores, and Tier-2's answers
+    # took 15 s instead of 2 s (D67).
+    PIPELINE_OPENCV_THREADS: int = 1
     CHAOS_THRESHOLD: float = 0.08
 
     # ── Low-light enhancement (FR-M03-01, task 5.12) ──────────────────────────
@@ -183,6 +187,16 @@ class Settings(BaseSettings):
     #: moves, so without a bound the queue overflowed into timeouts. 0 turns it
     #: off; the replay tool always runs with 0, so it still measures every one.
     TIER2_CAMERA_COOLDOWN_SECONDS: float = 8.0
+    # A camera whose last answer was a real one is looked at again sooner: the
+    # peak of an incident is the moment the 8 s cooldown would otherwise skip.
+    TIER2_HOT_COOLDOWN_SECONDS: float = 2.0
+    # D71: a Normal answer below this probability counts as unsure, and keeps the
+    # camera on the short cooldown.
+    TIER2_UNSURE_NORMAL_BELOW: float = 0.70
+    # D67: this many answers naming the same crime at >= the MEDIUM threshold,
+    # each within the window of the last, is HIGH however confident each was.
+    PRIORITY_SUSTAINED_ANSWERS: int = 2
+    PRIORITY_SUSTAINED_WINDOW_SECONDS: float = 30.0
 
     # ── LAN discovery (BDR-009, FR-M06-09a) ───────────────────────────────────
     # How a guard's phone finds the edge server without a hard-coded address.
@@ -331,6 +345,9 @@ class Settings(BaseSettings):
     # buffer contains the event and not only its approach. Incident creation,
     # alerting and dispatch never wait on this.
     EVIDENCE_EXTRACT_DELAY_SECONDS: float = 20.0
+    # FR-M05-06's budget, on the edge box it was written for. A slower host sets
+    # more: past it a clip is cut to keyframes only (FR-M05-07).
+    EVIDENCE_EXTRACTION_BUDGET_SECONDS: float = 10.0
 
     # FR-M05-04b: originals expire before the blurred copies do, because the
     # unblurred artefact is the larger liability, not the smaller one.
@@ -408,7 +425,37 @@ class Settings(BaseSettings):
     #: keeping half the same-person pairs. Same-track pairs flatter the model
     #: (one camera, one light), so cross-camera recall is lower than that half.
     #: FR-M04-08's pilot-site pairs remain the number to set this from.
-    REID_SIMILARITY_THRESHOLD: float = 0.80
+    #:
+    #: **0.76 since D69 (2026-11-08), for the Re-ID-trained weights**
+    #: (`osnet_x0_25_msmt17.onnx`, the OSNet authors' MSMT17 model). Measured by
+    #: `nigraan-ai/evaluation/integration/compare_reid.py` on 280 crops from 28
+    #: tracks: the best lookalike among other videos clears 0.747 in 1 % of
+    #: searches, and the true person, shown through a simulated different camera,
+    #: clears it in 16 % (ImageNet weights: 5.7 %). 0.80 was measured for those
+    #: ImageNet weights and is too high for these, whose scores run lower.
+    REID_SIMILARITY_THRESHOLD: float = 0.76
+    # D68: a stop on the route, above all one on ANOTHER camera, claims the person
+    # was there. On the ImageNet weights 0.90 was needed (at 0.80, 32 % of
+    # sightings "matched" a camera sharing no footage); on the Re-ID-trained
+    # weights (D69) the offline 1 % lookalike rate is 0.747, but live, on the
+    # demo's synced feeds, 0.76 drew 21 moves between cameras sharing no footage
+    # against 3 true ones; 0.85 drew none of either (2026-11-08). So 0.85: the
+    # trail does not claim a move it cannot back. It also finds almost none.
+    REID_CROSS_CAMERA_THRESHOLD: float = 0.85
+    REID_CROSS_CAMERA_MIN_SIGHTINGS: int = 2
+    # D69: a link must beat everyone else in view at that moment by this much.
+    REID_DISTINCT_MARGIN: float = 0.0
+    # D70: "possibly seen on other cameras". The live model's loose floor for a
+    # candidate, how many to show, and the stronger model that re-checks each
+    # (too slow to run live) with the cosine it must clear to be offered.
+    REID_POSSIBLE_THRESHOLD: float = 0.70
+    REID_POSSIBLE_LIMIT: int = 6
+    REID_VERIFY_MODEL_PATH: str = ""
+    # Measured live (2026-11-08) on 166 possible stops: at 0.75 the check kept
+    # 1 of 93 on cameras sharing no footage and 6 of 67 on the pair that does.
+    REID_VERIFY_THRESHOLD: float = 0.75
+    # Sightings on one camera this close together are one stop on the route.
+    REID_STOP_GAP_SECONDS: float = 30.0
     #: One thread per embedding, for the reason `PERSON_INTRA_OP_THREADS` gives.
     REID_INTRA_OP_THREADS: int = 1
     #: FR-M04-04's lookback for a trail.

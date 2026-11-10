@@ -1,6 +1,6 @@
 {
-  "model": "Nigraan Tier-2 VideoMAE v4-merged (videomae-base-finetuned-kinetics, top 4 blocks fine-tuned)",
-  "classes": ["Fight/Assault", "Robbery", "Shooting"],
+  "model": "Nigraan Tier-2 VideoMAE v5-normal (videomae-base-finetuned-kinetics, top 4 blocks fine-tuned)",
+  "classes": ["Fight/Assault", "Robbery", "Shooting", "Normal"],
   "models": {
     "fp32": "tier2_videomae_fp32.onnx",
     "int8": "tier2_videomae_int8.onnx",
@@ -9,7 +9,7 @@
   },
   "io": {
     "input": "pixel_values float32 (B, 16, 3, 224, 224), RGB, ImageNet-normalised",
-    "output": "logits float32 (B, 3) -> softmax"
+    "output": "logits float32 (B, 4) -> softmax"
   },
   "preprocessing": {
     "extract_fps": 8,
@@ -28,40 +28,58 @@
     "nms_iou": 0.7,
     "eval_windows": 5
   },
-  "uncertain_below": 0.431,
+  "uncertain_below": 0.4,
   "export_check": {
-    "onnx_fp32_max_diff": 7.152557373046875e-7,
+    "onnx_fp32_max_diff": 8.940696716308594e-7,
     "onnx_fp32_top1_agree": 1.0,
-    "onnx_int8_max_diff": 0.060684382915496826,
-    "onnx_int8_top1_agree": 0.9166666666666666,
-    "cpu_ms_per_window_fp32": 1975,
-    "cpu_ms_per_window_int8": 1501,
+    "onnx_int8_max_diff": 0.11500149965286255,
+    "onnx_int8_top1_agree": 1.0,
+    "cpu_ms_per_window_fp32": 2048,
+    "cpu_ms_per_window_int8": 1568,
     "n_check_windows": 24,
     "exporter": "classic exporter, opset 17"
   },
   "cv_summary": {
-    "n_events": 288,
+    "n_events": 1422,
     "n_folds": 5,
     "epochs": 12,
-    "f1_macro_mean": 0.6652684080312831,
-    "f1_macro_std": 0.07634982842828805,
-    "accuracy_mean": 0.6943738656987295,
-    "accuracy_std": 0.07146160579976132,
-    "pooled_f1_macro": 0.6679983920928803,
+    "f1_macro_mean": 0.5577070166843647,
+    "f1_macro_std": 0.023187337526196117,
+    "accuracy_mean": 0.7605733890817915,
+    "accuracy_std": 0.01787725789887202,
+    "pooled_f1_macro": 0.5521223774067159,
     "confusion_matrix": [
-      [79, 29, 9],
-      [15, 93, 9],
-      [11, 15, 28]
+      [75, 25, 8, 9],
+      [14, 82, 5, 16],
+      [8, 9, 24, 13],
+      [67, 114, 53, 900]
     ],
-    "classes": ["Fight/Assault", "Robbery", "Shooting"],
-    "frozen_f1_macro": 0.29620837741354245,
-    "frozen_accuracy": 0.3159722222222222,
-    "ordinary_conf": 0.5120255699647325,
-    "event_conf": 0.6387818650239043,
+    "classes": ["Fight/Assault", "Robbery", "Shooting", "Normal"],
+    "crime_only_accuracy": 0.6979166666666666,
+    "crime_only_f1_macro": 0.680373109081243,
+    "crimes_lost_to_normal": 0.13194444444444445,
+    "normal_footage": {
+      "same camera as a crime": {
+        "windows": 734,
+        "called_normal": 0.7057220708446866,
+        "would_alert": 0.10762942779291552,
+        "would_be_high": 0.025885558583106268
+      },
+      "UCF Normal videos": {
+        "windows": 400,
+        "called_normal": 0.955,
+        "would_alert": 0.0075,
+        "would_be_high": 0.0
+      }
+    },
+    "frozen_f1_macro": 0.2664851055625181,
+    "frozen_accuracy": 0.2326388888888889,
+    "ordinary_conf": 0.29973658757054644,
+    "event_conf": 0.5653322089411732,
     "lift": {
-      "Fight/Assault": 1.6593687642280994,
-      "Robbery": 1.438936088926083,
-      "Shooting": 1.7147593392931149
+      "Fight/Assault": 1.6877683584718706,
+      "Robbery": 1.5192239858906527,
+      "Shooting": 1.962605401442014
     }
   }
 }

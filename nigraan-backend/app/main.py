@@ -1,3 +1,5 @@
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -17,6 +19,19 @@ from app.utils.redis_client import close_redis, init_redis
 configure_logging("api")
 
 
+def _warm_reid_verifier() -> None:
+    try:
+        import numpy as np
+
+        from app.pipeline.reid.verify import get_verifier
+
+        verifier = get_verifier()
+        if verifier is not None:
+            verifier.embed(np.zeros((256, 128, 3), np.uint8))
+    except Exception:  # an aid to the trail; never a reason not to serve
+        logging.getLogger(__name__).exception("could not warm the Re-ID verifier")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
@@ -28,6 +43,9 @@ async def lifespan(app: FastAPI):
     # blocks multicast must not stop the API from serving, because the
     # configured-host path does not depend on it.
     advertiser.start()
+    # D71: load the trail's second-check model now, off the event loop, so the
+    # first trail an operator opens does not wait for it (it waited ~50 s).
+    asyncio.get_running_loop().run_in_executor(None, _warm_reid_verifier)
     yield
     # Shutdown
     advertiser.stop()

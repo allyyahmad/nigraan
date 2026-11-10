@@ -2950,6 +2950,35 @@ export interface components {
             lng: number;
         };
         /**
+         * PossibleStopOut
+         * @description D70: look-alikes on another camera, for the operator to judge. Not a move.
+         */
+        PossibleStopOut: {
+            /**
+             * Camera Id
+             * Format: uuid
+             */
+            camera_id: string;
+            /**
+             * First Seen
+             * Format: date-time
+             */
+            first_seen: string;
+            /**
+             * Last Seen
+             * Format: date-time
+             */
+            last_seen: string;
+            /** Sightings */
+            sightings: number;
+            /** Quick Score */
+            quick_score: number;
+            /** Check Score */
+            check_score: number | null;
+            /** Snapshot Url */
+            snapshot_url: string | null;
+        };
+        /**
          * PushToken
          * @description The phone's push address, for FR-M11-01's FCM dispatch. `None` forgets it.
          */
@@ -3125,6 +3154,38 @@ export interface components {
             blind_spots: {
                 [key: string]: unknown;
             }[];
+            /**
+             * Stops
+             * @default []
+             */
+            stops: components["schemas"]["TrailStopOut"][];
+            /**
+             * Cross Camera Threshold
+             * @default 0
+             */
+            cross_camera_threshold: number;
+            /**
+             * Weak Links Hidden
+             * @default 0
+             */
+            weak_links_hidden: number;
+            /**
+             * Possible
+             * @default []
+             */
+            possible: components["schemas"]["PossibleStopOut"][];
+            /**
+             * Possible Ruled Out
+             * @default 0
+             */
+            possible_ruled_out: number;
+            /**
+             * Verify Threshold
+             * @default 0
+             */
+            verify_threshold: number;
+            /** Verifier */
+            verifier?: string | null;
         };
         /**
          * TrailPointOut
@@ -3150,6 +3211,35 @@ export interface components {
             score: number;
             /** Is Subject */
             is_subject: boolean;
+        };
+        /**
+         * TrailStopOut
+         * @description One stop on the route: an unbroken stay on one camera.
+         */
+        TrailStopOut: {
+            /**
+             * Camera Id
+             * Format: uuid
+             */
+            camera_id: string;
+            /**
+             * First Seen
+             * Format: date-time
+             */
+            first_seen: string;
+            /**
+             * Last Seen
+             * Format: date-time
+             */
+            last_seen: string;
+            /** Sightings */
+            sightings: number;
+            /** Best Score */
+            best_score: number | null;
+            /** Snapshot Url */
+            snapshot_url: string | null;
+            /** Has Subject */
+            has_subject: boolean;
         };
         /**
          * TransitionRequest
@@ -4176,7 +4266,8 @@ export interface operations {
                 page_size?: number;
                 /** @description One or more statuses, repeated: `status=VERIFIED&status=DISPATCHED`. */
                 status?: components["schemas"]["IncidentStatus"][] | null;
-                priority?: components["schemas"]["IncidentPriority"] | null;
+                /** @description One or more priorities, repeated. The operator's queue leaves out LOW, which D66 logs and never shows. */
+                priority?: components["schemas"]["IncidentPriority"][] | null;
                 camera_id?: string | null;
                 /** @description Only incidents whose notifications all failed (FR-M06-11). */
                 notification_failed?: boolean | null;

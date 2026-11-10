@@ -656,13 +656,46 @@ async def test_an_answer_someone_will_see_does_claim_it(redis_client):
     assert await claim_active(redis_client, path.camera_id)
 
 
+async def test_a_medium_can_be_raised_when_the_crime_peaks(redis_client):
+    """D67: a fight opening at MEDIUM must not be skipped for 30 s; the stronger
+    answer at its peak raises the same alert instead of being thrown away."""
+    from app.pipeline.model_publisher import claim_active
+
+    path = a_path(
+        FixedScreener(), redis=redis_client, config=eight_of_eight(), classifier=SlowClassifier(0)
+    )
+    path._tier2.classify = _answer(CrimeClass.FIGHTING, 0.70)
+    await drive(path, 20)
+    assert not await claim_active(redis_client, path.camera_id)
+
+    path._tier2.classify = _answer(CrimeClass.FIGHTING, 0.93)
+    await drive(path, 10, start=NOW + timedelta(seconds=5))
+    assert await claim_active(redis_client, path.camera_id)
+
+    events = await events_for(redis_client, path.camera_id)
+    assert len(events) == 2
+    newest = events[0]
+    assert newest["upgrades"] is True and newest["confidence"] == 0.93
+
+
+def test_repeated_answers_naming_one_crime_are_sustained():
+    """D67, D71: the second MEDIUM crime answer in the window is HIGH, whichever
+    crime each named; a long gap starts the count again."""
+    path = a_path(FixedScreener())
+    at = NOW
+    assert not path._note_answer(CrimeClass.ROBBERY, at)
+    assert path._note_answer(CrimeClass.ROBBERY, at + timedelta(seconds=5))
+    assert path._note_answer(CrimeClass.FIGHTING, at + timedelta(seconds=15))
+    assert not path._note_answer(CrimeClass.FIGHTING, at + timedelta(seconds=60))
+
+
 async def test_tier2_rests_between_a_cameras_classifications(redis_client):
     """D66: one Tier-2 at a time for every camera, so a camera escalating every
     few seconds is classified at most once per cooldown and the queue cannot
     overflow into timeouts."""
     calls = []
 
-    async def classify(clip, *, fallback_confidence):
+    async def classify(clip, *, fallback_confidence, fresh=None):
         calls.append(1)
         return Tier2Outcome(crime_class=CrimeClass.ROBBERY, confidence=0.5, label=None)
 
@@ -684,7 +717,7 @@ async def test_tier2_rests_between_a_cameras_classifications(redis_client):
 
 
 def _answer(crime_class, confidence):
-    async def classify(clip, *, fallback_confidence):
+    async def classify(clip, *, fallback_confidence, fresh=None):
         return Tier2Outcome(
             crime_class=crime_class, confidence=confidence, label=None, unavailable=None
         )

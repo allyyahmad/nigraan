@@ -274,7 +274,7 @@ async def get_incidents_paginated(
     page: int,
     page_size: int,
     status_filter: list[IncidentStatus] | IncidentStatus | None = None,
-    priority_filter: str | None = None,
+    priority_filter: list | None = None,
     camera_id_filter: str | None = None,
     notification_failed: bool | None = None,
     unassignable: bool | None = None,
@@ -310,7 +310,7 @@ async def get_incidents_paginated(
         statuses = status_filter if isinstance(status_filter, list) else [status_filter]
         query = query.where(Incident.status.in_(statuses))
     if priority_filter:
-        query = query.where(Incident.priority == priority_filter)
+        query = query.where(Incident.priority.in_(priority_filter))
     if camera_id_filter:
         query = query.where(Incident.camera_id == camera_id_filter)
     # B13: the persistent banners (FR-M06-11, FR-M06-04b) ask for every incident

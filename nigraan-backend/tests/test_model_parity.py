@@ -2,7 +2,7 @@
 
 **The training notebooks shipped reference implementations** beside the
 exports — `nigraan-ai/tier1_backend/tier1_infer.py` and
-`nigraan-ai/tier2_backend/tier2_infer.py` — written from the same code that
+`nigraan-ai/tier2_backend_v5/tier2_infer.py` — written from the same code that
 built the training data. This file runs them side by side with the pipeline's
 own classes, on the same frames, and asserts the two agree:
 
@@ -35,7 +35,7 @@ AI = ROOT / "nigraan-ai"
 MODELS = ROOT / "models"
 
 TIER1_REF = AI / "tier1_backend" / "tier1_infer.py"
-TIER2_REF = AI / "tier2_backend" / "tier2_infer.py"
+TIER2_REF = AI / "tier2_backend_v5" / "tier2_infer.py"
 TIER1_ONNX = MODELS / "tier1" / "tier1_v3.onnx"
 TIER2_ONNX = MODELS / "tier2" / "tier2_videomae_fp32.onnx"
 
@@ -125,7 +125,7 @@ def tier2_pair():
     from app.pipeline.tier2.videomae import VideoMAEClassifier
 
     ref_mod = _load(TIER2_REF, "tier2_infer_ref")
-    ref = ref_mod.Tier2Classifier(str(AI / "tier2_backend"), model="fp32")
+    ref = ref_mod.Tier2Classifier(str(AI / "tier2_backend_v5"), model="fp32")
     return ref, VideoMAEClassifier(TIER2_ONNX)
 
 

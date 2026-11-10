@@ -272,6 +272,9 @@ class TriageConsumer:
         # into the first rather than raising a second row.
         if event.corroborates and await self._fold(message_id, event, priority):
             return
+        # D67: a stronger answer for the camera's open MEDIUM raises that alert.
+        if event.upgrades and await self._raise(message_id, event, priority):
+            return
 
         incident_id = incident_id_for(message_id)
 
@@ -379,6 +382,39 @@ class TriageConsumer:
             await self._emitter.incident_status_changed(snapshot)
         except Exception:
             log.exception("incident %s folded but not announced", snapshot.incident_id)
+        await self._ack(message_id)
+        return True
+
+    async def _raise(self, message_id: str, event: DetectionEvent, priority) -> bool:
+        """Raise the open alert and announce it as an arrival: a HIGH owes the
+        operator its popup and siren however it came to be HIGH (D65, D67)."""
+        from app.incidents.fold import find_open_alert, raise_detection
+
+        try:
+            async with self._session_factory() as db:
+                incident = await find_open_alert(
+                    db, event.camera_id, sources=(IncidentSource.MODEL,), at=event.detection_time
+                )
+                if incident is None:
+                    return False
+                await raise_detection(db, incident, event, priority)
+                await db.commit()
+                await db.refresh(incident)
+                snapshot = incident
+        except Exception:
+            log.exception("could not raise an alert for %s; creating it instead", message_id)
+            return False
+
+        log.info(
+            "detection %s raised incident %s to %s",
+            message_id,
+            snapshot.incident_id,
+            priority.value,
+        )
+        try:
+            await self._emitter.incident_created(snapshot)
+        except Exception:
+            log.exception("incident %s raised but not announced", snapshot.incident_id)
         await self._ack(message_id)
         return True
 

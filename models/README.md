@@ -11,9 +11,11 @@ and a checkout has none of them.
 | --- | --- | --- |
 | `yolov8n.onnx` | Bouncer 2 (`PERSON_MODEL_PATH`) | **present** — see below |
 | `face_detection_yunet_2023mar.onnx` | Face blur (`FACE_MODEL_PATH`) | **present** — see below |
-| `osnet_x0_25.onnx` | Re-ID trail (`REID_MODEL_PATH`) | **present, and not enabled** — see below |
+| `osnet_x0_25_msmt17.onnx` | Re-ID trail (`REID_MODEL_PATH`) | **present** — OSNet x0_25 trained on MSMT17, threshold 0.76 (D69); `scripts/export_reid_trained.py` writes it |
+| `osnet_ain_x1_0_msmt17.onnx` | Re-ID second check (`REID_VERIFY_MODEL_PATH`) | **present** — re-checks "possibly seen" candidates only, at 0.75 (D70) |
+| `osnet_x0_25.onnx` | — | superseded by the MSMT17 weights (D69); ImageNet only |
 | `tier1/tier1_v3.onnx` + `preprocessing.json` | Tier-1 (`TIER1_MODEL_PATH`, `TIER1_IMPL=onnx`) | **present** — Tier-1 v3, see below |
-| `tier2/tier2_videomae_fp32.onnx` (+ `_int8`) + `tier2_config.json` | Tier-2 (`TIER2_MODEL_PATH`, `TIER2_IMPL=videomae`) | **present** — Tier-2 v4, see below |
+| `tier2/tier2_videomae_fp32.onnx` (+ `_int8`) + `tier2_config.json` | Tier-2 (`TIER2_MODEL_PATH`, `TIER2_IMPL=videomae`) | **present** — Tier-2 v5 (four classes, with `Normal`); v4 kept in `tier2_v4/`, see below |
 | `weapon/weapon.onnx` + `weapon_classes.json` | Weapon branch (`WEAPON_MODEL_PATH`) | **absent — task 5.9b**; the COCO `yolov8n.onnx` stands in with class 43 `knife` only. See below |
 
 Without `yolov8n.onnx`, `build_person_detector()` returns `NoPersonDetector`,

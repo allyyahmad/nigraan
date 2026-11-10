@@ -30,6 +30,7 @@ so FR-M03-17's budget is enforced by `Tier2Budget` around `classify()`.
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -79,6 +80,8 @@ class VideoMAEClassifier:
 
         options = ort.SessionOptions()
         options.intra_op_num_threads = settings.TIER2_INTRA_OP_THREADS
+        # Sleep between jobs: idle spinning took cores from Tier-2 (D67).
+        options.add_session_config_entry("session.intra_op.allow_spinning", "0")
         options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         self._session = ort.InferenceSession(
             str(weights), sess_options=options, providers=["CPUExecutionProvider"]
@@ -96,6 +99,20 @@ class VideoMAEClassifier:
                 f"the graph has {outputs[-1]} outputs but the config lists "
                 f"{len(self._classes)} classes"
             )
+
+        # One inference now, so the first real escalation after a start does not
+        # pay ONNX Runtime's first-run cost inside its budget (D71).
+        warm = time.monotonic()
+        self._session.run(
+            None,
+            {
+                self._input_name: np.zeros(
+                    (1, self.config.num_frames, 3, self.config.img_size, self.config.img_size),
+                    np.float32,
+                )
+            },
+        )
+        log.info("Tier-2 warmed up in %.0f ms", (time.monotonic() - warm) * 1000)
 
         log.info(
             "IMPL=videomae — Tier-2 %s loaded from %s (%d frames at stride %d, %g fps, "

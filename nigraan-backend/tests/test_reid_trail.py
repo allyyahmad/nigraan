@@ -28,6 +28,8 @@ from app.pipeline.reid.trail import (
 )
 
 NOW = datetime(2026, 9, 16, 12, 0, tzinfo=timezone.utc)
+#: The subject's camera. Links elsewhere have their own, stricter rule (D68).
+HOME = uuid.uuid4()
 
 
 def unit(seed: int) -> np.ndarray:
@@ -39,7 +41,7 @@ def unit(seed: int) -> np.ndarray:
 def candidate(minutes_ago: float, score: float, camera=None, sighting=None) -> Candidate:
     return Candidate(
         sighting_id=sighting or uuid.uuid4(),
-        camera_id=camera or uuid.uuid4(),
+        camera_id=camera or HOME,
         ts=NOW - timedelta(minutes=minutes_ago),
         score=score,
     )
@@ -66,7 +68,7 @@ def test_the_subject_appears_on_its_own_trail_and_is_marked():
     subject = uuid.uuid4()
     trail = build_trail(
         subject_sighting_id=subject,
-        subject_camera_id=uuid.uuid4(),
+        subject_camera_id=HOME,
         subject_ts=NOW,
         candidates=[],
     )
@@ -80,7 +82,7 @@ def test_the_subject_is_not_also_listed_as_its_own_best_match():
     subject = uuid.uuid4()
     trail = build_trail(
         subject_sighting_id=subject,
-        subject_camera_id=uuid.uuid4(),
+        subject_camera_id=HOME,
         subject_ts=NOW,
         candidates=[candidate(0, 1.0, sighting=subject)],
     )
@@ -95,7 +97,7 @@ def test_the_trail_runs_backward_and_forward_through_the_subject():
     operator wants where they came from *and* where they went."""
     trail = build_trail(
         subject_sighting_id=uuid.uuid4(),
-        subject_camera_id=uuid.uuid4(),
+        subject_camera_id=HOME,
         subject_ts=NOW,
         candidates=[candidate(10, 0.9), candidate(-5, 0.85), candidate(20, 0.8)],
     )
@@ -111,7 +113,7 @@ def test_candidates_below_the_threshold_are_dropped():
     puts an innocent person at an incident."""
     trail = build_trail(
         subject_sighting_id=uuid.uuid4(),
-        subject_camera_id=uuid.uuid4(),
+        subject_camera_id=HOME,
         subject_ts=NOW,
         candidates=[candidate(5, 0.95), candidate(6, 0.40)],
         threshold=0.75,
@@ -124,7 +126,7 @@ def test_every_point_carries_the_score_that_put_it_there():
     the difference."""
     trail = build_trail(
         subject_sighting_id=uuid.uuid4(),
-        subject_camera_id=uuid.uuid4(),
+        subject_camera_id=HOME,
         subject_ts=NOW,
         candidates=[candidate(5, 0.81), candidate(6, 0.98)],
     )
@@ -137,9 +139,119 @@ def test_cameras_are_listed_in_order_of_first_appearance():
         subject_sighting_id=uuid.uuid4(),
         subject_camera_id=a,
         subject_ts=NOW,
-        candidates=[candidate(10, 0.9, camera=b), candidate(20, 0.9, camera=a)],
+        candidates=[
+            candidate(10, 0.92, camera=b),
+            candidate(9.8, 0.92, camera=b),
+            candidate(20, 0.9, camera=a),
+        ],
     )
     assert trail.cameras == [a, b]
+
+
+# ── D68: a move to another camera needs strong, repeated evidence ────────────
+
+
+def test_a_lone_or_weak_match_on_another_camera_is_not_a_move():
+    """Below the floor is no match at all; a strong match seen once is held back
+    and counted, since one frame is not enough to say a person moved."""
+    other = uuid.uuid4()
+    trail = build_trail(
+        subject_sighting_id=uuid.uuid4(),
+        subject_camera_id=HOME,
+        subject_ts=NOW,
+        candidates=[
+            candidate(5, 0.70, camera=other),  # weak
+            candidate(4.9, 0.72, camera=other),  # weak
+            candidate(2, 0.95, camera=other),  # strong, but once
+        ],
+    )
+    assert trail.cameras == [HOME]
+    assert trail.weak_links_hidden == 1
+
+
+def test_repeated_strong_matches_on_another_camera_are_a_move():
+    other = uuid.uuid4()
+    trail = build_trail(
+        subject_sighting_id=uuid.uuid4(),
+        subject_camera_id=HOME,
+        subject_ts=NOW,
+        candidates=[candidate(-1, 0.93, camera=other), candidate(-1.2, 0.91, camera=other)],
+    )
+    assert trail.cameras == [HOME, other]
+    assert trail.weak_links_hidden == 0
+
+
+def test_nobody_is_on_another_camera_while_this_one_still_has_them():
+    """Bouncing between two cameras within seconds is two people, not a walk."""
+    other = uuid.uuid4()
+    trail = build_trail(
+        subject_sighting_id=uuid.uuid4(),
+        subject_camera_id=HOME,
+        subject_ts=NOW,
+        candidates=[
+            candidate(0.2, 0.85),
+            candidate(-0.2, 0.85),
+            candidate(0.1, 0.95, camera=other),
+            candidate(0.05, 0.95, camera=other),
+        ],
+    )
+    assert trail.cameras == [HOME]
+
+
+def test_the_route_groups_sightings_into_stops_in_order():
+    other = uuid.uuid4()
+    trail = build_trail(
+        subject_sighting_id=uuid.uuid4(),
+        subject_camera_id=HOME,
+        subject_ts=NOW,
+        candidates=[
+            candidate(0.2, 0.85),
+            candidate(-2, 0.91, camera=other),
+            candidate(-2.1, 0.93, camera=other),
+        ],
+    )
+    stops = trail.stops
+    assert [s.camera_id for s in stops] == [HOME, other]
+    assert stops[0].has_subject and stops[0].sightings == 2
+    assert stops[1].sightings == 2 and stops[1].best_score == 0.93
+    assert stops[1].first_seen < stops[1].last_seen
+
+
+def test_scattered_weak_matches_on_this_camera_are_not_stops():
+    """One 0.80 every few minutes read as a person coming and going."""
+    trail = build_trail(
+        subject_sighting_id=uuid.uuid4(),
+        subject_camera_id=HOME,
+        subject_ts=NOW,
+        candidates=[candidate(9, 0.81), candidate(5, 0.83), candidate(3, 0.95)],
+    )
+    assert len(trail.stops) == 1 and trail.stops[0].has_subject
+    assert trail.links_left_out == 3
+
+
+def test_the_route_of_one_sighting_is_the_chosen_person_alone():
+    subject = uuid.uuid4()
+    stops = build_trail(
+        subject_sighting_id=subject, subject_camera_id=HOME, subject_ts=NOW, candidates=[]
+    ).stops
+    assert len(stops) == 1 and stops[0].best_score is None and stops[0].sighting_id == subject
+
+
+def test_the_people_to_choose_from_are_one_each_at_the_moment_of_the_alert():
+    from types import SimpleNamespace as Row
+
+    from app.reid.router import people_at_the_moment
+
+    left, right = [0, 0, 10, 20], [50, 0, 10, 20]
+    near = [
+        Row(ts=NOW, bbox=left),
+        Row(ts=NOW + timedelta(seconds=2), bbox=[1, 0, 10, 20]),  # the same person
+        Row(ts=NOW + timedelta(seconds=2), bbox=right),
+        Row(ts=NOW + timedelta(seconds=25), bbox=[80, 0, 10, 20]),  # long after
+    ]
+    assert people_at_the_moment(near, NOW) == [near[0], near[2]]
+    # Nobody close to the alert: the wider window, rather than nobody at all.
+    assert people_at_the_moment([near[3]], NOW) == [near[3]]
 
 
 # ── FR-M04-06: blind spots ────────────────────────────────────────────────────
@@ -151,7 +263,7 @@ def test_a_long_gap_is_marked_as_a_blind_spot():
     system has no basis to claim."""
     trail = build_trail(
         subject_sighting_id=uuid.uuid4(),
-        subject_camera_id=uuid.uuid4(),
+        subject_camera_id=HOME,
         subject_ts=NOW,
         candidates=[candidate(12, 0.9), candidate(11.5, 0.9)],
     )
@@ -162,7 +274,7 @@ def test_a_long_gap_is_marked_as_a_blind_spot():
 def test_a_continuous_walk_has_no_blind_spots():
     points = build_trail(
         subject_sighting_id=uuid.uuid4(),
-        subject_camera_id=uuid.uuid4(),
+        subject_camera_id=HOME,
         subject_ts=NOW,
         candidates=[candidate(m, 0.9) for m in (1, 2, 3)],
     )
@@ -187,7 +299,7 @@ def test_an_empty_trail_says_so_plainly():
     movement is said here — including that there is nothing to say."""
     trail = build_trail(
         subject_sighting_id=uuid.uuid4(),
-        subject_camera_id=uuid.uuid4(),
+        subject_camera_id=HOME,
         subject_ts=NOW,
         candidates=[],
     )
@@ -197,7 +309,7 @@ def test_an_empty_trail_says_so_plainly():
 def test_the_summary_mentions_gaps_when_there_are_any():
     trail = build_trail(
         subject_sighting_id=uuid.uuid4(),
-        subject_camera_id=uuid.uuid4(),
+        subject_camera_id=HOME,
         subject_ts=NOW,
         candidates=[candidate(20, 0.9), candidate(19.5, 0.9)],
     )
@@ -342,3 +454,55 @@ async def test_a_wrong_sized_vector_is_refused(index):
             ts=NOW,
             vector=np.zeros(64, dtype=np.float32),
         )
+
+
+# ── D70: possibly seen elsewhere ─────────────────────────────────────────────
+
+
+def test_possible_stops_are_other_cameras_outside_the_persons_own_visit():
+    from app.pipeline.reid.verify import possible_elsewhere
+
+    other, third = uuid.uuid4(), uuid.uuid4()
+    subject = uuid.uuid4()
+    candidates = [
+        candidate(0.1, 0.80),  # their own visit on this camera
+        candidate(0.05, 0.75, camera=other),  # elsewhere while still here: impossible
+        candidate(-2, 0.74, camera=other),
+        candidate(-2.1, 0.72, camera=other),
+        candidate(-5, 0.71, camera=third),
+        candidate(-6, 0.60, camera=third),  # below the floor
+    ]
+    stops = possible_elsewhere(
+        subject_sighting_id=subject,
+        subject_camera_id=HOME,
+        subject_ts=NOW,
+        candidates=candidates,
+        shown=set(),
+        floor=0.70,
+    )
+    assert [s.camera_id for s in stops] == [other, third]
+    assert stops[0].sightings == 2 and stops[0].best_score == 0.74
+    assert len(stops[0].sighting_ids) == 2
+
+
+def test_the_second_check_keeps_the_best_picture_score():
+    import numpy as np
+
+    from app.pipeline.reid.verify import PossibleStop, check
+
+    a, b = uuid.uuid4(), uuid.uuid4()
+
+    class Flat:
+        def embed(self, crop):
+            return np.asarray(crop, dtype=np.float32) / np.linalg.norm(crop)
+
+    stop = PossibleStop(
+        camera_id=HOME,
+        first_seen=NOW,
+        last_seen=NOW,
+        sightings=2,
+        best_score=0.7,
+        sighting_ids=[a, b],
+    )
+    check(Flat(), np.array([1.0, 0.0]), {a: np.array([0.0, 1.0]), b: np.array([1.0, 1.0])}, [stop])
+    assert round(stop.check_score, 3) == round(1 / np.sqrt(2), 3)

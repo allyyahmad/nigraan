@@ -147,6 +147,37 @@ async def fold_detection(
         return True
 
 
+async def raise_detection(
+    db: AsyncSession, incident: Incident, event: DetectionEvent, priority: IncidentPriority
+) -> None:
+    """D67: the same occurrence seen more strongly. One row, now at `priority`."""
+    async with system_scope(db):
+        before = incident.priority
+        before_class = incident.crime_class
+        incident.priority = higher(incident.priority, priority)
+        incident.crime_class = event.crime_class
+        incident.confidence = max(incident.confidence, event.confidence)
+        if event.weapon_signal:
+            incident.weapon_signal = True
+        await _record_event(
+            db,
+            incident=incident,
+            event_type="CORROBORATED",
+            actor_id=None,
+            actor_role="SYSTEM",
+            prev_status=incident.status,
+            new_status=incident.status,
+            notes=(
+                f"{before_class.value} raised by {event.crime_class.value} "
+                f"{event.confidence:.2f}{' (sustained)' if event.sustained else ''}; "
+                f"priority {before.value} -> {incident.priority.value}"
+            ),
+            correlation_id=incident.correlation_id,
+        )
+        await _promote_if_critical(db, incident, before)
+        await db.flush()
+
+
 async def attach_weapon(db: AsyncSession, incident: Incident, signal: WeaponSignal) -> bool:
     """FR-M03-11 — one level up, once, and annotated. True if the priority moved."""
     async with system_scope(db):
@@ -203,4 +234,4 @@ async def _promote_if_critical(db: AsyncSession, incident: Incident, before) -> 
         await _dispatch_critical(db, incident)
 
 
-__all__ = ["attach_weapon", "find_open_alert", "fold_detection", "higher"]
+__all__ = ["attach_weapon", "find_open_alert", "fold_detection", "higher", "raise_detection"]

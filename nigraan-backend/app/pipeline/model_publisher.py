@@ -40,6 +40,8 @@ from app.pipeline.events import DetectionEvent, publish
 log = logging.getLogger(__name__)
 
 _CLAIM_PREFIX = "modelclaim"
+_MEDIUM_CLAIM = "1"
+_HIGH_CLAIM = "2"
 
 
 def _claim_key(camera_id: uuid.UUID) -> str:
@@ -51,8 +53,17 @@ async def claim_active(redis: aioredis.Redis, camera_id: uuid.UUID) -> bool:
 
     Read by the learned path *before* Tier-2 runs: an escalation whose event
     the claim below would discard is a transformer pass nobody will see.
+
+    **Only a HIGH claim stops Tier-2 (D67).** A fight that opens at MEDIUM has
+    not been seen at its peak yet; skipping it for 30 s is how a crime in
+    progress stayed MEDIUM on the wall.
     """
-    return await redis.exists(_claim_key(camera_id)) > 0
+    value = await redis.get(_claim_key(camera_id))
+    return value is not None and _as_text(value) == _HIGH_CLAIM
+
+
+def _as_text(value: bytes | str) -> str:
+    return value.decode() if isinstance(value, bytes) else value
 
 
 async def publish_model_event(
@@ -67,6 +78,8 @@ async def publish_model_event(
     modality: str | None = None,
     correlation_id: str | None = None,
     claim: bool = True,
+    high: bool = False,
+    sustained: bool = False,
 ) -> str | None:
     """Publish one learned detection, or `None` if it duplicates a recent one.
 
@@ -80,9 +93,18 @@ async def publish_model_event(
         # certainty belongs.
         raise ValueError(f"{crime_class.value} is not a learned class")
 
+    level = _HIGH_CLAIM if high else _MEDIUM_CLAIM
     claimed = not claim or await redis.set(
-        _claim_key(camera_id), "1", ex=settings.ZONE_CORRELATION_WINDOW_SECONDS, nx=True
+        _claim_key(camera_id), level, ex=settings.ZONE_CORRELATION_WINDOW_SECONDS, nx=True
     )
+    upgrades = False
+    if not claimed and high:
+        # D67: a HIGH answer raises the camera's open MEDIUM. Same claim, same
+        # window, one row on the operator's screen (FR-M03-18).
+        current = await redis.get(_claim_key(camera_id))
+        if current is not None and _as_text(current) == _MEDIUM_CLAIM:
+            await redis.set(_claim_key(camera_id), _HIGH_CLAIM, keepttl=True)
+            claimed = upgrades = True
     if not claimed:
         log.info(
             "camera %s: %s suppressed — the classifier already raised one inside the "
@@ -118,6 +140,8 @@ async def publish_model_event(
         contributing_sources=sources,
         weapon_signal=weapon is not None,
         corroborates=corroborated,
+        sustained=sustained,
+        upgrades=upgrades,
     )
     message_id = await publish(redis, event)
     log.info(

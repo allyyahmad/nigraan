@@ -175,6 +175,9 @@ async def test_a_trail_for_a_real_sighting_reads_correctly():
     engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
     factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     client = aioredis.from_url(settings.REDIS_URL)
+    # Set before the `try`, so a failure ahead of the recording cleans up
+    # nothing instead of raising a second error over the first.
+    ids: list = []
     try:
         async with factory() as session:
             incident = (

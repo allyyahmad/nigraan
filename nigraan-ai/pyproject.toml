@@ -45,7 +45,7 @@ target-version = "py310"
 # pipeline to prove the two feed the models identically — so they must stay
 # exactly what training used, and a lint-driven rewrite is the one edit that
 # would quietly weaken that proof.
-extend-exclude = ["notebooks", "tier1_backend", "tier2_backend"]
+extend-exclude = ["notebooks", "tier1_backend", "tier2_backend", "tier2_backend_v5"]
 
 [tool.ruff.lint]
 select = [

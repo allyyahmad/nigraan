@@ -118,6 +118,10 @@ class DetectionEvent:
     #: asks M06 to fold this event into that open incident rather than raise a
     #: second one. Optional, so schema version 1 entries without it still read.
     corroborates: bool = False
+    #: D67: the same crime named repeatedly on this camera, so HIGH (M06 decides).
+    sustained: bool = False
+    #: D67: raises this camera's open MEDIUM alert rather than opening a second.
+    upgrades: bool = False
 
     # ── wire format ───────────────────────────────────────────────────────────
 
@@ -201,6 +205,8 @@ class DetectionEvent:
             modality=body.get("modality"),
             correlation_id=body.get("correlation_id"),
             corroborates=bool(body.get("corroborates", False)),
+            sustained=bool(body.get("sustained", False)),
+            upgrades=bool(body.get("upgrades", False)),
         )
 
 

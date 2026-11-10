@@ -37,6 +37,7 @@ the edge box, which is why this is a `deque(maxlen=...)` and nothing larger.
 
 from __future__ import annotations
 
+import threading
 from collections import deque
 
 import cv2
@@ -131,7 +132,7 @@ class ResampledClipBuffer:
     memory is ~11 MB per camera at 640x360 for the default single window.
     """
 
-    __slots__ = ("config", "_frames", "_boxes", "_next_t", "_last_t")
+    __slots__ = ("config", "_frames", "_boxes", "_next_t", "_last_t", "_mutex")
 
     def __init__(self, config, *, history_frames: int | None = None) -> None:
         self.config = config
@@ -140,6 +141,8 @@ class ResampledClipBuffer:
         self._boxes: deque[list | None] = deque(maxlen=maxlen)
         self._next_t: float | None = None
         self._last_t: float | None = None
+        # Tier-2's thread reads the newest clip while the camera's thread pushes.
+        self._mutex = threading.Lock()
 
     def __len__(self) -> int:
         return len(self._frames)
@@ -149,8 +152,9 @@ class ResampledClipBuffer:
         return len(self._frames) >= self.config.window_frames
 
     def reset(self) -> None:
-        self._frames.clear()
-        self._boxes.clear()
+        with self._mutex:
+            self._frames.clear()
+            self._boxes.clear()
         self._next_t = None
         self._last_t = None
 
@@ -176,16 +180,19 @@ class ResampledClipBuffer:
         if t + 1e-9 < self._next_t:
             return False
         stored = self.store(frame_bgr)
-        self._frames.append(stored)
-        self._boxes.append(_scaled_boxes(people, stored, self.config.person_conf))
+        boxes = _scaled_boxes(people, stored, self.config.person_conf)
+        with self._mutex:
+            self._frames.append(stored)
+            self._boxes.append(boxes)
         self._next_t += 1.0 / self.config.extract_fps
         return True
 
     def snapshot(self) -> Tier2Clip | None:
         """The buffered clip, or `None` before one window's worth exists."""
-        if not self.is_full:
-            return None
-        return Tier2Clip(list(self._frames), list(self._boxes))
+        with self._mutex:
+            if not self.is_full:
+                return None
+            return Tier2Clip(list(self._frames), list(self._boxes))
 
 
 def _scaled_boxes(people, stored: np.ndarray, min_conf: float) -> list | None:

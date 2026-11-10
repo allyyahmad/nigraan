@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import faulthandler
 import json
 import logging
 import time
@@ -1041,13 +1042,27 @@ def _encode_jpeg(image, quality: int = SNAPSHOT_QUALITY) -> bytes | None:
 
 async def main() -> None:
     """Entry point for the `pipeline` compose service."""
+    # A native crash ends the process with no log line; this leaves every thread's
+    # Python stack on stderr, so the next one can be traced.
+    faulthandler.enable()
+    cv2.setNumThreads(settings.PIPELINE_OPENCV_THREADS)
     # NFR-OBS-1. `configure` installs the credential filter itself; the
     # `install_log_filter()` in `start()` stays, because a caller that starts a
     # runner without configuring logging — a test, a probe — must still not
     # leak an RTSP password (FR-M02-05). `install` is idempotent.
     configure_logging("pipeline")
 
-    redis = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
+    # Bounded waits (D71): a dead connection failed after ~30 s, and every camera
+    # waited on it at once. The socket timeout stays above the stream consumers'
+    # blocking reads, which wait up to BLOCK_MS by design.
+    redis = aioredis.from_url(
+        settings.REDIS_URL,
+        decode_responses=True,
+        socket_connect_timeout=3,
+        socket_timeout=10,
+        health_check_interval=15,
+        retry_on_timeout=True,
+    )
     runner = PipelineRunner(redis, shadow_mode=settings.PIPELINE_SHADOW_MODE)
     await runner.start()
     try:

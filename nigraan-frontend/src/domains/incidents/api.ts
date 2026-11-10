@@ -4,6 +4,7 @@ import type { components, operations } from "@/types/api";
 
 export type CameraOpenCount = components["schemas"]["CameraOpenCount"];
 export type TrailCandidate = components["schemas"]["CandidateOut"];
+export type TrailStop = components["schemas"]["TrailStopOut"];
 export type Trail = components["schemas"]["TrailOut"];
 
 /**

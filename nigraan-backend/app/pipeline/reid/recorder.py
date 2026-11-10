@@ -28,10 +28,11 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import numpy as np
 
+from app.core.config import settings
 from app.models.person import Person, PersonSighting
 from app.pipeline.reid.crops import CropStore
 from app.pipeline.reid.embedder import Embedder
@@ -39,6 +40,9 @@ from app.pipeline.reid.index import EmbeddingIndex
 from app.pipeline.reid.tracker import DEFAULT_INTERVAL_S, Assignment, Box, IoUTracker
 
 log = logging.getLogger(__name__)
+
+#: Below this standard deviation a crop has nobody in it to recognise.
+MIN_CROP_CONTRAST = 8.0
 
 
 def box_from(detection, frame: np.ndarray) -> Box:
@@ -163,7 +167,8 @@ class SightingRecorder:
                 # of `crop_of` and straight through `observe` — the exact
                 # failure this guard exists to prevent, one line above it.
                 crop = crop_of(frame, assignment.box)
-                if crop is None:
+                # Near-uniform: a detection on a letterbox bar or a blank patch.
+                if crop is None or float(crop.std()) < MIN_CROP_CONTRAST:
                     continue
                 sighting_id = await self._record(crop, assignment.box, at=at)
             except Exception:
@@ -181,9 +186,12 @@ class SightingRecorder:
         vector = await asyncio.to_thread(self._embedder.embed, crop)
 
         # Search *before* indexing this one, or it matches itself at 1.0.
+        # The trail's own window, not the index's 6 h retention: searching 6 h on
+        # every sighting kept Redis at 61 % CPU inside a 2-CPU VM, and the stalls
+        # froze the pipeline for two minutes (D71).
         matches = await self._index.search(
             vector,
-            within=self._index.ttl,
+            within=timedelta(minutes=settings.REID_TRAIL_MINUTES),
             now=at,
         )
         best = matches[0] if matches else None

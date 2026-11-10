@@ -92,7 +92,13 @@ async def list_incidents(
     # malformed value travelled all the way to Postgres and came back as a 500.
     # Declaring the real types makes FastAPI reject bad input with a 422 that
     # names the offending parameter, which is both correct and more useful.
-    priority: IncidentPriority | None = Query(None),
+    priority: list[IncidentPriority] | None = Query(
+        None,
+        description=(
+            "One or more priorities, repeated. The operator's queue leaves out LOW, which "
+            "D66 logs and never shows."
+        ),
+    ),
     camera_id: uuid.UUID | None = Query(None),
     notification_failed: bool | None = Query(
         None, description="Only incidents whose notifications all failed (FR-M06-11)."

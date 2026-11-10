@@ -35,6 +35,13 @@ def surfaces(crime_class: CrimeClass, confidence: float, unavailable: str | None
     return confidence >= MEDIUM_CONFIDENCE
 
 
+def is_high(confidence: float, *, sustained: bool = False) -> bool:
+    """Whether a named learned detection is HIGH (D66, D67), before the weapon bump."""
+    if sustained and confidence >= MEDIUM_CONFIDENCE:
+        return True
+    return confidence >= HIGH_CONFIDENCE
+
+
 # Ordered low to high, so "raise by one level" is an index step.
 _LADDER: tuple[IncidentPriority, ...] = (
     IncidentPriority.LOW,
@@ -114,7 +121,7 @@ def base_priority(
     if event.source is IncidentSource.ZONE_RULE:
         return zone_priority or IncidentPriority.HIGH
 
-    if event.confidence >= HIGH_CONFIDENCE:
+    if is_high(event.confidence, sustained=event.sustained):
         return IncidentPriority.HIGH
     if event.confidence >= MEDIUM_CONFIDENCE:
         return IncidentPriority.MEDIUM

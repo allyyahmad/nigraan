@@ -6,6 +6,7 @@ import { AttentionCount, Button, cx } from "@/design-system";
 import { attentionLabel, useAdminAttention } from "@/domains/admin/attention";
 import { useSignOutMutation } from "@/domains/auth/api";
 import { useIncidentsQuery } from "@/domains/incidents/api";
+import { SHOWN_PRIORITIES } from "@/domains/operator/queue";
 import { useRealtimeStatus } from "@/realtime/useRealtime";
 import { useAppSelector } from "@/store";
 
@@ -23,7 +24,7 @@ export function StatusBar() {
   const [signOut] = useSignOutMutation();
   const seesIncidents = user ? INCIDENT_ROLES.has(user.role) : false;
   const { data: pending } = useIncidentsQuery(
-    { status: ["PENDING_VERIFICATION"], page_size: 1 },
+    { status: ["PENDING_VERIFICATION"], priority: SHOWN_PRIORITIES, page_size: 1 },
     { skip: !seesIncidents },
   );
   const attention = useAdminAttention(user?.role === "ADMIN");

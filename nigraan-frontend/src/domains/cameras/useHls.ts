@@ -12,8 +12,8 @@ interface Options {
 }
 
 /**
- * Manages an HLS stream on a <video> element. Prefers native HLS on Safari,
- * falls back to hls.js elsewhere. Reports lifecycle state so the caller can
+ * Manages an HLS stream on a <video> element. Uses hls.js wherever it runs and
+ * native HLS where it cannot (iPhone Safari). Reports lifecycle state so the caller can
  * render poster/spinner/error overlays without owning the video API.
  */
 export function useHls({ src, enabled = true, autoPlay = true, pauseOffscreen = false }: Options) {
@@ -67,10 +67,11 @@ export function useHls({ src, enabled = true, autoPlay = true, pauseOffscreen = 
 
     const detach = attachListeners();
 
-    if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      video.src = src;
-      if (autoPlay) video.play().catch(() => setState("error"));
-    } else if (Hls.isSupported()) {
+    // hls.js first. Current Chrome also answers `canPlayType` for HLS, then
+    // cannot parse the gateway's low-latency stream, so asking the browser
+    // first left every full-size camera on a spinner. iPhone Safari has no
+    // hls.js support (no MSE) and plays this natively.
+    if (Hls.isSupported()) {
       hls = new Hls({ enableWorker: true, lowLatencyMode: true, backBufferLength: 30 });
       hls.loadSource(src);
       hls.attachMedia(video);
@@ -80,21 +81,11 @@ export function useHls({ src, enabled = true, autoPlay = true, pauseOffscreen = 
       hls.on(Hls.Events.ERROR, (_e, data) => {
         if (data.fatal) setState("error");
       });
+    } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = src;
+      if (autoPlay) video.play().catch(() => setState("error"));
     } else {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- see below
       setState("error");
-      //
-      // **The rule is right about the shape and wrong about the remedy here.**
-      // `state` is a media-event state machine whose *initial* value depends on
-      // `src` and on what this browser can play, and React's answer to that is
-      // to derive it during render or remount on a `key` — a change to every
-      // consumer of this hook, not to this line. The frontend restructure is
-      // already scheduled; doing it here would be a refactor smuggled into a
-      // lint fix.
-      //
-      // Suppressed narrowly and with the reason written down, because the
-      // alternative was what the repo had until now: an `eslint` script the
-      // workflow never ran, so nothing enforced any of it.
     }
 
     return () => {

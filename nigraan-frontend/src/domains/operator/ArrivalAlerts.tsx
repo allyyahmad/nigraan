@@ -16,7 +16,7 @@ export function ArrivalStrips({
   where: (i: Incident) => string;
   onOpen: (incidentId: string) => void;
 }) {
-  const { sound, armed, arm, high, clearHigh, escalation, clearEscalation } = arrivals;
+  const { sound, armed, arm, high, highsWaiting, clearHigh, escalation, clearEscalation } = arrivals;
   return (
     <>
       {!armed && sound && (
@@ -35,6 +35,7 @@ export function ArrivalStrips({
         <HighAlertPopup
           incident={high}
           where={where(high)}
+          waiting={highsWaiting}
           onOpen={() => {
             onOpen(high.incident_id);
             clearHigh();
@@ -131,11 +132,13 @@ export function ArrivalDialog({
 function HighAlertPopup({
   incident,
   where,
+  waiting,
   onOpen,
   onLater,
 }: {
   incident: Incident;
   where: string;
+  waiting: number;
   onOpen: () => void;
   onLater: () => void;
 }) {
@@ -157,13 +160,18 @@ function HighAlertPopup({
           <span className="font-medium">{where}</span>
           <span className="text-ink-muted"> · {sourceLabel(incident)}</span>
         </p>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
           <Button size="sm" variant="primary" onClick={onOpen}>
             Open
           </Button>
           <Button size="sm" variant="quiet" onClick={onLater}>
             Later
           </Button>
+          {waiting > 0 && (
+            <span className="ml-auto text-caption font-medium text-sev-high">
+              {waiting} more HIGH waiting
+            </span>
+          )}
         </div>
       </div>
     </div>
