@@ -1,5 +1,14 @@
-import { ArrowRight, Check, Clock, Copy, Download, LoaderCircle, TriangleAlert } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  ArrowRight,
+  Check,
+  Clock,
+  Copy,
+  Download,
+  LoaderCircle,
+  TriangleAlert,
+  type LucideIcon,
+} from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { useDocumentTitle } from "@/app/useDocumentTitle";
@@ -53,9 +62,8 @@ export default function AuthenticatorSetupPage() {
   if (done) return <RecoveryCodes done={done} />;
 
   return (
-    <SignInLayout wide>
-      <SetupProgress at={typing ? 1 : 0} />
-      <h1 className="mt-2 text-headline">Set up your authenticator</h1>
+    <SignInLayout wide above={<SetupProgress at={typing ? 1 : 0} />}>
+      <h1 className="text-headline">Set up your authenticator</h1>
       <p className="mt-2 text-body text-ink-muted">
         Your account can change how the estate is watched, so signing in also needs a code from your phone.
       </p>
@@ -89,39 +97,47 @@ function SignInAgain() {
 
 const STAGES = ["Scan", "Confirm", "Save codes"] as const;
 
-/** The whole setup in one line: finished stages ticked, the current one in ink. */
+/**
+ * The whole setup above the card, as wide as it: a bar per stage, filled up
+ * to the current one, with the stage named under it. Finished stages are
+ * ticked; no numbers, which belong to the steps inside the card.
+ */
 function SetupProgress({ at }: { at: number }) {
   return (
-    <ol
-      aria-label="Setup progress"
-      className="flex items-center gap-1.5 whitespace-nowrap text-caption font-semibold uppercase tracking-[0.1em] sm:gap-2 sm:tracking-[0.12em]"
-    >
+    <ol aria-label="Setup progress" className="grid grid-cols-3 gap-2">
       {STAGES.map((stage, i) => (
-        <li
-          key={stage}
-          aria-current={i === at ? "step" : undefined}
-          className={cx("flex items-center gap-1.5 sm:gap-2", i <= at ? "text-ink" : "text-ink-muted")}
-        >
-          {i > 0 && (
-            <span aria-hidden className={cx("h-px w-3 sm:w-4", i <= at ? "bg-ink" : "bg-line-strong")} />
-          )}
+        <li key={stage} aria-current={i === at ? "step" : undefined} className="space-y-2">
           <span
             aria-hidden
             className={cx(
-              "grid size-3.5 place-items-center rounded-full",
-              i < at && "bg-ink text-canvas",
-              i === at && "ring-[1.5px] ring-inset ring-ink",
-              i > at && "ring-[1.5px] ring-inset ring-line-strong",
+              "block h-1 rounded-full transition-colors",
+              i <= at ? "bg-ink" : "bg-line-strong/60",
+            )}
+          />
+          <span
+            className={cx(
+              "flex items-center gap-2 text-label font-medium",
+              i <= at ? "text-ink" : "text-ink-muted",
             )}
           >
-            {i < at ? (
-              <Check className="size-2.5" strokeWidth={3.5} />
-            ) : (
-              i === at && <span className="size-1.5 rounded-full bg-ink" />
-            )}
+            <span
+              aria-hidden
+              className={cx(
+                "grid size-5 shrink-0 place-items-center rounded-full transition-colors",
+                i < at && "bg-ink text-canvas",
+                i === at && "ring-[1.5px] ring-inset ring-ink",
+                i > at && "ring-[1.5px] ring-inset ring-line-strong",
+              )}
+            >
+              {i < at ? (
+                <Check className="size-3" strokeWidth={3} />
+              ) : (
+                i === at && <span className="size-2 rounded-full bg-ink" />
+              )}
+            </span>
+            {stage}
+            {i < at && <span className="sr-only">, done</span>}
           </span>
-          {stage}
-          {i < at && <span className="sr-only">, done</span>}
         </li>
       ))}
     </ol>
@@ -368,9 +384,8 @@ function RecoveryCodes({ done }: { done: EnrolmentDone }) {
   };
 
   return (
-    <SignInLayout wide>
-      <SetupProgress at={2} />
-      <h1 className="mt-2 text-headline">Keep your recovery codes</h1>
+    <SignInLayout wide above={<SetupProgress at={2} />}>
+      <h1 className="text-headline">Keep your recovery codes</h1>
       <p className="mt-2 text-body text-ink-muted">
         The authenticator is on. If your phone is lost, each code signs you in once.
       </p>
@@ -399,34 +414,23 @@ function RecoveryCodes({ done }: { done: EnrolmentDone }) {
       </ol>
 
       <div className="mt-3 grid grid-cols-2 gap-2">
-        <Button
-          className="h-10"
-          icon={copied ? <Check aria-hidden className="size-4" /> : <Copy aria-hidden className="size-4" />}
+        <SaveAction
+          icon={Copy}
+          label={copied ? "Copied" : "Copy codes"}
+          hint="As text, to paste"
+          done={copied}
           onClick={() => copy(text)}
-        >
-          {copied ? "Copied" : "Copy codes"}
-        </Button>
-        <Button
-          className="h-10"
-          icon={
-            downloaded ? (
-              <Check aria-hidden className="size-4" />
-            ) : (
-              <Download aria-hidden className="size-4" />
-            )
-          }
+        />
+        <SaveAction
+          icon={Download}
+          label={downloaded ? "Downloaded" : "Download"}
+          hint="As a text file"
+          done={downloaded}
           onClick={download}
-        >
-          {downloaded ? "Downloaded" : "Download"}
-        </Button>
+        />
       </div>
 
-      <label
-        className={cx(
-          "mt-5 flex cursor-pointer items-center gap-3 rounded-soft px-3 py-3 text-body ring-[1.5px] ring-inset transition-colors",
-          saved ? "ring-ink-muted" : "ring-line-strong",
-        )}
-      >
+      <label className="mt-5 flex w-fit cursor-pointer items-center gap-3 text-body">
         <span className="relative grid size-5 shrink-0 place-items-center">
           <input
             type="checkbox"
@@ -456,5 +460,56 @@ function RecoveryCodes({ done }: { done: EnrolmentDone }) {
         />
       </Button>
     </SignInLayout>
+  );
+}
+
+/**
+ * One way to keep the codes: a tile with its icon on a round badge, which
+ * fills in on hover and turns to a tick for two seconds once done.
+ */
+function SaveAction({
+  icon: Icon,
+  label,
+  hint,
+  done,
+  onClick,
+}: {
+  icon: LucideIcon;
+  label: string;
+  hint: string;
+  done: boolean;
+  onClick: () => void;
+}) {
+  const hintId = useId();
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-describedby={hintId}
+      className="group/save flex items-center gap-3 rounded-soft bg-panel px-3 py-2.5 text-left ring-[1.5px] ring-inset ring-line-strong transition-colors hover:bg-canvas hover:ring-ink-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+    >
+      <span
+        className={cx(
+          "grid size-9 shrink-0 place-items-center rounded-full transition-colors",
+          done
+            ? "bg-ink text-canvas"
+            : "bg-ink/10 text-ink group-hover/save:bg-ink group-hover/save:text-canvas",
+        )}
+      >
+        {done ? (
+          <Check aria-hidden className="size-4" strokeWidth={2.5} />
+        ) : (
+          <Icon aria-hidden className="size-4" />
+        )}
+      </span>
+      <span className="min-w-0">
+        <span aria-live="polite" className="block text-label font-medium text-ink">
+          {label}
+        </span>
+        <span id={hintId} className="block truncate text-caption text-ink-muted">
+          {hint}
+        </span>
+      </span>
+    </button>
   );
 }

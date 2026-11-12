@@ -30,20 +30,22 @@ import { useServerPresence, type Presence } from "@/domains/system/useServerPres
  *
  * Setting up the authenticator takes a `wide` card that starts higher: its QR
  * code sits beside the key, and the whole setup stays on the first screen at
- * 1280×720.
+ * 1280×720. What sits `above` the card (the setup's progress) spans its width.
  */
 export function SignInLayout({
   children,
   footer,
   wide,
+  above,
 }: {
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  above?: ReactNode;
 }) {
   const presence = useServerPresence();
   return (
-    <Layout presence={presence} footer={footer} wide={wide}>
+    <Layout presence={presence} footer={footer} wide={wide} above={above}>
       {children}
     </Layout>
   );
@@ -59,11 +61,13 @@ function Layout({
   presence,
   footer,
   wide,
+  above,
   children,
 }: {
   presence: Presence;
   footer?: ReactNode;
   wide?: boolean;
+  above?: ReactNode;
   children: ReactNode;
 }) {
   const still = useReducedMotion();
@@ -112,7 +116,7 @@ function Layout({
         className={cx(
           "relative flex justify-center px-4 pb-12 pt-20 sm:px-6 lg:min-h-screen lg:items-start lg:px-16",
           wide
-            ? "lg:pb-12 lg:pt-[max(4.5rem,calc(50vh-19rem))]"
+            ? "lg:pb-10 lg:pt-[max(3.5rem,calc(50vh-20rem))]"
             : "lg:pb-16 lg:pt-[max(5rem,calc(50vh-13rem))]",
         )}
       >
@@ -124,15 +128,15 @@ function Layout({
           initial={still ? false : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2, ease: "easeOut" }}
-          className={cx(
-            "w-full overflow-hidden rounded-soft bg-raised shadow-[0_1px_2px_rgb(0_0_0/0.05),0_12px_32px_-12px_rgb(0_0_0/0.18)] ring-[1.5px] ring-line-strong/50",
-            wide ? "max-w-[460px]" : "max-w-[420px]",
-          )}
+          className={cx("w-full", wide ? "max-w-[460px]" : "max-w-[420px]")}
         >
-          <div className="p-6 sm:p-8">{children}</div>
-          {footer && (
-            <div className="border-t border-line px-6 py-4 text-label text-ink-muted sm:px-8">{footer}</div>
-          )}
+          {above && <div className="mb-4">{above}</div>}
+          <div className="overflow-hidden rounded-soft bg-raised shadow-[0_1px_2px_rgb(0_0_0/0.05),0_12px_32px_-12px_rgb(0_0_0/0.18)] ring-[1.5px] ring-line-strong/50">
+            <div className="p-6 sm:p-8">{children}</div>
+            {footer && (
+              <div className="border-t border-line px-6 py-4 text-label text-ink-muted sm:px-8">{footer}</div>
+            )}
+          </div>
         </motion.div>
       </main>
     </div>
