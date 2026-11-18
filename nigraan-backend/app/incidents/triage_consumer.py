@@ -494,22 +494,31 @@ class TriageConsumer:
         # warns about, which `onset_is_estimated` records so a reviewer can tell.
         onset = event.event_onset_time or event.detection_time
         try:
-            await request_extraction(
-                self._redis,
-                ExtractionRequest(
-                    incident_id=incident.incident_id,
-                    camera_id=event.camera_id,
-                    onset=onset,
-                    not_before=datetime.now(timezone.utc)
-                    + timedelta(seconds=settings.EVIDENCE_EXTRACT_DELAY_SECONDS),
-                    onset_is_estimated=event.event_onset_time is None,
-                    bbox=event.bbox,
-                    priority=priority.value,
-                    # Carried across the stream so the extractor's log lines
-                    # join the same chain — NFR-OBS-2.
-                    correlation_id=get_correlation_id(),
-                ),
-            )
+            now = datetime.now(timezone.utc)
+            # Two requests for one incident. The first is the operator's first look:
+            # three stills from what the buffer holds now, ready in seconds. The
+            # second is the clip, after the post-roll (FR-M05-01b); it writes a later
+            # row and the API serves the better of the two.
+            for stills_only, not_before in (
+                (True, now),
+                (False, now + timedelta(seconds=settings.EVIDENCE_EXTRACT_DELAY_SECONDS)),
+            ):
+                await request_extraction(
+                    self._redis,
+                    ExtractionRequest(
+                        incident_id=incident.incident_id,
+                        camera_id=event.camera_id,
+                        onset=onset,
+                        not_before=not_before,
+                        onset_is_estimated=event.event_onset_time is None,
+                        bbox=event.bbox,
+                        priority=priority.value,
+                        # Carried across the stream so the extractor's log lines
+                        # join the same chain — NFR-OBS-2.
+                        correlation_id=get_correlation_id(),
+                        stills_only=stills_only,
+                    ),
+                )
         except Exception:
             # The incident is committed and announced. A failed evidence request
             # must not cause a redelivery that would try to write it again.

@@ -1475,6 +1475,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/incidents/{incident_id}/trail/suggested": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trail Suggested
+         * @description The people the system proposes to follow, best first — no click needed.
+         *
+         *     The console opens an incident and follows the first of these at once, then
+         *     keeps the trail fresh, so the route across cameras is on screen while the
+         *     operator is still deciding. These are persons of interest: the people in
+         *     contact with others when the alert was raised (`app/pipeline/reid/subjects.py`
+         *     says exactly what that does and does not mean). The operator can still follow
+         *     anyone from `/trail/candidates`.
+         */
+        get: operations["trail_suggested_api_v1_incidents__incident_id__trail_suggested_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/incidents/{incident_id}/trail": {
         parameters: {
             query?: never;
@@ -2230,6 +2257,11 @@ export interface components {
              * @default false
              */
             original_available: boolean;
+            /**
+             * Preserved
+             * @default false
+             */
+            preserved: boolean;
         };
         /**
          * ExportStatusOut
@@ -3098,6 +3130,60 @@ export interface components {
             free_bytes: number;
             /** Export Bytes */
             export_bytes: number | null;
+        };
+        /**
+         * SuggestedSubjectOut
+         * @description A person the system proposes to follow, with why.
+         *
+         *     A person of interest in the incident: someone involved at the moment it was
+         *     raised. It is not a finding of guilt, and the model cannot tell an aggressor
+         *     from a victim. The operator can follow anyone else.
+         */
+        SuggestedSubjectOut: {
+            /**
+             * Sighting Id
+             * Format: uuid
+             */
+            sighting_id: string;
+            /**
+             * Person Id
+             * Format: uuid
+             */
+            person_id: string;
+            /**
+             * Camera Id
+             * Format: uuid
+             */
+            camera_id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * Bbox
+             * @description [x, y, w, h] in the frame this crop came from
+             */
+            bbox: unknown[] | null;
+            /** Snapshot Url */
+            snapshot_url: string | null;
+            /**
+             * Is New Identity
+             * @description True when this sighting started a new identity rather than joining one
+             */
+            is_new_identity: boolean;
+            /**
+             * Rank
+             * @description 1 is the system's first choice
+             */
+            rank: number;
+            /**
+             * Contacts
+             * @description How many other people were in contact with this one
+             */
+            contacts: number;
+            /** Reason */
+            reason: string;
         };
         /** SystemStatus */
         SystemStatus: {
@@ -5768,6 +5854,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CandidateOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trail_suggested_api_v1_incidents__incident_id__trail_suggested_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestedSubjectOut"][];
                 };
             };
             /** @description Validation Error */

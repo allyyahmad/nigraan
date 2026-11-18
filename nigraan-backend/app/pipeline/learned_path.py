@@ -44,6 +44,8 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import heapq
+import itertools
 import logging
 import threading
 import time
@@ -100,6 +102,53 @@ class Tier2Outcome:
     waited_ms: float | None = None
 
 
+class _PriorityGate:
+    """A lock that, when released, goes to the most urgent waiter (D72).
+
+    `threading.Lock` wakes waiters in no particular order, so with four
+    cameras queued a quiet one was as likely to get the model next as the one
+    showing a fight. Higher `priority` first; equal priorities in arrival
+    order. Released from any thread, like the lock it replaces.
+    """
+
+    def __init__(self) -> None:
+        self._cond = threading.Condition()
+        self._busy = False
+        self._waiting: list[tuple[int, int]] = []
+        self._seq = itertools.count()
+
+    def acquire(self, priority: int = 0, timeout: float | None = None) -> bool:
+        with self._cond:
+            if not self._busy and not self._waiting:
+                self._busy = True
+                return True
+            ticket = (-priority, next(self._seq))
+            heapq.heappush(self._waiting, ticket)
+            deadline = None if timeout is None else time.monotonic() + timeout
+            while True:
+                if not self._busy and self._waiting[0] == ticket:
+                    heapq.heappop(self._waiting)
+                    self._busy = True
+                    return True
+                remaining = None if deadline is None else deadline - time.monotonic()
+                if remaining is not None and remaining <= 0:
+                    self._waiting.remove(ticket)
+                    heapq.heapify(self._waiting)
+                    # The next in line may now be at the front.
+                    self._cond.notify_all()
+                    return False
+                self._cond.wait(remaining)
+
+    def release(self) -> None:
+        with self._cond:
+            self._busy = False
+            self._cond.notify_all()
+
+    def locked(self) -> bool:
+        with self._cond:
+            return self._busy
+
+
 class Tier2Budget:
     """One Tier-2 inference at a time per process, inside FR-M03-17's budget.
 
@@ -118,7 +167,7 @@ class Tier2Budget:
     def __init__(self, classifier: Tier2Classifier, *, timeout: float | None = None) -> None:
         self._classifier = classifier
         self._timeout = timeout if timeout is not None else settings.TIER2_TIMEOUT_SECONDS
-        self._lock = threading.Lock()
+        self._lock = _PriorityGate()
 
     @property
     def impl_name(self) -> str:
@@ -137,7 +186,13 @@ class Tier2Budget:
         return True
 
     async def classify(
-        self, clip, *, fallback_confidence: float, fresh=None, camera: object = None
+        self,
+        clip,
+        *,
+        fallback_confidence: float,
+        fresh=None,
+        camera: object = None,
+        priority: int = 0,
     ) -> Tier2Outcome:
         """`fresh` returns the camera's newest clip once this call has the
         model. Waiting behind other cameras must not mean classifying the moment
@@ -148,7 +203,7 @@ class Tier2Budget:
             return _unclassified(fallback_confidence, "no-model")
 
         started = time.monotonic()
-        acquired = await asyncio.to_thread(self._lock.acquire, True, self._timeout)
+        acquired = await asyncio.to_thread(self._lock.acquire, priority, self._timeout)
         if not acquired:
             return _unclassified(fallback_confidence, "busy")
 
@@ -485,6 +540,9 @@ class LearnedPath:
                         fallback_confidence=anomaly,
                         fresh=self._clip.snapshot if clip is not None else None,
                         camera=self.camera_id,
+                        # A camera whose last answer was a crime, or an unsure
+                        # Normal, goes ahead of cameras that are quietly normal.
+                        priority=1 if self._hot else 0,
                     )
                 finally:
                     self._tier2_done_at = time.monotonic()

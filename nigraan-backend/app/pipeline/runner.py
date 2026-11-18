@@ -61,6 +61,7 @@ from app.models.camera import Camera
 from app.models.zone import Zone
 from app.pipeline import live_frames, verifying
 from app.pipeline.ai_config import AIConfigSnapshot, acknowledge, load_ai_config
+from app.pipeline.background import reserve_memory
 from app.pipeline.config_channel import watch_config
 from app.pipeline.evidence_buffer import (
     MIN_RETENTION_SECONDS,
@@ -1045,6 +1046,7 @@ async def main() -> None:
     # A native crash ends the process with no log line; this leaves every thread's
     # Python stack on stderr, so the next one can be traced.
     faulthandler.enable()
+    reserve_memory(settings.PIPELINE_RESERVE_MB)
     cv2.setNumThreads(settings.PIPELINE_OPENCV_THREADS)
     # NFR-OBS-1. `configure` installs the credential filter itself; the
     # `install_log_filter()` in `start()` stays, because a caller that starts a

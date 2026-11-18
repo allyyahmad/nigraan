@@ -48,6 +48,9 @@ class EvidenceOut(BaseModel):
     #: Whether an unmask would succeed right now. Saves a reviewer making an
     #: audited request only to be told the object is gone.
     original_available: bool = False
+    #: Saved to the case folder: kept past the 90-day expiry because the incident was
+    #: verified (see `app/evidence/preserve.py`).
+    preserved: bool = False
 
 
 class UnmaskRequest(BaseModel):

@@ -30,6 +30,19 @@ class CandidateOut(BaseModel):
     )
 
 
+class SuggestedSubjectOut(CandidateOut):
+    """A person the system proposes to follow, with why.
+
+    A person of interest in the incident: someone involved at the moment it was
+    raised. It is not a finding of guilt, and the model cannot tell an aggressor
+    from a victim. The operator can follow anyone else.
+    """
+
+    rank: int = Field(description="1 is the system's first choice")
+    contacts: int = Field(description="How many other people were in contact with this one")
+    reason: str
+
+
 class TrailPointOut(BaseModel):
     """One stop on a trail."""
 

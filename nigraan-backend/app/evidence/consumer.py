@@ -38,6 +38,7 @@ from app.core.logging import correlation_scope
 from app.db.session import SessionLocal
 from app.evidence.extractor import ExtractionResult, extract, persist
 from app.evidence.faces import FaceBlurrer, build_face_blurrer
+from app.evidence.preserve import preserve_if_case
 from app.evidence.requests import GROUP, STREAM, ExtractionRequest
 from app.evidence.storage import ObjectStore
 from app.pipeline.evidence_buffer import EvidenceBuffer
@@ -282,16 +283,21 @@ class EvidenceConsumer:
                 await self._ack(message_id)
                 return
 
-            async with self._gate:
-                # Measured *after* the semaphore, which is the point: the gap
-                # between this request becoming due and the work starting is
-                # time spent queued behind other extractions. That is FR-M05-07's
-                # "burst load", and it is the only place in the system that
-                # knows it.
-                lateness = (datetime.now(timezone.utc) - request.not_before).total_seconds()
-                result = await extract(
-                    request, buffer, self._store, blurrer=self._blurrer, lateness=lateness
-                )
+            if request.stills_only:
+                # Three small JPEGs, not an encode: they must not queue behind the
+                # clips, or the first look arrives with the last of them.
+                result = await extract(request, buffer, self._store, blurrer=self._blurrer)
+            else:
+                async with self._gate:
+                    # Measured *after* the semaphore, which is the point: the gap
+                    # between this request becoming due and the work starting is
+                    # time spent queued behind other extractions. That is FR-M05-07's
+                    # "burst load", and it is the only place in the system that
+                    # knows it.
+                    lateness = (datetime.now(timezone.utc) - request.not_before).total_seconds()
+                    result = await extract(
+                        request, buffer, self._store, blurrer=self._blurrer, lateness=lateness
+                    )
 
             await self._record(message_id, request, result)
             log.info(
@@ -359,8 +365,20 @@ class EvidenceConsumer:
         """
         try:
             async with self._session_factory() as db:
-                await persist(db, request, result, evidence_id=evidence_id_for(message_id))
+                record = await persist(db, request, result, evidence_id=evidence_id_for(message_id))
                 await db.commit()
+                # An operator may have verified the incident while this was being
+                # cut: a case keeps its evidence (see `preserve.py`). A failure here
+                # must not undo the row that was just written.
+                try:
+                    if await preserve_if_case(db, self._store, record):
+                        await db.commit()
+                except Exception:
+                    log.exception(
+                        "incident %s: evidence written but not added to the case folder",
+                        request.incident_id,
+                    )
+                    await db.rollback()
         except IntegrityError as err:
             if _is_duplicate(err):
                 log.info("evidence request %s already produced a row; acknowledging", message_id)

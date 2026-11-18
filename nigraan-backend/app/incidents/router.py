@@ -407,6 +407,35 @@ async def _validate_and_stage(
     return event_type, event_notes
 
 
+_evidence_store = None
+
+
+async def _keep_evidence(db: AsyncSession, incident, actor_id) -> None:
+    """A verified incident is a case: keep its evidence beyond the usual expiry.
+
+    Never fails the transition, which is already committed; a miss is logged and
+    the evidence stays where it was (the consumer retries for clips still to come).
+    """
+    global _evidence_store
+    try:
+        from app.evidence.preserve import keep_for_case
+        from app.evidence.storage import ObjectStore
+
+        if _evidence_store is None:
+            _evidence_store = ObjectStore()
+        # System scope, as the transition's own commit is: the operator's role may
+        # read evidence but is not the one that writes it.
+        async with system_scope(db):
+            outcome = await keep_for_case(
+                db, _evidence_store, await get_redis(), incident, user_id=actor_id
+            )
+        log.info("incident %s verified: evidence %s", incident.incident_id, outcome)
+    except Exception:
+        log.exception(
+            "incident %s: evidence was not added to the case folder", incident.incident_id
+        )
+
+
 @router.post("/{incident_id}/transitions", response_model=IncidentOut)
 async def transition_incident(
     incident_id: uuid.UUID,
@@ -558,6 +587,7 @@ async def transition_incident(
     try:
         if incident.status is IncidentStatus.VERIFIED:
             await notify_verified(db, await get_redis(), incident)
+            await _keep_evidence(db, incident, actor_id)
         elif incident.status is IncidentStatus.DISPATCHED:
             await notify_dispatched(db, await get_redis(), incident)
     except Exception:

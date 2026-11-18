@@ -97,7 +97,7 @@ export function DecisionPanel({
           Full record
         </Link>
       </div>
-      <EvidenceView incidentId={i.incident_id} />
+      <EvidenceView incidentId={i.incident_id} priority={i.priority} />
       {/* FR-M04-04 and -04a, where the operator is deciding: on a CRITICAL or
           HIGH alert, who was in frame, to choose one and follow them across
           cameras. It was on the full record only, one click away from the

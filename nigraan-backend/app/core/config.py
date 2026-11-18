@@ -114,6 +114,12 @@ class Settings(BaseSettings):
     # one per core had 4 cameras using 5 of 8 logical cores, and Tier-2's answers
     # took 15 s instead of 2 s (D67).
     PIPELINE_OPENCV_THREADS: int = 1
+    # D72: RAM the pipeline asks Windows to keep it resident in, in MB; 0 is
+    # off. On the demo's 8 GB laptop a browser held 3.7 GB, Windows paged out
+    # 900 MB of the pipeline's 1.5 GB, and every Tier-2 call read its model
+    # back from disk (9 s against 1.6 s). With a floor, the browser is paged
+    # instead. Windows only; elsewhere the pipeline runs on a sized machine.
+    PIPELINE_RESERVE_MB: int = 0
     CHAOS_THRESHOLD: float = 0.08
 
     # ── Low-light enhancement (FR-M03-01, task 5.12) ──────────────────────────
@@ -353,6 +359,12 @@ class Settings(BaseSettings):
     # unblurred artefact is the larger liability, not the smaller one.
     EVIDENCE_ORIGINAL_RETENTION_DAYS: int = 30
     EVIDENCE_RETENTION_DAYS: int = 90
+    # A VERIFIED incident is a case, not a detection: its blurred clip and stills
+    # are copied under `cases/` (which the 90-day lifecycle does not touch) and the
+    # unblurred original is kept this long instead of EVIDENCE_ORIGINAL_RETENTION_DAYS,
+    # so a report to the police weeks later still has its footage. Deleted, and
+    # audited, by the same sweep as every other original.
+    EVIDENCE_CASE_ORIGINAL_RETENTION_DAYS: int = 365
     # FR-M05-04 names one hour for the blurred copy, and this was 900 s — a
     # stricter deviation nobody had recorded. Following the requirement, because
     # an undocumented departure from a MUST is the kind of thing that is
@@ -460,6 +472,9 @@ class Settings(BaseSettings):
     REID_INTRA_OP_THREADS: int = 1
     #: FR-M04-04's lookback for a trail.
     REID_TRAIL_MINUTES: int = 30
+    #: How many of the people in frame at an alert the system suggests following on
+    #: its own (the ones in contact with others); the operator can always pick another.
+    REID_AUTO_SUBJECTS: int = 3
     #: FR-M04-06: a gap longer than this is a blind spot rather than a walk.
     REID_BLIND_SPOT_MINUTES: int = 2
     # Well below YuNet's usual 0.6. FR-M05-03 asks for "a conservative

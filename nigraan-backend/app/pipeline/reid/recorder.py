@@ -25,7 +25,6 @@ factory refuses to return a stub.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import uuid
 from datetime import datetime, timedelta
@@ -34,6 +33,7 @@ import numpy as np
 
 from app.core.config import settings
 from app.models.person import Person, PersonSighting
+from app.pipeline.background import run_in_background
 from app.pipeline.reid.crops import CropStore
 from app.pipeline.reid.embedder import Embedder
 from app.pipeline.reid.index import EmbeddingIndex
@@ -183,7 +183,8 @@ class SightingRecorder:
     async def _record(self, crop: np.ndarray, box: Box, *, at: datetime) -> uuid.UUID | None:
         # **Off the event loop.** The embedding is a synchronous ONNX call; run
         # inline it froze every camera's loop, not only this one's.
-        vector = await asyncio.to_thread(self._embedder.embed, crop)
+        # Below Tier-2's priority (D72).
+        vector = await run_in_background(self._embedder.embed, crop)
 
         # Search *before* indexing this one, or it matches itself at 1.0.
         # The trail's own window, not the index's 6 h retention: searching 6 h on
@@ -231,7 +232,7 @@ class SightingRecorder:
         if self._crops is None:
             return None
         try:
-            return await asyncio.to_thread(self._crops.save, sighting_id, crop)
+            return await run_in_background(self._crops.save, sighting_id, crop)
         except Exception:
             log.warning("camera %s: could not store a sighting's picture", self.camera_id)
             return None

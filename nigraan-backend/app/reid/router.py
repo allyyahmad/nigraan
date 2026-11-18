@@ -48,11 +48,13 @@ from app.models.incident import Incident
 from app.models.person import PersonSighting
 from app.models.user import User, UserRole
 from app.pipeline.reid.index import Candidate, EmbeddingIndex
+from app.pipeline.reid.subjects import suggest_subjects
 from app.pipeline.reid.trail import build_trail
 from app.pipeline.reid.verify import PossibleStop, check, get_verifier, possible_elsewhere
 from app.schemas.reid import (
     CandidateOut,
     PossibleStopOut,
+    SuggestedSubjectOut,
     TrailOut,
     TrailPointOut,
     TrailStopOut,
@@ -201,8 +203,12 @@ async def trail_candidates(
     surface is expected to say "no candidates" rather than to hide the feature.
     """
     incident = await _incident(incident_id, db)
-    at = incident.detection_time
+    return [_candidate(row) for row in await _people(incident, db)]
 
+
+async def _people(incident: Incident, db: AsyncSession) -> list[PersonSighting]:
+    """One sighting per person in frame at the incident's alert."""
+    at = incident.detection_time
     rows = (
         (
             await db.execute(
@@ -218,18 +224,46 @@ async def trail_candidates(
         .scalars()
         .all()
     )
+    return people_at_the_moment(list(rows), at)
 
+
+def _candidate(row: PersonSighting) -> CandidateOut:
+    return CandidateOut(
+        sighting_id=row.sighting_id,
+        person_id=row.person_id,
+        camera_id=row.camera_id,
+        ts=row.ts,
+        bbox=row.bbox,
+        snapshot_url=_snapshot(row.snapshot_url),
+        is_new_identity=row.is_new_identity,
+    )
+
+
+@router.get("/{incident_id}/trail/suggested", response_model=list[SuggestedSubjectOut])
+async def trail_suggested(
+    incident_id: uuid.UUID,
+    _reader: Reader,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> list[SuggestedSubjectOut]:
+    """The people the system proposes to follow, best first — no click needed.
+
+    The console opens an incident and follows the first of these at once, then
+    keeps the trail fresh, so the route across cameras is on screen while the
+    operator is still deciding. These are persons of interest: the people in
+    contact with others when the alert was raised (`app/pipeline/reid/subjects.py`
+    says exactly what that does and does not mean). The operator can still follow
+    anyone from `/trail/candidates`.
+    """
+    incident = await _incident(incident_id, db)
+    chosen = suggest_subjects(await _people(incident, db), limit=settings.REID_AUTO_SUBJECTS)
     return [
-        CandidateOut(
-            sighting_id=row.sighting_id,
-            person_id=row.person_id,
-            camera_id=row.camera_id,
-            ts=row.ts,
-            bbox=row.bbox,
-            snapshot_url=_snapshot(row.snapshot_url),
-            is_new_identity=row.is_new_identity,
+        SuggestedSubjectOut(
+            **_candidate(s.sighting).model_dump(),
+            rank=s.rank,
+            contacts=s.contacts,
+            reason=s.reason,
         )
-        for row in people_at_the_moment(list(rows), at)
+        for s in chosen
     ]
 
 

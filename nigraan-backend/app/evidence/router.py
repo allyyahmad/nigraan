@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.deps import require_role
 from app.core.config import settings
 from app.db.session import get_db
+from app.evidence.preserve import best_record, is_preserved
 from app.evidence.storage import ObjectStore
 from app.models.evidence import EvidenceRecord
 from app.models.incident import Incident
@@ -77,16 +78,19 @@ async def _record_or_404(incident_id: uuid.UUID, db: AsyncSession) -> EvidenceRe
     if incident is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found")
 
-    record = (
-        (
-            await db.execute(
-                select(EvidenceRecord)
-                .where(EvidenceRecord.incident_id == incident_id)
-                .order_by(EvidenceRecord.uploaded_at.desc())
+    # An incident has two rows once its clip is cut (the quick stills, then the
+    # clip). The newest with something to show wins, so a later empty row cannot
+    # hide the stills an operator could have used.
+    record = best_record(
+        list(
+            (
+                await db.execute(
+                    select(EvidenceRecord).where(EvidenceRecord.incident_id == incident_id)
+                )
             )
+            .scalars()
+            .all()
         )
-        .scalars()
-        .first()
     )
     if record is None:
         raise HTTPException(
@@ -166,6 +170,7 @@ async def get_evidence(
         uploaded_at=record.uploaded_at,
         original_expires_at=record.original_expires_at,
         original_available=_original_alive(record),
+        preserved=is_preserved(record),
     )
 
 

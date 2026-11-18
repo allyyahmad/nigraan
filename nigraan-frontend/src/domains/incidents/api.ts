@@ -6,6 +6,7 @@ export type CameraOpenCount = components["schemas"]["CameraOpenCount"];
 export type TrailCandidate = components["schemas"]["CandidateOut"];
 export type TrailStop = components["schemas"]["TrailStopOut"];
 export type Trail = components["schemas"]["TrailOut"];
+export type SuggestedSubject = components["schemas"]["SuggestedSubjectOut"];
 
 /**
  * `GET /incidents`'s query parameters, generated from the API (NFR-MAI-1)
@@ -56,6 +57,15 @@ export const incidentsApi = baseApi.injectEndpoints({
       query: (id) => `/incidents/${id}/trail/candidates`,
     }),
 
+    /**
+     * The people the system proposes to follow, best first: those in contact with
+     * others when the alert was raised. The console follows the first at once, so
+     * nobody has to click a crop before the trail starts.
+     */
+    trailSuggested: builder.query<SuggestedSubject[], string>({
+      query: (id) => `/incidents/${id}/trail/suggested`,
+    }),
+
     /** The chosen person's movements across the estate (FR-M04-04, -06). */
     trail: builder.query<Trail, { incidentId: string; subject: string }>({
       query: ({ incidentId, subject }) => ({
@@ -100,6 +110,7 @@ export const {
   useIncidentEventsQuery,
   useOpenByCameraQuery,
   useTrailCandidatesQuery,
+  useTrailSuggestedQuery,
   useTrailQuery,
   useTransitionMutation,
 } = incidentsApi;

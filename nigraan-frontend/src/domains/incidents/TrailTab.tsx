@@ -1,11 +1,11 @@
 import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 
-import { pakistanTime } from "@/app/time";
+import { pakistanTime, useNow } from "@/app/time";
 import { StateBlock, cx } from "@/design-system";
 import type { Camera } from "@/types";
 
-import { useTrailCandidatesQuery, useTrailQuery, type TrailStop } from "./api";
+import { useTrailCandidatesQuery, useTrailQuery, useTrailSuggestedQuery, type TrailStop } from "./api";
 
 function clock(ts: string): string {
   return pakistanTime(new Date(ts)).slice(0, 8);
@@ -23,21 +23,47 @@ function route(stops: TrailStop[]): TrailStop[] {
   return stops.filter((stop, n) => n === 0 || stops[n - 1].camera_id !== stop.camera_id);
 }
 
+/** How often an open trail is refreshed, so a sighting on another camera appears by itself. */
+const TRAIL_REFRESH_MS = 15_000;
+
+function ago(ts: string, now: number): string {
+  const seconds = Math.max(0, Math.round((now - new Date(ts).getTime()) / 1000));
+  if (seconds < 5) return "just now";
+  if (seconds < 90) return `${seconds}s ago`;
+  return `${Math.round(seconds / 60)} min ago`;
+}
+
 /**
- * The suspect's trail (F5, scene 1; FR-M04-04, -04a, -06): the people in frame
- * at the alert, the investigator choosing which one to follow (the system never
- * picks), then that person's route from camera to camera, with the time between
- * cameras and a picture to check each stop by. D68: a move to another camera is
- * claimed only on strong, repeated matches, and the tab says what it left out.
+ * Following a person of interest across cameras (F5, scene 1; FR-M04-04, -04a, -06).
+ *
+ * **The system picks who to follow, the operator corrects it.** Choosing a crop
+ * and clicking cost time when seconds matter, so the people the model found in
+ * contact with others at the alert are proposed (best first) and the first is
+ * followed at once; the route then refreshes by itself while the tab is open. These
+ * are persons of interest, not a finding of guilt: the model cannot tell an attacker
+ * from the person being attacked, so any other person in frame can be followed
+ * instead with one click. D68: a move to another camera is claimed only on strong,
+ * repeated matches, and the tab says what it left out.
  */
 export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras: Camera[] }) {
   const candidates = useTrailCandidatesQuery(incidentId);
-  const [subject, setSubject] = useState<string | null>(null);
-  const trail = useTrailQuery({ incidentId, subject: subject ?? "" }, { skip: !subject });
+  const suggested = useTrailSuggestedQuery(incidentId);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const now = useNow().getTime();
+  const suggestedList = suggested.data ?? [];
+  // The operator's pick wins; otherwise the system's first choice.
+  const subject = chosen ?? suggestedList[0]?.sighting_id ?? null;
+  const trail = useTrailQuery(
+    { incidentId, subject: subject ?? "" },
+    { skip: !subject, pollingInterval: TRAIL_REFRESH_MS },
+  );
   const name = (id: string) => cameras.find((c) => c.camera_id === id)?.name ?? "A removed camera";
 
-  if (candidates.isLoading) return <StateBlock state="loading" title="Looking for who was in frame" />;
-  const people = candidates.data ?? [];
+  if (candidates.isLoading || suggested.isLoading)
+    return <StateBlock state="loading" title="Looking for who was in frame" />;
+  const rank = new Map(suggestedList.map((s) => [s.sighting_id, s]));
+  // The system's picks first, in its order; then everyone else in frame.
+  const people = [...suggestedList, ...(candidates.data ?? []).filter((c) => !rank.has(c.sighting_id))];
   if (people.length === 0) {
     return (
       <p className="rounded-soft bg-panel px-4 py-3 text-body text-ink-muted ring-1 ring-inset ring-line">
@@ -50,43 +76,62 @@ export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras:
   const stops = trail.data?.stops ?? [];
   const visited = route(stops);
   const moved = visited.length > 1;
+  // The latest stop by time, and whether it is on a different camera from the alert's.
+  const last = stops.length
+    ? stops.reduce((a, b) => (new Date(b.last_seen) > new Date(a.last_seen) ? b : a))
+    : null;
+  const subjectStop = stops.find((s) => s.has_subject);
+  const movedOn = !!last && !!subjectStop && last.camera_id !== subjectStop.camera_id;
 
   return (
     <div className="space-y-6">
       <fieldset>
-        <legend className="text-body font-semibold">1. Choose who to follow</legend>
+        <legend className="text-body font-semibold">1. Who is being followed</legend>
         <p className="text-label text-ink-muted">
-          The people in frame when this alert was raised. The system does not decide who the suspect is.
+          {suggestedList.length > 0
+            ? "Followed automatically: the people who were in contact with others when this alert was raised. They are persons of interest in the incident, not a finding of guilt, and the system cannot tell who started it. Choose someone else to follow them instead."
+            : "Nobody stood out from the others, so choose who to follow."}
         </p>
         <div role="radiogroup" aria-label="Who to follow" className="mt-2 flex flex-wrap gap-2">
-          {people.map((p, n) => (
-            <button
-              key={p.sighting_id}
-              type="button"
-              role="radio"
-              aria-checked={subject === p.sighting_id}
-              onClick={() => setSubject(p.sighting_id)}
-              className={cx(
-                "w-28 overflow-hidden rounded-soft text-left text-caption ring-2 ring-inset",
-                subject === p.sighting_id ? "ring-focus" : "ring-line",
-              )}
-            >
-              {p.snapshot_url ? (
-                <img
-                  src={p.snapshot_url}
-                  alt={`Person ${n + 1}`}
-                  className="aspect-[3/4] w-full bg-video object-cover"
-                />
-              ) : (
-                <span className="grid aspect-[3/4] place-items-center bg-video text-on-video/80">
-                  Person {n + 1}
+          {people.map((p, n) => {
+            const pick = rank.get(p.sighting_id);
+            return (
+              <button
+                key={p.sighting_id}
+                type="button"
+                role="radio"
+                aria-checked={subject === p.sighting_id}
+                onClick={() => setChosen(p.sighting_id)}
+                title={pick?.reason}
+                className={cx(
+                  "w-28 overflow-hidden rounded-soft text-left text-caption ring-2 ring-inset",
+                  subject === p.sighting_id ? "ring-focus" : "ring-line",
+                )}
+              >
+                {p.snapshot_url ? (
+                  <img
+                    src={p.snapshot_url}
+                    alt={`Person ${n + 1}`}
+                    className="aspect-[3/4] w-full bg-video object-cover"
+                  />
+                ) : (
+                  <span className="grid aspect-[3/4] place-items-center bg-video text-on-video/80">
+                    Person {n + 1}
+                  </span>
+                )}
+                <span className="block px-2 py-1">
+                  {pick ? (
+                    <span className="font-medium">
+                      {pick.rank === 1 ? "Following" : `Also involved ${pick.rank}`}
+                    </span>
+                  ) : (
+                    <span>Person {n + 1}</span>
+                  )}{" "}
+                  · {clock(p.ts)}
                 </span>
-              )}
-              <span className="block px-2 py-1">
-                Person {n + 1} · {clock(p.ts)}
-              </span>
-            </button>
-          ))}
+              </button>
+            );
+          })}
         </div>
       </fieldset>
 
@@ -96,6 +141,30 @@ export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras:
           <h3 id="trail" className="text-body font-semibold">
             2. Where they went
           </h3>
+
+          {last && (
+            <div
+              role="status"
+              className={cx(
+                "rounded-soft px-4 py-3 ring-2 ring-inset",
+                movedOn ? "bg-panel ring-focus" : "bg-panel ring-line",
+              )}
+            >
+              <p className="text-label text-ink-muted">Last known location</p>
+              <p className="text-body font-semibold">
+                {name(last.camera_id)}
+                <span className="font-data font-normal tabular-nums text-ink-muted">
+                  {" "}
+                  · {clock(last.last_seen)} · {ago(last.last_seen, now)}
+                </span>
+              </p>
+              <p className="text-label text-ink-muted">
+                {movedOn
+                  ? "Moved to another camera since the alert. This updates by itself."
+                  : "Still on the camera that raised the alert. This updates by itself."}
+              </p>
+            </div>
+          )}
 
           <div className="rounded-soft bg-panel px-4 py-3 ring-1 ring-inset ring-line">
             <p className="text-body font-medium">
@@ -141,7 +210,9 @@ export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras:
                   <div className="min-w-0 text-label">
                     <p className="font-medium">
                       {name(stop.camera_id)}
-                      {stop.has_subject && <span className="text-ink-muted"> · the person you chose</span>}
+                      {stop.has_subject && (
+                        <span className="text-ink-muted"> · the person being followed</span>
+                      )}
                     </p>
                     <p className="font-data tabular-nums">
                       {clock(stop.first_seen)}
@@ -163,8 +234,8 @@ export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras:
               3. Possibly seen on other cameras
             </h3>
             <p className="text-label text-ink-muted">
-              Not confirmed. These look like the person you chose, and passed a second check by a stronger
-              model. Compare the pictures yourself before acting on them.
+              Not confirmed. These look like the person being followed, and passed a second check by a
+              stronger model. Compare the pictures yourself before acting on them.
             </p>
             {trail.data.possible.length === 0 ? (
               <p className="rounded-soft bg-panel px-3 py-2 text-label ring-1 ring-inset ring-line">
@@ -223,8 +294,8 @@ export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras:
                 from their clothing and build. Heads are removed first, and faces are never used.
               </li>
               <li>
-                The fingerprint of the person you chose is compared with everyone seen on every camera over
-                the last {trail.data.window_minutes} minutes.
+                The fingerprint of the person being followed is compared with everyone seen on every camera
+                over the last {trail.data.window_minutes} minutes.
               </li>
               <li>
                 A stop on the route, on this camera or another, must score at least{" "}

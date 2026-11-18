@@ -3760,6 +3760,59 @@
         }
       }
     },
+    "/api/v1/incidents/{incident_id}/trail/suggested": {
+      "get": {
+        "tags": [
+          "reid"
+        ],
+        "summary": "Trail Suggested",
+        "description": "The people the system proposes to follow, best first \u2014 no click needed.\n\nThe console opens an incident and follows the first of these at once, then\nkeeps the trail fresh, so the route across cameras is on screen while the\noperator is still deciding. These are persons of interest: the people in\ncontact with others when the alert was raised (`app/pipeline/reid/subjects.py`\nsays exactly what that does and does not mean). The operator can still follow\nanyone from `/trail/candidates`.",
+        "operationId": "trail_suggested_api_v1_incidents__incident_id__trail_suggested_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SuggestedSubjectOut"
+                  },
+                  "title": "Response Trail Suggested Api V1 Incidents  Incident Id  Trail Suggested Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/incidents/{incident_id}/trail": {
       "get": {
         "tags": [
@@ -5489,6 +5542,11 @@
           "original_available": {
             "type": "boolean",
             "title": "Original Available",
+            "default": false
+          },
+          "preserved": {
+            "type": "boolean",
+            "title": "Preserved",
             "default": false
           }
         },
@@ -7662,6 +7720,88 @@
           "export_bytes"
         ],
         "title": "StorageOut"
+      },
+      "SuggestedSubjectOut": {
+        "properties": {
+          "sighting_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Sighting Id"
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Person Id"
+          },
+          "camera_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Camera Id"
+          },
+          "ts": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ts"
+          },
+          "bbox": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bbox",
+            "description": "[x, y, w, h] in the frame this crop came from"
+          },
+          "snapshot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Url"
+          },
+          "is_new_identity": {
+            "type": "boolean",
+            "title": "Is New Identity",
+            "description": "True when this sighting started a new identity rather than joining one"
+          },
+          "rank": {
+            "type": "integer",
+            "title": "Rank",
+            "description": "1 is the system's first choice"
+          },
+          "contacts": {
+            "type": "integer",
+            "title": "Contacts",
+            "description": "How many other people were in contact with this one"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sighting_id",
+          "person_id",
+          "camera_id",
+          "ts",
+          "bbox",
+          "snapshot_url",
+          "is_new_identity",
+          "rank",
+          "contacts",
+          "reason"
+        ],
+        "title": "SuggestedSubjectOut",
+        "description": "A person the system proposes to follow, with why.\n\nA person of interest in the incident: someone involved at the moment it was\nraised. It is not a finding of guilt, and the model cannot tell an aggressor\nfrom a victim. The operator can follow anyone else."
       },
       "SystemStatus": {
         "properties": {

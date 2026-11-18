@@ -128,7 +128,7 @@ export default function IncidentPage() {
         >
           {tab === "evidence" && (
             <div className="space-y-6">
-              <EvidenceView incidentId={i.incident_id} />
+              <EvidenceView incidentId={i.incident_id} priority={i.priority} />
               {commandRole && <UnmaskPanel incidentId={i.incident_id} />}
             </div>
           )}
