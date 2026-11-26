@@ -2,7 +2,6 @@
 Incident endpoints — /incidents/*
 """
 
-import asyncio
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -16,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.deps import get_current_user, require_role
 from app.db.rls import system_scope
 from app.db.session import get_db
+from app.evidence.case_jobs import keep_case_later, release_case_later
 from app.incidents.service import (
     apply_transition,
     create_incident,
@@ -408,86 +408,6 @@ async def _validate_and_stage(
     return event_type, event_notes
 
 
-_evidence_store = None
-#: Case copies in flight, held so the event loop does not drop them mid-copy.
-_keeping: set[asyncio.Task] = set()
-
-
-def _keep_evidence_later(incident_id: uuid.UUID, actor_id) -> None:
-    """Start keeping a verified incident's evidence, without holding the request.
-
-    **Off the request, like the fan-out beside it.** Copying a clip in object
-    storage can take seconds, and the operator's Verify should answer at once.
-    The copy uses its own session: the request's closes when the response goes.
-    """
-    task = asyncio.create_task(
-        _keep_evidence(incident_id, actor_id), name=f"keep-evidence-{incident_id}"
-    )
-    _keeping.add(task)
-    task.add_done_callback(_keeping.discard)
-
-
-def _release_case_later(incident_id: uuid.UUID, actor_id) -> None:
-    task = asyncio.create_task(
-        _release_case(incident_id, actor_id), name=f"release-case-{incident_id}"
-    )
-    _keeping.add(task)
-    task.add_done_callback(_keeping.discard)
-
-
-async def _release_case(incident_id: uuid.UUID, actor_id) -> None:
-    """A dismissed incident's case copies, back on the ordinary expiry. Audited
-    only when there was a case to release."""
-    try:
-        from app.db.session import SessionLocal
-        from app.evidence.preserve import release_case
-
-        async with SessionLocal() as db, system_scope(db):
-            released = await release_case(db, incident_id)
-            if released:
-                await audit_log(
-                    db,
-                    action="EVIDENCE_CASE_RELEASED",
-                    user_id=actor_id,
-                    details={
-                        "incident_id": str(incident_id),
-                        "reason": "dismissed after verification",
-                        "records": released,
-                    },
-                )
-            await db.commit()
-    except Exception:
-        log.exception("incident %s: its case was not released on dismissal", incident_id)
-
-
-async def _keep_evidence(incident_id: uuid.UUID, actor_id) -> None:
-    """A verified incident is a case: keep its evidence beyond the usual expiry.
-
-    Never fails the transition, which is already committed; a miss is logged and
-    the evidence stays where it was (the consumer retries for clips still to come).
-    """
-    global _evidence_store
-    try:
-        from app.db.session import SessionLocal
-        from app.evidence.preserve import keep_for_case
-        from app.evidence.storage import ObjectStore
-
-        if _evidence_store is None:
-            _evidence_store = ObjectStore()
-        # System scope, as the transition's own commit is: the operator's role may
-        # read evidence but is not the one that writes it.
-        async with SessionLocal() as db, system_scope(db):
-            incident = await db.get(Incident, incident_id)
-            if incident is None:
-                return
-            outcome = await keep_for_case(
-                db, _evidence_store, await get_redis(), incident, user_id=actor_id
-            )
-        log.info("incident %s verified: evidence %s", incident_id, outcome)
-    except Exception:
-        log.exception("incident %s: evidence was not added to the case folder", incident_id)
-
-
 @router.post("/{incident_id}/transitions", response_model=IncidentOut)
 async def transition_incident(
     incident_id: uuid.UUID,
@@ -647,11 +567,11 @@ async def transition_incident(
     # Separately from the fan-out: a notification that failed to queue must not
     # also cost the case its evidence.
     if incident.status is IncidentStatus.VERIFIED:
-        _keep_evidence_later(incident.incident_id, actor_id)
+        keep_case_later(incident.incident_id, actor_id)
     elif incident.status is IncidentStatus.DISMISSED and incident.evidence_hold_at is None:
         # Verified, then found to be nothing: no longer a case, so its copies go
         # back to the ordinary 90 days. A held incident keeps everything.
-        _release_case_later(incident.incident_id, actor_id)
+        release_case_later(incident.incident_id, actor_id)
 
     return incident
 
