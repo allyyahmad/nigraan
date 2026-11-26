@@ -63,6 +63,12 @@ dev = [
   # in-process room dictionary would be asserting it against the same code that
   # would be wrong.
   "python-socketio[asyncio_client]>=5.11,<6.0",
+  # Builds tiny ONNX graphs in `test_learned_path.py`, so `OnnxScreener` and
+  # `VideoMAEClassifier` are exercised through a real ONNX Runtime session
+  # before any trained weights exist. `.onnx` is git-ignored, so a test that
+  # needed the real file would fail on every fresh clone. Test-only: the
+  # pipeline loads graphs with `onnxruntime` and never imports this.
+  "onnx>=1.16,<2.0",
 ]
 
 # The inference stack. Separated from the runtime dependencies because **no code
@@ -110,6 +116,12 @@ pipeline = [
   # opens evidence and sees a black box. PyAV bundles libx264 (113 MB) and is
   # imported lazily, by `app/evidence/clip.py` alone.
   "av>=13,<16",
+  # **Tier-2's crops are resized with PIL, because training did.** PIL's
+  # bilinear resize antialiases when downscaling and OpenCV's does not, so the
+  # same crop comes out measurably blurrier one way than the other — and
+  # VideoMAE v4 only ever saw PIL's. `tests/test_model_parity.py` checks the
+  # pipeline's tensors against the training reference's, element for element.
+  "Pillow>=10.3,<12",
 ]
 
 [build-system]

@@ -48,6 +48,16 @@ class EvidenceOut(BaseModel):
     #: Whether an unmask would succeed right now. Saves a reviewer making an
     #: audited request only to be told the object is gone.
     original_available: bool = False
+    #: Saved to the case folder: kept past the 90-day expiry because the incident was
+    #: verified (see `app/evidence/preserve.py`).
+    preserved: bool = False
+    #: When the case copies are deleted, unless a legal hold stops it.
+    case_expires_at: datetime | None = None
+    #: An administrator's legal hold: nothing of this incident's footage is deleted
+    #: until it is released.
+    held: bool = False
+    hold_at: datetime | None = None
+    hold_reason: str | None = None
 
 
 class UnmaskRequest(BaseModel):
@@ -75,6 +85,17 @@ class UnmaskRequest(BaseModel):
         if len(stripped) < 10:
             raise ValueError("state a reason of at least 10 characters")
         return stripped
+
+
+class HoldOut(BaseModel):
+    """A legal hold's state after a change, and what the change did."""
+
+    incident_id: uuid.UUID
+    held: bool
+    hold_at: datetime | None = None
+    hold_reason: str | None = None
+    #: For a release of the case: how many evidence rows went back to 90 days.
+    released_records: int = 0
 
 
 class UnmaskOut(BaseModel):

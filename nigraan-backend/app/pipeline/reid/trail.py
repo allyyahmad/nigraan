@@ -63,6 +63,21 @@ class BlindSpot:
 
 
 @dataclass(slots=True, frozen=True)
+class TrailStop:
+    """Consecutive sightings on one camera: one stop on the route."""
+
+    camera_id: uuid.UUID
+    first_seen: datetime
+    last_seen: datetime
+    sightings: int
+    #: The strongest link here, or `None` for a stop made only of the chosen sighting.
+    best_score: float | None
+    #: The sighting whose picture represents this stop.
+    sighting_id: uuid.UUID
+    has_subject: bool
+
+
+@dataclass(slots=True, frozen=True)
 class Trail:
     """A chronological path, and the holes in it."""
 
@@ -71,6 +86,29 @@ class Trail:
     blind_spots: list[BlindSpot]
     threshold: float
     window: timedelta
+    #: Sightings on other cameras too weak to claim a move (D68), counted so the
+    #: surface can say they were left out.
+    weak_links_hidden: int = 0
+
+    @property
+    def stops(self) -> list[TrailStop]:
+        """The route: chronological, one entry per unbroken stay on a camera."""
+        gap = timedelta(seconds=settings.REID_STOP_GAP_SECONDS)
+        groups: list[list[TrailPoint]] = []
+        for point in self.points:
+            last = groups[-1][-1] if groups else None
+            if last and last.camera_id == point.camera_id and point.ts - last.ts <= gap:
+                groups[-1].append(point)
+            else:
+                groups.append([point])
+        return [s for s in (_stop(group) for group in groups) if _worth_a_stop(s)]
+
+    @property
+    def links_left_out(self) -> int:
+        """Matches too weak to place the person anywhere: elsewhere (D68) and
+        scattered single sightings on this camera. Said out loud, not dropped."""
+        shown = sum(s.sightings for s in self.stops)
+        return self.weak_links_hidden + len(self.points) - shown
 
     @property
     def cameras(self) -> list[uuid.UUID]:
@@ -112,6 +150,107 @@ class Trail:
         return sentence + "."
 
 
+def _stop(group: list[TrailPoint]) -> TrailStop:
+    links = [p for p in group if not p.is_subject]
+    subject = next((p for p in group if p.is_subject), None)
+    shown = subject or max(links, key=lambda p: p.score)
+    return TrailStop(
+        camera_id=group[0].camera_id,
+        first_seen=group[0].ts,
+        last_seen=group[-1].ts,
+        sightings=len(group),
+        best_score=max((p.score for p in links), default=None),
+        sighting_id=shown.sighting_id,
+        has_subject=subject is not None,
+    )
+
+
+def _worth_a_stop(stop: TrailStop) -> bool:
+    """A stop on the route claims the person was there, so away from the chosen
+    sighting it needs what a move needs (D68): one 0.80 match every few minutes
+    is a look-alike, or a loop of the same footage, not a person coming back."""
+    if stop.has_subject:
+        return True
+    return (
+        stop.sightings >= settings.REID_CROSS_CAMERA_MIN_SIGHTINGS
+        and (stop.best_score or 0.0) >= settings.REID_CROSS_CAMERA_THRESHOLD
+    )
+
+
+def _runs(points: list[TrailPoint], gap: timedelta) -> list[list[TrailPoint]]:
+    """Chronological points split wherever consecutive ones are `gap` apart."""
+    runs: list[list[TrailPoint]] = []
+    for point in points:
+        if runs and point.ts - runs[-1][-1].ts <= gap:
+            runs[-1].append(point)
+        else:
+            runs.append([point])
+    return runs
+
+
+def _confirmed_elsewhere(
+    points: list[TrailPoint], subject_camera_id: uuid.UUID, subject_ts: datetime
+) -> tuple[list[TrailPoint], int]:
+    """D68: keep a sighting on another camera only if it can carry the claim
+    "they moved": a strong score, more than once in a run, and not while the
+    subject's own camera has them. Returns what survives and how many did not."""
+    gap = timedelta(seconds=settings.REID_STOP_GAP_SECONDS)
+    here = sorted((p for p in points if p.camera_id == subject_camera_id), key=lambda p: p.ts)
+    home = next(
+        (r for r in _runs(here, gap) if r[0].ts <= subject_ts <= r[-1].ts),
+        None,
+    )
+    home_from = home[0].ts if home else subject_ts
+    home_to = home[-1].ts if home else subject_ts
+
+    kept: list[TrailPoint] = [p for p in points if p.camera_id == subject_camera_id]
+    elsewhere = [p for p in points if p.camera_id != subject_camera_id]
+    for camera_id in {p.camera_id for p in elsewhere}:
+        mine = sorted((p for p in elsewhere if p.camera_id == camera_id), key=lambda p: p.ts)
+        strong = [p for p in mine if p.score >= settings.REID_CROSS_CAMERA_THRESHOLD]
+        for run in _runs(strong, gap):
+            overlaps = run[0].ts <= home_to and run[-1].ts >= home_from
+            if len(run) >= settings.REID_CROSS_CAMERA_MIN_SIGHTINGS and not overlaps:
+                kept.extend(run)
+    return kept, len(points) - len(kept)
+
+
+#: Sightings on one camera this close together are different people in the same view.
+_SAME_MOMENT = timedelta(seconds=0.6)
+
+
+def _distinct(candidates: list[Candidate], subject: uuid.UUID, margin: float) -> set[uuid.UUID]:
+    """D69: the sightings that beat everyone else in view at their moment by `margin`.
+
+    In a crowd some stranger always scores high, and a run of "matches" builds up
+    by chance (one false move between scenes at 0.85-0.88, measured live). A link
+    only counts if it is clearly this person rather than whoever else the camera
+    saw at the same moment. Needs the candidates below the floor too, as rivals.
+    """
+    if margin <= 0:
+        return {c.sighting_id for c in candidates}
+    by_camera: dict[uuid.UUID, list[Candidate]] = {}
+    for c in candidates:
+        if c.sighting_id != subject:
+            by_camera.setdefault(c.camera_id, []).append(c)
+    keep: set[uuid.UUID] = set()
+    for rows in by_camera.values():
+        rows.sort(key=lambda c: c.ts)
+        start = 0
+        for c in rows:
+            while rows[start].ts < c.ts - _SAME_MOMENT:
+                start += 1
+            rival = 0.0
+            for other in rows[start:]:
+                if other.ts > c.ts + _SAME_MOMENT:
+                    break
+                if other.sighting_id != c.sighting_id:
+                    rival = max(rival, other.score)
+            if c.score - rival >= margin:
+                keep.add(c.sighting_id)
+    return keep
+
+
 def find_blind_spots(
     points: list[TrailPoint], *, threshold: timedelta | None = None
 ) -> list[BlindSpot]:
@@ -138,6 +277,7 @@ def build_trail(
     candidates: list[Candidate],
     threshold: float | None = None,
     window: timedelta | None = None,
+    margin: float | None = None,
 ) -> Trail:
     """Order candidates into a chronological trail — **backward and forward**.
 
@@ -153,6 +293,8 @@ def build_trail(
     """
     floor = settings.REID_SIMILARITY_THRESHOLD if threshold is None else threshold
     span = window or timedelta(minutes=settings.REID_TRAIL_MINUTES)
+    lead = settings.REID_DISTINCT_MARGIN if margin is None else margin
+    distinct = _distinct(candidates, subject_sighting_id, lead)
 
     points = [
         TrailPoint(
@@ -162,8 +304,9 @@ def build_trail(
             score=c.score,
         )
         for c in candidates
-        if c.sighting_id != subject_sighting_id and c.score >= floor
+        if c.sighting_id != subject_sighting_id and c.score >= floor and c.sighting_id in distinct
     ]
+    points, hidden = _confirmed_elsewhere(points, subject_camera_id, subject_ts)
     points.append(
         TrailPoint(
             sighting_id=subject_sighting_id,
@@ -181,6 +324,7 @@ def build_trail(
         blind_spots=find_blind_spots(points),
         threshold=floor,
         window=span,
+        weak_links_hidden=hidden,
     )
 
 
@@ -188,6 +332,7 @@ __all__ = [
     "BlindSpot",
     "Trail",
     "TrailPoint",
+    "TrailStop",
     "build_trail",
     "find_blind_spots",
 ]

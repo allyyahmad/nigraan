@@ -27,16 +27,23 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import numpy as np
 
+from app.core.config import settings
 from app.models.person import Person, PersonSighting
+from app.pipeline.background import run_in_background
+from app.pipeline.reid.crops import CropStore
 from app.pipeline.reid.embedder import Embedder
 from app.pipeline.reid.index import EmbeddingIndex
-from app.pipeline.reid.tracker import DEFAULT_INTERVAL_S, Box, IoUTracker
+from app.pipeline.reid.tracker import DEFAULT_INTERVAL_S, Assignment, Box, IoUTracker
+from app.pipeline.stage_clock import StageClock, timed
 
 log = logging.getLogger(__name__)
+
+#: Below this standard deviation a crop has nobody in it to recognise.
+MIN_CROP_CONTRAST = 8.0
 
 
 def box_from(detection, frame: np.ndarray) -> Box:
@@ -88,8 +95,14 @@ class SightingRecorder:
         index: EmbeddingIndex | None,
         session_factory,
         interval_s: float | None = None,
+        crops: CropStore | None = None,
+        clock: StageClock | None = None,
     ) -> None:
         self.camera_id = camera_id
+        #: The camera's `StageClock`, for each part of a sighting (NFR-PER-3/5).
+        self.clock = clock
+        #: FR-M04-04a's picture of each sighting, face-blurred; `None` stores none.
+        self._crops = crops
         self._embedder = embedder
         self._index = index
         self._session_factory = session_factory
@@ -114,11 +127,22 @@ class SightingRecorder:
     ) -> list[uuid.UUID]:
         """Record whatever this frame is worth recording. Returns sighting ids.
 
+        `track` then `record`, which the runner calls separately so the
+        tracker sees every frame and the recording runs beside the frame loop.
+
         **The tracker runs even when Re-ID is disabled.** It is pure arithmetic
         over boxes and costs nothing measurable, and running it always means the
         rate bound is exercised in every deployment rather than only where
         weights happen to be installed — so the first estate to install them is
         not also the first to find out the bound is broken.
+        """
+        return await self.record(frame, self.track(boxes, at=at), at=at)
+
+    def track(self, boxes: list[Box], *, at: datetime) -> list[Assignment]:
+        """The tracker's step for this frame: the assignments due an embedding.
+
+        Cheap and synchronous, so it runs on every frame even while a previous
+        frame's sightings are still being recorded.
         """
         try:
             assignments = self._tracker.update(boxes, now=at.timestamp())
@@ -131,14 +155,14 @@ class SightingRecorder:
             # detection down while the logs filled with `TypeError`.
             log.exception("camera %s: tracker failed; detection continues", self.camera_id)
             return []
-
         if not self.enabled:
             return []
+        return [a for a in assignments if a.should_embed]
 
-        due = [a for a in assignments if a.should_embed]
-        if not due:
-            return []
-
+    async def record(
+        self, frame: np.ndarray, due: list[Assignment], *, at: datetime
+    ) -> list[uuid.UUID]:
+        """Embed, match and store the sightings `track` said were due."""
         recorded: list[uuid.UUID] = []
         for assignment in due:
             try:
@@ -147,7 +171,8 @@ class SightingRecorder:
                 # of `crop_of` and straight through `observe` — the exact
                 # failure this guard exists to prevent, one line above it.
                 crop = crop_of(frame, assignment.box)
-                if crop is None:
+                # Near-uniform: a detection on a letterbox bar or a blank patch.
+                if crop is None or float(crop.std()) < MIN_CROP_CONTRAST:
                     continue
                 sighting_id = await self._record(crop, assignment.box, at=at)
             except Exception:
@@ -160,20 +185,35 @@ class SightingRecorder:
         return recorded
 
     async def _record(self, crop: np.ndarray, box: Box, *, at: datetime) -> uuid.UUID | None:
-        vector = self._embedder.embed(crop)
+        # **Off the event loop.** The embedding is a synchronous ONNX call; run
+        # inline it froze every camera's loop, not only this one's.
+        # Below Tier-2's priority (D72).
+        with timed(self.clock, "reid_embed"):
+            vector = await run_in_background(self._embedder.embed, crop)
 
         # Search *before* indexing this one, or it matches itself at 1.0.
-        matches = await self._index.search(
-            vector,
-            within=self._index.ttl,
-            now=at,
-        )
+        # The trail's own window, not the index's 6 h retention: searching 6 h on
+        # every sighting kept Redis at 61 % CPU inside a 2-CPU VM, and the stalls
+        # froze the pipeline for two minutes (D71).
+        with timed(self.clock, "reid_search"):
+            matches = await self._index.search(
+                vector,
+                within=timedelta(minutes=settings.REID_TRAIL_MINUTES),
+                now=at,
+            )
         best = matches[0] if matches else None
+
+        # The id first, so the picture and the row are written under one name.
+        sighting_id = uuid.uuid4()
+        with timed(self.clock, "reid_picture"):
+            snapshot = await self._save_crop(sighting_id, crop)
 
         async with self._session_factory() as session:
             person_id, score, is_new = await self._resolve(session, best, at=at)
 
             sighting = PersonSighting(
+                sighting_id=sighting_id,
+                snapshot_url=snapshot,
                 person_id=person_id,
                 camera_id=self.camera_id,
                 ts=at,
@@ -182,8 +222,9 @@ class SightingRecorder:
                 is_new_identity=is_new,
             )
             session.add(sighting)
-            await session.commit()
-            await session.refresh(sighting)
+            with timed(self.clock, "reid_db"):
+                await session.commit()
+                await session.refresh(sighting)
 
         await self._index.add(
             sighting_id=sighting.sighting_id,
@@ -192,6 +233,17 @@ class SightingRecorder:
             vector=vector,
         )
         return sighting.sighting_id
+
+    async def _save_crop(self, sighting_id: uuid.UUID, crop: np.ndarray) -> str | None:
+        """The stored picture's key, or `None`: a failed upload costs the
+        picture, not the sighting."""
+        if self._crops is None:
+            return None
+        try:
+            return await run_in_background(self._crops.save, sighting_id, crop)
+        except Exception:
+            log.warning("camera %s: could not store a sighting's picture", self.camera_id)
+            return None
 
     async def _resolve(self, session, best, *, at: datetime):
         """Which identity this sighting belongs to.

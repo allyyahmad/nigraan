@@ -9,8 +9,13 @@ import type { DismissalReason, Incident } from "@/types";
  */
 
 /** Waiting for the operator's decision. */
+/** What reaches an operator; LOW is logged only (D66). */
+export const SHOWN_PRIORITIES: NonNullable<IncidentQuery["priority"]> = ["CRITICAL", "HIGH", "MEDIUM"];
+
 export const NEEDS_DECISION: IncidentQuery = {
   status: ["PENDING_VERIFICATION"],
+  // LOW is logged, never shown (D66): a queue of 1,800 of them buried the alerts.
+  priority: SHOWN_PRIORITIES,
   order: "priority",
   page_size: 50,
 };

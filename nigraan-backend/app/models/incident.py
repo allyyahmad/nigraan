@@ -234,6 +234,21 @@ class Incident(Base):
     # (FR-M06-13).
     reopened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
+    # **A legal hold on the evidence**: an administrator's decision, with a
+    # reason, that nothing of this incident's footage is deleted (neither the
+    # unblurred original at 30 days nor the case copies at a year) until the
+    # hold is released. Set and cleared only through the audited endpoints in
+    # `app/evidence/router.py`.
+    evidence_hold_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    evidence_hold_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    evidence_hold_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
     operator_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("users.user_id", ondelete="SET NULL"),

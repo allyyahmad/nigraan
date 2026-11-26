@@ -37,11 +37,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.deps import require_role
 from app.core.config import settings
 from app.db.session import get_db
+from app.evidence.preserve import best_record, is_preserved, preserve_case, release_case
 from app.evidence.storage import ObjectStore
 from app.models.evidence import EvidenceRecord
 from app.models.incident import Incident
 from app.models.user import User, UserRole
-from app.schemas.evidence import EvidenceOut, UnmaskOut, UnmaskRequest
+from app.schemas.evidence import EvidenceOut, HoldOut, UnmaskOut, UnmaskRequest
 from app.utils.audit import audit_log, client_ip
 
 log = logging.getLogger(__name__)
@@ -57,6 +58,14 @@ _UNMASKERS = (UserRole.SECURITY_COMMAND, UserRole.ADMIN)
 
 #: The action string the audit trail is searched on. Fixed by FR-M05-05.
 UNMASK_ACTION = "UNMASK_REQUESTED"
+
+#: Who may keep evidence past its retention, or release a case early. Narrower
+#: than the unmask: keeping footage of people longer than the policy says is a
+#: decision about the estate's records, not about one review.
+_KEEPERS = (UserRole.ADMIN,)
+HOLD_ACTION = "EVIDENCE_LEGAL_HOLD_PLACED"
+HOLD_RELEASE_ACTION = "EVIDENCE_LEGAL_HOLD_RELEASED"
+CASE_RELEASE_ACTION = "EVIDENCE_CASE_RELEASED"
 
 #: One store per process; the SDK pools connections. Presigning is a local
 #: HMAC, so it needs no network — but `get`/`put` do, hence `to_thread` at the
@@ -77,16 +86,19 @@ async def _record_or_404(incident_id: uuid.UUID, db: AsyncSession) -> EvidenceRe
     if incident is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found")
 
-    record = (
-        (
-            await db.execute(
-                select(EvidenceRecord)
-                .where(EvidenceRecord.incident_id == incident_id)
-                .order_by(EvidenceRecord.uploaded_at.desc())
+    # An incident has two rows once its clip is cut (the quick stills, then the
+    # clip). The newest with something to show wins, so a later empty row cannot
+    # hide the stills an operator could have used.
+    record = best_record(
+        list(
+            (
+                await db.execute(
+                    select(EvidenceRecord).where(EvidenceRecord.incident_id == incident_id)
+                )
             )
+            .scalars()
+            .all()
         )
-        .scalars()
-        .first()
     )
     if record is None:
         raise HTTPException(
@@ -146,6 +158,7 @@ async def get_evidence(
     still hands out nothing.
     """
     record = await _record_or_404(incident_id, db)
+    incident = await db.get(Incident, incident_id)
 
     clip_url: str | None = None
     keyframe_urls: list[str] = []
@@ -166,7 +179,131 @@ async def get_evidence(
         uploaded_at=record.uploaded_at,
         original_expires_at=record.original_expires_at,
         original_available=_original_alive(record),
+        preserved=is_preserved(record),
+        case_expires_at=record.case_expires_at,
+        held=incident is not None and incident.evidence_hold_at is not None,
+        hold_at=incident.evidence_hold_at if incident else None,
+        hold_reason=incident.evidence_hold_reason if incident else None,
     )
+
+
+async def _incident_or_404(incident_id: uuid.UUID, db: AsyncSession) -> Incident:
+    incident = await db.get(Incident, incident_id)
+    if incident is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found")
+    return incident
+
+
+def _hold_out(incident: Incident, released: int = 0) -> HoldOut:
+    return HoldOut(
+        incident_id=incident.incident_id,
+        held=incident.evidence_hold_at is not None,
+        hold_at=incident.evidence_hold_at,
+        hold_reason=incident.evidence_hold_reason,
+        released_records=released,
+    )
+
+
+@router.post("/{incident_id}/evidence/hold", response_model=HoldOut)
+async def place_hold(
+    incident_id: uuid.UUID,
+    body: UnmaskRequest,
+    request: Request,
+    user: Annotated[User, Depends(require_role(*_KEEPERS))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> HoldOut:
+    """Keep everything of this incident's footage until the hold is released.
+
+    The unblurred original is then not deleted at 30 days (FR-M05-04b) and the
+    case copies not at a year. **Only with a reason, against a name, in the
+    audit log**: keeping faces past the policy is the exception the policy
+    exists to make visible. The blurred evidence is copied to the case folder
+    at the same time, so the 90-day lifecycle cannot take it either.
+    """
+    incident = await _incident_or_404(incident_id, db)
+    if incident.evidence_hold_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This incident's evidence is already on hold",
+        )
+    incident.evidence_hold_at = datetime.now(timezone.utc)
+    incident.evidence_hold_by = user.user_id
+    incident.evidence_hold_reason = body.reason
+    await preserve_case(db, _store, incident_id)
+    await audit_log(
+        db,
+        action=HOLD_ACTION,
+        user_id=user.user_id,
+        ip_address=client_ip(request),
+        details={"incident_id": str(incident_id), "reason": body.reason},
+    )
+    await db.commit()
+    log.warning(
+        "LEGAL HOLD: %s placed one on incident %s — %r", user.email, incident_id, body.reason
+    )
+    return _hold_out(incident)
+
+
+@router.post("/{incident_id}/evidence/hold/release", response_model=HoldOut)
+async def release_hold(
+    incident_id: uuid.UUID,
+    body: UnmaskRequest,
+    request: Request,
+    user: Annotated[User, Depends(require_role(*_KEEPERS))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> HoldOut:
+    """End a legal hold. Footage past its retention is deleted by the next
+    nightly sweep, audited as usual."""
+    incident = await _incident_or_404(incident_id, db)
+    if incident.evidence_hold_at is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="This incident's evidence is not on hold"
+        )
+    held_since = incident.evidence_hold_at
+    incident.evidence_hold_at = None
+    incident.evidence_hold_by = None
+    incident.evidence_hold_reason = None
+    await audit_log(
+        db,
+        action=HOLD_RELEASE_ACTION,
+        user_id=user.user_id,
+        ip_address=client_ip(request),
+        details={
+            "incident_id": str(incident_id),
+            "reason": body.reason,
+            "held_since": held_since.isoformat(),
+        },
+    )
+    await db.commit()
+    return _hold_out(incident)
+
+
+@router.post("/{incident_id}/evidence/case/release", response_model=HoldOut)
+async def release_case_early(
+    incident_id: uuid.UUID,
+    body: UnmaskRequest,
+    request: Request,
+    user: Annotated[User, Depends(require_role(*_KEEPERS))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> HoldOut:
+    """Stop keeping a case: its copies go back to the ordinary 90 days from
+    upload, or tonight if those have passed. Refused while a hold is on."""
+    incident = await _incident_or_404(incident_id, db)
+    if incident.evidence_hold_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Release the legal hold before releasing the case",
+        )
+    released = await release_case(db, incident_id)
+    await audit_log(
+        db,
+        action=CASE_RELEASE_ACTION,
+        user_id=user.user_id,
+        ip_address=client_ip(request),
+        details={"incident_id": str(incident_id), "reason": body.reason, "records": released},
+    )
+    await db.commit()
+    return _hold_out(incident, released)
 
 
 @router.post("/{incident_id}/evidence/unmask", response_model=UnmaskOut)

@@ -1,19 +1,26 @@
 import { ChevronLeft, ChevronRight, Minimize2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { pakistanTime } from "@/app/time";
-import { Button, CameraTile, cx } from "@/design-system";
+import { Button, CLASS_LABEL, CameraTile, SEVERITY, cx } from "@/design-system";
 import type { Camera, Incident } from "@/types";
 
 import { GridFrame } from "./GridFrame";
 import { LiveVideo } from "./LiveVideo";
+import { useVerifyingCameras } from "./useVerifyingCameras";
 import { useWatchCameras } from "./useWatchCameras";
 
 /**
  * The camera wall (F3, scene 1; FR-M07-01): 2×2, 3×3 or 4×4, paged when the
  * estate has more cameras than tiles, and one camera full size. Each tile is
- * live video with its health; an open CRITICAL or HIGH incident outlines its
- * camera, so the operator sees *where* while the queue says *what*.
+ * live video with its health; an open CRITICAL, HIGH or MEDIUM incident
+ * outlines its camera and names itself over the frame ("Fighting · High"), so
+ * the operator sees *where* and *what* at once, and a camera Tier-2 is still
+ * classifying says "Verifying" (FR-M07-12).
+ *
+ * **MEDIUM is marked too.** Most real fights score 0.60-0.89 and are MEDIUM by
+ * FR-M06-02; with only CRITICAL and HIGH outlined, a camera showing a fight
+ * read as a quiet, healthy tile while its alert sat in the queue.
  */
 
 export type Layout = 2 | 3 | 4;
@@ -28,11 +35,48 @@ interface Props {
   onFocus: (cameraId: string | null) => void;
 }
 
-function alertFor(cameraId: string, open: Incident[]): "CRITICAL" | "HIGH" | null {
-  const here = open.filter((i) => i.camera_id === cameraId);
-  if (here.some((i) => i.priority === "CRITICAL")) return "CRITICAL";
-  if (here.some((i) => i.priority === "HIGH")) return "HIGH";
-  return null;
+type TileAlert = { priority: "CRITICAL" | "HIGH" | "MEDIUM" | null; label: string };
+
+/** How recent a detection must be for the tile to report it as happening. */
+const NOW_WINDOW_MS = 60_000;
+
+/** The same words as the queue and the panel, unclassified included. */
+const tileClass = (i: Incident) => CLASS_LABEL[i.crime_class];
+
+const urgent = (a: Incident, b: Incident | null) =>
+  !b ||
+  SEVERITY[a.priority].rank > SEVERITY[b.priority].rank ||
+  (a.priority === b.priority && a.detection_time > b.detection_time);
+
+/**
+ * What the tile says about its camera **now**, and what it outlines.
+ *
+ * - The label is the most urgent detection of the last minute ("Fighting ·
+ *   High"), or **Normal** when there was none: an operator watching normal
+ *   footage is told so, and a fight that ended does not keep its tile shouting.
+ * - The outline is still every open CRITICAL or HIGH incident, however old,
+ *   because until someone decides it the operator still owes it a look; a
+ *   MEDIUM outlines only while it is recent.
+ */
+function alertFor(cameraId: string, open: Incident[], now: number): TileAlert {
+  let recent: Incident | null = null;
+  let outstanding: Incident | null = null;
+  for (const i of open) {
+    if (i.camera_id !== cameraId || i.priority === "LOW") continue;
+    const isRecent = now - new Date(i.detection_time).getTime() <= NOW_WINDOW_MS;
+    if (isRecent && urgent(i, recent)) recent = i;
+    if ((i.priority === "CRITICAL" || i.priority === "HIGH") && urgent(i, outstanding)) outstanding = i;
+  }
+  const outline = outstanding ?? recent;
+  return {
+    priority: (outline?.priority as TileAlert["priority"]) ?? null,
+    label: recent ? `${tileClass(recent)} · ${SEVERITY[recent.priority].label}` : "Normal",
+  };
+}
+
+/** "Normal" is a finding, so a camera whose footage is with the model does not say it. */
+function tileLabel(label: string, checking: boolean): string {
+  return checking && label === "Normal" ? "Checking…" : label;
 }
 
 function heard(camera: Camera): string | undefined {
@@ -46,9 +90,19 @@ export function CameraWall({ cameras, open, layout, onLayout, focused, onFocus }
   const current = Math.min(page, pages - 1);
   const shown = cameras.slice(current * perPage, current * perPage + perPage);
   const focus = cameras.find((c) => c.camera_id === focused) ?? null;
-  // Frames for the tiles on screen; none while one camera is shown full size,
-  // which plays its HLS stream instead.
-  useWatchCameras(focus ? [] : shown.filter((c) => c.status !== "OFFLINE").map((c) => c.camera_id));
+  const verifying = useVerifyingCameras();
+  // Ticks so a tile returns to "Normal" when its last detection ages out.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 5_000);
+    return () => clearInterval(timer);
+  }, []);
+  // Frames for the tiles on screen. A camera shown full size keeps its frames
+  // too: its HLS stream takes seconds to start, and a HIGH alert cannot open on
+  // a spinner.
+  useWatchCameras(
+    focus ? [focus.camera_id] : shown.filter((c) => c.status !== "OFFLINE").map((c) => c.camera_id),
+  );
 
   if (focus) {
     return (
@@ -64,9 +118,15 @@ export function CameraWall({ cameras, open, layout, onLayout, focused, onFocus }
             <CameraTile
               name={focus.name}
               status={focus.status}
-              alert={alertFor(focus.camera_id, open)}
+              verifying={verifying.has(focus.camera_id)}
+              alert={alertFor(focus.camera_id, open, now).priority}
+              alertLabel={tileLabel(
+                alertFor(focus.camera_id, open, now).label,
+                verifying.has(focus.camera_id),
+              )}
               timestamp={heard(focus)}
             >
+              <GridFrame cameraId={focus.camera_id} name={focus.name} />
               <LiveVideo cameraId={focus.camera_id} name={focus.name} />
             </CameraTile>
           </div>
@@ -140,7 +200,9 @@ export function CameraWall({ cameras, open, layout, onLayout, focused, onFocus }
               <CameraTile
                 name={c.name}
                 status={c.status}
-                alert={alertFor(c.camera_id, open)}
+                verifying={verifying.has(c.camera_id)}
+                alert={alertFor(c.camera_id, open, now).priority}
+                alertLabel={tileLabel(alertFor(c.camera_id, open, now).label, verifying.has(c.camera_id))}
                 timestamp={heard(c)}
               >
                 <GridFrame cameraId={c.camera_id} name={c.name} />

@@ -73,6 +73,18 @@ class FakeDb:
             raise ConnectionError("postgres is having a moment")
         self.committed = True
 
+    async def rollback(self) -> None:
+        pass
+
+    async def execute(self, _statement):
+        """The case check reads the incident's status; here it is not a case."""
+
+        class _Nothing:
+            def scalar_one_or_none(self):
+                return None
+
+        return _Nothing()
+
 
 def a_consumer(redis, *, buffer=None, store=None, db=None) -> EvidenceConsumer:
     session = db or FakeDb()

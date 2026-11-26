@@ -127,16 +127,22 @@ mdurl==0.1.2
     # via markdown-it-py
 minio==7.2.20
     # via nigraan-backend (pyproject.toml)
+ml-dtypes==0.6.0
+    # via onnx
 multidict==7.1.0
     # via
     #   aiohttp
     #   yarl
 numpy==2.4.6
     # via
+    #   ml-dtypes
     #   nigraan-backend (pyproject.toml)
+    #   onnx
     #   onnxruntime
     #   opencv-python-headless
     #   shapely
+onnx==1.23.2
+    # via nigraan-backend (pyproject.toml)
 onnxruntime==1.31.0
     # via nigraan-backend (pyproject.toml)
 opencv-python-headless==4.14.0.94
@@ -146,6 +152,8 @@ packaging==26.3
     #   kombu
     #   onnxruntime
     #   pytest
+pillow==11.3.0
+    # via nigraan-backend (pyproject.toml)
 pluggy==1.6.0
     # via pytest
 prompt-toolkit==3.0.53
@@ -155,7 +163,9 @@ propcache==0.5.4
     #   aiohttp
     #   yarl
 protobuf==7.36.2
-    # via onnxruntime
+    # via
+    #   onnx
+    #   onnxruntime
 pyasn1==0.6.4
     # via
     #   python-jose
@@ -244,6 +254,7 @@ typing-extensions==4.16.0
     #   click-repl
     #   fastapi
     #   minio
+    #   onnx
     #   pydantic
     #   pydantic-core
     #   rich-toolkit

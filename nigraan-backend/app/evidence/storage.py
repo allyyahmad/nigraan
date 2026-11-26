@@ -227,6 +227,13 @@ class ObjectStore:
                 response.close()
                 response.release_conn()
 
+    def copy(self, source: str, destination: str) -> None:
+        """Copy one object inside the bucket, server side. Blocking."""
+        from minio.commonconfig import CopySource
+
+        self._client.copy_object(self.bucket, destination, CopySource(self.bucket, source))
+        log.info("copied %s -> %s", source, destination)
+
     def exists(self, key: str) -> bool:
         try:
             self._client.stat_object(self.bucket, key)

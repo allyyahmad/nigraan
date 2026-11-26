@@ -975,6 +975,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/incidents/{incident_id}/evidence/hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Place Hold
+         * @description Keep everything of this incident's footage until the hold is released.
+         *
+         *     The unblurred original is then not deleted at 30 days (FR-M05-04b) and the
+         *     case copies not at a year. **Only with a reason, against a name, in the
+         *     audit log**: keeping faces past the policy is the exception the policy
+         *     exists to make visible. The blurred evidence is copied to the case folder
+         *     at the same time, so the 90-day lifecycle cannot take it either.
+         */
+        post: operations["place_hold_api_v1_incidents__incident_id__evidence_hold_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents/{incident_id}/evidence/hold/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release Hold
+         * @description End a legal hold. Footage past its retention is deleted by the next
+         *     nightly sweep, audited as usual.
+         */
+        post: operations["release_hold_api_v1_incidents__incident_id__evidence_hold_release_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents/{incident_id}/evidence/case/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release Case Early
+         * @description Stop keeping a case: its copies go back to the ordinary 90 days from
+         *     upload, or tonight if those have passed. Refused while a hold is on.
+         */
+        post: operations["release_case_early_api_v1_incidents__incident_id__evidence_case_release_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/incidents/{incident_id}/evidence/unmask": {
         parameters: {
             query?: never;
@@ -1475,6 +1543,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/incidents/{incident_id}/trail/suggested": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trail Suggested
+         * @description The people the system suggests following, best first, each with a preview
+         *     of where their route has got to.
+         *
+         *     **Suggested, never followed on the system's own say (FR-M04-04a).** These
+         *     are persons of interest, the people in contact with others when the alert
+         *     was raised (`app/pipeline/reid/subjects.py` says what that does and does not
+         *     mean), and the model cannot tell an attacker from the person attacked. The
+         *     console shows them first with their previews and the operator picks whom to
+         *     follow, from these or anyone else in `/trail/candidates`. The previews come
+         *     from the same minute-long route cache as the full trail, so the pick costs no
+         *     second search.
+         */
+        get: operations["trail_suggested_api_v1_incidents__incident_id__trail_suggested_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/incidents/{incident_id}/trail": {
         parameters: {
             query?: never;
@@ -1567,8 +1665,8 @@ export interface components {
             aggregator_k: number;
             /** Aggregator N */
             aggregator_n: number;
-            /** Weapon Detector Fps */
-            weapon_detector_fps: number;
+            /** Weapon Detector Stride */
+            weapon_detector_stride: number;
             /** Low Light Enabled */
             low_light_enabled: boolean;
             /** Reid Similarity Threshold */
@@ -1628,8 +1726,8 @@ export interface components {
             aggregator_k?: number | null;
             /** Aggregator N */
             aggregator_n?: number | null;
-            /** Weapon Detector Fps */
-            weapon_detector_fps?: number | null;
+            /** Weapon Detector Stride */
+            weapon_detector_stride?: number | null;
             /** Low Light Enabled */
             low_light_enabled?: boolean | null;
             /** Reid Similarity Threshold */
@@ -2230,6 +2328,22 @@ export interface components {
              * @default false
              */
             original_available: boolean;
+            /**
+             * Preserved
+             * @default false
+             */
+            preserved: boolean;
+            /** Case Expires At */
+            case_expires_at?: string | null;
+            /**
+             * Held
+             * @default false
+             */
+            held: boolean;
+            /** Hold At */
+            hold_at?: string | null;
+            /** Hold Reason */
+            hold_reason?: string | null;
         };
         /**
          * ExportStatusOut
@@ -2472,6 +2586,28 @@ export interface components {
             total: number;
             /** Points */
             points: components["schemas"]["HeatPoint"][];
+        };
+        /**
+         * HoldOut
+         * @description A legal hold's state after a change, and what the change did.
+         */
+        HoldOut: {
+            /**
+             * Incident Id
+             * Format: uuid
+             */
+            incident_id: string;
+            /** Held */
+            held: boolean;
+            /** Hold At */
+            hold_at?: string | null;
+            /** Hold Reason */
+            hold_reason?: string | null;
+            /**
+             * Released Records
+             * @default 0
+             */
+            released_records: number;
         };
         /** IncidentCreate */
         IncidentCreate: {
@@ -2950,6 +3086,35 @@ export interface components {
             lng: number;
         };
         /**
+         * PossibleStopOut
+         * @description D70: look-alikes on another camera, for the operator to judge. Not a move.
+         */
+        PossibleStopOut: {
+            /**
+             * Camera Id
+             * Format: uuid
+             */
+            camera_id: string;
+            /**
+             * First Seen
+             * Format: date-time
+             */
+            first_seen: string;
+            /**
+             * Last Seen
+             * Format: date-time
+             */
+            last_seen: string;
+            /** Sightings */
+            sightings: number;
+            /** Quick Score */
+            quick_score: number;
+            /** Check Score */
+            check_score: number | null;
+            /** Snapshot Url */
+            snapshot_url: string | null;
+        };
+        /**
          * PushToken
          * @description The phone's push address, for FR-M11-01's FCM dispatch. `None` forgets it.
          */
@@ -2978,6 +3143,30 @@ export interface components {
          * @enum {string}
          */
         RejectionReason: "ALREADY_ENGAGED" | "TOO_FAR" | "OFF_DUTY" | "NEEDS_BACKUP" | "OTHER";
+        /**
+         * RoutePreviewOut
+         * @description Where a suggested person's route has got to, before anyone opens it.
+         *
+         *     Worked out on the server when the suggestions are asked for, so an operator
+         *     choosing whom to follow can see at a glance who has moved on. The full trail,
+         *     with its second check, is drawn only for the person the operator picks.
+         */
+        RoutePreviewOut: {
+            /**
+             * Cameras
+             * @description Cameras this person was matched on, the alert's included
+             */
+            cameras: number;
+            /** Last Camera Id */
+            last_camera_id?: string | null;
+            /** Last Seen */
+            last_seen?: string | null;
+            /**
+             * Moved
+             * @description Last seen on a different camera from the alert's
+             */
+            moved: boolean;
+        };
         /** SecondFactorCode */
         SecondFactorCode: {
             /** Code */
@@ -3070,6 +3259,62 @@ export interface components {
             /** Export Bytes */
             export_bytes: number | null;
         };
+        /**
+         * SuggestedSubjectOut
+         * @description A person the system proposes to follow, with why.
+         *
+         *     A person of interest in the incident: someone involved at the moment it was
+         *     raised. It is not a finding of guilt, and the model cannot tell an aggressor
+         *     from a victim. **A suggestion, not a choice (FR-M04-04a)**: the operator picks
+         *     whom to follow, from these or anyone else in frame.
+         */
+        SuggestedSubjectOut: {
+            /**
+             * Sighting Id
+             * Format: uuid
+             */
+            sighting_id: string;
+            /**
+             * Person Id
+             * Format: uuid
+             */
+            person_id: string;
+            /**
+             * Camera Id
+             * Format: uuid
+             */
+            camera_id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * Bbox
+             * @description [x, y, w, h] in the frame this crop came from
+             */
+            bbox: unknown[] | null;
+            /** Snapshot Url */
+            snapshot_url: string | null;
+            /**
+             * Is New Identity
+             * @description True when this sighting started a new identity rather than joining one
+             */
+            is_new_identity: boolean;
+            /**
+             * Rank
+             * @description 1 is the system's first choice
+             */
+            rank: number;
+            /**
+             * Contacts
+             * @description How many other people were in contact with this one
+             */
+            contacts: number;
+            /** Reason */
+            reason: string;
+            route?: components["schemas"]["RoutePreviewOut"] | null;
+        };
         /** SystemStatus */
         SystemStatus: {
             uplink: components["schemas"]["UplinkOut"];
@@ -3125,6 +3370,38 @@ export interface components {
             blind_spots: {
                 [key: string]: unknown;
             }[];
+            /**
+             * Stops
+             * @default []
+             */
+            stops: components["schemas"]["TrailStopOut"][];
+            /**
+             * Cross Camera Threshold
+             * @default 0
+             */
+            cross_camera_threshold: number;
+            /**
+             * Weak Links Hidden
+             * @default 0
+             */
+            weak_links_hidden: number;
+            /**
+             * Possible
+             * @default []
+             */
+            possible: components["schemas"]["PossibleStopOut"][];
+            /**
+             * Possible Ruled Out
+             * @default 0
+             */
+            possible_ruled_out: number;
+            /**
+             * Verify Threshold
+             * @default 0
+             */
+            verify_threshold: number;
+            /** Verifier */
+            verifier?: string | null;
         };
         /**
          * TrailPointOut
@@ -3150,6 +3427,35 @@ export interface components {
             score: number;
             /** Is Subject */
             is_subject: boolean;
+        };
+        /**
+         * TrailStopOut
+         * @description One stop on the route: an unbroken stay on one camera.
+         */
+        TrailStopOut: {
+            /**
+             * Camera Id
+             * Format: uuid
+             */
+            camera_id: string;
+            /**
+             * First Seen
+             * Format: date-time
+             */
+            first_seen: string;
+            /**
+             * Last Seen
+             * Format: date-time
+             */
+            last_seen: string;
+            /** Sightings */
+            sightings: number;
+            /** Best Score */
+            best_score: number | null;
+            /** Snapshot Url */
+            snapshot_url: string | null;
+            /** Has Subject */
+            has_subject: boolean;
         };
         /**
          * TransitionRequest
@@ -4176,7 +4482,8 @@ export interface operations {
                 page_size?: number;
                 /** @description One or more statuses, repeated: `status=VERIFIED&status=DISPATCHED`. */
                 status?: components["schemas"]["IncidentStatus"][] | null;
-                priority?: components["schemas"]["IncidentPriority"] | null;
+                /** @description One or more priorities, repeated. The operator's queue leaves out LOW, which D66 logs and never shows. */
+                priority?: components["schemas"]["IncidentPriority"][] | null;
                 camera_id?: string | null;
                 /** @description Only incidents whose notifications all failed (FR-M06-11). */
                 notification_failed?: boolean | null;
@@ -5046,6 +5353,111 @@ export interface operations {
             };
         };
     };
+    place_hold_api_v1_incidents__incident_id__evidence_hold_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnmaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    release_hold_api_v1_incidents__incident_id__evidence_hold_release_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnmaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    release_case_early_api_v1_incidents__incident_id__evidence_case_release_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnmaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     unmask_evidence_api_v1_incidents__incident_id__evidence_unmask_post: {
         parameters: {
             query?: never;
@@ -5677,6 +6089,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CandidateOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trail_suggested_api_v1_incidents__incident_id__trail_suggested_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestedSubjectOut"][];
                 };
             };
             /** @description Validation Error */

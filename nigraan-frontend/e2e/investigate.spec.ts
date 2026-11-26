@@ -49,7 +49,7 @@ test("search finds an incident beyond the first hundred, and opens its record", 
   await page.getByRole("tab", { name: "Response log" }).click();
   await expect(page.getByRole("list", { name: "Every step" }).getByRole("listitem").first()).toBeVisible();
   await page.getByRole("tab", { name: "Suspect trail" }).click();
-  await expect(page.getByText(/No one was recorded around this incident|Who to follow/)).toBeVisible();
+  await expect(page.getByText(/Nobody was recorded around this incident|Choose who to follow/)).toBeVisible();
 });
 
 test("an unmask needs a reason and lands in the audit log; the report prints on A4", async ({ page }) => {

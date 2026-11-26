@@ -94,6 +94,12 @@ class EvidenceRecord(Base):
         DateTime(timezone=True), nullable=True
     )
 
+    # The case folder (`app/evidence/preserve.py`): when the blurred copies under
+    # `cases/` are deleted, and when they were. Null on a record that was never
+    # a case. A legal hold on the incident overrides the date.
+    case_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    case_deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
     # First anomalous sample of the run this evidence belongs to — what the
     # clip window is centred on. See the module docstring.
     event_onset_time: Mapped[datetime | None] = mapped_column(

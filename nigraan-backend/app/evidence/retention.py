@@ -35,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.evidence.storage import ObjectStore
 from app.models.evidence import EvidenceRecord
+from app.models.incident import Incident
 from app.utils.audit import audit_log
 
 log = logging.getLogger(__name__)
@@ -42,6 +43,22 @@ log = logging.getLogger(__name__)
 #: The audit action a deletion is searched on. Distinct from `UNMASK_REQUESTED`
 #: — one is somebody looking, the other is the system destroying.
 DELETION_ACTION = "EVIDENCE_ORIGINAL_DELETED"
+#: The case folder's counterpart: a verified incident's blurred copies, deleted
+#: after `EVIDENCE_CASE_RETENTION_DAYS` or once released.
+CASE_DELETION_ACTION = "EVIDENCE_CASE_DELETED"
+
+
+def _not_held():
+    """Records whose incident carries no legal hold. A hold stops every deletion."""
+    return (
+        ~select(Incident.incident_id)
+        .where(
+            Incident.incident_id == EvidenceRecord.incident_id,
+            Incident.evidence_hold_at.is_not(None),
+        )
+        .exists()
+    )
+
 
 #: How many records one pass handles. The sweep runs daily and a backlog is
 #: better drained over several passes than in one transaction that holds locks
@@ -65,6 +82,7 @@ async def due_originals(
             EvidenceRecord.original_deleted_at.is_(None),
             EvidenceRecord.original_expires_at.is_not(None),
             EvidenceRecord.original_expires_at <= moment,
+            _not_held(),
             # **There must be something to delete.** Not `IS NOT NULL` on the
             # JSONB column: a Python `None` written before migration 008 is
             # stored as the JSON *value* `null`, which satisfies `IS NOT NULL`
@@ -214,4 +232,90 @@ async def sweep(
             len(records),
         )
 
+    return swept, objects
+
+
+# ── the case folder ─────────────────────────────────────────────────────────
+
+
+async def due_cases(
+    db: AsyncSession, *, now: datetime | None = None, limit: int = SWEEP_BATCH
+) -> list[EvidenceRecord]:
+    """Case records past their date, not yet deleted, on incidents with no hold."""
+    moment = now or datetime.now(timezone.utc)
+    result = await db.execute(
+        select(EvidenceRecord)
+        .where(
+            EvidenceRecord.case_deleted_at.is_(None),
+            EvidenceRecord.case_expires_at.is_not(None),
+            EvidenceRecord.case_expires_at <= moment,
+            _not_held(),
+        )
+        .order_by(EvidenceRecord.case_expires_at)
+        .limit(limit)
+    )
+    return list(result.scalars().all())
+
+
+def case_keys_of(record: EvidenceRecord) -> list[str]:
+    """Every object this record holds in the case folder."""
+    keys = [record.clip_url] if record.clip_url else []
+    keys.extend(record.keyframe_urls or [])
+    return [k for k in keys if k.startswith("cases/")]
+
+
+async def purge_case(
+    db: AsyncSession,
+    store: ObjectStore,
+    record: EvidenceRecord,
+    *,
+    now: datetime | None = None,
+) -> int:
+    """Delete one record's case copies, clear the row, and log it.
+
+    The same order as `purge_record`, for the same reason: the objects go first,
+    so a failed delete leaves a row that is due again rather than bytes nothing
+    points at.
+    """
+    moment = now or datetime.now(timezone.utc)
+    keys = case_keys_of(record)
+    for key in keys:
+        store.remove(key)
+    record.clip_url = None if record.clip_url in keys else record.clip_url
+    record.keyframe_urls = [k for k in (record.keyframe_urls or []) if k not in keys] or None
+    record.case_deleted_at = moment
+    await audit_log(
+        db,
+        action=CASE_DELETION_ACTION,
+        user_id=None,
+        details={
+            "evidence_id": str(record.evidence_id),
+            "incident_id": str(record.incident_id),
+            "keys": keys,
+            "expired_at": record.case_expires_at.isoformat() if record.case_expires_at else None,
+        },
+    )
+    return len(keys)
+
+
+async def sweep_cases(
+    db: AsyncSession,
+    store: ObjectStore,
+    *,
+    now: datetime | None = None,
+    limit: int = SWEEP_BATCH,
+) -> tuple[int, int]:
+    """One pass over the case folder. Returns `(records swept, objects deleted)`."""
+    records = await due_cases(db, now=now, limit=limit)
+    swept = objects = 0
+    for record in records:
+        try:
+            objects += await purge_case(db, store, record, now=now)
+            await db.commit()
+            swept += 1
+        except Exception:
+            await db.rollback()
+            log.exception("case sweep failed on evidence %s; it stays due", record.evidence_id)
+    if swept:
+        log.info("retention: %d case object(s) deleted across %d record(s)", objects, swept)
     return swept, objects

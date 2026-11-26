@@ -1,0 +1,86 @@
+{
+  "current_imagenet": {
+    "ms": 10.29986178571432,
+    "auc_camera": 0.45107142857142857,
+    "auc_same": 0.8233163265306123,
+    "rows": [
+      {
+        "lookalike_rate": 0.01,
+        "threshold": 0.823,
+        "true_found_other_camera": 0.057,
+        "true_found_same_feed": 0.479
+      },
+      {
+        "lookalike_rate": 0.05,
+        "threshold": 0.793,
+        "true_found_other_camera": 0.1,
+        "true_found_same_feed": 0.636
+      }
+    ],
+    "pos_cam_median": 0.7301841676235199,
+    "neg_cam_median": 0.7378703653812408
+  },
+  "x0_25_msmt17": {
+    "ms": 37.45332035714292,
+    "auc_camera": 0.6174489795918368,
+    "auc_same": 0.9001020408163265,
+    "rows": [
+      {
+        "lookalike_rate": 0.01,
+        "threshold": 0.747,
+        "true_found_other_camera": 0.164,
+        "true_found_same_feed": 0.586
+      },
+      {
+        "lookalike_rate": 0.05,
+        "threshold": 0.719,
+        "true_found_other_camera": 0.257,
+        "true_found_same_feed": 0.65
+      }
+    ],
+    "pos_cam_median": 0.653350830078125,
+    "neg_cam_median": 0.6154524683952332
+  },
+  "x0_5_msmt17": {
+    "ms": 137.42007678571488,
+    "auc_camera": 0.6130612244897959,
+    "auc_same": 0.895,
+    "rows": [
+      {
+        "lookalike_rate": 0.01,
+        "threshold": 0.708,
+        "true_found_other_camera": 0.186,
+        "true_found_same_feed": 0.6
+      },
+      {
+        "lookalike_rate": 0.05,
+        "threshold": 0.677,
+        "true_found_other_camera": 0.321,
+        "true_found_same_feed": 0.671
+      }
+    ],
+    "pos_cam_median": 0.6276015639305115,
+    "neg_cam_median": 0.5841421782970428
+  },
+  "ain_x1_0_msmt17": {
+    "ms": 539.7002121428582,
+    "auc_camera": 0.7324489795918367,
+    "auc_same": 0.9186734693877551,
+    "rows": [
+      {
+        "lookalike_rate": 0.01,
+        "threshold": 0.699,
+        "true_found_other_camera": 0.4,
+        "true_found_same_feed": 0.721
+      },
+      {
+        "lookalike_rate": 0.05,
+        "threshold": 0.682,
+        "true_found_other_camera": 0.436,
+        "true_found_same_feed": 0.786
+      }
+    ],
+    "pos_cam_median": 0.6657072305679321,
+    "neg_cam_median": 0.6024309992790222
+  }
+}

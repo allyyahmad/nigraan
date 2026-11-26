@@ -1,6 +1,13 @@
 """The three-stage gatekeeper, in order — FR-M03-02, tasks 3.4 and 3.8.
 
-    frame skip → MOG2 motion → YOLOv8n person → optical-flow chaos → Tier-1
+    frame skip → low-light (CLAHE + gamma) → MOG2 motion → YOLOv8n person
+               → optical-flow chaos → Tier-1
+
+**Low-light enhancement runs first, before MOG2** (FR-M03-01, task 5.12): a
+dark frame is enhanced once and every Bouncer evaluates the enhanced copy. It is
+not a stage — it drops nothing and has no funnel row — and the caller keeps the
+original frame for the learned models and the evidence buffer; see
+`app/pipeline/enhance.py` for why.
 
 **Order is the whole design.** Each stage is more expensive than the one before
 and sees fewer frames because of it. Reordering them — running person detection
@@ -30,6 +37,7 @@ import numpy as np
 
 from app.core.config import settings
 from app.models.metrics import CASCADE_ORDER, GatekeeperStage
+from app.pipeline.enhance import LowLightEnhancer
 from app.pipeline.gatekeeper.bouncer1_motion import (
     MOG2Bouncer,
     MotionGateConfig,
@@ -37,6 +45,7 @@ from app.pipeline.gatekeeper.bouncer1_motion import (
 )
 from app.pipeline.gatekeeper.bouncer2_person import PersonDetection, PersonDetector
 from app.pipeline.gatekeeper.bouncer3_chaos import ChaosGateConfig, OpticalFlowChaosBouncer
+from app.pipeline.stage_clock import StageClock, timed
 
 log = logging.getLogger(__name__)
 
@@ -53,6 +62,8 @@ class CascadeResult:
     people: list[PersonDetection] = field(default_factory=list)
     motion_ratio: float = 0.0
     chaos_score: float = 0.0
+    #: Whether this frame was low-light enhanced before the Bouncers saw it.
+    low_light: bool = False
 
     @property
     def reached_tier1(self) -> bool:
@@ -62,7 +73,7 @@ class CascadeResult:
 class Gatekeeper:
     """One cascade per camera. Holds per-camera state; never shared."""
 
-    __slots__ = ("_motion", "_person", "_chaos", "_frame_skip", "_index")
+    __slots__ = ("_motion", "_person", "_chaos", "_enhancer", "_frame_skip", "_index", "clock")
 
     def __init__(
         self,
@@ -71,7 +82,14 @@ class Gatekeeper:
         frame_skip: int = 3,
         motion_config: MotionGateConfig | None = None,
         chaos_config: ChaosGateConfig | None = None,
+        enhancer: LowLightEnhancer | None = None,
+        clock: StageClock | None = None,
     ) -> None:
+        #: Each Bouncer's time, for NFR-PER-3's published budget.
+        self.clock = clock
+        # Off until `ai_config.low_light_enabled` says otherwise — the runner
+        # retunes every camera from the config row at start-up.
+        self._enhancer = enhancer or LowLightEnhancer(enabled=False)
         self._motion = MOG2Bouncer(motion_config or _motion_config())
         self._person = person_detector
         self._chaos = OpticalFlowChaosBouncer(chaos_config or _chaos_config())
@@ -99,6 +117,7 @@ class Gatekeeper:
         person_conf_threshold: float,
         chaos_threshold: float,
         frame_skip: int,
+        low_light_enabled: bool = False,
     ) -> None:
         """Apply a configuration change in place — FR-M13-05, closing **D39**.
 
@@ -118,6 +137,7 @@ class Gatekeeper:
         self._motion.retune(min_ratio=motion_min_ratio, max_ratio=motion_max_ratio)
         self._person.retune(confidence=person_conf_threshold)
         self._chaos.retune(threshold=chaos_threshold)
+        self._enhancer.retune(enabled=low_light_enabled)
         # The index is *not* reset: `_index % _frame_skip` is a phase, and
         # restarting the count would make every camera sample the same frames
         # for a moment after any edit.
@@ -139,30 +159,45 @@ class Gatekeeper:
         if self._index % self._frame_skip != 0:
             return CascadeResult(stopped_at=GatekeeperStage.FRAME_SKIP)
 
+        # FR-M03-01 — before motion, so every Bouncer sees the enhanced frame.
+        with timed(self.clock, "low_light"):
+            lit = self._enhancer.apply(frame)
+        frame, dark = lit.image, lit.enhanced
+
         # Stage 1 — motion.
-        verdict, ratio = self._motion.evaluate(frame)
+        with timed(self.clock, "motion"):
+            verdict, ratio = self._motion.evaluate(frame)
         if verdict is not MotionVerdict.MOTION:
-            return CascadeResult(stopped_at=GatekeeperStage.MOTION, motion_ratio=ratio)
+            return CascadeResult(
+                stopped_at=GatekeeperStage.MOTION, motion_ratio=ratio, low_light=dark
+            )
 
         # Stage 2 — person. Its output is the zone engine's input, so it is
         # carried on every result from here on regardless of what follows.
-        people = self._person.detect(frame)
+        with timed(self.clock, "person"):
+            people = self._person.detect(frame)
         if not people:
-            return CascadeResult(stopped_at=GatekeeperStage.PERSON, motion_ratio=ratio)
+            return CascadeResult(
+                stopped_at=GatekeeperStage.PERSON, motion_ratio=ratio, low_light=dark
+            )
 
         # Stage 3 — chaos. Gates **Tier-1 only**: see the module note. A calm
         # person in a restricted zone still raises an Intrusion, because the
         # caller reads `people` from this result either way.
-        passes, score = self._chaos.evaluate(frame)
+        with timed(self.clock, "chaos"):
+            passes, score = self._chaos.evaluate(frame)
         if not passes:
             return CascadeResult(
                 stopped_at=GatekeeperStage.CHAOS,
                 people=people,
                 motion_ratio=ratio,
                 chaos_score=score,
+                low_light=dark,
             )
 
-        return CascadeResult(stopped_at=None, people=people, motion_ratio=ratio, chaos_score=score)
+        return CascadeResult(
+            stopped_at=None, people=people, motion_ratio=ratio, chaos_score=score, low_light=dark
+        )
 
 
 def _motion_config() -> MotionGateConfig:

@@ -4,7 +4,7 @@
 > **Date:** 2026-09-05
 > **Status:** CURRENT — realigned to the v2.4 chain. Covers BDR-001 … BDR-009.
 > **Purpose:** A complete, defensible review of every technology in the v2 doc chain — why it was chosen, what alternatives exist, and why each alternative was rejected. Use this as the panel-defence reference and as the basis for any deliberate stack swap.
-> **Source-of-truth:** `IDEA.md` v1.3 · `SCOPE_v2.md` v2.3 §14 · `SRS_v2.md` v2.5 (per-module Stack lines, decisions BDR-001 … BDR-009) · `MODULES_v2.md` v2.4
+> **Source-of-truth:** `IDEA.md` v1.3 · `SCOPE_v2.md` v2.3 §14 · `SRS_v2.md` v2.5 (per-module Stack lines, decisions BDR-001 … BDR-009) · `MODULES_v2.md` v2.5
 > **Revision rationale:** §17.
 
 ---

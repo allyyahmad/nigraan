@@ -242,6 +242,8 @@ class OnnxPersonDetector:
         # inference a thread per core, and this process runs one inference per
         # camera concurrently against a shared session.
         options.intra_op_num_threads = settings.PERSON_INTRA_OP_THREADS
+        # Sleep between jobs: idle spinning took cores from Tier-2 (D67).
+        options.add_session_config_entry("session.intra_op.allow_spinning", "0")
         self._session = ort.InferenceSession(
             str(weights), sess_options=options, providers=["CPUExecutionProvider"]
         )

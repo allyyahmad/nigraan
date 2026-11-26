@@ -29,6 +29,7 @@ place a vector can be. This module is that place.
 
 from __future__ import annotations
 
+import base64
 import logging
 import uuid
 from dataclasses import dataclass
@@ -48,6 +49,9 @@ INDEX_KEY = "reid:index:{camera_id}"
 #: embeddings over time, and averaging them into one centroid would quietly
 #: merge two people the first time the tracker swapped a pair.
 VECTOR_KEY = "reid:vec:{sighting_id}"
+#: Every camera with an index, so a search reads one set instead of `SCAN`ning
+#: the whole keyspace (sessions, streams and every vector) once per sighting.
+CAMERAS_KEY = "reid:cameras"
 
 #: FR-M04-03's bounded retention. Deliberately shorter than the 90 days
 #: FR-M04-09 gives `person_sightings`: the *trail* is drawn from Postgres rows,
@@ -72,18 +76,26 @@ def _unix(moment: datetime) -> float:
 
 
 def _as_bytes(vector: np.ndarray) -> bytes:
-    """float32, so a 512-D embedding is 2 KB rather than 4 KB.
+    """float32, base64, so a 512-D embedding is 2.7 KB rather than 4 KB.
 
     The precision lost is far below the resolution of a cosine threshold
     expressed to two decimal places. At 512 dimensions the halving matters
     more than it did at 128: a busy hour's few thousand vectors is a few
     megabytes in Redis, not a few hundred kilobytes.
+
+    **Base64, because the services' Redis clients decode replies as text.**
+    The pipeline and the API both open Redis with `decode_responses=True`, and
+    raw float32 bytes are not UTF-8: every search failed on `MGET` with a
+    `UnicodeDecodeError`, so after the first sighting every one was dropped
+    ("could not record a sighting", 1,276 times in five minutes of the demo)
+    and no trail could be drawn. The tests passed because their client did not
+    decode. ASCII survives either kind of client.
     """
-    return np.asarray(vector, dtype=np.float32).tobytes()
+    return base64.b64encode(np.asarray(vector, dtype=np.float32).tobytes())
 
 
-def _from_bytes(raw: bytes) -> np.ndarray:
-    return np.frombuffer(raw, dtype=np.float32)
+def _from_bytes(raw: bytes | str) -> np.ndarray:
+    return np.frombuffer(base64.b64decode(raw), dtype=np.float32)
 
 
 class EmbeddingIndex:
@@ -92,6 +104,14 @@ class EmbeddingIndex:
     def __init__(self, redis, *, ttl: timedelta | None = None) -> None:
         self._redis = redis
         self.ttl = ttl or DEFAULT_TTL
+        #: Vectors already read, by sighting. **A stored vector never changes**,
+        #: so it is fetched and decoded once. Without this, every search pulled
+        #: every vector in the window across Redis and decoded it, so a search's
+        #: cost grew with the index: measured in the demo at 1.5 s per sighting
+        #: after one minute and 26 s after five, which stalled the camera's
+        #: frame loop and broke Tier-2's clip. Pruned to the window on each
+        #: search, so it holds what the index holds.
+        self._cache: dict[uuid.UUID, np.ndarray] = {}
 
     async def add(
         self,
@@ -114,6 +134,7 @@ class EmbeddingIndex:
         cutoff = _unix(ts - self.ttl)
 
         pipe = self._redis.pipeline()
+        pipe.sadd(CAMERAS_KEY, str(camera_id))
         pipe.zadd(index, {str(sighting_id): _unix(ts)})
         pipe.zremrangebyscore(index, "-inf", cutoff)
         pipe.set(
@@ -122,6 +143,7 @@ class EmbeddingIndex:
             ex=int(self.ttl.total_seconds()),
         )
         await pipe.execute()
+        self._cache[sighting_id] = np.asarray(vector, dtype=np.float32)
 
     async def search(
         self,
@@ -156,14 +178,27 @@ class EmbeddingIndex:
         if not ids:
             return []
 
-        raw_vectors = await self._redis.mget([VECTOR_KEY.format(sighting_id=s) for s, _, _ in ids])
+        # **This search's own references, taken before it waits.** One index is
+        # shared by every camera's recorder and by concurrent trail requests;
+        # another search that prunes the cache while this one awaits Redis
+        # would otherwise silently drop vectors from this one's results.
+        have = {s: self._cache[s] for s, _, _ in ids if s in self._cache}
+        missing = [s for s, _, _ in ids if s not in have]
+        if missing:
+            raw = await self._redis.mget([VECTOR_KEY.format(sighting_id=s) for s in missing])
+            for sighting_id, value in zip(missing, raw, strict=True):
+                if value:
+                    have[sighting_id] = self._cache[sighting_id] = _from_bytes(value)
+        live = {s for s, _, _ in ids}
+        if len(self._cache) > 2 * len(live) + 64:
+            self._cache = {s: v for s, v in self._cache.items() if s in live}
 
         # **One matrix multiply, not a loop of dot products.** The vectors are
         # unit-norm on the way out of the embedder, so this is cosine directly.
-        keep = [(i, v) for i, v in enumerate(raw_vectors) if v]
+        keep = [(i, have[s]) for i, (s, _, _) in enumerate(ids) if s in have]
         if not keep:
             return []
-        matrix = np.stack([_from_bytes(v) for _, v in keep])
+        matrix = np.stack([v for _, v in keep])
         query = np.asarray(vector, dtype=np.float32)
         norm = float(np.linalg.norm(query))
         if norm > 0:
@@ -201,6 +236,15 @@ class EmbeddingIndex:
         and Redis is also the broker carrying every detection event.
         """
         found: list[uuid.UUID] = []
+        for member in await self._redis.smembers(CAMERAS_KEY):
+            name = member.decode() if isinstance(member, bytes) else member
+            try:
+                found.append(uuid.UUID(name))
+            except ValueError:  # pragma: no cover — a stray member is not fatal
+                log.warning("ignoring malformed Re-ID camera %s", name)
+        if found:
+            return found
+        # An index written before `CAMERAS_KEY` existed: find it the slow way.
         async for key in self._redis.scan_iter(match=INDEX_KEY.format(camera_id="*")):
             name = key.decode() if isinstance(key, bytes) else key
             try:
@@ -214,6 +258,7 @@ class EmbeddingIndex:
 
 
 __all__ = [
+    "CAMERAS_KEY",
     "DEFAULT_TTL",
     "INDEX_KEY",
     "VECTOR_KEY",

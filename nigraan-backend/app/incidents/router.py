@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.deps import get_current_user, require_role
 from app.db.rls import system_scope
 from app.db.session import get_db
+from app.evidence.case_jobs import keep_case_later, release_case_later
 from app.incidents.service import (
     apply_transition,
     create_incident,
@@ -92,7 +93,13 @@ async def list_incidents(
     # malformed value travelled all the way to Postgres and came back as a 500.
     # Declaring the real types makes FastAPI reject bad input with a 422 that
     # names the offending parameter, which is both correct and more useful.
-    priority: IncidentPriority | None = Query(None),
+    priority: list[IncidentPriority] | None = Query(
+        None,
+        description=(
+            "One or more priorities, repeated. The operator's queue leaves out LOW, which "
+            "D66 logs and never shows."
+        ),
+    ),
     camera_id: uuid.UUID | None = Query(None),
     notification_failed: bool | None = Query(
         None, description="Only incidents whose notifications all failed (FR-M06-11)."
@@ -556,6 +563,15 @@ async def transition_incident(
             await notify_dispatched(db, await get_redis(), incident)
     except Exception:
         log.exception("incident %s: notifications were not queued", incident.incident_id)
+
+    # Separately from the fan-out: a notification that failed to queue must not
+    # also cost the case its evidence.
+    if incident.status is IncidentStatus.VERIFIED:
+        keep_case_later(incident.incident_id, actor_id)
+    elif incident.status is IncidentStatus.DISMISSED and incident.evidence_hold_at is None:
+        # Verified, then found to be nothing: no longer a case, so its copies go
+        # back to the ordinary 90 days. A held incident keeps everything.
+        release_case_later(incident.incident_id, actor_id)
 
     return incident
 

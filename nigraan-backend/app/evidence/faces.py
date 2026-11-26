@@ -33,6 +33,8 @@ than a guarantee.
 from __future__ import annotations
 
 import logging
+import math
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -148,6 +150,11 @@ class FaceBlurrer:
             200,
         )
         self._size: tuple[int, int] | None = None
+        # `FaceDetectorYN` keeps its input size and buffers on the object, and is
+        # not thread-safe. Re-ID's pictures and evidence's clips share this one
+        # from different threads: unguarded, they corrupted the heap and killed the
+        # whole pipeline (0xc0000374, twice in 50 minutes) and returned non-finite boxes.
+        self._lock = threading.Lock()
 
     def detect(self, image: np.ndarray) -> list[FaceBox]:
         """Faces in `image`, in *image* coordinates, already dilated.
@@ -170,11 +177,11 @@ class FaceBlurrer:
             small = image
 
         small_size = (small.shape[1], small.shape[0])
-        if small_size != self._size:
-            self._detector.setInputSize(small_size)
-            self._size = small_size
-
-        _, detections = self._detector.detect(small)
+        with self._lock:
+            if small_size != self._size:
+                self._detector.setInputSize(small_size)
+                self._size = small_size
+            _, detections = self._detector.detect(small)
         if detections is None:
             return []
 
@@ -182,6 +189,10 @@ class FaceBlurrer:
         for row in detections:
             # YuNet returns [x, y, w, h, 5 landmark pairs..., score].
             x, y, w, h = (float(v) / scale for v in row[:4])
+            # YuNet can emit a non-finite box on a degenerate frame; `int()` then
+            # raised and cost the whole clip its blurred copy.
+            if not all(math.isfinite(v) for v in (x, y, w, h)):
+                continue
             boxes.append(
                 dilate(
                     FaceBox(

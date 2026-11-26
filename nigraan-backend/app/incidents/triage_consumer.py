@@ -55,7 +55,7 @@ from app.incidents.priority import assign_priority
 from app.incidents.service import create_incident
 from app.incidents.socketio_emitter import RealtimeEmitter
 from app.models.incident import CrimeClass, IncidentPriority, IncidentSource
-from app.pipeline.events import GROUP, STREAM, DetectionEvent
+from app.pipeline.events import GROUP, STREAM, DetectionEvent, WeaponSignal, entry_kind
 
 log = logging.getLogger(__name__)
 
@@ -139,6 +139,18 @@ class TriageConsumer:
                 await self._read_batch()
             except asyncio.CancelledError:
                 raise
+            except aioredis.ResponseError as err:
+                # **The group itself is gone** — Redis restarted without its
+                # data, or was flushed. Retrying the same read can never
+                # succeed: the demo logged this 510 times while the pipeline
+                # kept publishing and not one incident was created. Make the
+                # group again and carry on from the stream's start.
+                if "NOGROUP" not in str(err):
+                    log.exception("triage loop error; retrying")
+                    await asyncio.sleep(1.0)
+                    continue
+                log.warning("consumer group %s on %s is gone; recreating it", GROUP, STREAM)
+                await self.ensure_group()
             except Exception:
                 # A consumer that exits on a transient Redis blip stops the
                 # entire alert path. Log, pause, continue — the entries stay
@@ -218,6 +230,13 @@ class TriageConsumer:
         violation against a camera that does not exist cannot ever succeed, and
         the cost of that retry is the whole alert path.
         """
+        # **A weapon signal is not a detection**, and branches before anything
+        # tries to decode one (BDR-007): it may change an open incident, and it
+        # may never create one.
+        if entry_kind(fields) == WeaponSignal.KIND:
+            await self._handle_weapon(message_id, fields)
+            return
+
         try:
             event = DetectionEvent.from_fields(fields)
         except Exception:
@@ -248,6 +267,15 @@ class TriageConsumer:
             zone_active = await self._any_covering_zone_armed(event.camera_id, event.detection_time)
 
         priority = assign_priority(event, zone_priority, zone_active=zone_active)
+
+        # FR-M03-18, closing D60: the second sighting of one occurrence folds
+        # into the first rather than raising a second row.
+        if event.corroborates and await self._fold(message_id, event, priority):
+            return
+        # D67: a stronger answer for the camera's open MEDIUM raises that alert.
+        if event.upgrades and await self._raise(message_id, event, priority):
+            return
+
         incident_id = incident_id_for(message_id)
 
         try:
@@ -312,6 +340,144 @@ class TriageConsumer:
 
         await self._ack(message_id)
 
+    async def _fold(self, message_id: str, event: DetectionEvent, priority) -> bool:
+        """Fold a corroborating detection into the other source's open alert.
+
+        False — create as usual — when there is no such alert: the other
+        source's incident may have been dismissed in the meantime, and a
+        corroboration of nothing is a detection in its own right.
+        """
+        from app.incidents.fold import find_open_alert, fold_detection
+
+        if event.source not in (IncidentSource.MODEL, IncidentSource.ZONE_RULE):
+            return False
+        other = (
+            IncidentSource.ZONE_RULE
+            if event.source is IncidentSource.MODEL
+            else IncidentSource.MODEL
+        )
+        try:
+            async with self._session_factory() as db:
+                incident = await find_open_alert(
+                    db, event.camera_id, sources=(other,), at=event.detection_time
+                )
+                if incident is None:
+                    return False
+                await fold_detection(db, incident, event, priority, message_id=message_id)
+                await db.commit()
+                await db.refresh(incident)
+                snapshot = incident
+        except Exception:
+            log.exception("could not fold detection %s; creating it instead", message_id)
+            return False
+
+        log.info(
+            "detection %s folded into incident %s (%s, sources %s) — FR-M03-18",
+            message_id,
+            snapshot.incident_id,
+            snapshot.priority.value,
+            snapshot.contributing_sources,
+        )
+        try:
+            await self._emitter.incident_status_changed(snapshot)
+        except Exception:
+            log.exception("incident %s folded but not announced", snapshot.incident_id)
+        await self._ack(message_id)
+        return True
+
+    async def _raise(self, message_id: str, event: DetectionEvent, priority) -> bool:
+        """Raise the open alert and announce it as an arrival: a HIGH owes the
+        operator its popup and siren however it came to be HIGH (D65, D67)."""
+        from app.incidents.fold import find_open_alert, raise_detection
+
+        try:
+            async with self._session_factory() as db:
+                incident = await find_open_alert(
+                    db, event.camera_id, sources=(IncidentSource.MODEL,), at=event.detection_time
+                )
+                if incident is None:
+                    return False
+                applied = await raise_detection(
+                    db, incident, event, priority, message_id=message_id
+                )
+                await db.commit()
+                await db.refresh(incident)
+                snapshot = incident
+        except Exception:
+            log.exception("could not raise an alert for %s; creating it instead", message_id)
+            return False
+
+        if not applied:
+            # A redelivery of an entry already applied: announcing it again
+            # would pop the arrival alert and sound it a second time.
+            log.info("detection %s already raised incident %s", message_id, snapshot.incident_id)
+            await self._ack(message_id)
+            return True
+
+        log.info(
+            "detection %s raised incident %s to %s",
+            message_id,
+            snapshot.incident_id,
+            priority.value,
+        )
+        try:
+            await self._emitter.incident_created(snapshot)
+        except Exception:
+            log.exception("incident %s raised but not announced", snapshot.incident_id)
+        await self._ack(message_id)
+        return True
+
+    async def _handle_weapon(self, message_id: str, fields: dict) -> None:
+        """FR-M03-11: attach to an open action or zone alert, or do nothing.
+
+        "Nothing" is correct and not a loss: the weapon branch also held the
+        signal in Redis for the correlation window, so an alert raised inside it
+        carries `weapon_signal` from creation (WORKFLOW B3 step 7). No
+        standalone weapon alert exists.
+        """
+        from app.incidents.fold import attach_weapon, find_open_alert
+
+        try:
+            signal = WeaponSignal.from_fields(fields)
+        except Exception:
+            log.exception("undecodable weapon signal %s; acknowledging", message_id)
+            await self._ack(message_id)
+            return
+
+        try:
+            async with self._session_factory() as db:
+                incident = await find_open_alert(db, signal.camera_id, at=signal.detected_at)
+                if incident is None:
+                    log.info(
+                        "weapon signal %s on camera %s: no open alert to attach to — held, "
+                        "not raised (BDR-007)",
+                        message_id,
+                        signal.camera_id,
+                    )
+                    await self._ack(message_id)
+                    return
+                raised = await attach_weapon(db, incident, signal, message_id=message_id)
+                await db.commit()
+                await db.refresh(incident)
+                snapshot = incident
+        except Exception:
+            log.exception("could not attach weapon signal %s", message_id)
+            await self._ack(message_id)
+            return
+
+        log.warning(
+            "weapon signal %s attached to incident %s — %s%s",
+            message_id,
+            snapshot.incident_id,
+            snapshot.priority.value,
+            "" if raised else " (already weapon-flagged)",
+        )
+        try:
+            await self._emitter.incident_status_changed(snapshot)
+        except Exception:
+            log.exception("incident %s weapon-flagged but not announced", snapshot.incident_id)
+        await self._ack(message_id)
+
     async def _request_evidence(self, event: DetectionEvent, incident, priority) -> None:
         """Ask M02 for a clip, if this incident earns one — FR-M05-01/01a/01b.
 
@@ -337,22 +503,31 @@ class TriageConsumer:
         # warns about, which `onset_is_estimated` records so a reviewer can tell.
         onset = event.event_onset_time or event.detection_time
         try:
-            await request_extraction(
-                self._redis,
-                ExtractionRequest(
-                    incident_id=incident.incident_id,
-                    camera_id=event.camera_id,
-                    onset=onset,
-                    not_before=datetime.now(timezone.utc)
-                    + timedelta(seconds=settings.EVIDENCE_EXTRACT_DELAY_SECONDS),
-                    onset_is_estimated=event.event_onset_time is None,
-                    bbox=event.bbox,
-                    priority=priority.value,
-                    # Carried across the stream so the extractor's log lines
-                    # join the same chain — NFR-OBS-2.
-                    correlation_id=get_correlation_id(),
-                ),
-            )
+            now = datetime.now(timezone.utc)
+            # Two requests for one incident. The first is the operator's first look:
+            # three stills from what the buffer holds now, ready in seconds. The
+            # second is the clip, after the post-roll (FR-M05-01b); it writes a later
+            # row and the API serves the better of the two.
+            for stills_only, not_before in (
+                (True, now),
+                (False, now + timedelta(seconds=settings.EVIDENCE_EXTRACT_DELAY_SECONDS)),
+            ):
+                await request_extraction(
+                    self._redis,
+                    ExtractionRequest(
+                        incident_id=incident.incident_id,
+                        camera_id=event.camera_id,
+                        onset=onset,
+                        not_before=not_before,
+                        onset_is_estimated=event.event_onset_time is None,
+                        bbox=event.bbox,
+                        priority=priority.value,
+                        # Carried across the stream so the extractor's log lines
+                        # join the same chain — NFR-OBS-2.
+                        correlation_id=get_correlation_id(),
+                        stills_only=stills_only,
+                    ),
+                )
         except Exception:
             # The incident is committed and announced. A failed evidence request
             # must not cause a redelivery that would try to write it again.

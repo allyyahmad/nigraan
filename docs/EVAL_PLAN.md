@@ -1,7 +1,7 @@
 # Nigraan — Evaluation Plan
 
 **Status:** CURRENT — written 2026-09-14, **before any model was trained**.
-**Owner:** H · **Blocks:** tasks 5.6, 5.7, 5.8 and SC-1.
+**Owner:** H · **Blocks:** tasks 5.6, 5.7, 5.8, 5.12 and SC-1, SC-4.
 **Source of authority:** SRS_v2 Chapter 9 defines the matching rule and the success criteria. This document
 makes them *operational* — it resolves what the one-sentence rule leaves open, and specifies the procedures
 SC-1, SC-9 and SC-10 are measured by.
@@ -297,6 +297,64 @@ task 5.7, not a separate decision.
 
 ---
 
+## 6a. Low-light lift (SC-4, NFR-ACC-4, BO-3) — added 2026-10-29
+
+> **SC-4** — Low-light enhancement lifts F1 by ≥ 40 % relative to the unenhanced baseline, measured on **genuinely
+> dark real footage**, not only synthetically darkened frames.
+
+**Pre-registered before any low-light result exists** (amendment 3). The enhancer (FR-M03-01, task 5.12) was built
+the same day; nothing has been measured with it.
+
+### 6a.1 The test set
+
+- **Genuinely dark**: footage recorded at night or in unlit spaces. **Synthetically darkened daytime footage SHALL
+  NOT count** toward SC-4 — darkening by a gamma curve is invertible, so an enhancer can undo it perfectly in a way
+  it never can for sensor-limited night footage, and a lift measured that way flatters the method. It MAY be
+  reported as a separate, labelled diagnostic.
+- **Source**: the staged set's dark session (`DATA_PLAN.md` §self-collection, "at least one genuinely dark
+  session"), plus any night footage in T1/T2 identified by mean luminance below the enhancer's threshold
+  (`LOW_LIGHT_LUMA_THRESHOLD`, 60) on at least 80 % of frames. The selection rule is luminance, computed once and
+  recorded per video before either run — not chosen by looking at results.
+- **Minimum**: 20 ground-truth events across at least two learned classes. Below that, SC-4 is reported as
+  *not measured* with the count, never as a pass or a miss.
+- Ground truth in the same JSONL form as the predictions: `{"video", "label", "start", "end"}`.
+
+### 6a.2 The procedure
+
+1. Run the deployed cascade over every video twice with `python -m app.pipeline.replay`, once with
+   `--low-light off` and once with `--low-light on`. **Everything else is identical**: the same models, thresholds,
+   K/N and frame skip, a fresh aggregation window per run.
+2. Score both with `python -m evaluation.lowlight` — §1's matcher per video, counts summed, §1.5's weighted F1.
+3. SC-4's figure is the **relative lift** `(F1_on − F1_off) / F1_off`, target ≥ 0.40.
+
+### 6a.3 Reporting, including the awkward outcomes
+
+- Both F1 values, the lift, the event count, the model versions, and the detected-but-unnamed count for each run.
+- **A zero baseline has no relative lift.** If the cascade finds nothing in the dark without enhancement, SC-4's
+  ratio is undefined and is reported as such — alongside the absolute F1 with enhancement, which is then the
+  meaningful number.
+- **The Fighting/Assault merge (D61) is reported, not hidden.** With Tier-2 v4, `Assault` ground truth cannot be
+  matched by any prediction, so the headline uses the strict label set and a second figure is given with
+  `--merge-fight-assault`, labelled as such.
+- **The enhancer reaches the Bouncers only** (MODULES §M03 7a): Tier-1 and Tier-2 see the original frame. A lift
+  therefore measures how much more of the dark scene *reaches* the models — chiefly Bouncer 2 finding people — and
+  says nothing about the models' own low-light accuracy, which the DarkFace fine-tune (task 5.12b) addresses.
+
+## 6b. The weapon signal (FR-M03-09/10/11) — added 2026-10-29
+
+The weapon branch **raises no alert of its own** (BDR-007), so it has no SC of its own and no F1 in SC-1. What is
+measured is whether it does its job without harm:
+
+- **Priority accuracy**: on events with a visible weapon, the fraction whose incident was raised one level; on
+  events without, the fraction raised anyway (a false weapon signal). Reported per detector — `coco-knife` (the
+  pretrained fallback, which **cannot see firearms**) and the task 5.9b fine-tune separately.
+- **Suppression**: on staged guard-zone footage, the fraction of on-shift guard carrying that produced no signal,
+  and the fraction of off-shift carrying that did.
+- Numbers from the `coco-knife` fallback **SHALL NOT** be presented as weapon-detection accuracy: it is a
+  knife-only signal by construction.
+
+---
+
 ## 7. Definition of done for the evaluation itself
 
 Task 5.7 is complete when:
@@ -321,6 +379,7 @@ Task 5.7 is complete when:
 |---|---|---|---|
 | 1 | 2026-09-14 | **Initial version**, pre-registered before any training. | No |
 | 2 | 2026-09-14 | **T1 redefined** from "UCF-Crime test split" to a held-out partition of it (§2.1), because `IDEA.md` §13.2 assigns the same 290 videos to Tier-2 training. Deviation from IDEA §13.2 and from SC-1's wording in SCOPE/SRS, both of which should be read as "UCF-Crime held-out". | No — found by reading the two documents against each other before training |
+| 3 | 2026-10-29 | **§6a (SC-4) and §6b (weapon signal) added.** SC-4 had no protocol here although it is a success criterion, BO-3's measure and NFR-ACC-4; found by the 2026-10-29 audit. | No — the enhancer was built the same day and has not been run on any labelled footage |
 
 ---
 

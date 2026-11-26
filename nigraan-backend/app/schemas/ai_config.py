@@ -27,7 +27,7 @@ class AIConfigOut(BaseModel):
     tier1_confidence: float
     aggregator_k: int
     aggregator_n: int
-    weapon_detector_fps: float
+    weapon_detector_stride: int
     low_light_enabled: bool
     reid_similarity_threshold: float
     reid_embedding_interval_seconds: float
@@ -69,7 +69,9 @@ class AIConfigUpdate(BaseModel):
     tier1_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     aggregator_k: int | None = Field(default=None, ge=1, le=100)
     aggregator_n: int | None = Field(default=None, ge=1, le=100)
-    weapon_detector_fps: float | None = Field(default=None, gt=0.0, le=30.0)
+    # FR-M03-09's duty cycle: 1 in N Bouncer-2 passes. Bounded so a change
+    # cannot uncap the CPU budget (WORKFLOW G5) — 1 runs it on every pass.
+    weapon_detector_stride: int | None = Field(default=None, ge=1, le=30)
     low_light_enabled: bool | None = None
     reid_similarity_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
     reid_embedding_interval_seconds: float | None = Field(default=None, gt=0.0, le=60.0)

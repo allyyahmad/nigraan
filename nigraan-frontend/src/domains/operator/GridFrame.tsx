@@ -10,13 +10,18 @@ import { getSocket } from "@/realtime/socket";
  * shown full size; a grid of HLS streams took the browser's six connections
  * and left the operator's own requests waiting behind video.
  */
+/** A live tile gets five frames a second; this long without one is an outage. */
+const NO_PICTURE_AFTER_MS = 10_000;
+
 export function GridFrame({ cameraId, name }: { cameraId: string; name: string }) {
   const img = useRef<HTMLImageElement | null>(null);
   const [first, setFirst] = useState(false);
+  const [silent, setSilent] = useState(false);
 
   useEffect(() => {
     const socket = getSocket();
     let url: string | null = null;
+    let last = Date.now();
     const onFrame = (frame: { camera_id: string; jpeg: ArrayBuffer }) => {
       if (frame.camera_id !== cameraId || !img.current) return;
       const next = URL.createObjectURL(new Blob([frame.jpeg], { type: "image/jpeg" }));
@@ -24,9 +29,17 @@ export function GridFrame({ cameraId, name }: { cameraId: string; name: string }
       if (url) URL.revokeObjectURL(url);
       url = next;
       setFirst(true);
+      last = Date.now();
+      setSilent(false);
     };
     socket.on("live:frame", onFrame);
+    // Frames stop arriving when the pipeline does, and its last word on the
+    // camera's health was "Healthy", so only this end can notice.
+    const timer = window.setInterval(() => {
+      if (Date.now() - last > NO_PICTURE_AFTER_MS) setSilent(true);
+    }, 2000);
     return () => {
+      window.clearInterval(timer);
       socket.off("live:frame", onFrame);
       if (url) URL.revokeObjectURL(url);
     };
@@ -35,7 +48,12 @@ export function GridFrame({ cameraId, name }: { cameraId: string; name: string }
   return (
     <>
       <img ref={img} alt={`${name}, live`} className="absolute inset-0 h-full w-full object-cover" />
-      {!first && (
+      {silent && (
+        <span className="absolute inset-0 grid place-items-center bg-video/85 px-2 text-center text-caption text-on-video">
+          No live picture. The video pipeline is not sending frames.
+        </span>
+      )}
+      {!first && !silent && (
         <span className="absolute inset-0 grid place-items-center text-ink-muted">
           <LoaderCircle
             aria-label="Connecting to the camera"

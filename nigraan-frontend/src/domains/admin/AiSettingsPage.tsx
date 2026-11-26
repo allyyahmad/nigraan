@@ -106,11 +106,11 @@ const GROUPS: { title: string; intro: string; settings: Setting[] }[] = [
     intro: "Checks that run beside the main ones.",
     settings: [
       {
-        key: "weapon_detector_fps",
-        label: "Weapon checks per second",
-        help: "How often each camera is checked for a weapon.",
-        step: 0.5,
-        unit: "per second",
+        key: "weapon_detector_stride",
+        label: "Weapon check every",
+        help: "Of the frames where a person is found, how many pass between weapon checks. Lower checks more often and costs more of the server; a weapon must be seen three times before it counts.",
+        step: 1,
+        unit: "frames",
       },
       {
         key: "reid_similarity_threshold",
@@ -289,7 +289,8 @@ function Settings({ config }: { config: AIConfig }) {
               </span>
             </span>
             <span className="block text-label text-ink-muted">
-              Helps at night, and adds work for the server on every frame.
+              Helps at night. Only frames darker than the threshold are brightened, so daytime pictures are
+              untouched.
             </span>
           </span>
         </label>

@@ -430,3 +430,55 @@ def test_an_unfiltered_rule_is_replaced_not_trusted():
 
     assert store.ensure_lifecycle() is True, "an unfiltered rule must not pass as a match"
     assert written["prefix"] == f"{storage.PUBLIC_PREFIX}/"
+
+
+# ── the case folder ───────────────────────────────────────────────────────────
+
+
+def a_case(**over) -> EvidenceRecord:
+    return a_record(
+        clip_url="cases/i/clip.mp4",
+        keyframe_urls=["cases/i/keyframe-0.jpg", "cases/i/keyframe-1.jpg"],
+        case_expires_at=NOW - timedelta(days=1),
+        case_deleted_at=None,
+        **over,
+    )
+
+
+def test_only_case_copies_are_collected_for_the_case_sweep():
+    from app.evidence.retention import case_keys_of
+
+    record = a_case()
+    record.keyframe_urls = [*record.keyframe_urls, "evidence/i/keyframe-9.jpg"]
+    assert case_keys_of(record) == [
+        "cases/i/clip.mp4",
+        "cases/i/keyframe-0.jpg",
+        "cases/i/keyframe-1.jpg",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_purging_a_case_removes_its_copies_and_logs_it():
+    """A year after verification the case copies go, audited like an original."""
+    from app.evidence.retention import CASE_DELETION_ACTION, purge_case
+
+    store, db, record = FakeStore(), FakeSession(), a_case()
+    removed = await purge_case(db, store, record, now=NOW)
+    assert removed == 3
+    assert store.removed == ["cases/i/clip.mp4", "cases/i/keyframe-0.jpg", "cases/i/keyframe-1.jpg"]
+    assert record.clip_url is None and record.keyframe_urls is None
+    assert record.case_deleted_at == NOW
+    assert [o.action for o in db.added if hasattr(o, "action")] == [CASE_DELETION_ACTION]
+    # The original is the other sweep's, on its own 30 days.
+    assert record.original_clip_url == "restricted/i/original.mp4"
+
+
+@pytest.mark.asyncio
+async def test_a_failed_case_delete_leaves_the_row_due_again():
+    from app.evidence.retention import purge_case
+
+    store, db, record = FakeStore(fail_on="cases/i/keyframe-0.jpg"), FakeSession(), a_case()
+    with pytest.raises(RuntimeError):
+        await purge_case(db, store, record, now=NOW)
+    assert record.case_deleted_at is None
+    assert record.clip_url == "cases/i/clip.mp4"

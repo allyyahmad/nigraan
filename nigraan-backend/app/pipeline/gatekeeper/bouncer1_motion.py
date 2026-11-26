@@ -151,7 +151,15 @@ class MOG2Bouncer:
         """
         self._seen += 1
 
-        resized = cv2.resize(frame, (self._config.width, self._config.height))
+        # Down to the working size, never up: a frame already smaller is used as
+        # it is. Enlarging a 320x240 stream to 640x360 bought nothing but the
+        # cost of four times the pixels (the ratio below is size-independent).
+        h, w = frame.shape[:2]
+        if w > self._config.width or h > self._config.height:
+            size = (self._config.width, self._config.height)
+            resized = cv2.resize(frame, size)
+        else:
+            size, resized = (w, h), frame
         mask = self._subtractor.apply(resized)
         # MOG2 marks shadows as 127 and foreground as 255. Thresholding at 200
         # keeps only real foreground — otherwise a shadow moving across a wall
@@ -162,7 +170,7 @@ class MOG2Bouncer:
         cleaned = cv2.morphologyEx(binary, cv2.MORPH_OPEN, self._kernel)
         cleaned = cv2.morphologyEx(cleaned, cv2.MORPH_DILATE, self._kernel)
         changed = int(np.count_nonzero(cleaned))
-        ratio = motion_ratio(changed, self._config.width * self._config.height)
+        ratio = motion_ratio(changed, size[0] * size[1])
 
         if not self.is_warm:
             return MotionVerdict.MOTION, ratio

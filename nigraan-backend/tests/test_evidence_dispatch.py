@@ -77,11 +77,17 @@ async def ask(consumer: TriageConsumer, event: DetectionEvent, priority) -> None
     await consumer._request_evidence(event, FakeIncident(), priority)
 
 
+def requests_of(redis: FakeRedis) -> list[ExtractionRequest]:
+    assert all(stream == STREAM for stream, _ in redis.entries)
+    return [ExtractionRequest.from_fields(fields) for _, fields in redis.entries]
+
+
 def only_request(redis: FakeRedis) -> ExtractionRequest:
-    assert len(redis.entries) == 1, f"expected one request, got {len(redis.entries)}"
-    stream, fields = redis.entries[0]
-    assert stream == STREAM
-    return ExtractionRequest.from_fields(fields)
+    """The clip request. Each incident also queues a quick stills request; see
+    `test_an_incident_also_asks_for_a_quick_look_at_once`."""
+    clips = [r for r in requests_of(redis) if not r.stills_only]
+    assert len(clips) == 1, f"expected one clip request, got {len(clips)}"
+    return clips[0]
 
 
 # -- who gets a clip ---------------------------------------------------------
@@ -95,6 +101,22 @@ async def test_the_three_priorities_named_by_the_requirement_ask_for_one(priorit
     redis = FakeRedis()
     await ask(a_consumer(redis), an_event(), priority)
     assert only_request(redis).priority == priority.value
+
+
+@pytest.mark.asyncio
+async def test_an_incident_also_asks_for_a_quick_look_at_once():
+    """The clip needs the post-roll and an encode (30-60 s); the operator decides in
+    ten. So a second request asks for three stills straight away."""
+    redis = FakeRedis()
+    await ask(a_consumer(redis), an_event(event_onset_time=ONSET), IncidentPriority.HIGH)
+
+    quick = [r for r in requests_of(redis) if r.stills_only]
+    clip = only_request(redis)
+    assert len(quick) == 1
+    assert quick[0].onset == clip.onset and quick[0].incident_id == clip.incident_id
+    # Due now, not after the post-roll: that is the whole point of it.
+    assert quick[0].not_before < clip.not_before
+    assert (clip.not_before - quick[0].not_before).total_seconds() > 5
 
 
 @pytest.mark.asyncio

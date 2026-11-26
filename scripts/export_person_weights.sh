@@ -45,14 +45,20 @@ from ultralytics import YOLO
 model = YOLO(str(checkpoint))
 print(f"classes    {len(model.names)}, class 0 = {model.names[0]!r}")
 
-# opset 12 and a fixed 640 input, matching `nigraan-ai`'s `export_onnx`. No
-# `nms=True`: the raw graph is what the research package produces, and
-# `decode_predictions` applies suppression itself so the two cannot disagree.
-model.export(format="onnx", imgsz=640, simplify=True, opset=12)
-
-exported = pathlib.Path("yolov8n.onnx")
-print(f"exported   {exported.name}  {exported.stat().st_size:,} bytes")
-print(f"sha256     {hashlib.sha256(exported.read_bytes()).hexdigest()}")
+# opset 12, matching `nigraan-ai`'s `export_onnx`. No `nms=True`: the raw
+# graph is what the research package produces, and `decode_predictions`
+# applies suppression itself so the two cannot disagree.
+#
+# **Two sizes; 320 px is `yolov8n.onnx`, the default.** It is the detector
+# Tier-2's person crops were trained with, D43's first option for Bouncer 2's
+# CPU cost, and on the dev laptop the 640 px graph took 530-710 ms a call
+# beside five cameras. 640 px is kept as `yolov8n_640.onnx` for a camera whose
+# people are small in frame: point `PERSON_MODEL_PATH` at it.
+for size, name in ((640, "yolov8n_640.onnx"), (320, "yolov8n.onnx")):
+    model.export(format="onnx", imgsz=size, simplify=True, opset=12)
+    exported = pathlib.Path("yolov8n.onnx").rename(name)
+    print(f"exported   {exported.name}  {exported.stat().st_size:,} bytes  ({size} px)")
+    print(f"sha256     {hashlib.sha256(exported.read_bytes()).hexdigest()}")
 PY
 
 rm -f /out/yolov8n.pt

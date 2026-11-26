@@ -113,6 +113,15 @@ CASCADE_ORDER: tuple[GatekeeperStage, ...] = (
     GatekeeperStage.CHAOS,
 )
 
+#: The whole funnel as M10 draws it: the cascade, then the learned path. Kept
+#: separate from `CASCADE_ORDER` because the counters walk that tuple to decide
+#: where a frame stopped, and the learned stages are not reached that way.
+FUNNEL_ORDER: tuple[GatekeeperStage, ...] = (
+    *CASCADE_ORDER,
+    GatekeeperStage.TIER1,
+    GatekeeperStage.TIER2,
+)
+
 
 class MissedDetection(Base):
     """A real event the system failed to alert on, reported by an operator.

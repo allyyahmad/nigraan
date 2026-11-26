@@ -78,7 +78,12 @@ class AIConfig(Base):
     # ── stored, and inert until the components that read them exist ───────────
 
     #: Task 5.4. Tier-1's own score threshold, distinct from the gatekeeper's.
-    tier1_confidence: Mapped[float] = mapped_column(Float, default=0.50, nullable=False)
+    #:
+    #: **0.10 — the trained v3 model's calibrated operating point**, from its
+    #: `preprocessing.json`: the highest threshold reaching recall >= 0.95 on
+    #: validation (FR-M03-13). It was 0.50, a placeholder from before any model
+    #: existed, at which v3's recall is 0.80. Migration 024 moved the seeded row.
+    tier1_confidence: Mapped[float] = mapped_column(Float, default=0.10, nullable=False)
     #: Task 5.5, FR-M03-05: escalate to Tier-2 when K of the last N sampled
     #: frames are anomalous, over a 15-second per-camera window.
     #:
@@ -92,10 +97,16 @@ class AIConfig(Base):
     #: Tier-2 escalating on every ordinary camera.
     aggregator_k: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
     aggregator_n: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
-    #: Task 5.9. How often the weapon sub-detector runs, in frames per second.
-    weapon_detector_fps: Mapped[float] = mapped_column(Float, default=1.0, nullable=False)
-    #: CLAHE + gamma enhancement (SC-4). No implementation yet.
-    low_light_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    #: Task 5.9a, FR-M03-09: the weapon sub-detector runs on **one in this many
+    #: Bouncer-2 passes** (default 3). Was `weapon_detector_fps`, a rate in
+    #: frames per second the requirement never used — "1 in 3 B2 passes" is a
+    #: duty cycle over frames that contain people, which a per-second rate
+    #: cannot express. Migration 025, drift D64.
+    weapon_detector_stride: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    #: FR-M03-01, task 5.12: CLAHE + gamma on dark frames, before MOG2. **On by
+    #: default** (migration 026) — the enhancer acts only below the luminance
+    #: threshold, so this is an administrator's override, not an opt-in.
+    low_light_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     #: Task 5.10. Cosine similarity above which two appearance embeddings are
     #: taken to be the same person. Appearance only — never biometric.
     reid_similarity_threshold: Mapped[float] = mapped_column(Float, default=0.75, nullable=False)
@@ -156,7 +167,7 @@ class AIConfig(Base):
             "aggregator_k >= 1 AND aggregator_n >= 1 AND aggregator_k <= aggregator_n",
             name="ck_ai_config_k_of_n",
         ),
-        CheckConstraint("weapon_detector_fps > 0", name="ck_ai_config_weapon_fps"),
+        CheckConstraint("weapon_detector_stride >= 1", name="ck_ai_config_weapon_stride"),
         CheckConstraint(
             "reid_similarity_threshold >= 0 AND reid_similarity_threshold <= 1",
             name="ck_ai_config_reid_similarity",
@@ -184,6 +195,14 @@ class AIConfig(Base):
                 "motion_max_ratio",
                 "person_conf_threshold",
                 "chaos_threshold",
+                # Task 5.12 — the enhancer reads it on the next frame.
+                "low_light_enabled",
+                # Tasks 5.4/5.5 — the learned path reads these per sample.
+                "tier1_confidence",
+                "aggregator_k",
+                "aggregator_n",
+                # Task 5.9a — the weapon branch reads it per Bouncer-2 pass.
+                "weapon_detector_stride",
             }
         )
 
@@ -202,11 +221,11 @@ def default_row() -> dict[str, object]:
         "motion_max_ratio": 0.60,
         "person_conf_threshold": 0.25,
         "chaos_threshold": 0.08,
-        "tier1_confidence": 0.50,
+        "tier1_confidence": 0.10,
         "aggregator_k": 3,
         "aggregator_n": 5,
-        "weapon_detector_fps": 1.0,
-        "low_light_enabled": False,
+        "weapon_detector_stride": 3,
+        "low_light_enabled": True,
         "reid_similarity_threshold": 0.75,
         "reid_embedding_interval_seconds": 2.0,
         "cloud_generation_enabled": False,

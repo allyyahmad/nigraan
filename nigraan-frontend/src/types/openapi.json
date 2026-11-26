@@ -1258,14 +1258,19 @@
             "schema": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/IncidentPriority"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IncidentPriority"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
+              "description": "One or more priorities, repeated. The operator's queue leaves out LOW, which D66 logs and never shows.",
               "title": "Priority"
-            }
+            },
+            "description": "One or more priorities, repeated. The operator's queue leaves out LOW, which D66 logs and never shows."
           },
           {
             "name": "camera_id",
@@ -2768,6 +2773,183 @@
         }
       }
     },
+    "/api/v1/incidents/{incident_id}/evidence/hold": {
+      "post": {
+        "tags": [
+          "evidence"
+        ],
+        "summary": "Place Hold",
+        "description": "Keep everything of this incident's footage until the hold is released.\n\nThe unblurred original is then not deleted at 30 days (FR-M05-04b) and the\ncase copies not at a year. **Only with a reason, against a name, in the\naudit log**: keeping faces past the policy is the exception the policy\nexists to make visible. The blurred evidence is copied to the case folder\nat the same time, so the 90-day lifecycle cannot take it either.",
+        "operationId": "place_hold_api_v1_incidents__incident_id__evidence_hold_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnmaskRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incidents/{incident_id}/evidence/hold/release": {
+      "post": {
+        "tags": [
+          "evidence"
+        ],
+        "summary": "Release Hold",
+        "description": "End a legal hold. Footage past its retention is deleted by the next\nnightly sweep, audited as usual.",
+        "operationId": "release_hold_api_v1_incidents__incident_id__evidence_hold_release_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnmaskRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incidents/{incident_id}/evidence/case/release": {
+      "post": {
+        "tags": [
+          "evidence"
+        ],
+        "summary": "Release Case Early",
+        "description": "Stop keeping a case: its copies go back to the ordinary 90 days from\nupload, or tonight if those have passed. Refused while a hold is on.",
+        "operationId": "release_case_early_api_v1_incidents__incident_id__evidence_case_release_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnmaskRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/incidents/{incident_id}/evidence/unmask": {
       "post": {
         "tags": [
@@ -3755,6 +3937,59 @@
         }
       }
     },
+    "/api/v1/incidents/{incident_id}/trail/suggested": {
+      "get": {
+        "tags": [
+          "reid"
+        ],
+        "summary": "Trail Suggested",
+        "description": "The people the system suggests following, best first, each with a preview\nof where their route has got to.\n\n**Suggested, never followed on the system's own say (FR-M04-04a).** These\nare persons of interest, the people in contact with others when the alert\nwas raised (`app/pipeline/reid/subjects.py` says what that does and does not\nmean), and the model cannot tell an attacker from the person attacked. The\nconsole shows them first with their previews and the operator picks whom to\nfollow, from these or anyone else in `/trail/candidates`. The previews come\nfrom the same minute-long route cache as the full trail, so the pick costs no\nsecond search.",
+        "operationId": "trail_suggested_api_v1_incidents__incident_id__trail_suggested_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SuggestedSubjectOut"
+                  },
+                  "title": "Response Trail Suggested Api V1 Incidents  Incident Id  Trail Suggested Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/incidents/{incident_id}/trail": {
       "get": {
         "tags": [
@@ -3888,9 +4123,9 @@
             "type": "integer",
             "title": "Aggregator N"
           },
-          "weapon_detector_fps": {
-            "type": "number",
-            "title": "Weapon Detector Fps"
+          "weapon_detector_stride": {
+            "type": "integer",
+            "title": "Weapon Detector Stride"
           },
           "low_light_enabled": {
             "type": "boolean",
@@ -3970,7 +4205,7 @@
           "tier1_confidence",
           "aggregator_k",
           "aggregator_n",
-          "weapon_detector_fps",
+          "weapon_detector_stride",
           "low_light_enabled",
           "reid_similarity_threshold",
           "reid_embedding_interval_seconds",
@@ -4072,18 +4307,18 @@
             ],
             "title": "Aggregator N"
           },
-          "weapon_detector_fps": {
+          "weapon_detector_stride": {
             "anyOf": [
               {
-                "type": "number",
+                "type": "integer",
                 "maximum": 30.0,
-                "exclusiveMinimum": 0.0
+                "minimum": 1.0
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Weapon Detector Fps"
+            "title": "Weapon Detector Stride"
           },
           "low_light_enabled": {
             "anyOf": [
@@ -5485,6 +5720,51 @@
             "type": "boolean",
             "title": "Original Available",
             "default": false
+          },
+          "preserved": {
+            "type": "boolean",
+            "title": "Preserved",
+            "default": false
+          },
+          "case_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Expires At"
+          },
+          "held": {
+            "type": "boolean",
+            "title": "Held",
+            "default": false
+          },
+          "hold_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold At"
+          },
+          "hold_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Reason"
           }
         },
         "type": "object",
@@ -6094,6 +6374,54 @@
           "points"
         ],
         "title": "Heatmap"
+      },
+      "HoldOut": {
+        "properties": {
+          "incident_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Incident Id"
+          },
+          "held": {
+            "type": "boolean",
+            "title": "Held"
+          },
+          "hold_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold At"
+          },
+          "hold_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Reason"
+          },
+          "released_records": {
+            "type": "integer",
+            "title": "Released Records",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "incident_id",
+          "held"
+        ],
+        "title": "HoldOut",
+        "description": "A legal hold's state after a change, and what the change did."
       },
       "IncidentCreate": {
         "properties": {
@@ -7317,6 +7645,67 @@
         "title": "PositionUpdate",
         "description": "A GPS ping. FR-M08-02 expects one every 30 seconds while on duty."
       },
+      "PossibleStopOut": {
+        "properties": {
+          "camera_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Camera Id"
+          },
+          "first_seen": {
+            "type": "string",
+            "format": "date-time",
+            "title": "First Seen"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen"
+          },
+          "sightings": {
+            "type": "integer",
+            "title": "Sightings"
+          },
+          "quick_score": {
+            "type": "number",
+            "title": "Quick Score"
+          },
+          "check_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Score"
+          },
+          "snapshot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "camera_id",
+          "first_seen",
+          "last_seen",
+          "sightings",
+          "quick_score",
+          "check_score",
+          "snapshot_url"
+        ],
+        "title": "PossibleStopOut",
+        "description": "D70: look-alikes on another camera, for the operator to judge. Not a move."
+      },
       "PushToken": {
         "properties": {
           "token": {
@@ -7360,6 +7749,51 @@
         ],
         "title": "RejectionReason",
         "description": "Why a guard declined an assignment (FR-M06-17, FR-M11-05).\n\n**These values are a proposal, not a transcription.** Both requirements say\nthe reason must be \"bounded\", and no document in the chain enumerates the\nset \u2014 so this is the one enum here invented rather than copied, and it wants\nteam confirmation before the guard app builds a picker on it.\n\nIt is stored on the `incident_events` row rather than on the incident: the\nERD has no column for it, and FR-M06-17 asks only that the rejection be\n\"recorded in `incident_events`\". If analytics later needs to group by\nreason, that is the point to add a column and a migration."
+      },
+      "RoutePreviewOut": {
+        "properties": {
+          "cameras": {
+            "type": "integer",
+            "title": "Cameras",
+            "description": "Cameras this person was matched on, the alert's included"
+          },
+          "last_camera_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Camera Id"
+          },
+          "last_seen": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen"
+          },
+          "moved": {
+            "type": "boolean",
+            "title": "Moved",
+            "description": "Last seen on a different camera from the alert's"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cameras",
+          "moved"
+        ],
+        "title": "RoutePreviewOut",
+        "description": "Where a suggested person's route has got to, before anyone opens it.\n\nWorked out on the server when the suggestions are asked for, so an operator\nchoosing whom to follow can see at a glance who has moved on. The full trail,\nwith its second check, is drawn only for the person the operator picks."
       },
       "SecondFactorCode": {
         "properties": {
@@ -7597,6 +8031,98 @@
         ],
         "title": "StorageOut"
       },
+      "SuggestedSubjectOut": {
+        "properties": {
+          "sighting_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Sighting Id"
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Person Id"
+          },
+          "camera_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Camera Id"
+          },
+          "ts": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ts"
+          },
+          "bbox": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bbox",
+            "description": "[x, y, w, h] in the frame this crop came from"
+          },
+          "snapshot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Url"
+          },
+          "is_new_identity": {
+            "type": "boolean",
+            "title": "Is New Identity",
+            "description": "True when this sighting started a new identity rather than joining one"
+          },
+          "rank": {
+            "type": "integer",
+            "title": "Rank",
+            "description": "1 is the system's first choice"
+          },
+          "contacts": {
+            "type": "integer",
+            "title": "Contacts",
+            "description": "How many other people were in contact with this one"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoutePreviewOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "sighting_id",
+          "person_id",
+          "camera_id",
+          "ts",
+          "bbox",
+          "snapshot_url",
+          "is_new_identity",
+          "rank",
+          "contacts",
+          "reason"
+        ],
+        "title": "SuggestedSubjectOut",
+        "description": "A person the system proposes to follow, with why.\n\nA person of interest in the incident: someone involved at the moment it was\nraised. It is not a finding of guilt, and the model cannot tell an aggressor\nfrom a victim. **A suggestion, not a choice (FR-M04-04a)**: the operator picks\nwhom to follow, from these or anyone else in frame."
+      },
       "SystemStatus": {
         "properties": {
           "uplink": {
@@ -7702,6 +8228,53 @@
             },
             "type": "array",
             "title": "Blind Spots"
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/TrailStopOut"
+            },
+            "type": "array",
+            "title": "Stops",
+            "default": []
+          },
+          "cross_camera_threshold": {
+            "type": "number",
+            "title": "Cross Camera Threshold",
+            "default": 0.0
+          },
+          "weak_links_hidden": {
+            "type": "integer",
+            "title": "Weak Links Hidden",
+            "default": 0
+          },
+          "possible": {
+            "items": {
+              "$ref": "#/components/schemas/PossibleStopOut"
+            },
+            "type": "array",
+            "title": "Possible",
+            "default": []
+          },
+          "possible_ruled_out": {
+            "type": "integer",
+            "title": "Possible Ruled Out",
+            "default": 0
+          },
+          "verify_threshold": {
+            "type": "number",
+            "title": "Verify Threshold",
+            "default": 0.0
+          },
+          "verifier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verifier"
           }
         },
         "type": "object",
@@ -7753,6 +8326,67 @@
         ],
         "title": "TrailPointOut",
         "description": "One stop on a trail."
+      },
+      "TrailStopOut": {
+        "properties": {
+          "camera_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Camera Id"
+          },
+          "first_seen": {
+            "type": "string",
+            "format": "date-time",
+            "title": "First Seen"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen"
+          },
+          "sightings": {
+            "type": "integer",
+            "title": "Sightings"
+          },
+          "best_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Score"
+          },
+          "snapshot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Url"
+          },
+          "has_subject": {
+            "type": "boolean",
+            "title": "Has Subject"
+          }
+        },
+        "type": "object",
+        "required": [
+          "camera_id",
+          "first_seen",
+          "last_seen",
+          "sightings",
+          "best_score",
+          "snapshot_url",
+          "has_subject"
+        ],
+        "title": "TrailStopOut",
+        "description": "One stop on the route: an unbroken stay on one camera."
       },
       "TransitionRequest": {
         "properties": {

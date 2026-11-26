@@ -267,6 +267,56 @@ def test_evidence_comes_back_with_signed_urls_or_nothing_at_all(api, headers):
 
 
 @live
+def test_only_an_administrator_places_a_legal_hold(api, headers):
+    """Keeping footage of people past the retention policy is a decision about
+    the estate's records, narrower even than an unmask."""
+    incident_id = an_incident_with_evidence(api, headers)
+    if incident_id is None:
+        pytest.skip("no incident has evidence yet")
+    r = api.post(
+        f"/incidents/{incident_id}/evidence/hold",
+        json={"reason": "requested by the police"},
+        headers=headers["operator"],
+    )
+    assert r.status_code == 403, r.text
+
+
+@live
+def test_a_legal_hold_is_placed_shown_and_released(api, headers):
+    """Placed with a reason, shown on the evidence, refused twice, blocks an early
+    release of the case, and released cleanly."""
+    incident_id = an_incident_with_evidence(api, headers)
+    if incident_id is None:
+        pytest.skip("no incident has evidence yet")
+    reason = {"reason": "requested by the police, case 4471"}
+    base = f"/incidents/{incident_id}/evidence"
+    if api.get(base, headers=headers["admin"]).json().get("held"):
+        pytest.skip("this incident is already on hold")
+    try:
+        placed = api.post(f"{base}/hold", json=reason, headers=headers["admin"])
+        assert placed.status_code == 200, placed.text
+        assert placed.json()["held"] is True
+
+        shown = api.get(base, headers=headers["operator"]).json()
+        assert shown["held"] is True
+        assert shown["hold_reason"] == reason["reason"]
+
+        again = api.post(f"{base}/hold", json=reason, headers=headers["admin"])
+        assert again.status_code == 409, again.text
+        early = api.post(f"{base}/case/release", json=reason, headers=headers["admin"])
+        assert early.status_code == 409, "a held case must not be released"
+    finally:
+        released = api.post(
+            f"{base}/hold/release",
+            json={"reason": "test finished, releasing"},
+            headers=headers["admin"],
+        )
+    assert released.status_code == 200, released.text
+    assert released.json()["held"] is False
+    assert api.get(base, headers=headers["operator"]).json()["held"] is False
+
+
+@live
 def test_an_operator_cannot_unmask(api, headers):
     """FR-M05-05 narrows this to SECURITY_COMMAND or ADMIN — deliberately
     narrower than the people who may watch the blurred copy."""
@@ -325,11 +375,15 @@ def test_an_unmask_returns_the_original_and_leaves_a_trail(api, headers):
     assert r.status_code == 200, r.text
     body = r.json()
 
-    assert body["original_clip_url"], "the point of the endpoint"
-    assert "restricted/" in body["original_clip_url"], "it really is the restricted object"
+    # **The clip or the stills, whichever exists.** Evidence is cut twice, the
+    # quick stills first and the clip a minute later, so an incident whose clip
+    # is not cut yet (or never was, under load) has unblurred stills only.
+    original = body["original_clip_url"] or next(iter(body["original_keyframe_urls"]), None)
+    assert original, "the point of the endpoint"
+    assert "restricted/" in original, "it really is the restricted object"
     assert body["expires_in"] <= 900, "the unblurred link is short-lived"
 
-    fetched = _fetch_signed(body["original_clip_url"])
+    fetched = _fetch_signed(original)
     if fetched is not None:
         assert fetched.status_code == 200, "the signed unmask URL resolves"
 

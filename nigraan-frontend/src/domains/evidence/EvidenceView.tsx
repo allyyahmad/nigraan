@@ -1,25 +1,51 @@
-import { useEvidenceQuery } from "./api";
+import { useState } from "react";
+
+import { pakistanDate, useNow } from "@/app/time";
+
+import { evidenceApi, useEvidenceQuery } from "./api";
+
+/** How long to keep asking for the clip after the panel opens. Past this, what is there is what there is. */
+const WAIT_FOR_CLIP_MS = 3 * 60 * 1000;
+const POLL_MS = 5000;
 
 /**
- * An incident's evidence (FR-M07-10, FR-M08-05): the blurred clip with
- * controls, or *keyframes only* when the clip missed its budget (FR-M05-07),
- * the stills, and whether faces are blurred. "Being prepared" until the
- * pipeline's post-roll has produced it. Shared by the decision panel and the
- * incident's record.
+ * An incident's evidence (FR-M07-10, FR-M08-05): the blurred clip with controls,
+ * the three stills, and whether faces are blurred. Shared by the decision panel and
+ * the incident's record.
+ *
+ * **It arrives in two parts.** The stills are cut at once (seconds), the clip after
+ * the post-roll and an encode (about a minute). So the panel shows the stills as
+ * soon as they exist and keeps asking until the clip does, then stops: every answer
+ * carries freshly signed URLs, and polling a clip that is already playing would give
+ * the `<video>` a new source every few seconds so it never played.
+ *
+ * **Every state says why.** "Nothing yet" on its own looks like a broken page, so a
+ * missing clip, an empty record and a record that was kept all read differently.
  */
-export function EvidenceView({ incidentId }: { incidentId: string }) {
-  const evidence = useEvidenceQuery(incidentId, { pollingInterval: 4000 });
+export function EvidenceView({ incidentId, priority }: { incidentId: string; priority?: string }) {
+  const [openedAt] = useState(() => new Date().getTime());
+  const now = useNow().getTime();
+  // Read what is already cached to decide how often to ask, since the interval is an
+  // option of the very query that fills it.
+  const loaded = evidenceApi.endpoints.evidence.useQueryState(incidentId).data;
+  const stillWaiting = !loaded?.clip_url && now - openedAt < WAIT_FOR_CLIP_MS && priority !== "LOW";
+  const evidence = useEvidenceQuery(incidentId, { pollingInterval: stillWaiting ? POLL_MS : 0 });
   const e = evidence.data;
+
   if (!e) {
     return (
-      <div className="grid aspect-video place-items-center rounded-soft bg-video text-center text-label text-on-video/80">
+      <div className="grid aspect-video place-items-center rounded-soft bg-video px-4 text-center text-label text-on-video/80">
         {evidence.isError
-          ? "The clip is being prepared. It appears here when it is ready."
+          ? priority === "LOW"
+            ? "No clip is recorded for a low-priority alert. Verify it and the system saves what the camera still holds."
+            : "Preparing the evidence. The first pictures appear within seconds of the alert and the clip about a minute after."
           : "Loading the evidence"}
       </div>
     );
   }
+
   const frames = e.keyframe_urls ?? [];
+  const nothing = !e.clip_url && frames.length === 0;
   return (
     <div className="space-y-2">
       {e.clip_url ? (
@@ -32,14 +58,18 @@ export function EvidenceView({ incidentId }: { incidentId: string }) {
           className="aspect-video w-full rounded-soft bg-video"
         />
       ) : (
-        <div className="grid aspect-video place-items-center rounded-soft bg-video text-label text-on-video/80">
-          No clip; keyframes only.
+        <div className="grid aspect-video place-items-center rounded-soft bg-video px-4 text-center text-label text-on-video/80">
+          {nothing
+            ? "No footage was captured for this incident. The camera's buffer held nothing at the time, which usually means the system had only just started or restarted."
+            : stillWaiting
+              ? "The clip is being cut and appears here in about a minute. The first pictures are below."
+              : "No clip was produced for this incident; the pictures below are what was saved."}
         </div>
       )}
       {frames.length > 0 && (
         <ul aria-label="Keyframes" className="grid grid-cols-3 gap-1.5">
           {frames.map((src, n) => (
-            <li key={src}>
+            <li key={n}>
               <img
                 src={src}
                 alt={`Keyframe ${n + 1}`}
@@ -51,7 +81,15 @@ export function EvidenceView({ incidentId }: { incidentId: string }) {
       )}
       <p className="text-caption text-ink-muted">
         {e.is_blurred ? "Faces are blurred." : "Faces are not blurred."}
-        {e.is_partial && " The clip is partial: the camera's buffer did not hold the whole event."}
+        {e.is_partial &&
+          e.clip_url &&
+          " The clip is partial: the camera's buffer did not hold the whole event."}
+        {e.held
+          ? " On legal hold: none of this incident's footage is deleted until the hold is released."
+          : e.preserved &&
+            (e.case_expires_at
+              ? ` Kept in the case file until ${pakistanDate(new Date(e.case_expires_at))}.`
+              : " Kept in the case file.")}
       </p>
     </div>
   );

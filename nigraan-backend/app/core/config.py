@@ -110,7 +110,57 @@ class Settings(BaseSettings):
     # Parallelism here belongs across cameras, where it is already expressed.
     # Set to 0 to restore the library default.
     PERSON_INTRA_OP_THREADS: int = 1
+    # OpenCV's own thread pool, per call, in every camera's loop. Its default of
+    # one per core had 4 cameras using 5 of 8 logical cores, and Tier-2's answers
+    # took 15 s instead of 2 s (D67).
+    PIPELINE_OPENCV_THREADS: int = 1
+    # **Frames processed per camera per second, at most.** Every camera is still
+    # decoded at its own rate, but the loop only takes what the models can use:
+    # Tier-1 resamples to 10 fps, Tier-2 to 8, the evidence buffer to 5. With
+    # no cap the loop took whatever it could reach, 40-90 frames a second across
+    # five cameras at 30 fps, and each frame cost three thread hand-offs.
+    # Frame skip (`cameras.frame_skip`) applies to the frames processed. 0 = no cap.
+    PIPELINE_MAX_FPS: float = 15.0
+    # D72: RAM the pipeline asks Windows to keep it resident in, in MB; 0 is
+    # off. On the demo's 8 GB laptop a browser held 3.7 GB, Windows paged out
+    # 900 MB of the pipeline's 1.5 GB, and every Tier-2 call read its model
+    # back from disk (9 s against 1.6 s). With a floor, the browser is paged
+    # instead. Windows only; elsewhere the pipeline runs on a sized machine.
+    PIPELINE_RESERVE_MB: int = 0
     CHAOS_THRESHOLD: float = 0.08
+
+    # ── Low-light enhancement (FR-M03-01, task 5.12) ──────────────────────────
+    # On/off is `ai_config.low_light_enabled` (FR-M13-05, hot-reloaded); these
+    # are the fixed parameters around it. Mean Y below the threshold switches
+    # CLAHE + gamma on, and it stays on until the frame is `HYSTERESIS` grey
+    # levels brighter — a scene sitting at the threshold would otherwise flip
+    # per frame, and MOG2 reads each flip as the whole frame moving.
+    #
+    # 60 of 255: dusk under sodium lighting reads ~70-90, a lit gate at night
+    # ~40-60, an unlit courtyard under 25. FR-M03-01 fixes gamma to 1.5-2.0.
+    LOW_LIGHT_LUMA_THRESHOLD: float = 60.0
+    LOW_LIGHT_HYSTERESIS: float = 8.0
+    LOW_LIGHT_GAMMA: float = 1.8
+
+    # ── Weapon sub-detector (FR-M03-09/10/11, task 5.9a) ──────────────────────
+    # A YOLO export trained on weapon classes, with `weapon_classes.json`
+    # beside it naming the class ids. **None exists yet** (task 5.9b is the
+    # fine-tune), so when this file is absent the detector falls back to
+    # Bouncer 2's COCO YOLOv8n, whose class 43 is `knife` — a real but
+    # partial signal: **COCO has no firearm class**, and the log says so.
+    WEAPON_MODEL_PATH: str = "/srv/models/weapon/weapon.onnx"
+    # **The COCO fallback is opt-in.** It runs a second YOLOv8n pass on every
+    # third Bouncer-2 frame and its `knife` class fires on phones, keys and
+    # hand poses; a false knife raises an incident one level, and a HIGH
+    # raised to CRITICAL is auto-verified and dispatched (FR-M06-02a). Until
+    # the 5.9b fine-tune exists, no weapon model means no weapon signal.
+    WEAPON_COCO_FALLBACK: bool = False
+    WEAPON_CONF_THRESHOLD: float = 0.35
+    WEAPON_INTRA_OP_THREADS: int = 1
+    # Workflow B3 step 2: a weapon counts only once it persists across this
+    # many consecutive detector samples, removing single-frame artefacts
+    # (dark objects, hand poses).
+    WEAPON_PERSISTENCE_SAMPLES: int = 3
 
     # Bouncer 2's exported YOLOv8n. **Not committed** — `.gitignore` excludes
     # `*.onnx`, and a 12 MB binary in git is a binary in every clone forever.
@@ -135,6 +185,44 @@ class Settings(BaseSettings):
     # FR-M03-18's correlation window. A zone rule and the classifier firing for
     # one real occurrence must produce one incident, not two.
     ZONE_CORRELATION_WINDOW_SECONDS: int = 30
+
+    # ── Alert priority from the model's confidence (FR-M06-02, D66) ───────────
+    # **Set to the trained model's scale, not to FR-M06-02's 90 / 60.** Tier-2
+    # chooses among three classes and its own five-fold mean confidence on real
+    # events is 0.64 (`cv_summary.json`), so at 0.90 most correct detections
+    # were MEDIUM and almost nothing reached HIGH. Measured on the pipeline's
+    # replay of the eight test clips (2026-11-04): a right answer's confidence
+    # has median 0.88 (25th percentile 0.81), a wrong one's or one on normal
+    # footage median 0.55-0.57. At 0.65 / 0.85, every correctly named crime
+    # still alerts and 4 of 6 reach HIGH, while alerts on normal footage fall
+    # from 28 to 5-6. Tuned on the clips it was checked on, so read as an
+    # operating point to confirm on the SC-1 test sets, not as a measurement of
+    # them. 0.90 / 0.60 restores the SRS.
+    PRIORITY_HIGH_CONFIDENCE: float = 0.85
+    PRIORITY_MEDIUM_CONFIDENCE: float = 0.65
+    #: After Tier-2 has answered for a camera, its next escalation within this
+    #: many seconds is not classified (D66). One Tier-2 runs at a time, 2-3 s
+    #: each on CPU, and a camera escalates every few seconds while anything
+    #: moves, so without a bound the queue overflowed into timeouts. 0 turns it
+    #: off; the replay tool always runs with 0, so it still measures every one.
+    TIER2_CAMERA_COOLDOWN_SECONDS: float = 8.0
+    # A camera whose last answer was a real one is looked at again sooner: the
+    # peak of an incident is the moment the 8 s cooldown would otherwise skip.
+    TIER2_HOT_COOLDOWN_SECONDS: float = 2.0
+    # D71: a Normal answer below this probability counts as unsure, and keeps the
+    # camera on the short cooldown.
+    TIER2_UNSURE_NORMAL_BELOW: float = 0.70
+    # A Normal the model is sure of (at or above `TIER2_CONFIDENT_NORMAL_AT`)
+    # rests the camera longer. Tier-1 flags most ordinary footage, so most of
+    # Tier-2's work was confirming nothing: 45 of 65 checks in eight minutes
+    # with five cameras were Normal, and every one held the model while other
+    # cameras waited. A scene that changes still escalates when the rest ends.
+    TIER2_CONFIDENT_NORMAL_AT: float = 0.90
+    TIER2_NORMAL_COOLDOWN_SECONDS: float = 15.0
+    # D67: this many answers naming the same crime at >= the MEDIUM threshold,
+    # each within the window of the last, is HIGH however confident each was.
+    PRIORITY_SUSTAINED_ANSWERS: int = 2
+    PRIORITY_SUSTAINED_WINDOW_SECONDS: float = 30.0
 
     # ── LAN discovery (BDR-009, FR-M06-09a) ───────────────────────────────────
     # How a guard's phone finds the edge server without a hard-coded address.
@@ -180,14 +268,16 @@ class Settings(BaseSettings):
 
     # ── Pipeline implementation selection (plan §3.1) ─────────────────────────
     # Which Tier-1 and Tier-2 implementation the pipeline builds at start-up.
-    # `heuristic` / `scripted` are the stubs that let every non-GPU phase
-    # proceed; `onnx` / `videomae` arrive with the trained weights in Phase 5.
+    # `onnx` / `videomae` are the trained models (Tier-1 v3, Tier-2 v4, landed
+    # 2026-10-29); `heuristic` / `scripted` are the stubs every non-GPU phase
+    # ran on, and remain the fallback.
     #
-    # **Swapping the real model in is this setting plus a file drop.** No call
-    # site anywhere names a concrete implementation, which is the property that
-    # makes the GPU deferral in plan §3 work at all.
-    TIER1_IMPL: str = "heuristic"
-    TIER2_IMPL: str = "scripted"
+    # **The trained models are the default, and a checkout without them still
+    # starts.** `.onnx` is git-ignored, so a fresh clone or CI has no weights;
+    # the factory then falls back to the stubs and says so at WARN. No call
+    # site names a concrete implementation (plan §3.1).
+    TIER1_IMPL: str = "onnx"
+    TIER2_IMPL: str = "videomae"
     # FR-M03-17 / FR-M10-07. Runs the full cascade and the zone rules and
     # publishes nothing, so a candidate configuration can be measured on
     # live footage without putting a single alert on an operator's screen.
@@ -195,8 +285,50 @@ class Settings(BaseSettings):
     # Where Phase 5 drops the exported models. Read only by the ONNX
     # implementations; a missing file falls back to the stub rather than
     # crashing the pipeline, and says so at WARN.
-    TIER1_MODEL_PATH: str = "/srv/models/tier1_screener.onnx"
-    TIER2_MODEL_PATH: str = "/srv/models/tier2_videomae.onnx"
+    #
+    # Each sits beside the config file its training notebook wrote —
+    # `preprocessing.json` and `tier2_config.json` — which carry the recipe the
+    # pipeline must rebuild (see `app/pipeline/model_manifest.py`).
+    #
+    # **Tier-2 defaults to int8** (D62): ~35 % faster here and in top-1
+    # agreement with fp32 on 92 % of check windows. The export recommends
+    # fp32, but fp32 does not fit the pipeline container's 1 GiB limit beside
+    # the other models: measured at 885 MiB with its health check timing out.
+    # `tier2/tier2_videomae_fp32.onnx` remains for a box with the memory.
+    TIER1_MODEL_PATH: str = "/srv/models/tier1/tier1_v3.onnx"
+    TIER2_MODEL_PATH: str = "/srv/models/tier2/tier2_videomae_int8.onnx"
+    # One thread per inference, for the reason `PERSON_INTRA_OP_THREADS` gives.
+    # Tier-2 gets three. Alone on an 8-core host 4 threads measured 2.7 s per
+    # window against 3.0 s for 2, but beside live cameras the cores are taken:
+    # with five cameras running, 4 threads timed out on every check (run A,
+    # 2026-11-26) and 3 answered all of them (run B, below).
+    TIER1_INTRA_OP_THREADS: int = 1
+    TIER2_INTRA_OP_THREADS: int = 3
+    # FR-M03-17's budget. A Tier-2 call still running at this point is abandoned
+    # and the escalation is published as `UNCLASSIFIED` rather than late.
+    #
+    # **15 s, not the SRS's 1.5 s — drift D62.** Alone, int8 v5 takes ~1.6 s a
+    # window; beside live cameras on the 8-core dev laptop it measured a mean
+    # 5.4 s running plus 2.8 s waiting for another camera's turn. At 4 s every
+    # check timed out (39 of 39 in 8 minutes, run A); at 15 s, with frame skip
+    # 6, none did (65 of 65 answered, run B). A late answer beats none: the
+    # operator hears in ~8 s rather than never.
+    TIER2_TIMEOUT_SECONDS: float = 15.0
+    # Windows averaged per escalation. Validation averaged 5 across 8 s of
+    # footage; each window is one more full VideoMAE pass, so 1 is what fits
+    # the budget on CPU. Raise it on faster hardware.
+    TIER2_EVAL_WINDOWS: int = 1
+    # Whether an escalation from the learned path reaches the `detection`
+    # stream. `auto` publishes only when Tier-1 is a trained model: the
+    # heuristic screener exists to keep the funnel instrumented, and an
+    # operator queue filled from it would be the stub output plan §9.1 forbids
+    # presenting as detection. `always` / `never` override for demos and soaks.
+    LEARNED_PATH_PUBLISH: str = "auto"
+    # FR-M03-17 treats "no loaded model" as Tier-2 unavailable, and
+    # `ScriptedClassifier` is not a model — so by default its class is replaced
+    # with `UNCLASSIFIED` before publishing. True only for a rehearsed demo
+    # that needs a named class from a fixture.
+    TIER2_SCRIPTED_PUBLISHES_CLASS: bool = False
 
     # ── Evidence capture (FR-M02-02/02a, FR-M05-01/01b/04b, task 4.4) ─────────
     # The rolling buffer, per camera. 150 MB is FR-M02-02's ceiling verbatim;
@@ -245,11 +377,21 @@ class Settings(BaseSettings):
     # buffer contains the event and not only its approach. Incident creation,
     # alerting and dispatch never wait on this.
     EVIDENCE_EXTRACT_DELAY_SECONDS: float = 20.0
+    # FR-M05-06's budget, on the edge box it was written for. A slower host sets
+    # more: past it a clip is cut to keyframes only (FR-M05-07).
+    EVIDENCE_EXTRACTION_BUDGET_SECONDS: float = 10.0
 
     # FR-M05-04b: originals expire before the blurred copies do, because the
     # unblurred artefact is the larger liability, not the smaller one.
     EVIDENCE_ORIGINAL_RETENTION_DAYS: int = 30
     EVIDENCE_RETENTION_DAYS: int = 90
+    # A VERIFIED incident is a case, not a detection: its blurred clip and stills
+    # are copied under `cases/`, which the 90-day lifecycle does not touch, and
+    # kept this long from verification, so a report weeks later still has its
+    # footage. Deleted, and audited, by the nightly sweep (`evidence/retention.py`).
+    # **The unblurred original keeps FR-M05-04b's 30 days** even for a case;
+    # only an administrator's legal hold, with a stated reason, keeps it longer.
+    EVIDENCE_CASE_RETENTION_DAYS: int = 365
     # FR-M05-04 names one hour for the blurred copy, and this was 900 s — a
     # stricter deviation nobody had recorded. Following the requirement, because
     # an undocumented departure from a MUST is the kind of thing that is
@@ -313,9 +455,53 @@ class Settings(BaseSettings):
     #: FR-M04-04's default cosine floor for calling two sightings the same
     #: person. Deliberately high: a missed link loses a trail segment, a wrong
     #: one puts an innocent person at an incident.
-    REID_SIMILARITY_THRESHOLD: float = 0.75
+    #:
+    #: **0.80, measured on real person crops** (2026-11-03): 1,021 embeddings
+    #: from the eight test clips through Bouncer 2, the IoU tracker and this
+    #: embedder. Different people (pairs across clips, 13,723): median 0.574,
+    #: 99th percentile 0.778. Same person (one track, >= 2 s apart, 1,378):
+    #: median 0.799. At 0.75, 2.6 % of stranger pairs matched; at 0.80, 0.44 %,
+    #: keeping half the same-person pairs. Same-track pairs flatter the model
+    #: (one camera, one light), so cross-camera recall is lower than that half.
+    #: FR-M04-08's pilot-site pairs remain the number to set this from.
+    #:
+    #: **0.76 since D69 (2026-11-08), for the Re-ID-trained weights**
+    #: (`osnet_x0_25_msmt17.onnx`, the OSNet authors' MSMT17 model). Measured by
+    #: `nigraan-ai/evaluation/integration/compare_reid.py` on 280 crops from 28
+    #: tracks: the best lookalike among other videos clears 0.747 in 1 % of
+    #: searches, and the true person, shown through a simulated different camera,
+    #: clears it in 16 % (ImageNet weights: 5.7 %). 0.80 was measured for those
+    #: ImageNet weights and is too high for these, whose scores run lower.
+    REID_SIMILARITY_THRESHOLD: float = 0.76
+    # D68: a stop on the route, above all one on ANOTHER camera, claims the person
+    # was there. On the ImageNet weights 0.90 was needed (at 0.80, 32 % of
+    # sightings "matched" a camera sharing no footage); on the Re-ID-trained
+    # weights (D69) the offline 1 % lookalike rate is 0.747, but live, on the
+    # demo's synced feeds, 0.76 drew 21 moves between cameras sharing no footage
+    # against 3 true ones; 0.85 drew none of either (2026-11-08). So 0.85: the
+    # trail does not claim a move it cannot back. It also finds almost none.
+    REID_CROSS_CAMERA_THRESHOLD: float = 0.85
+    REID_CROSS_CAMERA_MIN_SIGHTINGS: int = 2
+    # D69: a link must beat everyone else in view at that moment by this much.
+    REID_DISTINCT_MARGIN: float = 0.0
+    # D70: "possibly seen on other cameras". The live model's loose floor for a
+    # candidate, how many to show, and the stronger model that re-checks each
+    # (too slow to run live) with the cosine it must clear to be offered.
+    REID_POSSIBLE_THRESHOLD: float = 0.70
+    REID_POSSIBLE_LIMIT: int = 6
+    REID_VERIFY_MODEL_PATH: str = ""
+    # Measured live (2026-11-08) on 166 possible stops: at 0.75 the check kept
+    # 1 of 93 on cameras sharing no footage and 6 of 67 on the pair that does.
+    REID_VERIFY_THRESHOLD: float = 0.75
+    # Sightings on one camera this close together are one stop on the route.
+    REID_STOP_GAP_SECONDS: float = 30.0
+    #: One thread per embedding, for the reason `PERSON_INTRA_OP_THREADS` gives.
+    REID_INTRA_OP_THREADS: int = 1
     #: FR-M04-04's lookback for a trail.
     REID_TRAIL_MINUTES: int = 30
+    #: How many of the people in frame at an alert the system suggests following on
+    #: its own (the ones in contact with others); the operator can always pick another.
+    REID_AUTO_SUBJECTS: int = 3
     #: FR-M04-06: a gap longer than this is a blind spot rather than a walk.
     REID_BLIND_SPOT_MINUTES: int = 2
     # Well below YuNet's usual 0.6. FR-M05-03 asks for "a conservative

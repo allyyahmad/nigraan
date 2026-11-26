@@ -40,6 +40,8 @@ live = pytest.mark.skipif(not STACK_UP, reason=f"no stack at {E2E_URL}")
 
 FUNNEL = "/analytics/gatekeeper-funnel"
 CASCADE = ["FRAME_SKIP", "MOTION", "PERSON", "CHAOS"]
+#: The whole funnel as the API returns it: the cascade, then the learned path.
+FUNNEL_STAGES = [*CASCADE, "TIER1", "TIER2"]
 
 
 def token(who: str) -> str:
@@ -74,7 +76,7 @@ def test_the_funnel_answers(api, headers):
 def test_stages_come_back_in_cascade_order(api, headers):
     """Out of order it is not a funnel, it is four numbers."""
     stages = [s["stage"] for s in api.get(FUNNEL, headers=headers["operator"]).json()["stages"]]
-    assert stages == [s for s in CASCADE if s in stages]
+    assert stages == [s for s in FUNNEL_STAGES if s in stages]
 
 
 @live
@@ -84,7 +86,14 @@ def test_the_funnel_narrows(api, headers):
     `frames_in` is counting drops rather than arrivals, and every stage would
     show its own rejects as its input while still drawing a plausible funnel.
     """
-    stages = api.get(FUNNEL, headers=headers["operator"]).json()["stages"]
+    # The cascade only: TIER1 counts motion stacks scored and TIER2 escalations
+    # (`GatekeeperMetrics.record_learned`), not frames, so they cannot equal
+    # CHAOS's frames passed and are not held to it.
+    stages = [
+        s
+        for s in api.get(FUNNEL, headers=headers["operator"]).json()["stages"]
+        if s["stage"] in CASCADE
+    ]
     if len(stages) < 2:
         pytest.skip("the pipeline has not produced two stages of data yet")
 

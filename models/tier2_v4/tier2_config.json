@@ -1,0 +1,67 @@
+{
+  "model": "Nigraan Tier-2 VideoMAE v4-merged (videomae-base-finetuned-kinetics, top 4 blocks fine-tuned)",
+  "classes": ["Fight/Assault", "Robbery", "Shooting"],
+  "models": {
+    "fp32": "tier2_videomae_fp32.onnx",
+    "int8": "tier2_videomae_int8.onnx",
+    "person_detector": "yolov8n_person.onnx",
+    "recommended": "fp32"
+  },
+  "io": {
+    "input": "pixel_values float32 (B, 16, 3, 224, 224), RGB, ImageNet-normalised",
+    "output": "logits float32 (B, 3) -> softmax"
+  },
+  "preprocessing": {
+    "extract_fps": 8,
+    "num_frames": 16,
+    "frame_stride": 2,
+    "window_sec": 4.0,
+    "store_short_side": 256,
+    "img_size": 224,
+    "mean": [0.48500001430511475, 0.4560000002384186, 0.4059999883174896],
+    "std": [0.2290000021457672, 0.2240000069141388, 0.22499999403953552],
+    "person_crop": true,
+    "crop_margin": 0.15,
+    "crop_min_frac": 0.35,
+    "person_conf": 0.3,
+    "yolo_imgsz": 320,
+    "nms_iou": 0.7,
+    "eval_windows": 5
+  },
+  "uncertain_below": 0.431,
+  "export_check": {
+    "onnx_fp32_max_diff": 7.152557373046875e-7,
+    "onnx_fp32_top1_agree": 1.0,
+    "onnx_int8_max_diff": 0.060684382915496826,
+    "onnx_int8_top1_agree": 0.9166666666666666,
+    "cpu_ms_per_window_fp32": 1975,
+    "cpu_ms_per_window_int8": 1501,
+    "n_check_windows": 24,
+    "exporter": "classic exporter, opset 17"
+  },
+  "cv_summary": {
+    "n_events": 288,
+    "n_folds": 5,
+    "epochs": 12,
+    "f1_macro_mean": 0.6652684080312831,
+    "f1_macro_std": 0.07634982842828805,
+    "accuracy_mean": 0.6943738656987295,
+    "accuracy_std": 0.07146160579976132,
+    "pooled_f1_macro": 0.6679983920928803,
+    "confusion_matrix": [
+      [79, 29, 9],
+      [15, 93, 9],
+      [11, 15, 28]
+    ],
+    "classes": ["Fight/Assault", "Robbery", "Shooting"],
+    "frozen_f1_macro": 0.29620837741354245,
+    "frozen_accuracy": 0.3159722222222222,
+    "ordinary_conf": 0.5120255699647325,
+    "event_conf": 0.6387818650239043,
+    "lift": {
+      "Fight/Assault": 1.6593687642280994,
+      "Robbery": 1.438936088926083,
+      "Shooting": 1.7147593392931149
+    }
+  }
+}

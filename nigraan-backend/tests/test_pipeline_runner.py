@@ -24,6 +24,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from app.core.config import settings
 from app.models.incident import IncidentPriority
 from app.models.metrics import GatekeeperStage
 from app.pipeline.gatekeeper.bouncer2_person import PersonDetection
@@ -80,10 +81,12 @@ def person_at(x, y, w=0.10, h=0.30) -> PersonDetection:
     return PersonDetection(box=BoundingBox(x - w / 2, y - h, x + w / 2, y), confidence=0.9)
 
 
-def a_frame(sequence=1):
+def a_frame(sequence=1, fps=10.0):
+    """A frame from a `fps` camera: capture times advance with the sequence,
+    as the reader's do, so `PIPELINE_MAX_FPS` sees real gaps between them."""
     return SimpleNamespace(
         image=np.zeros((360, 640, 3), dtype=np.uint8),
-        captured_at=0.0,
+        captured_at=sequence / fps,
         sequence=sequence,
     )
 
@@ -270,6 +273,34 @@ async def test_a_repeated_frame_is_not_reprocessed():
     assert seen == 2, f"processed {seen} frames from 2 distinct ones"
 
 
+async def test_the_loop_takes_at_most_max_fps(monkeypatch):
+    """A 30 fps camera capped at 15 has every second frame processed, not all
+    thirty: the models resample to 10 and 8 fps, and each frame processed costs
+    three thread hand-offs whether a model keeps it or not."""
+    monkeypatch.setattr(settings, "PIPELINE_MAX_FPS", 15.0)
+    camera = camera_row()
+    pipeline = pipeline_with(CascadeResult(stopped_at=GatekeeperStage.MOTION), [], camera=camera)
+
+    frames = [a_frame(n, fps=30.0) for n in range(1, 31)]  # one second
+    pipeline._reader = SimpleNamespace(
+        latest=lambda: frames.pop(0) if frames else None,
+        start=lambda: None,
+        stop=lambda *a: None,
+    )
+
+    task = asyncio.create_task(pipeline._loop())
+    deadline = time.monotonic() + 5.0
+    while frames and time.monotonic() < deadline:  # noqa: ASYNC110
+        await asyncio.sleep(0.01)
+    await asyncio.sleep(0.05)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    seen = pipeline.counters.snapshot()[GatekeeperStage.FRAME_SKIP][0]
+    assert seen == 15, f"processed {seen} of 30 frames at a 15 fps cap"
+
+
 async def test_a_failing_frame_does_not_end_the_camera(caplog):
     """A pipeline that dies on one bad frame stops surveilling a place, and
     says so only in a log line nobody is reading at 3 a.m."""
@@ -412,3 +443,46 @@ async def test_stopping_flushes_the_final_bucket():
 
     assert written, "shutdown flushed nothing"
     assert runner._pipelines == {}
+
+
+# -- Re-ID beside the frame loop ---------------------------------------------
+
+
+class SlowRecorder:
+    """Tracks synchronously and records until released, like a loaded host."""
+
+    def __init__(self):
+        self.tracked = 0
+        self.recordings = 0
+        self.release = asyncio.Event()
+
+    def track(self, boxes, *, at):
+        self.tracked += 1
+        return ["due"]
+
+    async def record(self, frame, due, *, at):
+        self.recordings += 1
+        await self.release.wait()
+        return []
+
+
+async def test_a_slow_sighting_does_not_hold_the_next_frame(published):
+    """Awaited inline, recording a sighting held the camera's next frame for
+    1.5-26 s in the demo and reset Tier-2's clip. The frame must finish while
+    the recording is still running, and the tracker must still see the next
+    frame, which records nothing until the first recording is done."""
+    camera = camera_row()
+    pipeline = pipeline_with(
+        CascadeResult(stopped_at=None, people=[person_at(0.5, 0.5)]), [], camera=camera
+    )
+    recorder = SlowRecorder()
+    pipeline._recorder = recorder
+
+    await asyncio.wait_for(pipeline._process(a_frame(1)), timeout=1.0)
+    await asyncio.sleep(0)  # let the recording start
+    await asyncio.wait_for(pipeline._process(a_frame(2)), timeout=1.0)
+
+    assert recorder.tracked == 2
+    assert recorder.recordings == 1
+    recorder.release.set()
+    await pipeline._reid_task

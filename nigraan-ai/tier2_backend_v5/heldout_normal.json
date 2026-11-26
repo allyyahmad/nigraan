@@ -1,0 +1,7 @@
+{
+  "windows": 300,
+  "videos": 150,
+  "called_normal": 0.95,
+  "would_alert": 0.01,
+  "would_be_high": 0.0
+}
