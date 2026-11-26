@@ -268,12 +268,15 @@ class Settings(BaseSettings):
     #
     # Each sits beside the config file its training notebook wrote —
     # `preprocessing.json` and `tier2_config.json` — which carry the recipe the
-    # pipeline must rebuild (see `app/pipeline/model_manifest.py`). The int8
-    # Tier-2 is `tier2/tier2_videomae_int8.onnx`: ~35 % faster here and in
-    # top-1 agreement with fp32 on 92 % of check windows, so fp32 is the
-    # default, as the export recommends (D62).
+    # pipeline must rebuild (see `app/pipeline/model_manifest.py`).
+    #
+    # **Tier-2 defaults to int8** (D62): ~35 % faster here and in top-1
+    # agreement with fp32 on 92 % of check windows. The export recommends
+    # fp32, but fp32 does not fit the pipeline container's 1 GiB limit beside
+    # the other models: measured at 885 MiB with its health check timing out.
+    # `tier2/tier2_videomae_fp32.onnx` remains for a box with the memory.
     TIER1_MODEL_PATH: str = "/srv/models/tier1/tier1_v3.onnx"
-    TIER2_MODEL_PATH: str = "/srv/models/tier2/tier2_videomae_fp32.onnx"
+    TIER2_MODEL_PATH: str = "/srv/models/tier2/tier2_videomae_int8.onnx"
     # One thread per inference, for the reason `PERSON_INTRA_OP_THREADS` gives.
     # Tier-2 gets four: it runs on ~1 % of windows rather than per frame, its
     # budget is a latency bound rather than a throughput one, and on an 8-core

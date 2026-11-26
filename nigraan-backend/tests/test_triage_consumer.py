@@ -449,14 +449,19 @@ async def test_a_malformed_entry_is_acknowledged_and_does_not_wedge_the_queue(co
     bad = await redis.xadd(STREAM, {"v": "1", "payload": "{not json"})
     bad_id = bad.decode() if isinstance(bad, bytes) else bad
 
-    # Claim it into this consumer's name, then handle it.
-    await redis.xreadgroup(GROUP, "pytest", {STREAM: ">"}, count=100, block=10)
-    await consumer.handle(bad_id, {"v": "1", "payload": "{not json"})
+    try:
+        # Claim it into this consumer's name, then handle it.
+        await redis.xreadgroup(GROUP, "pytest", {STREAM: ">"}, count=100, block=10)
+        await consumer.handle(bad_id, {"v": "1", "payload": "{not json"})
 
-    pending = await redis.xpending(STREAM, GROUP)
-    ids = [p["message_id"] for p in await redis.xpending_range(STREAM, GROUP, "-", "+", 100)]
-    ids = [i.decode() if isinstance(i, bytes) else i for i in ids]
-    assert bad_id not in ids, f"the malformed entry stayed pending ({pending})"
+        pending = await redis.xpending(STREAM, GROUP)
+        ids = [p["message_id"] for p in await redis.xpending_range(STREAM, GROUP, "-", "+", 100)]
+        ids = [i.decode() if isinstance(i, bytes) else i for i in ids]
+        assert bad_id not in ids, f"the malformed entry stayed pending ({pending})"
+    finally:
+        # **Off the shared stream afterwards.** Left there, it failed every
+        # later reader that decodes recent entries (`test_learned_path.py`).
+        await redis.xdel(STREAM, bad_id)
 
 
 @live

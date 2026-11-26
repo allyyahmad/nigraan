@@ -152,7 +152,8 @@ class _PriorityGate:
 class Tier2Budget:
     """One Tier-2 inference at a time per process, inside FR-M03-17's budget.
 
-    **The lock is a `threading.Lock`, released by the worker thread.** An ONNX
+    **The lock is a thread-side gate (`_PriorityGate`), released by the worker
+    thread.** An ONNX
     Runtime `run()` cannot be interrupted, so when the budget expires the
     thread carries on and finishes on its own. An `asyncio.Semaphore` would be
     released by the cancelled waiter at that moment — letting the next
@@ -203,7 +204,20 @@ class Tier2Budget:
             return _unclassified(fallback_confidence, "no-model")
 
         started = time.monotonic()
-        acquired = await asyncio.to_thread(self._lock.acquire, priority, self._timeout)
+        # **Shielded, and handed back if the wait is cancelled.** The gate is
+        # taken on a thread, and a thread cannot be cancelled: when the camera
+        # stops while waiting (removed, or its stream address changed), the
+        # thread still takes the gate a moment later. Unshielded, that result
+        # was discarded and the gate was never released, so every camera's
+        # Tier-2 answered "busy" until the pipeline restarted.
+        waiting = asyncio.ensure_future(
+            asyncio.to_thread(self._lock.acquire, priority, self._timeout)
+        )
+        try:
+            acquired = await asyncio.shield(waiting)
+        except asyncio.CancelledError:
+            waiting.add_done_callback(self._release_if_taken)
+            raise
         if not acquired:
             return _unclassified(fallback_confidence, "busy")
 
@@ -282,6 +296,11 @@ class Tier2Budget:
             model_confidence=confidence,
             waited_ms=waited_ms,
         )
+
+    def _release_if_taken(self, waiting: asyncio.Future) -> None:
+        """For a cancelled wait: give the gate back if the thread took it."""
+        if not waiting.cancelled() and waiting.exception() is None and waiting.result():
+            self._lock.release()
 
     def _run_locked(self, clip, fresh=None):
         """`(class, confidence, label, uncertain)` — the detailed call where the

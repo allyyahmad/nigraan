@@ -46,6 +46,14 @@ def vector(seed: int) -> np.ndarray:
 
 
 def frame(height: int = 480, width: int = 640) -> np.ndarray:
+    """A frame with texture, so a crop of it passes the recorder's contrast
+    check (`MIN_CROP_CONTRAST`). An all-black frame is what that check exists
+    to skip, and every sighting test here recorded nothing once it landed."""
+    rng = np.random.default_rng(7)
+    return rng.integers(0, 256, size=(height, width, 3), dtype=np.uint8)
+
+
+def blank_frame(height: int = 480, width: int = 640) -> np.ndarray:
     return np.zeros((height, width, 3), dtype=np.uint8)
 
 
@@ -215,6 +223,19 @@ async def test_a_sighting_is_written_for_a_new_person(redis_client, session_fact
         assert row.is_new_identity is True
         assert row.cosine_score is None, "a new identity matched nothing to score"
         assert row.bbox == [10, 10, 40, 100]
+
+
+async def test_a_blank_patch_is_not_recorded(redis_client, session_factory, camera_id):
+    """A detection on a letterbox bar or a uniform wall has nobody in it to
+    recognise; embedding it would add a sighting that matches every other
+    blank patch on every camera."""
+    recorder = SightingRecorder(
+        camera_id,
+        embedder=FakeEmbedder([vector(3)]),
+        index=EmbeddingIndex(redis_client, ttl=timedelta(minutes=5)),
+        session_factory=session_factory,
+    )
+    assert await recorder.observe(blank_frame(), [(10.0, 10.0, 40.0, 100.0)], at=NOW) == []
 
 
 async def test_a_sighting_carries_its_blurred_picture(redis_client, session_factory, camera_id):

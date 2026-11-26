@@ -426,6 +426,26 @@ async def test_an_abandoned_inference_still_holds_the_cpu():
     assert recovered.crime_class is CrimeClass.ASSAULT
 
 
+async def test_a_camera_stopped_while_waiting_does_not_keep_the_model():
+    """A camera removed, or given a new stream address, while it waits for
+    Tier-2 must not take the gate with it: every other camera would answer
+    "busy" until the pipeline restarted."""
+    budget = Tier2Budget(SlowClassifier(0.3), timeout=2)
+    running = asyncio.create_task(budget.classify(solid_clip(0, size=8), fallback_confidence=0.5))
+    await asyncio.sleep(0.05)
+    waiting = asyncio.create_task(budget.classify(solid_clip(0, size=8), fallback_confidence=0.5))
+    await asyncio.sleep(0.05)
+    waiting.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await waiting
+
+    assert (await running).crime_class is CrimeClass.ASSAULT
+    await asyncio.sleep(0.2)  # the cancelled waiter's thread takes the gate, then gives it back
+    after = await budget.classify(solid_clip(0, size=8), fallback_confidence=0.5)
+    assert after.unavailable is None, f"the gate was lost: {after.unavailable}"
+    assert not budget._lock.locked()
+
+
 async def test_an_error_is_unclassified_not_raised():
     outcome = await Tier2Budget(BrokenClassifier(), timeout=1).classify(
         solid_clip(0, size=8), fallback_confidence=0.7
@@ -580,10 +600,19 @@ async def drive(path, frames: int, *, start=NOW):
 
 
 async def events_for(redis, camera_id):
+    """This test's camera's events, newest first.
+
+    **The stream is shared with the running estate and the rest of the suite**
+    (D42), so an entry this module did not write is skipped, not decoded: a
+    malformed entry another test publishes on purpose failed eleven tests here.
+    """
     found = []
     for _, fields in await redis.xrevrange("detection", count=200):
-        body = json.loads(fields[b"payload"])
-        if body["camera_id"] == str(camera_id):
+        try:
+            body = json.loads(fields[b"payload"])
+        except (KeyError, ValueError):
+            continue
+        if isinstance(body, dict) and body.get("camera_id") == str(camera_id):
             found.append(body)
     return found
 
@@ -695,7 +724,7 @@ async def test_tier2_rests_between_a_cameras_classifications(redis_client):
     overflow into timeouts."""
     calls = []
 
-    async def classify(clip, *, fallback_confidence, fresh=None):
+    async def classify(clip, *, fallback_confidence, fresh=None, **_context):
         calls.append(1)
         return Tier2Outcome(crime_class=CrimeClass.ROBBERY, confidence=0.5, label=None)
 
@@ -717,7 +746,7 @@ async def test_tier2_rests_between_a_cameras_classifications(redis_client):
 
 
 def _answer(crime_class, confidence):
-    async def classify(clip, *, fallback_confidence, fresh=None):
+    async def classify(clip, *, fallback_confidence, fresh=None, **_context):
         return Tier2Outcome(
             crime_class=crime_class, confidence=confidence, label=None, unavailable=None
         )

@@ -193,9 +193,10 @@ async def test_a_trail_for_a_real_sighting_reads_correctly():
             index=EmbeddingIndex(client, ttl=timedelta(days=1)),
             session_factory=factory,
         )
-        ids = await recorder.observe(
-            np.zeros((480, 640, 3), dtype=np.uint8), [(10.0, 10.0, 60.0, 150.0)], at=at
-        )
+        # Textured, so the crop passes the recorder's contrast check; a black
+        # frame is skipped as a blank patch and records nothing.
+        textured = np.random.default_rng(7).integers(0, 256, size=(480, 640, 3), dtype=np.uint8)
+        ids = await recorder.observe(textured, [(10.0, 10.0, 60.0, 150.0)], at=at)
         assert ids, "the sighting should have been recorded"
 
         # An async client inside an async test: ruff's ASYNC210 is right that a
