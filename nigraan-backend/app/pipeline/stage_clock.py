@@ -41,6 +41,10 @@ STAGES = (
     "tier2_run",
     "weapon",
     "reid",
+    "reid_embed",
+    "reid_search",
+    "reid_picture",
+    "reid_db",
 )
 
 

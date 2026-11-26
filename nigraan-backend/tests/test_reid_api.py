@@ -208,8 +208,18 @@ async def test_a_trail_for_a_real_sighting_reads_correctly():
                 params={"subject_sighting_id": str(ids[0])},
                 headers=headers("operator"),
             )
+            suggested = await api.get(
+                f"{E2E_URL}/incidents/{incident_id}/trail/suggested", headers=headers("operator")
+            )
         assert r.status_code == 200, r.text
         body = r.json()
+
+        # FR-M04-04a: suggested, each with a preview of their route, and never
+        # followed until the operator picks one.
+        assert suggested.status_code == 200, suggested.text
+        suggestions = suggested.json()
+        assert suggestions, "the person recorded at the alert should be suggested"
+        assert all(s["route"] and s["route"]["cameras"] >= 1 for s in suggestions)
 
         assert body["subject_sighting_id"] == str(ids[0])
         assert any(p["is_subject"] for p in body["points"]), "the subject belongs on its own trail"

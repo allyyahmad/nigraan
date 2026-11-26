@@ -3766,7 +3766,7 @@
           "reid"
         ],
         "summary": "Trail Suggested",
-        "description": "The people the system proposes to follow, best first \u2014 no click needed.\n\nThe console opens an incident and follows the first of these at once, then\nkeeps the trail fresh, so the route across cameras is on screen while the\noperator is still deciding. These are persons of interest: the people in\ncontact with others when the alert was raised (`app/pipeline/reid/subjects.py`\nsays exactly what that does and does not mean). The operator can still follow\nanyone from `/trail/candidates`.",
+        "description": "The people the system suggests following, best first, each with a preview\nof where their route has got to.\n\n**Suggested, never followed on the system's own say (FR-M04-04a).** These\nare persons of interest, the people in contact with others when the alert\nwas raised (`app/pipeline/reid/subjects.py` says what that does and does not\nmean), and the model cannot tell an attacker from the person attacked. The\nconsole shows them first with their previews and the operator picks whom to\nfollow, from these or anyone else in `/trail/candidates`. The previews come\nfrom the same minute-long route cache as the full trail, so the pick costs no\nsecond search.",
         "operationId": "trail_suggested_api_v1_incidents__incident_id__trail_suggested_get",
         "security": [
           {
@@ -7485,6 +7485,51 @@
         "title": "RejectionReason",
         "description": "Why a guard declined an assignment (FR-M06-17, FR-M11-05).\n\n**These values are a proposal, not a transcription.** Both requirements say\nthe reason must be \"bounded\", and no document in the chain enumerates the\nset \u2014 so this is the one enum here invented rather than copied, and it wants\nteam confirmation before the guard app builds a picker on it.\n\nIt is stored on the `incident_events` row rather than on the incident: the\nERD has no column for it, and FR-M06-17 asks only that the rejection be\n\"recorded in `incident_events`\". If analytics later needs to group by\nreason, that is the point to add a column and a migration."
       },
+      "RoutePreviewOut": {
+        "properties": {
+          "cameras": {
+            "type": "integer",
+            "title": "Cameras",
+            "description": "Cameras this person was matched on, the alert's included"
+          },
+          "last_camera_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Camera Id"
+          },
+          "last_seen": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen"
+          },
+          "moved": {
+            "type": "boolean",
+            "title": "Moved",
+            "description": "Last seen on a different camera from the alert's"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cameras",
+          "moved"
+        ],
+        "title": "RoutePreviewOut",
+        "description": "Where a suggested person's route has got to, before anyone opens it.\n\nWorked out on the server when the suggestions are asked for, so an operator\nchoosing whom to follow can see at a glance who has moved on. The full trail,\nwith its second check, is drawn only for the person the operator picks."
+      },
       "SecondFactorCode": {
         "properties": {
           "code": {
@@ -7785,6 +7830,16 @@
           "reason": {
             "type": "string",
             "title": "Reason"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoutePreviewOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -7801,7 +7856,7 @@
           "reason"
         ],
         "title": "SuggestedSubjectOut",
-        "description": "A person the system proposes to follow, with why.\n\nA person of interest in the incident: someone involved at the moment it was\nraised. It is not a finding of guilt, and the model cannot tell an aggressor\nfrom a victim. The operator can follow anyone else."
+        "description": "A person the system proposes to follow, with why.\n\nA person of interest in the incident: someone involved at the moment it was\nraised. It is not a finding of guilt, and the model cannot tell an aggressor\nfrom a victim. **A suggestion, not a choice (FR-M04-04a)**: the operator picks\nwhom to follow, from these or anyone else in frame."
       },
       "SystemStatus": {
         "properties": {

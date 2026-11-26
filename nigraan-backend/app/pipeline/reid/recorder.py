@@ -38,6 +38,7 @@ from app.pipeline.reid.crops import CropStore
 from app.pipeline.reid.embedder import Embedder
 from app.pipeline.reid.index import EmbeddingIndex
 from app.pipeline.reid.tracker import DEFAULT_INTERVAL_S, Assignment, Box, IoUTracker
+from app.pipeline.stage_clock import StageClock, timed
 
 log = logging.getLogger(__name__)
 
@@ -95,8 +96,11 @@ class SightingRecorder:
         session_factory,
         interval_s: float | None = None,
         crops: CropStore | None = None,
+        clock: StageClock | None = None,
     ) -> None:
         self.camera_id = camera_id
+        #: The camera's `StageClock`, for each part of a sighting (NFR-PER-3/5).
+        self.clock = clock
         #: FR-M04-04a's picture of each sighting, face-blurred; `None` stores none.
         self._crops = crops
         self._embedder = embedder
@@ -184,22 +188,25 @@ class SightingRecorder:
         # **Off the event loop.** The embedding is a synchronous ONNX call; run
         # inline it froze every camera's loop, not only this one's.
         # Below Tier-2's priority (D72).
-        vector = await run_in_background(self._embedder.embed, crop)
+        with timed(self.clock, "reid_embed"):
+            vector = await run_in_background(self._embedder.embed, crop)
 
         # Search *before* indexing this one, or it matches itself at 1.0.
         # The trail's own window, not the index's 6 h retention: searching 6 h on
         # every sighting kept Redis at 61 % CPU inside a 2-CPU VM, and the stalls
         # froze the pipeline for two minutes (D71).
-        matches = await self._index.search(
-            vector,
-            within=timedelta(minutes=settings.REID_TRAIL_MINUTES),
-            now=at,
-        )
+        with timed(self.clock, "reid_search"):
+            matches = await self._index.search(
+                vector,
+                within=timedelta(minutes=settings.REID_TRAIL_MINUTES),
+                now=at,
+            )
         best = matches[0] if matches else None
 
         # The id first, so the picture and the row are written under one name.
         sighting_id = uuid.uuid4()
-        snapshot = await self._save_crop(sighting_id, crop)
+        with timed(self.clock, "reid_picture"):
+            snapshot = await self._save_crop(sighting_id, crop)
 
         async with self._session_factory() as session:
             person_id, score, is_new = await self._resolve(session, best, at=at)
@@ -215,8 +222,9 @@ class SightingRecorder:
                 is_new_identity=is_new,
             )
             session.add(sighting)
-            await session.commit()
-            await session.refresh(sighting)
+            with timed(self.clock, "reid_db"):
+                await session.commit()
+                await session.refresh(sighting)
 
         await self._index.add(
             sighting_id=sighting.sighting_id,

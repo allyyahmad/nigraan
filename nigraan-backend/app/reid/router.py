@@ -50,11 +50,12 @@ from app.models.person import PersonSighting
 from app.models.user import User, UserRole
 from app.pipeline.reid.index import Candidate, EmbeddingIndex
 from app.pipeline.reid.subjects import suggest_subjects
-from app.pipeline.reid.trail import build_trail
+from app.pipeline.reid.trail import Trail, build_trail
 from app.pipeline.reid.verify import PossibleStop, check, get_verifier, possible_elsewhere
 from app.schemas.reid import (
     CandidateOut,
     PossibleStopOut,
+    RoutePreviewOut,
     SuggestedSubjectOut,
     TrailOut,
     TrailPointOut,
@@ -187,6 +188,70 @@ async def _possible(
     return result
 
 
+#: How long a person's route stays fresh on the server. The console refreshes an
+#: open trail on this rhythm, and suggestions for several people share it, so
+#: opening an incident costs each person's search once a minute at most.
+ROUTE_FRESH_SECONDS = 60.0
+_routes: dict[uuid.UUID, tuple[float, tuple[Trail, list[Candidate]]]] = {}
+
+
+async def _route(subject: PersonSighting) -> tuple[Trail, list[Candidate]]:
+    """The subject's route and the candidates it was drawn from, kept a minute.
+
+    The index search behind it reads every sighting on every camera in the trail
+    window, so it is shared: the suggestions' previews and the full trail of
+    whoever the operator then picks are one search, not two.
+    """
+    kept = _routes.get(subject.sighting_id)
+    if kept is not None and time.monotonic() - kept[0] < ROUTE_FRESH_SECONDS:
+        return kept[1]
+
+    window = timedelta(minutes=settings.REID_TRAIL_MINUTES)
+    index = await _index()
+    # **The subject's own vector is the query**, read back out of the index
+    # rather than recomputed: recomputing needs the crop, the crop needs the
+    # frame, and the frame is long gone. A trail is drawn from what was
+    # recorded at the time, which is the only version that can be audited.
+    candidates: list[Candidate] = []
+    vector = await index.vector_for(subject.sighting_id)
+    if vector is not None:
+        # Oldest and newest alike: the default cap of 200 keeps only the newest,
+        # which cut a person's earlier movements off the trail.
+        # Below the floor too: those are the rivals `build_trail` checks a link against (D69).
+        candidates = await index.search(
+            vector, within=window, now=subject.ts, threshold=-1.0, limit=20000
+        )
+    else:
+        log.info(
+            "no embedding left for sighting %s — its trail has aged out of the index",
+            subject.sighting_id,
+        )
+    trail = build_trail(
+        subject_sighting_id=subject.sighting_id,
+        subject_camera_id=subject.camera_id,
+        subject_ts=subject.ts,
+        candidates=candidates,
+        window=window,
+    )
+    if len(_routes) > 256:
+        _routes.clear()
+    _routes[subject.sighting_id] = (time.monotonic(), (trail, candidates))
+    return trail, candidates
+
+
+def _preview(subject: PersonSighting, trail: Trail) -> RoutePreviewOut:
+    stops = trail.stops
+    if not stops:
+        return RoutePreviewOut(cameras=1, moved=False)
+    last = max(stops, key=lambda s: s.last_seen)
+    return RoutePreviewOut(
+        cameras=len({s.camera_id for s in stops}),
+        last_camera_id=last.camera_id,
+        last_seen=last.last_seen,
+        moved=last.camera_id != subject.camera_id,
+    )
+
+
 def _snapshot(key: str | None) -> str | None:
     """A signed URL for a sighting's face-blurred picture (FR-M04-04a)."""
     if not key:
@@ -263,25 +328,30 @@ async def trail_suggested(
     _reader: Reader,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> list[SuggestedSubjectOut]:
-    """The people the system proposes to follow, best first — no click needed.
+    """The people the system suggests following, best first, each with a preview
+    of where their route has got to.
 
-    The console opens an incident and follows the first of these at once, then
-    keeps the trail fresh, so the route across cameras is on screen while the
-    operator is still deciding. These are persons of interest: the people in
-    contact with others when the alert was raised (`app/pipeline/reid/subjects.py`
-    says exactly what that does and does not mean). The operator can still follow
-    anyone from `/trail/candidates`.
+    **Suggested, never followed on the system's own say (FR-M04-04a).** These
+    are persons of interest, the people in contact with others when the alert
+    was raised (`app/pipeline/reid/subjects.py` says what that does and does not
+    mean), and the model cannot tell an attacker from the person attacked. The
+    console shows them first with their previews and the operator picks whom to
+    follow, from these or anyone else in `/trail/candidates`. The previews come
+    from the same minute-long route cache as the full trail, so the pick costs no
+    second search.
     """
     incident = await _incident(incident_id, db)
     chosen = suggest_subjects(await _people(incident, db), limit=settings.REID_AUTO_SUBJECTS)
+    routes = await asyncio.gather(*(_route(s.sighting) for s in chosen))
     return [
         SuggestedSubjectOut(
             **_candidate(s.sighting).model_dump(),
             rank=s.rank,
             contacts=s.contacts,
             reason=s.reason,
+            route=_preview(s.sighting, trail),
         )
-        for s in chosen
+        for s, (trail, _) in zip(chosen, routes, strict=True)
     ]
 
 
@@ -311,34 +381,7 @@ async def incident_trail(
         )
 
     window = timedelta(minutes=settings.REID_TRAIL_MINUTES)
-    index = await _index()
-
-    # **The subject's own vector is the query**, read back out of the index
-    # rather than recomputed: recomputing needs the crop, the crop needs the
-    # frame, and the frame is long gone. A trail is drawn from what was
-    # recorded at the time, which is the only version that can be audited.
-    candidates: list[Candidate] = []
-    vector = await index.vector_for(subject.sighting_id)
-    if vector is not None:
-        # Oldest and newest alike: the default cap of 200 keeps only the newest,
-        # which cut a person's earlier movements off the trail.
-        # Below the floor too: those are the rivals `build_trail` checks a link against (D69).
-        candidates = await index.search(
-            vector, within=window, now=subject.ts, threshold=-1.0, limit=20000
-        )
-    else:
-        log.info(
-            "no embedding left for sighting %s — its trail has aged out of the index",
-            subject.sighting_id,
-        )
-
-    trail = build_trail(
-        subject_sighting_id=subject.sighting_id,
-        subject_camera_id=subject.camera_id,
-        subject_ts=subject.ts,
-        candidates=candidates,
-        window=window,
-    )
+    trail, candidates = await _route(subject)
 
     stops = trail.stops
     possible, verifier = await _possible(

@@ -1484,14 +1484,17 @@ export interface paths {
         };
         /**
          * Trail Suggested
-         * @description The people the system proposes to follow, best first — no click needed.
+         * @description The people the system suggests following, best first, each with a preview
+         *     of where their route has got to.
          *
-         *     The console opens an incident and follows the first of these at once, then
-         *     keeps the trail fresh, so the route across cameras is on screen while the
-         *     operator is still deciding. These are persons of interest: the people in
-         *     contact with others when the alert was raised (`app/pipeline/reid/subjects.py`
-         *     says exactly what that does and does not mean). The operator can still follow
-         *     anyone from `/trail/candidates`.
+         *     **Suggested, never followed on the system's own say (FR-M04-04a).** These
+         *     are persons of interest, the people in contact with others when the alert
+         *     was raised (`app/pipeline/reid/subjects.py` says what that does and does not
+         *     mean), and the model cannot tell an attacker from the person attacked. The
+         *     console shows them first with their previews and the operator picks whom to
+         *     follow, from these or anyone else in `/trail/candidates`. The previews come
+         *     from the same minute-long route cache as the full trail, so the pick costs no
+         *     second search.
          */
         get: operations["trail_suggested_api_v1_incidents__incident_id__trail_suggested_get"];
         put?: never;
@@ -3039,6 +3042,30 @@ export interface components {
          * @enum {string}
          */
         RejectionReason: "ALREADY_ENGAGED" | "TOO_FAR" | "OFF_DUTY" | "NEEDS_BACKUP" | "OTHER";
+        /**
+         * RoutePreviewOut
+         * @description Where a suggested person's route has got to, before anyone opens it.
+         *
+         *     Worked out on the server when the suggestions are asked for, so an operator
+         *     choosing whom to follow can see at a glance who has moved on. The full trail,
+         *     with its second check, is drawn only for the person the operator picks.
+         */
+        RoutePreviewOut: {
+            /**
+             * Cameras
+             * @description Cameras this person was matched on, the alert's included
+             */
+            cameras: number;
+            /** Last Camera Id */
+            last_camera_id?: string | null;
+            /** Last Seen */
+            last_seen?: string | null;
+            /**
+             * Moved
+             * @description Last seen on a different camera from the alert's
+             */
+            moved: boolean;
+        };
         /** SecondFactorCode */
         SecondFactorCode: {
             /** Code */
@@ -3137,7 +3164,8 @@ export interface components {
          *
          *     A person of interest in the incident: someone involved at the moment it was
          *     raised. It is not a finding of guilt, and the model cannot tell an aggressor
-         *     from a victim. The operator can follow anyone else.
+         *     from a victim. **A suggestion, not a choice (FR-M04-04a)**: the operator picks
+         *     whom to follow, from these or anyone else in frame.
          */
         SuggestedSubjectOut: {
             /**
@@ -3184,6 +3212,7 @@ export interface components {
             contacts: number;
             /** Reason */
             reason: string;
+            route?: components["schemas"]["RoutePreviewOut"] | null;
         };
         /** SystemStatus */
         SystemStatus: {

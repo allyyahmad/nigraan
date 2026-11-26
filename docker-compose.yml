@@ -185,6 +185,9 @@ services:
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
       MINIO_BUCKET: ${MINIO_BUCKET:-nigraan}
       DEBUG: ${DEBUG:-true}
+      # The suspect trail's second check (D70): re-checks "possibly seen
+      # elsewhere" look-alikes with a stronger model. A missing file skips it.
+      REID_VERIFY_MODEL_PATH: ${REID_VERIFY_MODEL_PATH:-/srv/models/osnet_ain_x1_0_msmt17.onnx}
       # The repository lives on the Windows filesystem, reached by the WSL2 VM
       # over a 9p mount that does not forward inotify events. Without polling,
       # --reload silently never fires and you debug stale code.
@@ -480,6 +483,9 @@ services:
       PIPELINE_MAX_FPS: ${PIPELINE_MAX_FPS:-15}
       TIER2_INTRA_OP_THREADS: ${TIER2_INTRA_OP_THREADS:-3}
       LEARNED_PATH_PUBLISH: ${LEARNED_PATH_PUBLISH:-auto}
+      # FR-M04: the suspect trail's appearance model (D69). A missing file turns
+      # the trail off and says so at start-up; nothing else is affected.
+      REID_MODEL_PATH: ${REID_MODEL_PATH:-/srv/models/osnet_x0_25_msmt17.onnx}
       # Off until a fine-tuned weapon model exists (task 5.9b): COCO's `knife`
       # raises false weapons, and a false weapon can escalate an incident.
       WEAPON_COCO_FALLBACK: ${WEAPON_COCO_FALLBACK:-false}

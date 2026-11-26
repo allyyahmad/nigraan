@@ -30,17 +30,33 @@ class CandidateOut(BaseModel):
     )
 
 
+class RoutePreviewOut(BaseModel):
+    """Where a suggested person's route has got to, before anyone opens it.
+
+    Worked out on the server when the suggestions are asked for, so an operator
+    choosing whom to follow can see at a glance who has moved on. The full trail,
+    with its second check, is drawn only for the person the operator picks.
+    """
+
+    cameras: int = Field(description="Cameras this person was matched on, the alert's included")
+    last_camera_id: uuid.UUID | None = None
+    last_seen: datetime | None = None
+    moved: bool = Field(description="Last seen on a different camera from the alert's")
+
+
 class SuggestedSubjectOut(CandidateOut):
     """A person the system proposes to follow, with why.
 
     A person of interest in the incident: someone involved at the moment it was
     raised. It is not a finding of guilt, and the model cannot tell an aggressor
-    from a victim. The operator can follow anyone else.
+    from a victim. **A suggestion, not a choice (FR-M04-04a)**: the operator picks
+    whom to follow, from these or anyone else in frame.
     """
 
     rank: int = Field(description="1 is the system's first choice")
     contacts: int = Field(description="How many other people were in contact with this one")
     reason: str
+    route: RoutePreviewOut | None = None
 
 
 class TrailPointOut(BaseModel):

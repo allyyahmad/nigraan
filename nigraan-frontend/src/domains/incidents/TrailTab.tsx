@@ -5,7 +5,13 @@ import { pakistanTime, useNow } from "@/app/time";
 import { StateBlock, cx } from "@/design-system";
 import type { Camera } from "@/types";
 
-import { useTrailCandidatesQuery, useTrailQuery, useTrailSuggestedQuery, type TrailStop } from "./api";
+import {
+  useTrailCandidatesQuery,
+  useTrailQuery,
+  useTrailSuggestedQuery,
+  type SuggestedSubject,
+  type TrailStop,
+} from "./api";
 
 function clock(ts: string): string {
   return pakistanTime(new Date(ts)).slice(0, 8);
@@ -23,8 +29,12 @@ function route(stops: TrailStop[]): TrailStop[] {
   return stops.filter((stop, n) => n === 0 || stops[n - 1].camera_id !== stop.camera_id);
 }
 
-/** How often an open trail is refreshed, so a sighting on another camera appears by itself. */
-const TRAIL_REFRESH_MS = 15_000;
+/**
+ * How often the chosen person's trail, and the suggestions' previews, are
+ * refreshed. The server keeps each route a minute, so asking more often only
+ * returns the same answer.
+ */
+const TRAIL_REFRESH_MS = 60_000;
 
 function ago(ts: string, now: number): string {
   const seconds = Math.max(0, Math.round((now - new Date(ts).getTime()) / 1000));
@@ -33,26 +43,36 @@ function ago(ts: string, now: number): string {
   return `${Math.round(seconds / 60)} min ago`;
 }
 
+/** A suggested person's route in one line, from the server's preview. */
+function preview(route: SuggestedSubject["route"], name: (id: string) => string, now: number): string | null {
+  if (!route) return null;
+  if (!route.moved || !route.last_camera_id || !route.last_seen) return "Only on this camera so far";
+  return `Seen on ${route.cameras} cameras, last ${name(route.last_camera_id)} ${ago(route.last_seen, now)}`;
+}
+
 /**
  * Following a person of interest across cameras (F5, scene 1; FR-M04-04, -04a, -06).
  *
- * **The system picks who to follow, the operator corrects it.** Choosing a crop
- * and clicking cost time when seconds matter, so the people the model found in
- * contact with others at the alert are proposed (best first) and the first is
- * followed at once; the route then refreshes by itself while the tab is open. These
- * are persons of interest, not a finding of guilt: the model cannot tell an attacker
- * from the person being attacked, so any other person in frame can be followed
- * instead with one click. D68: a move to another camera is claimed only on strong,
- * repeated matches, and the tab says what it left out.
+ * **The system suggests, the operator chooses (FR-M04-04a).** The people in
+ * contact with others at the alert are shown first, each with where their route
+ * has got to, which the server works out as soon as the tab opens; one click opens
+ * the full route. Nothing is followed on the system's own say: the model cannot
+ * tell an attacker from the person being attacked, and a trail of the wrong person
+ * reads as confidently as the right one. Where exactly one person was in frame, they
+ * are pre-selected, as the requirement allows. D68: a move to another camera is
+ * claimed only on strong, repeated matches, and the tab says what it left out.
  */
 export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras: Camera[] }) {
   const candidates = useTrailCandidatesQuery(incidentId);
-  const suggested = useTrailSuggestedQuery(incidentId);
+  const suggested = useTrailSuggestedQuery(incidentId, { pollingInterval: TRAIL_REFRESH_MS });
   const [chosen, setChosen] = useState<string | null>(null);
   const now = useNow().getTime();
   const suggestedList = suggested.data ?? [];
-  // The operator's pick wins; otherwise the system's first choice.
-  const subject = chosen ?? suggestedList[0]?.sighting_id ?? null;
+  const rank = new Map(suggestedList.map((s) => [s.sighting_id, s]));
+  // The system's suggestions first, in its order; then everyone else in frame.
+  const people = [...suggestedList, ...(candidates.data ?? []).filter((c) => !rank.has(c.sighting_id))];
+  // The operator's pick; or, with exactly one person in frame, that person.
+  const subject = chosen ?? (people.length === 1 ? people[0].sighting_id : null);
   const trail = useTrailQuery(
     { incidentId, subject: subject ?? "" },
     { skip: !subject, pollingInterval: TRAIL_REFRESH_MS },
@@ -61,9 +81,6 @@ export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras:
 
   if (candidates.isLoading || suggested.isLoading)
     return <StateBlock state="loading" title="Looking for who was in frame" />;
-  const rank = new Map(suggestedList.map((s) => [s.sighting_id, s]));
-  // The system's picks first, in its order; then everyone else in frame.
-  const people = [...suggestedList, ...(candidates.data ?? []).filter((c) => !rank.has(c.sighting_id))];
   if (people.length === 0) {
     return (
       <p className="rounded-soft bg-panel px-4 py-3 text-body text-ink-muted ring-1 ring-inset ring-line">
@@ -86,15 +103,18 @@ export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras:
   return (
     <div className="space-y-6">
       <fieldset>
-        <legend className="text-body font-semibold">1. Who is being followed</legend>
+        <legend className="text-body font-semibold">1. Choose who to follow</legend>
         <p className="text-label text-ink-muted">
-          {suggestedList.length > 0
-            ? "Followed automatically: the people who were in contact with others when this alert was raised. They are persons of interest in the incident, not a finding of guilt, and the system cannot tell who started it. Choose someone else to follow them instead."
-            : "Nobody stood out from the others, so choose who to follow."}
+          {people.length === 1
+            ? "Only one person was in frame, so they are selected."
+            : suggestedList.length > 0
+              ? "Suggested first: the people who were in contact with others when this alert was raised. They are persons of interest, not a finding of guilt, and the system cannot tell who started it."
+              : "Nobody stood out from the others. Choose the person to follow."}
         </p>
         <div role="radiogroup" aria-label="Who to follow" className="mt-2 flex flex-wrap gap-2">
           {people.map((p, n) => {
             const pick = rank.get(p.sighting_id);
+            const route = pick ? preview(pick.route, name, now) : null;
             return (
               <button
                 key={p.sighting_id}
@@ -104,7 +124,8 @@ export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras:
                 onClick={() => setChosen(p.sighting_id)}
                 title={pick?.reason}
                 className={cx(
-                  "w-28 overflow-hidden rounded-soft text-left text-caption ring-2 ring-inset",
+                  "overflow-hidden rounded-soft text-left text-caption ring-2 ring-inset",
+                  pick ? "w-40" : "w-28",
                   subject === p.sighting_id ? "ring-focus" : "ring-line",
                 )}
               >
@@ -119,15 +140,12 @@ export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras:
                     Person {n + 1}
                   </span>
                 )}
-                <span className="block px-2 py-1">
-                  {pick ? (
-                    <span className="font-medium">
-                      {pick.rank === 1 ? "Following" : `Also involved ${pick.rank}`}
-                    </span>
-                  ) : (
-                    <span>Person {n + 1}</span>
-                  )}{" "}
-                  · {clock(p.ts)}
+                <span className="block space-y-0.5 px-2 py-1">
+                  <span className="block">
+                    <span className="font-medium">{pick ? `Suggested ${pick.rank}` : `Person ${n + 1}`}</span>
+                    <span className="font-data tabular-nums text-ink-muted"> · {clock(p.ts)}</span>
+                  </span>
+                  {route && <span className="block text-ink-muted">{route}</span>}
                 </span>
               </button>
             );
@@ -135,6 +153,11 @@ export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras:
         </div>
       </fieldset>
 
+      {!subject && (
+        <p className="rounded-soft bg-panel px-4 py-3 text-label text-ink-muted ring-1 ring-inset ring-line">
+          Choose a person above to see where they went.
+        </p>
+      )}
       {subject && !trail.data && <StateBlock state="loading" title="Working out where they went" />}
       {trail.data && (
         <section aria-labelledby="trail" className="space-y-4">

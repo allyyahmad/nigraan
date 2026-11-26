@@ -239,6 +239,8 @@ class CameraPipeline:
 
         #: Where this camera's time goes, stage by stage (NFR-PER-3/5).
         self.stages = StageClock()
+        if recorder is not None:
+            recorder.clock = self.stages
         self._reader = StreamReader(
             camera.camera_id, decrypt_url(stream_of(camera)), StreamConfig(), clock=self.stages
         )
