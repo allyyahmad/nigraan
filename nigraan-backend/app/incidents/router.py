@@ -2,6 +2,7 @@
 Incident endpoints — /incidents/*
 """
 
+import asyncio
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -408,9 +409,25 @@ async def _validate_and_stage(
 
 
 _evidence_store = None
+#: Case copies in flight, held so the event loop does not drop them mid-copy.
+_keeping: set[asyncio.Task] = set()
 
 
-async def _keep_evidence(db: AsyncSession, incident, actor_id) -> None:
+def _keep_evidence_later(incident_id: uuid.UUID, actor_id) -> None:
+    """Start keeping a verified incident's evidence, without holding the request.
+
+    **Off the request, like the fan-out beside it.** Copying a clip in object
+    storage can take seconds, and the operator's Verify should answer at once.
+    The copy uses its own session: the request's closes when the response goes.
+    """
+    task = asyncio.create_task(
+        _keep_evidence(incident_id, actor_id), name=f"keep-evidence-{incident_id}"
+    )
+    _keeping.add(task)
+    task.add_done_callback(_keeping.discard)
+
+
+async def _keep_evidence(incident_id: uuid.UUID, actor_id) -> None:
     """A verified incident is a case: keep its evidence beyond the usual expiry.
 
     Never fails the transition, which is already committed; a miss is logged and
@@ -418,6 +435,7 @@ async def _keep_evidence(db: AsyncSession, incident, actor_id) -> None:
     """
     global _evidence_store
     try:
+        from app.db.session import SessionLocal
         from app.evidence.preserve import keep_for_case
         from app.evidence.storage import ObjectStore
 
@@ -425,15 +443,16 @@ async def _keep_evidence(db: AsyncSession, incident, actor_id) -> None:
             _evidence_store = ObjectStore()
         # System scope, as the transition's own commit is: the operator's role may
         # read evidence but is not the one that writes it.
-        async with system_scope(db):
+        async with SessionLocal() as db, system_scope(db):
+            incident = await db.get(Incident, incident_id)
+            if incident is None:
+                return
             outcome = await keep_for_case(
                 db, _evidence_store, await get_redis(), incident, user_id=actor_id
             )
-        log.info("incident %s verified: evidence %s", incident.incident_id, outcome)
+        log.info("incident %s verified: evidence %s", incident_id, outcome)
     except Exception:
-        log.exception(
-            "incident %s: evidence was not added to the case folder", incident.incident_id
-        )
+        log.exception("incident %s: evidence was not added to the case folder", incident_id)
 
 
 @router.post("/{incident_id}/transitions", response_model=IncidentOut)
@@ -587,11 +606,15 @@ async def transition_incident(
     try:
         if incident.status is IncidentStatus.VERIFIED:
             await notify_verified(db, await get_redis(), incident)
-            await _keep_evidence(db, incident, actor_id)
         elif incident.status is IncidentStatus.DISPATCHED:
             await notify_dispatched(db, await get_redis(), incident)
     except Exception:
         log.exception("incident %s: notifications were not queued", incident.incident_id)
+
+    # Separately from the fan-out: a notification that failed to queue must not
+    # also cost the case its evidence.
+    if incident.status is IncidentStatus.VERIFIED:
+        _keep_evidence_later(incident.incident_id, actor_id)
 
     return incident
 

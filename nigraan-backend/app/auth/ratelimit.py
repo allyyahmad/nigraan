@@ -27,7 +27,6 @@ so the ERD's field still means what it says.
 from __future__ import annotations
 
 from fastapi import HTTPException, status
-from redis.exceptions import ConnectionError as RedisConnectionError
 
 from app.core.config import settings
 
@@ -50,14 +49,10 @@ async def enforce_ip_rate_limit(redis, ip: str | None) -> None:
         return
 
     key = _IP_KEY.format(ip=ip)
-    try:
-        count = await redis.incr(key)
-    except RedisConnectionError:
-        # A pooled connection that Docker Desktop reset while idle fails once;
-        # the next attempt opens a fresh one. Without this the user's first
-        # sign-in after a stall is a 500 and they see no way forward. A second
-        # failure is real and still propagates (fail closed, never skip the limit).
-        count = await redis.incr(key)
+    # A connection Docker Desktop reset while idle is retried by the client
+    # itself (`app/utils/redis_client.py`); a second retry here would count one
+    # request twice whenever the first attempt did reach Redis.
+    count = await redis.incr(key)
     if count == 1:
         # Only the first request in a window sets the expiry. Refreshing it on
         # every request would let a steady stream hold the key open forever and

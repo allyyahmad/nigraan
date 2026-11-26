@@ -57,6 +57,17 @@ def _yolo(anchors: list[tuple[float, float, float, float, dict[int, float]]]) ->
     return out[None]
 
 
+def test_without_a_weapon_model_the_coco_fallback_stays_off(monkeypatch, tmp_path):
+    """No fine-tuned weapon model means no weapon signal, unless an operator of
+    the system opts in: COCO's `knife` raises false weapons, and a false weapon
+    can turn a HIGH into an auto-dispatched CRITICAL."""
+    from app.pipeline.weapon.detector import build_weapon_detector
+
+    monkeypatch.setattr(settings, "WEAPON_MODEL_PATH", str(tmp_path / "absent.onnx"))
+    monkeypatch.setattr(settings, "WEAPON_COCO_FALLBACK", False)
+    assert build_weapon_detector().impl_name == "none"
+
+
 def test_a_knife_is_decoded_in_normalised_coordinates():
     raw = _yolo([(160, 160, 32, 64, {COCO_KNIFE: 0.8, 0: 0.1})] + [(0, 0, 1, 1, {})] * 299)
     found = decode_weapons(raw, (320, 320), {COCO_KNIFE: "knife"}, 0.35)
@@ -492,6 +503,28 @@ async def test_a_weapon_raises_an_open_alert_one_level_once(consumer, session_fa
     timeline = await _timeline(session_factory, row.incident_id)
     assert timeline.count("WEAPON_SIGNAL") == 2
     assert "AUTO_VERIFIED" in timeline
+
+
+async def test_a_redelivered_entry_changes_the_incident_once(consumer, session_factory, camera_id):
+    """The consumer commits, then acknowledges. An entry handed over again (a
+    crash between the two, or a reclaim) must not write its line twice."""
+    await consumer.handle(_mid(), _zone_event(camera_id).to_fields())
+    fold_id = _mid()
+    corroborating = _model_event(
+        camera_id, corroborates=True, sources=["MODEL", "ZONE_RULE"], at=NOW + timedelta(seconds=3)
+    ).to_fields()
+    await consumer.handle(fold_id, corroborating)
+    await consumer.handle(fold_id, corroborating)
+
+    weapon_id = _mid()
+    signal = WeaponSignal(camera_id, "knife", 0.81, NOW + timedelta(seconds=4)).to_fields()
+    await consumer.handle(weapon_id, signal)
+    await consumer.handle(weapon_id, signal)
+
+    [row] = await _incidents(session_factory, camera_id)
+    timeline = await _timeline(session_factory, row.incident_id)
+    assert timeline.count("CORROBORATED") == 1
+    assert timeline.count("WEAPON_SIGNAL") == 1
 
 
 async def test_a_weapon_alone_creates_nothing(consumer, session_factory, camera_id):

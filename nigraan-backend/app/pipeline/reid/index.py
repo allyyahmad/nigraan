@@ -178,19 +178,24 @@ class EmbeddingIndex:
         if not ids:
             return []
 
-        missing = [s for s, _, _ in ids if s not in self._cache]
+        # **This search's own references, taken before it waits.** One index is
+        # shared by every camera's recorder and by concurrent trail requests;
+        # another search that prunes the cache while this one awaits Redis
+        # would otherwise silently drop vectors from this one's results.
+        have = {s: self._cache[s] for s, _, _ in ids if s in self._cache}
+        missing = [s for s, _, _ in ids if s not in have]
         if missing:
             raw = await self._redis.mget([VECTOR_KEY.format(sighting_id=s) for s in missing])
             for sighting_id, value in zip(missing, raw, strict=True):
                 if value:
-                    self._cache[sighting_id] = _from_bytes(value)
+                    have[sighting_id] = self._cache[sighting_id] = _from_bytes(value)
         live = {s for s, _, _ in ids}
         if len(self._cache) > 2 * len(live) + 64:
             self._cache = {s: v for s, v in self._cache.items() if s in live}
 
         # **One matrix multiply, not a loop of dot products.** The vectors are
         # unit-norm on the way out of the embedder, so this is cosine directly.
-        keep = [(i, self._cache[s]) for i, (s, _, _) in enumerate(ids) if s in self._cache]
+        keep = [(i, have[s]) for i, (s, _, _) in enumerate(ids) if s in have]
         if not keep:
             return []
         matrix = np.stack([v for _, v in keep])

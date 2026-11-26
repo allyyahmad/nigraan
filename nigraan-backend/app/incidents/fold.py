@@ -44,7 +44,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.db.rls import system_scope
 from app.incidents.priority import raise_one_level
-from app.incidents.service import _dispatch_critical, _record_event
+from app.incidents.service import _dispatch_critical, _record_event, find_replayed_transition
 from app.models.incident import (
     Incident,
     IncidentPriority,
@@ -82,6 +82,26 @@ def higher(a: IncidentPriority, b: IncidentPriority) -> IncidentPriority:
     return a if _RANK[a] >= _RANK[b] else b
 
 
+def stream_action_id(message_id: str | None) -> str | None:
+    """The timeline's idempotency key for a change made by one stream entry.
+
+    **A redelivered entry must not write its timeline line twice.** The
+    consumer commits and then acknowledges; a crash between the two, or a
+    reclaim after the idle timeout, hands the same entry over again. Priority
+    is safe to reapply (`higher` and the weapon flag are idempotent), but every
+    pass added another `CORROBORATED` or `WEAPON_SIGNAL` line. The key rides on
+    `client_action_id`, whose unique index per incident (FR-M06-06) already
+    stops a replayed guard action the same way.
+    """
+    return f"stream:{message_id}" if message_id else None
+
+
+async def _already_applied(db: AsyncSession, incident: Incident, action_id: str | None) -> bool:
+    if action_id is None:
+        return False
+    return await find_replayed_transition(db, incident.incident_id, action_id) is not None
+
+
 async def find_open_alert(
     db: AsyncSession,
     camera_id: uuid.UUID,
@@ -108,10 +128,18 @@ async def find_open_alert(
 
 
 async def fold_detection(
-    db: AsyncSession, incident: Incident, event: DetectionEvent, priority: IncidentPriority
+    db: AsyncSession,
+    incident: Incident,
+    event: DetectionEvent,
+    priority: IncidentPriority,
+    *,
+    message_id: str | None = None,
 ) -> bool:
     """FR-M03-18 — the second sighting of one occurrence. True if anything changed."""
+    action_id = stream_action_id(message_id)
     async with system_scope(db):
+        if await _already_applied(db, incident, action_id):
+            return False
         before = incident.priority
         sources = list(incident.contributing_sources or [incident.source.value])
         for source in [incident.source.value, *event.contributing_sources, event.source.value]:
@@ -140,6 +168,7 @@ async def fold_detection(
                 f"{event.confidence:.2f} corroborates this incident (FR-M03-18); "
                 f"priority {before.value} -> {incident.priority.value}"
             ),
+            client_action_id=action_id,
             correlation_id=incident.correlation_id,
         )
         await _promote_if_critical(db, incident, before)
@@ -148,10 +177,21 @@ async def fold_detection(
 
 
 async def raise_detection(
-    db: AsyncSession, incident: Incident, event: DetectionEvent, priority: IncidentPriority
-) -> None:
-    """D67: the same occurrence seen more strongly. One row, now at `priority`."""
+    db: AsyncSession,
+    incident: Incident,
+    event: DetectionEvent,
+    priority: IncidentPriority,
+    *,
+    message_id: str | None = None,
+) -> bool:
+    """D67: the same occurrence seen more strongly. One row, now at `priority`.
+
+    False when this stream entry was already applied (a redelivery).
+    """
+    action_id = stream_action_id(message_id)
     async with system_scope(db):
+        if await _already_applied(db, incident, action_id):
+            return False
         before = incident.priority
         before_class = incident.crime_class
         incident.priority = higher(incident.priority, priority)
@@ -172,15 +212,26 @@ async def raise_detection(
                 f"{event.confidence:.2f}{' (sustained)' if event.sustained else ''}; "
                 f"priority {before.value} -> {incident.priority.value}"
             ),
+            client_action_id=action_id,
             correlation_id=incident.correlation_id,
         )
         await _promote_if_critical(db, incident, before)
         await db.flush()
+        return True
 
 
-async def attach_weapon(db: AsyncSession, incident: Incident, signal: WeaponSignal) -> bool:
+async def attach_weapon(
+    db: AsyncSession,
+    incident: Incident,
+    signal: WeaponSignal,
+    *,
+    message_id: str | None = None,
+) -> bool:
     """FR-M03-11 — one level up, once, and annotated. True if the priority moved."""
+    action_id = stream_action_id(message_id)
     async with system_scope(db):
+        if await _already_applied(db, incident, action_id):
+            return False
         before = incident.priority
         first = not incident.weapon_signal
         if first:
@@ -205,6 +256,7 @@ async def attach_weapon(db: AsyncSession, incident: Incident, signal: WeaponSign
                     else "already weapon-flagged; annotated only"
                 )
             ),
+            client_action_id=action_id,
             correlation_id=incident.correlation_id or signal.correlation_id,
         )
         await _promote_if_critical(db, incident, before)

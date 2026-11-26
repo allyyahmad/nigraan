@@ -177,7 +177,8 @@ def load_weapon_classes(weights: Path) -> dict[int, str]:
 
 
 def build_weapon_detector() -> WeaponDetector:
-    """The weapon model, else COCO's knife class, else nothing — each logged."""
+    """The weapon model, else COCO's knife class if `WEAPON_COCO_FALLBACK` allows it,
+    else nothing — each logged."""
     weights = Path(settings.WEAPON_MODEL_PATH)
     if weights.is_file():
         try:
@@ -192,6 +193,14 @@ def build_weapon_detector() -> WeaponDetector:
             log.exception(
                 "could not load the weapon model at %s; trying the COCO fallback", weights
             )
+
+    if not settings.WEAPON_COCO_FALLBACK:
+        log.warning(
+            "weapon detector IMPL=none — no weapon model at %s, and the COCO knife "
+            "fallback is off (WEAPON_COCO_FALLBACK=false); no weapon signal will be raised",
+            weights,
+        )
+        return NoWeaponDetector()
 
     coco = Path(settings.PERSON_MODEL_PATH)
     if coco.is_file():

@@ -363,7 +363,7 @@ class TriageConsumer:
                 )
                 if incident is None:
                     return False
-                await fold_detection(db, incident, event, priority)
+                await fold_detection(db, incident, event, priority, message_id=message_id)
                 await db.commit()
                 await db.refresh(incident)
                 snapshot = incident
@@ -397,13 +397,22 @@ class TriageConsumer:
                 )
                 if incident is None:
                     return False
-                await raise_detection(db, incident, event, priority)
+                applied = await raise_detection(
+                    db, incident, event, priority, message_id=message_id
+                )
                 await db.commit()
                 await db.refresh(incident)
                 snapshot = incident
         except Exception:
             log.exception("could not raise an alert for %s; creating it instead", message_id)
             return False
+
+        if not applied:
+            # A redelivery of an entry already applied: announcing it again
+            # would pop the arrival alert and sound it a second time.
+            log.info("detection %s already raised incident %s", message_id, snapshot.incident_id)
+            await self._ack(message_id)
+            return True
 
         log.info(
             "detection %s raised incident %s to %s",
@@ -447,7 +456,7 @@ class TriageConsumer:
                     )
                     await self._ack(message_id)
                     return
-                raised = await attach_weapon(db, incident, signal)
+                raised = await attach_weapon(db, incident, signal, message_id=message_id)
                 await db.commit()
                 await db.refresh(incident)
                 snapshot = incident

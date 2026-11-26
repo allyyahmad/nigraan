@@ -474,6 +474,9 @@ services:
       # with the limit raised to match.
       TIER2_MODEL_PATH: ${TIER2_MODEL_PATH:-/srv/models/tier2/tier2_videomae_int8.onnx}
       LEARNED_PATH_PUBLISH: ${LEARNED_PATH_PUBLISH:-auto}
+      # Off until a fine-tuned weapon model exists (task 5.9b): COCO's `knife`
+      # raises false weapons, and a false weapon can escalate an incident.
+      WEAPON_COCO_FALLBACK: ${WEAPON_COCO_FALLBACK:-false}
     volumes:
       - ./nigraan-backend/app:/srv/app
       - jwtkeys:/run/secrets:ro
@@ -501,9 +504,12 @@ services:
       # binding a socket.
       start_period: 60s
     # The heaviest process in the stack. OpenCV holds decode buffers per camera
-    # and ONNX Runtime holds an arena; 1 GB is headroom for eight cameras at
-    # 640x360, which is the SC-2 configuration.
-    mem_limit: 1g
+    # and ONNX Runtime holds an arena per model. 1 GB was set before the
+    # trained models: with Tier-1, int8 Tier-2 and the person detector loaded,
+    # five cameras measured 1,044 MB resident and pinned at the ceiling, with
+    # Tier-2 timing out. 1.5 GB leaves the rest of the stack ~1 GB of a 3.7 GB
+    # Docker VM (the whole stack used ~2.1 GB alongside it).
+    mem_limit: 1536m
 
 volumes:
   pgdata:

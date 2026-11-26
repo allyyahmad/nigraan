@@ -1063,7 +1063,9 @@ async def main() -> None:
         socket_connect_timeout=3,
         socket_timeout=10,
         health_check_interval=15,
-        retry_on_timeout=True,
+        # No `retry_on_timeout`: a timed-out XADD may already be on the stream,
+        # and sending it again publishes the detection twice, which triage
+        # turns into two incidents (their ids derive from the message id).
     )
     runner = PipelineRunner(redis, shadow_mode=settings.PIPELINE_SHADOW_MODE)
     await runner.start()

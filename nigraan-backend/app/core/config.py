@@ -142,6 +142,12 @@ class Settings(BaseSettings):
     # Bouncer 2's COCO YOLOv8n, whose class 43 is `knife` — a real but
     # partial signal: **COCO has no firearm class**, and the log says so.
     WEAPON_MODEL_PATH: str = "/srv/models/weapon/weapon.onnx"
+    # **The COCO fallback is opt-in.** It runs a second YOLOv8n pass on every
+    # third Bouncer-2 frame and its `knife` class fires on phones, keys and
+    # hand poses; a false knife raises an incident one level, and a HIGH
+    # raised to CRITICAL is auto-verified and dispatched (FR-M06-02a). Until
+    # the 5.9b fine-tune exists, no weapon model means no weapon signal.
+    WEAPON_COCO_FALLBACK: bool = False
     WEAPON_CONF_THRESHOLD: float = 0.35
     WEAPON_INTRA_OP_THREADS: int = 1
     # Workflow B3 step 2: a weapon counts only once it persists across this

@@ -506,3 +506,68 @@ def test_the_second_check_keeps_the_best_picture_score():
     )
     check(Flat(), np.array([1.0, 0.0]), {a: np.array([0.0, 1.0]), b: np.array([1.0, 1.0])}, [stop])
     assert round(stop.check_score, 3) == round(1 / np.sqrt(2), 3)
+
+
+# ── a shared index, searched concurrently ─────────────────────────────────────
+
+
+class _PausingRedis:
+    """Just enough of Redis for `EmbeddingIndex.search`, where fetching one
+    chosen vector waits until the test lets it go."""
+
+    def __init__(self, members: dict, vectors: dict, hold: uuid.UUID):
+        import asyncio
+
+        from app.pipeline.reid.index import INDEX_KEY
+
+        self._members = {INDEX_KEY.format(camera_id=c): rows for c, rows in members.items()}
+        self._vectors = vectors
+        self._hold = f"reid:vec:{hold}"
+        self.waiting = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def zrangebyscore(self, key, low, high, withscores=False):
+        return self._members.get(key, [])
+
+    async def mget(self, keys):
+        if self._hold in keys:
+            self.waiting.set()
+            await self.release.wait()
+        return [self._vectors.get(k) for k in keys]
+
+
+async def test_a_concurrent_search_cannot_empty_anothers_results():
+    """One index serves every camera's recorder and every trail request. A
+    search that prunes the cache while another waits on Redis must not take
+    the waiting search's vectors with it."""
+    import asyncio
+
+    from app.pipeline.reid.index import _as_bytes
+
+    now = datetime(2026, 11, 26, 12, tzinfo=timezone.utc)
+    cam_a, cam_b = uuid.uuid4(), uuid.uuid4()
+    cached, fetched, other = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    unit = np.ones(EMBEDDING_DIM, dtype=np.float32) / np.sqrt(EMBEDDING_DIM)
+    stamp = now.timestamp() - 5
+    redis = _PausingRedis(
+        members={
+            cam_a: [(str(cached), stamp), (str(fetched), stamp)],
+            cam_b: [(str(other), stamp)],
+        },
+        vectors={f"reid:vec:{s}": _as_bytes(unit) for s in (fetched, other)},
+        hold=fetched,
+    )
+    index = EmbeddingIndex(redis)
+    # A cache big enough that the second search prunes it to its own window.
+    index._cache = {uuid.uuid4(): unit for _ in range(80)} | {cached: unit}
+
+    first = asyncio.create_task(
+        index.search(unit, within=timedelta(minutes=30), now=now, threshold=-1.0, cameras=[cam_a])
+    )
+    await redis.waiting.wait()
+    await index.search(unit, within=timedelta(minutes=30), now=now, threshold=-1.0, cameras=[cam_b])
+    assert cached not in index._cache, "the second search should have pruned the shared cache"
+    redis.release.set()
+
+    found = {c.sighting_id for c in await first}
+    assert found == {cached, fetched}

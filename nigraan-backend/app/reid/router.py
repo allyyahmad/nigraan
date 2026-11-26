@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 import uuid
 from datetime import datetime, timedelta
 from typing import Annotated
@@ -118,7 +119,23 @@ def people_at_the_moment(rows: list[PersonSighting], at: datetime) -> list[Perso
 
 #: A trail's second check costs seconds; the console asks for the same trail
 #: again as it re-renders, so the answer is kept per subject for a while.
-_checked: dict[uuid.UUID, tuple[list[PossibleStop], str | None]] = {}
+#: **For a while, not for good**: during a live incident the subject keeps
+#: walking, and an answer frozen at the first request never showed a later
+#: look-alike. Kept `CHECKED_FOR_SECONDS`, with when it was worked out.
+_checked: dict[uuid.UUID, tuple[float, tuple[list[PossibleStop], str | None]]] = {}
+CHECKED_FOR_SECONDS = 60.0
+
+#: One index per API process, so its vector cache outlives a request. A fresh
+#: index per trail fetched every vector in the window from Redis, every time
+#: the console refreshed the trail.
+_shared_index: EmbeddingIndex | None = None
+
+
+async def _index() -> EmbeddingIndex:
+    global _shared_index
+    if _shared_index is None:
+        _shared_index = EmbeddingIndex(await get_redis())
+    return _shared_index
 
 
 def _pictures(keys: dict[uuid.UUID, str]) -> dict[uuid.UUID, object]:
@@ -141,8 +158,9 @@ async def _possible(
     db: AsyncSession, subject: PersonSighting, candidates: list[Candidate], shown: set[uuid.UUID]
 ) -> tuple[list[PossibleStop], str | None]:
     """D70: look-alikes on other cameras, each re-checked by the stronger model."""
-    if subject.sighting_id in _checked:
-        return _checked[subject.sighting_id]
+    kept = _checked.get(subject.sighting_id)
+    if kept is not None and time.monotonic() - kept[0] < CHECKED_FOR_SECONDS:
+        return kept[1]
     stops = possible_elsewhere(
         subject_sighting_id=subject.sighting_id,
         subject_camera_id=subject.camera_id,
@@ -165,7 +183,7 @@ async def _possible(
     result = (stops, verifier.name if verifier else None)
     if len(_checked) > 128:
         _checked.clear()
-    _checked[subject.sighting_id] = result
+    _checked[subject.sighting_id] = (time.monotonic(), result)
     return result
 
 
@@ -293,7 +311,7 @@ async def incident_trail(
         )
 
     window = timedelta(minutes=settings.REID_TRAIL_MINUTES)
-    index = EmbeddingIndex(await get_redis())
+    index = await _index()
 
     # **The subject's own vector is the query**, read back out of the index
     # rather than recomputed: recomputing needs the crop, the crop needs the
