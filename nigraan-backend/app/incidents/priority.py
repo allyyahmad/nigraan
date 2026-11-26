@@ -23,7 +23,29 @@ HIGH_CONFIDENCE = settings.PRIORITY_HIGH_CONFIDENCE
 MEDIUM_CONFIDENCE = settings.PRIORITY_MEDIUM_CONFIDENCE
 
 
-def surfaces(crime_class: CrimeClass, confidence: float, unavailable: str | None) -> bool:  # noqa: ARG001
+#: Why Tier-2 gave no class when it **could not look**: out of time, the model
+#: busy with another camera, a clip broken by a stall, an error, or no model.
+#: FR-M03-17 routes these at MEDIUM, "Unclassified anomaly — review footage":
+#: Tier-1 saw something, and nothing has said it was harmless. The other two
+#: reasons are the model looking: `uncertain` (no class clearly ahead) is
+#: logged at LOW, and `normal` is not published at all.
+COULD_NOT_CLASSIFY = frozenset({"timeout", "busy", "clip-not-full", "error", "no-model"})
+
+
+def tier2_unavailable(modality: str | None) -> str | None:
+    """The `unavailable=` reason the learned path stamps into `modality`."""
+    for part in (modality or "").split(":"):
+        if part.startswith("unavailable="):
+            return part.removeprefix("unavailable=")
+    return None
+
+
+def could_not_classify(crime_class: CrimeClass, unavailable: str | None) -> bool:
+    """An `UNCLASSIFIED` because Tier-2 could not look, rather than looked."""
+    return crime_class is CrimeClass.UNCLASSIFIED and unavailable in COULD_NOT_CLASSIFY
+
+
+def surfaces(crime_class: CrimeClass, confidence: float, unavailable: str | None) -> bool:
     """Whether a learned detection would reach anyone, before the weapon bump.
 
     Shared with M03 (`learned_path.py`) so that a detection nobody will be
@@ -31,7 +53,7 @@ def surfaces(crime_class: CrimeClass, confidence: float, unavailable: str | None
     classification of the next one — the fight that starts a few seconds later.
     """
     if crime_class is CrimeClass.UNCLASSIFIED:
-        return False
+        return could_not_classify(crime_class, unavailable)
     return confidence >= MEDIUM_CONFIDENCE
 
 
@@ -83,18 +105,21 @@ def base_priority(
         return IncidentPriority.CRITICAL
 
     # FR-M03-17. Tier-2 could not name a class, so there is a real anomaly with
-    # no label. It is routed at MEDIUM — an operator looks at it — rather than
-    # being dropped or given an invented class.
+    # no label. **Where it could not look** (out of time, busy, a broken clip,
+    # an error, no model) it is routed at MEDIUM, as the SRS says: an operator
+    # looks at it rather than it being dropped or given an invented class. D66
+    # had logged these at LOW too, and on a loaded CPU, where every check timed
+    # out, that left nothing at all on the operator's screen.
     #
-    # **D66: logged at LOW, not shown — an alert is the model's classification
-    # or nothing.** Where Tier-2 looked and was unsure, that is the model saying
-    # "none of my three classes", which on the test clips was mostly normal
-    # footage. Where it could not look (a timeout, a busy classifier, a short
-    # clip), the camera escalates again within seconds while anything is still
-    # happening, and that escalation is classified: shown as "unusual activity",
-    # these were mostly a CPU queue overflowing, and they buried the real
-    # alerts. Still written, so analytics and the active-learning export see it.
+    # **Where Tier-2 looked and was unsure** (D66), the model is saying "none
+    # of my classes", which on the test clips was mostly normal footage: logged
+    # at LOW, still written so analytics and the active-learning export see it.
+    # An event with no reason recorded predates the distinction and keeps the
+    # SRS's MEDIUM.
     if event.crime_class is CrimeClass.UNCLASSIFIED:
+        reason = tier2_unavailable(event.modality)
+        if reason is None or reason in COULD_NOT_CLASSIFY:
+            return IncidentPriority.MEDIUM
         return IncidentPriority.LOW
 
     # **FR-M02-04a, stated precisely in SRS §FR-M02-04a**: MEDIUM, or HIGH when

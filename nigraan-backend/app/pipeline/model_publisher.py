@@ -40,8 +40,13 @@ from app.pipeline.events import DetectionEvent, publish
 log = logging.getLogger(__name__)
 
 _CLAIM_PREFIX = "modelclaim"
+#: An `UNCLASSIFIED` Tier-2 could not check, shown at MEDIUM (FR-M03-17). Lowest,
+#: so the first named answer for the camera raises that same row rather than
+#: opening a second one beside it.
+_UNCLASSIFIED_CLAIM = "0"
 _MEDIUM_CLAIM = "1"
 _HIGH_CLAIM = "2"
+_CLAIM_RANK = {_UNCLASSIFIED_CLAIM: 0, _MEDIUM_CLAIM: 1, _HIGH_CLAIM: 2}
 
 
 def _claim_key(camera_id: uuid.UUID) -> str:
@@ -93,17 +98,24 @@ async def publish_model_event(
         # certainty belongs.
         raise ValueError(f"{crime_class.value} is not a learned class")
 
-    level = _HIGH_CLAIM if high else _MEDIUM_CLAIM
+    if high:
+        level = _HIGH_CLAIM
+    elif crime_class is CrimeClass.UNCLASSIFIED:
+        level = _UNCLASSIFIED_CLAIM
+    else:
+        level = _MEDIUM_CLAIM
     claimed = not claim or await redis.set(
         _claim_key(camera_id), level, ex=settings.ZONE_CORRELATION_WINDOW_SECONDS, nx=True
     )
     upgrades = False
-    if not claimed and high:
-        # D67: a HIGH answer raises the camera's open MEDIUM. Same claim, same
-        # window, one row on the operator's screen (FR-M03-18).
+    if not claimed:
+        # D67: a stronger answer raises the camera's open alert — a HIGH over a
+        # MEDIUM, or any named class over an unclassified anomaly. Same claim,
+        # same window, one row on the operator's screen (FR-M03-18).
         current = await redis.get(_claim_key(camera_id))
-        if current is not None and _as_text(current) == _MEDIUM_CLAIM:
-            await redis.set(_claim_key(camera_id), _HIGH_CLAIM, keepttl=True)
+        held = _CLAIM_RANK.get(_as_text(current)) if current is not None else None
+        if held is not None and _CLAIM_RANK[level] > held:
+            await redis.set(_claim_key(camera_id), level, keepttl=True)
             claimed = upgrades = True
     if not claimed:
         log.info(

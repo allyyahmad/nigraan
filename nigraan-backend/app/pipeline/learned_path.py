@@ -567,6 +567,9 @@ class LearnedPath:
                     self._tier2_done_at = time.monotonic()
                     await self._announce_verifying(False)
                 shown = surfaces(outcome.crime_class, outcome.confidence, outcome.unavailable)
+                # A class the operator will see. An unclassified anomaly is shown
+                # too (FR-M03-17) but names no crime, so it starts no D67 run.
+                named = shown and outcome.crime_class is not CrimeClass.UNCLASSIFIED
                 # Looked again sooner after a crime, and after a Normal the model
                 # was unsure of: test6's shooting read Normal in a third of its
                 # windows, and the 8 s rest after each let it go by (D71).
@@ -574,7 +577,7 @@ class LearnedPath:
                     outcome.unavailable == "normal"
                     and (outcome.model_confidence or 1.0) < settings.TIER2_UNSURE_NORMAL_BELOW
                 )
-                sustained = self._note_answer(outcome.crime_class, at) if shown else False
+                sustained = self._note_answer(outcome.crime_class, at) if named else False
                 self._counters.record_learned(
                     GatekeeperStage.TIER2, passed=outcome.unavailable is None
                 )
@@ -588,6 +591,12 @@ class LearnedPath:
                 if outcome.unavailable:
                     modality += f":unavailable={outcome.unavailable}"
 
+                if outcome.unavailable == "normal":
+                    # **The model looked and said nothing criminal is happening.**
+                    # Not an incident at all: written as LOW rows, these were the
+                    # bulk of the 1,800 nobody was ever shown. It is still counted
+                    # (the TIER2 funnel row above: in, not passed).
+                    return
                 if self._shadow:
                     await self._record_shadow(outcome, at=at, correlation_id=correlation_id)
                     return
@@ -616,7 +625,7 @@ class LearnedPath:
                     # an unsure or low answer is logged, and the next
                     # escalation is still classified.
                     claim=shown,
-                    high=shown and is_high(outcome.confidence, sustained=sustained),
+                    high=named and is_high(outcome.confidence, sustained=sustained),
                     sustained=sustained,
                 )
         except asyncio.CancelledError:

@@ -40,9 +40,8 @@ type TileAlert = { priority: "CRITICAL" | "HIGH" | "MEDIUM" | null; label: strin
 /** How recent a detection must be for the tile to report it as happening. */
 const NOW_WINDOW_MS = 60_000;
 
-/** Unclassified on a tile is the screener's "unusual", not a crime's name. */
-const tileClass = (i: Incident) =>
-  i.crime_class === "UNCLASSIFIED" ? "Unusual activity" : CLASS_LABEL[i.crime_class];
+/** The same words as the queue and the panel, unclassified included. */
+const tileClass = (i: Incident) => CLASS_LABEL[i.crime_class];
 
 const urgent = (a: Incident, b: Incident | null) =>
   !b ||

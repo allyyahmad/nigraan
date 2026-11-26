@@ -536,14 +536,42 @@ async def test_a_weapon_alone_creates_nothing(consumer, session_factory, camera_
 async def test_a_weapon_on_an_unclassified_anomaly_does_not_reach_critical(
     consumer, session_factory, camera_id
 ):
-    """An unclassified anomaly is LOW (D66); a weapon raises it one level, to
-    MEDIUM, so it is shown. CRITICAL needs a detection that names something."""
+    """An unclassified anomaly is MEDIUM (FR-M03-17); a weapon raises it one
+    level, to HIGH. CRITICAL needs a detection that names something."""
     await consumer.handle(
         _mid(),
-        _model_event(camera_id, crime_class=CrimeClass.UNCLASSIFIED, confidence=0.6).to_fields(),
+        _model_event(
+            camera_id,
+            crime_class=CrimeClass.UNCLASSIFIED,
+            confidence=0.6,
+            modality="tier1:onnx+tier2:videomae:unavailable=timeout",
+        ).to_fields(),
     )
     await consumer.handle(_mid(), WeaponSignal(camera_id, "knife", 0.9, NOW).to_fields())
-    # And one bump per incident: a second would show as HIGH.
+    # And one bump per incident: a second would show as CRITICAL.
     await consumer.handle(_mid(), WeaponSignal(camera_id, "knife", 0.9, NOW).to_fields())
     [row] = await _incidents(session_factory, camera_id)
+    assert row.priority is IncidentPriority.HIGH
+
+
+async def test_a_named_answer_raises_the_unclassified_alert(consumer, session_factory, camera_id):
+    """One occurrence, one row: Tier-2 timed out on the first look and named
+    the crime on the next, so the anomaly becomes the Fighting alert."""
+    await consumer.handle(
+        _mid(),
+        _model_event(
+            camera_id,
+            crime_class=CrimeClass.UNCLASSIFIED,
+            confidence=0.8,
+            modality="tier1:onnx+tier2:videomae:unavailable=timeout",
+        ).to_fields(),
+    )
+    await consumer.handle(
+        _mid(),
+        _model_event(
+            camera_id, confidence=0.72, upgrades=True, at=NOW + timedelta(seconds=6)
+        ).to_fields(),
+    )
+    [row] = await _incidents(session_factory, camera_id)
+    assert row.crime_class is CrimeClass.FIGHTING
     assert row.priority is IncidentPriority.MEDIUM

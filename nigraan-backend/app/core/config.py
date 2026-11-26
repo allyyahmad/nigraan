@@ -284,19 +284,22 @@ class Settings(BaseSettings):
     TIER1_MODEL_PATH: str = "/srv/models/tier1/tier1_v3.onnx"
     TIER2_MODEL_PATH: str = "/srv/models/tier2/tier2_videomae_int8.onnx"
     # One thread per inference, for the reason `PERSON_INTRA_OP_THREADS` gives.
-    # Tier-2 gets four: it runs on ~1 % of windows rather than per frame, its
-    # budget is a latency bound rather than a throughput one, and on an 8-core
-    # host 4 threads measured 2.7 s per window against 3.0 s for 2.
+    # Tier-2 gets three. Alone on an 8-core host 4 threads measured 2.7 s per
+    # window against 3.0 s for 2, but beside live cameras the cores are taken:
+    # with five cameras running, 4 threads timed out on every check (run A,
+    # 2026-11-26) and 3 answered all of them (run B, below).
     TIER1_INTRA_OP_THREADS: int = 1
-    TIER2_INTRA_OP_THREADS: int = 4
+    TIER2_INTRA_OP_THREADS: int = 3
     # FR-M03-17's budget. A Tier-2 call still running at this point is abandoned
     # and the escalation is published as `UNCLASSIFIED` rather than late.
     #
-    # **4 s, not the SRS's 1.5 s — drift D62.** The v4 fp32 model measured
-    # 2.7-3.0 s per window on this 8-core host (int8: 1.8-2.2 s). At 1.5 s every
-    # escalation would time out and the trained classifier would never name a
-    # class, which is the stub's behaviour at a model's cost.
-    TIER2_TIMEOUT_SECONDS: float = 4.0
+    # **15 s, not the SRS's 1.5 s — drift D62.** Alone, int8 v5 takes ~1.6 s a
+    # window; beside live cameras on the 8-core dev laptop it measured a mean
+    # 5.4 s running plus 2.8 s waiting for another camera's turn. At 4 s every
+    # check timed out (39 of 39 in 8 minutes, run A); at 15 s, with frame skip
+    # 6, none did (65 of 65 answered, run B). A late answer beats none: the
+    # operator hears in ~8 s rather than never.
+    TIER2_TIMEOUT_SECONDS: float = 15.0
     # Windows averaged per escalation. Validation averaged 5 across 8 s of
     # footage; each window is one more full VideoMAE pass, so 1 is what fits
     # the budget on CPU. Raise it on faster hardware.

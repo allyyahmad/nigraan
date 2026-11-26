@@ -97,6 +97,13 @@ export function DecisionPanel({
           Full record
         </Link>
       </div>
+      {i.crime_class === "UNCLASSIFIED" && (
+        // FR-M03-17: something moved that the screener flagged, and the model
+        // could not say what in time. The footage is the only answer.
+        <p className="text-label text-ink-muted">
+          The model could not name a crime in time. Review the footage before deciding.
+        </p>
+      )}
       <EvidenceView incidentId={i.incident_id} priority={i.priority} />
       {/* FR-M04-04 and -04a, where the operator is deciding: on a CRITICAL or
           HIGH alert, who was in frame, to choose one and follow them across

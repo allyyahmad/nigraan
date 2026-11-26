@@ -745,13 +745,47 @@ async def test_tier2_rests_between_a_cameras_classifications(redis_client):
     assert len(calls) > 1
 
 
-def _answer(crime_class, confidence):
+def _answer(crime_class, confidence, unavailable=None):
     async def classify(clip, *, fallback_confidence, fresh=None, **_context):
         return Tier2Outcome(
-            crime_class=crime_class, confidence=confidence, label=None, unavailable=None
+            crime_class=crime_class, confidence=confidence, label=None, unavailable=unavailable
         )
 
     return classify
+
+
+async def test_a_normal_answer_publishes_nothing(redis_client):
+    """The model looked and said nothing criminal is happening: no incident,
+    not even a LOW one. Those rows were the bulk of 1,800 nobody was shown."""
+    path = a_path(
+        FixedScreener(), redis=redis_client, config=eight_of_eight(), classifier=SlowClassifier(0)
+    )
+    path._tier2.classify = _answer(CrimeClass.UNCLASSIFIED, 0.6, unavailable="normal")
+    await drive(path, 20)
+    assert await events_for(redis_client, path.camera_id) == []
+
+
+async def test_a_check_that_could_not_run_is_shown_then_named(redis_client):
+    """FR-M03-17: Tier-2 ran out of time, so the anomaly is shown unclassified
+    and holds the camera at the lowest level. The first answer that names a
+    crime raises that same alert rather than opening a second one."""
+    from app.pipeline.model_publisher import claim_active
+
+    path = a_path(
+        FixedScreener(), redis=redis_client, config=eight_of_eight(), classifier=SlowClassifier(0)
+    )
+    path._tier2.classify = _answer(CrimeClass.UNCLASSIFIED, 0.8, unavailable="timeout")
+    await drive(path, 20)
+    [first] = await events_for(redis_client, path.camera_id)
+    assert first["crime_class"] == CrimeClass.UNCLASSIFIED.value
+    assert not await claim_active(redis_client, path.camera_id), "only HIGH stops Tier-2"
+
+    path._tier2.classify = _answer(CrimeClass.FIGHTING, 0.70)
+    await drive(path, 10, start=NOW + timedelta(seconds=5))
+    newest, _ = await events_for(redis_client, path.camera_id)
+    assert newest["crime_class"] == CrimeClass.FIGHTING.value
+    assert newest["upgrades"] is True
+    assert newest["sustained"] is False, "an unclassified anomaly names no crime to repeat"
 
 
 async def test_a_second_run_inside_the_window_is_one_incident(redis_client):

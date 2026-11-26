@@ -473,6 +473,10 @@ services:
       # beside the other models. Point this at tier2_videomae_fp32.onnx only
       # with the limit raised to match.
       TIER2_MODEL_PATH: ${TIER2_MODEL_PATH:-/srv/models/tier2/tier2_videomae_int8.onnx}
+      # How long Tier-2 may take, and on how many threads (D62). Overridable for
+      # a faster box; see `TIER2_TIMEOUT_SECONDS` in app/core/config.py.
+      TIER2_TIMEOUT_SECONDS: ${TIER2_TIMEOUT_SECONDS:-15}
+      TIER2_INTRA_OP_THREADS: ${TIER2_INTRA_OP_THREADS:-3}
       LEARNED_PATH_PUBLISH: ${LEARNED_PATH_PUBLISH:-auto}
       # Off until a fine-tuned weapon model exists (task 5.9b): COCO's `knife`
       # raises false weapons, and a false weapon can escalate an incident.

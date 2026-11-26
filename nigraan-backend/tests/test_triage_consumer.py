@@ -130,12 +130,12 @@ def test_a_zone_event_defaults_to_high():
     assert assign_priority(event) is IncidentPriority.HIGH
 
 
-def test_an_unclassified_anomaly_is_logged_not_dropped():
-    """FR-M03-17 keeps it (written, never discarded); D66 shows an operator only
-    the model's classifications. High confidence must not promote it — the
-    confidence is the *anomaly* score, and there is no class behind it."""
+def test_an_unclassified_anomaly_is_routed_at_medium():
+    """FR-M03-17, with no reason recorded: MEDIUM, as the SRS says. High
+    confidence must not promote it — the confidence is the *anomaly* score,
+    and there is no class behind it."""
     event = _event(crime_class=CrimeClass.UNCLASSIFIED, confidence=0.99)
-    assert assign_priority(event) is IncidentPriority.LOW
+    assert assign_priority(event) is IncidentPriority.MEDIUM
 
 
 def test_an_unsure_model_is_logged_not_shown():
@@ -150,15 +150,18 @@ def test_an_unsure_model_is_logged_not_shown():
     assert rooms_for(assign_priority(event)) == ()
 
 
-def test_a_classifier_that_never_looked_is_logged_too():
-    """A timeout: the camera escalates again within seconds and that one is
-    classified; shown, these were a CPU queue overflowing (D66)."""
+@pytest.mark.parametrize("reason", ["timeout", "busy", "clip-not-full", "error", "no-model"])
+def test_a_classifier_that_could_not_look_is_shown(reason):
+    """FR-M03-17: Tier-1 saw something and nothing has said it was harmless.
+    Logged at LOW (D66), every one of these vanished whenever the CPU was
+    loaded, which on this laptop was every check."""
     event = _event(
         crime_class=CrimeClass.UNCLASSIFIED,
         confidence=1.0,
-        modality="tier1:onnx+tier2:videomae:unavailable=timeout",
+        modality=f"tier1:onnx+tier2:videomae:unavailable={reason}",
     )
-    assert assign_priority(event) is IncidentPriority.LOW
+    assert assign_priority(event) is IncidentPriority.MEDIUM
+    assert rooms_for(assign_priority(event)) == ("role:OPERATOR",)
 
 
 def test_what_surfaces_is_one_rule_for_both_modules():
@@ -166,8 +169,9 @@ def test_what_surfaces_is_one_rule_for_both_modules():
 
     assert surfaces(CrimeClass.FIGHTING, 0.65, None)
     assert not surfaces(CrimeClass.ROBBERY, 0.64, None)
-    assert not surfaces(CrimeClass.UNCLASSIFIED, 1.0, "timeout")
+    assert surfaces(CrimeClass.UNCLASSIFIED, 1.0, "timeout")
     assert not surfaces(CrimeClass.UNCLASSIFIED, 1.0, "uncertain")
+    assert not surfaces(CrimeClass.UNCLASSIFIED, 1.0, "normal")
 
 
 # ── Unit: routing (FR-M06-02a) ────────────────────────────────────────────────
