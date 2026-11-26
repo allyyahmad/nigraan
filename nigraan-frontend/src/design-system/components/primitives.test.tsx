@@ -130,7 +130,9 @@ describe("CameraTile: what is happening on the camera, not only its health", () 
   it("says Normal on a quiet camera, without an outline's severity", () => {
     render(<CameraTile name="North wall east" status="HEALTHY" alertLabel="Normal" />);
     expect(screen.getByText("Normal")).toBeInTheDocument();
-    expect(screen.getByText("Normal").className).toContain("text-cam-healthy");
+    // Neutral: green on a tile means the camera is healthy, not that the scene is.
+    expect(screen.getByText("Normal").className).toContain("text-ink-muted");
+    expect(screen.getByText("Normal").className).not.toContain("cam-healthy");
   });
 
   it("shows Tier-2 at work instead of Healthy (FR-M07-12)", () => {

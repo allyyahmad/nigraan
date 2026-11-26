@@ -26,8 +26,8 @@ import { IN_PROGRESS, NEEDS_DECISION, REASONS, incidentFromEvent } from "./queue
  * is the shell's no-guard banner already.
  */
 
-/** How long a HIGH alert's siren sounds unless answered first. */
-const HIGH_SIREN_MS = 10_000;
+/** How long a HIGH alert's chime repeats unless answered first. */
+const HIGH_CHIME_MS = 10_000;
 
 export type Escalation = { incident: Incident; kind: "unattended" | "auto-assigned" };
 export function useArrivals({ onHigh }: { onHigh?: (incident: Incident) => void } = {}) {
@@ -97,17 +97,18 @@ export function useArrivals({ onHigh }: { onHigh?: (incident: Incident) => void 
             ? queue.map((i) => (i.incident_id === incident.incident_id ? incident : i))
             : [...queue, incident],
         );
-        // **The siren for a HIGH crime too, for at most ten seconds** (the
-        // project lead's decision, D65, departing from FR-M07-03's chime): a
-        // fight at 0.9 is a crime in progress, and the chime went unheard.
-        // Stopped by Open or Later, or by itself; CRITICAL's runs until acknowledged.
+        // **HIGH's own chime, repeated for at most ten seconds** (FR-M07-03).
+        // A single chime went unheard (D65), and the fix had been CRITICAL's
+        // siren, which made the two sound the same: the siren now means
+        // CRITICAL and nothing else. Stopped by Open or Later, or by itself;
+        // CRITICAL's runs until acknowledged.
         if (sound) {
           stopSiren();
-          siren.current = playCue("critical", { loop: true });
+          siren.current = playCue("high", { loop: true });
           const stop = siren.current;
           window.setTimeout(() => {
             if (siren.current === stop) stopSiren();
-          }, HIGH_SIREN_MS);
+          }, HIGH_CHIME_MS);
         }
       }
     },

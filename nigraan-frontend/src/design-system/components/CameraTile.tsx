@@ -14,7 +14,7 @@ interface CameraTileProps {
   alert?: Extract<Priority, "CRITICAL" | "HIGH" | "MEDIUM"> | null;
   /** What is happening on the camera, in words: "Fighting · High" (FR-M07-02:
    *  priority by text as well as colour), or "Normal". Shown over the frame,
-   *  in the severity's style with `alert` and in the healthy style without. */
+   *  in the severity's style with `alert` and in a neutral style without. */
   alertLabel?: string;
   /** The frame — a live `<video>` or a snapshot `<img>` in the console. */
   children?: ReactNode;
@@ -73,7 +73,9 @@ export function CameraTile({
                 "block rounded-tight px-1.5 py-0.5 text-caption",
                 alert
                   ? SEVERITY[alert].badge
-                  : "font-medium text-cam-healthy ring-1 ring-inset ring-cam-healthy/40",
+                  : // Neutral, not green: green on a tile means the camera is
+                    // healthy, and "Normal" is a finding about the scene.
+                    "font-medium text-ink-muted ring-1 ring-inset ring-line",
               )}
             >
               {alertLabel}
