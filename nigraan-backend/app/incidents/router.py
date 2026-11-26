@@ -427,6 +427,39 @@ def _keep_evidence_later(incident_id: uuid.UUID, actor_id) -> None:
     task.add_done_callback(_keeping.discard)
 
 
+def _release_case_later(incident_id: uuid.UUID, actor_id) -> None:
+    task = asyncio.create_task(
+        _release_case(incident_id, actor_id), name=f"release-case-{incident_id}"
+    )
+    _keeping.add(task)
+    task.add_done_callback(_keeping.discard)
+
+
+async def _release_case(incident_id: uuid.UUID, actor_id) -> None:
+    """A dismissed incident's case copies, back on the ordinary expiry. Audited
+    only when there was a case to release."""
+    try:
+        from app.db.session import SessionLocal
+        from app.evidence.preserve import release_case
+
+        async with SessionLocal() as db, system_scope(db):
+            released = await release_case(db, incident_id)
+            if released:
+                await audit_log(
+                    db,
+                    action="EVIDENCE_CASE_RELEASED",
+                    user_id=actor_id,
+                    details={
+                        "incident_id": str(incident_id),
+                        "reason": "dismissed after verification",
+                        "records": released,
+                    },
+                )
+            await db.commit()
+    except Exception:
+        log.exception("incident %s: its case was not released on dismissal", incident_id)
+
+
 async def _keep_evidence(incident_id: uuid.UUID, actor_id) -> None:
     """A verified incident is a case: keep its evidence beyond the usual expiry.
 
@@ -615,6 +648,10 @@ async def transition_incident(
     # also cost the case its evidence.
     if incident.status is IncidentStatus.VERIFIED:
         _keep_evidence_later(incident.incident_id, actor_id)
+    elif incident.status is IncidentStatus.DISMISSED and incident.evidence_hold_at is None:
+        # Verified, then found to be nothing: no longer a case, so its copies go
+        # back to the ordinary 90 days. A held incident keeps everything.
+        _release_case_later(incident.incident_id, actor_id)
 
     return incident
 

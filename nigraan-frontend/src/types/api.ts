@@ -975,6 +975,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/incidents/{incident_id}/evidence/hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Place Hold
+         * @description Keep everything of this incident's footage until the hold is released.
+         *
+         *     The unblurred original is then not deleted at 30 days (FR-M05-04b) and the
+         *     case copies not at a year. **Only with a reason, against a name, in the
+         *     audit log**: keeping faces past the policy is the exception the policy
+         *     exists to make visible. The blurred evidence is copied to the case folder
+         *     at the same time, so the 90-day lifecycle cannot take it either.
+         */
+        post: operations["place_hold_api_v1_incidents__incident_id__evidence_hold_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents/{incident_id}/evidence/hold/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release Hold
+         * @description End a legal hold. Footage past its retention is deleted by the next
+         *     nightly sweep, audited as usual.
+         */
+        post: operations["release_hold_api_v1_incidents__incident_id__evidence_hold_release_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents/{incident_id}/evidence/case/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release Case Early
+         * @description Stop keeping a case: its copies go back to the ordinary 90 days from
+         *     upload, or tonight if those have passed. Refused while a hold is on.
+         */
+        post: operations["release_case_early_api_v1_incidents__incident_id__evidence_case_release_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/incidents/{incident_id}/evidence/unmask": {
         parameters: {
             query?: never;
@@ -2265,6 +2333,17 @@ export interface components {
              * @default false
              */
             preserved: boolean;
+            /** Case Expires At */
+            case_expires_at?: string | null;
+            /**
+             * Held
+             * @default false
+             */
+            held: boolean;
+            /** Hold At */
+            hold_at?: string | null;
+            /** Hold Reason */
+            hold_reason?: string | null;
         };
         /**
          * ExportStatusOut
@@ -2507,6 +2586,28 @@ export interface components {
             total: number;
             /** Points */
             points: components["schemas"]["HeatPoint"][];
+        };
+        /**
+         * HoldOut
+         * @description A legal hold's state after a change, and what the change did.
+         */
+        HoldOut: {
+            /**
+             * Incident Id
+             * Format: uuid
+             */
+            incident_id: string;
+            /** Held */
+            held: boolean;
+            /** Hold At */
+            hold_at?: string | null;
+            /** Hold Reason */
+            hold_reason?: string | null;
+            /**
+             * Released Records
+             * @default 0
+             */
+            released_records: number;
         };
         /** IncidentCreate */
         IncidentCreate: {
@@ -5239,6 +5340,111 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvidenceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    place_hold_api_v1_incidents__incident_id__evidence_hold_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnmaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    release_hold_api_v1_incidents__incident_id__evidence_hold_release_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnmaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    release_case_early_api_v1_incidents__incident_id__evidence_case_release_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnmaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldOut"];
                 };
             };
             /** @description Validation Error */

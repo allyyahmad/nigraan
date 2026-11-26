@@ -14,6 +14,7 @@ import { IncidentReport } from "./IncidentReport";
 import { NarrationTab } from "./NarrationTab";
 import { ResponseLog } from "./ResponseLogTab";
 import { TrailTab } from "./TrailTab";
+import { LegalHoldPanel } from "./LegalHoldPanel";
 import { UnmaskPanel } from "./UnmaskPanel";
 
 /**
@@ -130,6 +131,7 @@ export default function IncidentPage() {
             <div className="space-y-6">
               <EvidenceView incidentId={i.incident_id} priority={i.priority} />
               {commandRole && <UnmaskPanel incidentId={i.incident_id} />}
+              {role === "ADMIN" && <LegalHoldPanel incidentId={i.incident_id} />}
             </div>
           )}
           {tab === "trail" && <TrailTab incidentId={i.incident_id} cameras={cameras.data ?? []} />}

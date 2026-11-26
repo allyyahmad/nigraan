@@ -4,6 +4,10 @@ import type { components } from "@/types/api";
 type S = components["schemas"];
 export type EvidenceOut = S["EvidenceOut"];
 export type UnmaskOut = S["UnmaskOut"];
+export type HoldOut = S["HoldOut"];
+
+/** What an administrator does to keep, or stop keeping, an incident's footage. */
+export type KeepingAction = "hold" | "hold/release" | "case/release";
 
 /**
  * An incident's clip and stills — FR-M08-05's Evidence tab, FR-M05-04/05.
@@ -37,7 +41,17 @@ export const evidenceApi = baseApi.injectEndpoints({
         body: { reason },
       }),
     }),
+
+    // Audited actions, like the unmask: mutations, never re-run on their own.
+    keepEvidence: builder.mutation<HoldOut, { incidentId: string; action: KeepingAction; reason: string }>({
+      query: ({ incidentId, action, reason }) => ({
+        url: `/incidents/${incidentId}/evidence/${action}`,
+        method: "POST",
+        body: { reason },
+      }),
+      invalidatesTags: (_r, _e, { incidentId }) => [{ type: "Evidence" as const, id: incidentId }],
+    }),
   }),
 });
 
-export const { useEvidenceQuery, useUnmaskEvidenceMutation } = evidenceApi;
+export const { useEvidenceQuery, useUnmaskEvidenceMutation, useKeepEvidenceMutation } = evidenceApi;

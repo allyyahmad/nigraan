@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { useNow } from "@/app/time";
+import { pakistanDate, useNow } from "@/app/time";
 
 import { evidenceApi, useEvidenceQuery } from "./api";
 
@@ -84,7 +84,12 @@ export function EvidenceView({ incidentId, priority }: { incidentId: string; pri
         {e.is_partial &&
           e.clip_url &&
           " The clip is partial: the camera's buffer did not hold the whole event."}
-        {e.preserved && " Saved to the case file: kept after the usual 90-day expiry."}
+        {e.held
+          ? " On legal hold: none of this incident's footage is deleted until the hold is released."
+          : e.preserved &&
+            (e.case_expires_at
+              ? ` Kept in the case file until ${pakistanDate(new Date(e.case_expires_at))}.`
+              : " Kept in the case file.")}
       </p>
     </div>
   );

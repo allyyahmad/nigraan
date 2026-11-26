@@ -2773,6 +2773,183 @@
         }
       }
     },
+    "/api/v1/incidents/{incident_id}/evidence/hold": {
+      "post": {
+        "tags": [
+          "evidence"
+        ],
+        "summary": "Place Hold",
+        "description": "Keep everything of this incident's footage until the hold is released.\n\nThe unblurred original is then not deleted at 30 days (FR-M05-04b) and the\ncase copies not at a year. **Only with a reason, against a name, in the\naudit log**: keeping faces past the policy is the exception the policy\nexists to make visible. The blurred evidence is copied to the case folder\nat the same time, so the 90-day lifecycle cannot take it either.",
+        "operationId": "place_hold_api_v1_incidents__incident_id__evidence_hold_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnmaskRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incidents/{incident_id}/evidence/hold/release": {
+      "post": {
+        "tags": [
+          "evidence"
+        ],
+        "summary": "Release Hold",
+        "description": "End a legal hold. Footage past its retention is deleted by the next\nnightly sweep, audited as usual.",
+        "operationId": "release_hold_api_v1_incidents__incident_id__evidence_hold_release_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnmaskRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incidents/{incident_id}/evidence/case/release": {
+      "post": {
+        "tags": [
+          "evidence"
+        ],
+        "summary": "Release Case Early",
+        "description": "Stop keeping a case: its copies go back to the ordinary 90 days from\nupload, or tonight if those have passed. Refused while a hold is on.",
+        "operationId": "release_case_early_api_v1_incidents__incident_id__evidence_case_release_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnmaskRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/incidents/{incident_id}/evidence/unmask": {
       "post": {
         "tags": [
@@ -5548,6 +5725,46 @@
             "type": "boolean",
             "title": "Preserved",
             "default": false
+          },
+          "case_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Expires At"
+          },
+          "held": {
+            "type": "boolean",
+            "title": "Held",
+            "default": false
+          },
+          "hold_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold At"
+          },
+          "hold_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Reason"
           }
         },
         "type": "object",
@@ -6157,6 +6374,54 @@
           "points"
         ],
         "title": "Heatmap"
+      },
+      "HoldOut": {
+        "properties": {
+          "incident_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Incident Id"
+          },
+          "held": {
+            "type": "boolean",
+            "title": "Held"
+          },
+          "hold_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold At"
+          },
+          "hold_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Reason"
+          },
+          "released_records": {
+            "type": "integer",
+            "title": "Released Records",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "incident_id",
+          "held"
+        ],
+        "title": "HoldOut",
+        "description": "A legal hold's state after a change, and what the change did."
       },
       "IncidentCreate": {
         "properties": {

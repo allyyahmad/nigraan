@@ -11,9 +11,14 @@ original after 30, however serious the incident turned out to be.
 - The blurred clip and stills are *copied* to `cases/<incident>/…`, a prefix the
   lifecycle rule does not cover, and the row is repointed at the copies. The
   `evidence/` copies are left to expire on their own: nothing here deletes.
-- The unblurred original stays under `restricted/`, behind the audited unmask, and
-  only its retention is lengthened (`EVIDENCE_CASE_ORIGINAL_RETENTION_DAYS`). The
-  same audited sweep still deletes it, later.
+- The case copies are kept `EVIDENCE_CASE_RETENTION_DAYS` (a year) from the
+  moment they are made, then deleted, and audited, by the nightly sweep
+  (`retention.sweep_cases`). An administrator may release a case sooner, and a
+  case dismissed after verification is released the same way: back to the
+  ordinary 90 days from upload.
+- **The unblurred original keeps its 30 days** (FR-M05-04b): being a case does not
+  make faces worth keeping longer. Only a legal hold on the incident does, and
+  the hold keeps everything, case copies included, until it is released.
 - Whether a record is preserved is read from its keys (`cases/…`), so no schema
   change, and nothing to fall out of step.
 
@@ -112,17 +117,42 @@ async def preserve_record(store: ObjectStore, record: EvidenceRecord) -> bool:
 
     record.clip_url = copied.get(record.clip_url, record.clip_url) if record.clip_url else None
     record.keyframe_urls = [copied.get(k, k) for k in (record.keyframe_urls or [])] or None
-
-    # A longer life for the unblurred original, if it is still there. Never shorter.
-    if record.original_deleted_at is None and (
-        record.original_clip_url or record.original_keyframe_urls
-    ):
-        until = datetime.now(timezone.utc) + timedelta(
-            days=settings.EVIDENCE_CASE_ORIGINAL_RETENTION_DAYS
-        )
-        if record.original_expires_at is None or record.original_expires_at < until:
-            record.original_expires_at = until
+    record.case_expires_at = datetime.now(timezone.utc) + timedelta(
+        days=settings.EVIDENCE_CASE_RETENTION_DAYS
+    )
     return True
+
+
+def normal_expiry(record: EvidenceRecord, *, now: datetime | None = None) -> datetime:
+    """When a released case's copies go: the ordinary 90 days from upload, or
+    tonight's sweep if those have already passed."""
+    moment = now or datetime.now(timezone.utc)
+    return max(moment, record.uploaded_at + timedelta(days=settings.EVIDENCE_RETENTION_DAYS))
+
+
+async def release_case(
+    db: AsyncSession, incident_id: uuid.UUID, *, now: datetime | None = None
+) -> int:
+    """Put a case's copies back on the ordinary expiry. Returns rows changed.
+
+    For an administrator's release and for an incident dismissed after it was
+    verified. The caller commits and audits; a held incident is the caller's to
+    refuse.
+    """
+    records = (
+        (await db.execute(select(EvidenceRecord).where(EvidenceRecord.incident_id == incident_id)))
+        .scalars()
+        .all()
+    )
+    changed = 0
+    for record in records:
+        if record.case_deleted_at is not None or not is_preserved(record):
+            continue
+        until = normal_expiry(record, now=now)
+        if record.case_expires_at is None or record.case_expires_at > until:
+            record.case_expires_at = until
+            changed += 1
+    return changed
 
 
 async def preserve_case(
@@ -151,11 +181,19 @@ async def preserve_case(
 
 
 async def preserve_if_case(db: AsyncSession, store: ObjectStore, record: EvidenceRecord) -> bool:
-    """For the evidence consumer: keep a freshly written row if its incident is a case."""
-    status = (
-        await db.execute(select(Incident.status).where(Incident.incident_id == record.incident_id))
-    ).scalar_one_or_none()
-    if status not in CASE_STATUSES:
+    """For the evidence consumer: keep a freshly written row if its incident is a
+    case, or is under a legal hold (a clip cut after the hold is held too)."""
+    row = (
+        await db.execute(
+            select(Incident.status, Incident.evidence_hold_at).where(
+                Incident.incident_id == record.incident_id
+            )
+        )
+    ).one_or_none()
+    if row is None:
+        return False
+    status, held_at = row
+    if status not in CASE_STATUSES and held_at is None:
         return False
     return await preserve_record(store, record)
 

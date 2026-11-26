@@ -121,6 +121,8 @@ class Row:
     original_keyframe_urls: list | None = None
     original_expires_at: datetime | None = None
     original_deleted_at: datetime | None = None
+    case_expires_at: datetime | None = None
+    case_deleted_at: datetime | None = None
     is_blurred: bool = True
     uploaded_at: datetime = datetime(2026, 11, 18, 12, 0, tzinfo=timezone.utc)
 
@@ -149,12 +151,25 @@ async def test_preserving_copies_the_blurred_objects_and_repoints_the_row():
     assert preserve.is_preserved(row)
 
 
-async def test_the_original_stays_restricted_and_lives_longer():
+async def test_the_original_keeps_its_30_days_and_the_case_gets_a_year():
+    """FR-M05-04b: being a case does not make faces worth keeping longer. Only
+    a legal hold does. The blurred case copies are what a verified incident keeps."""
     store, row = FakeStore(), full_row()
-    soon = row.original_expires_at
+    thirty = row.original_expires_at
     await preserve.preserve_record(store, row)
     assert row.original_clip_url == "restricted/abc/original.mp4"  # never moved or exposed
-    assert row.original_expires_at > soon + timedelta(days=300)
+    assert row.original_expires_at == thirty
+    assert row.case_expires_at > datetime.now(timezone.utc) + timedelta(days=360)
+
+
+def test_a_released_case_goes_back_to_ninety_days_from_upload():
+    row = full_row()
+    row.uploaded_at = datetime.now(timezone.utc) - timedelta(days=10)
+    assert preserve.normal_expiry(row) == row.uploaded_at + timedelta(days=90)
+    old = full_row()
+    old.uploaded_at = datetime.now(timezone.utc) - timedelta(days=200)
+    now = datetime.now(timezone.utc)
+    assert preserve.normal_expiry(old, now=now) == now, "past 90 days: tonight's sweep"
 
 
 async def test_preserving_twice_does_nothing_the_second_time():

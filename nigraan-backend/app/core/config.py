@@ -386,11 +386,12 @@ class Settings(BaseSettings):
     EVIDENCE_ORIGINAL_RETENTION_DAYS: int = 30
     EVIDENCE_RETENTION_DAYS: int = 90
     # A VERIFIED incident is a case, not a detection: its blurred clip and stills
-    # are copied under `cases/` (which the 90-day lifecycle does not touch) and the
-    # unblurred original is kept this long instead of EVIDENCE_ORIGINAL_RETENTION_DAYS,
-    # so a report to the police weeks later still has its footage. Deleted, and
-    # audited, by the same sweep as every other original.
-    EVIDENCE_CASE_ORIGINAL_RETENTION_DAYS: int = 365
+    # are copied under `cases/`, which the 90-day lifecycle does not touch, and
+    # kept this long from verification, so a report weeks later still has its
+    # footage. Deleted, and audited, by the nightly sweep (`evidence/retention.py`).
+    # **The unblurred original keeps FR-M05-04b's 30 days** even for a case;
+    # only an administrator's legal hold, with a stated reason, keeps it longer.
+    EVIDENCE_CASE_RETENTION_DAYS: int = 365
     # FR-M05-04 names one hour for the blurred copy, and this was 900 s — a
     # stricter deviation nobody had recorded. Following the requirement, because
     # an undocumented departure from a MUST is the kind of thing that is
