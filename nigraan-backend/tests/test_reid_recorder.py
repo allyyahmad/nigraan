@@ -21,7 +21,7 @@ from sqlalchemy import func, select
 
 from app.models.person import Person, PersonSighting
 from app.pipeline.reid.embedder import EMBEDDING_DIM
-from app.pipeline.reid.index import EmbeddingIndex
+from app.pipeline.reid.index import INDEX_KEY, EmbeddingIndex
 from app.pipeline.reid.recorder import SightingRecorder, crop_of
 
 NOW = datetime(2026, 9, 16, 14, 0, tzinfo=timezone.utc)
@@ -338,8 +338,19 @@ async def test_the_rate_bound_limits_how_many_sightings_are_written(
         index=EmbeddingIndex(redis_client, ttl=timedelta(minutes=5)),
         session_factory=session_factory,
     )
+
+    # **Only this test's rows.** The running pipeline records real people on
+    # the same cameras while this runs (Re-ID is on by default), so a count of
+    # the whole table measured the estate. NOW is a fixed date nothing live uses.
+    def mine():
+        return select(func.count(PersonSighting.sighting_id)).where(
+            PersonSighting.camera_id == camera_id,
+            PersonSighting.ts >= NOW,
+            PersonSighting.ts <= NOW + timedelta(seconds=31),
+        )
+
     async with session_factory() as session:
-        before = (await session.execute(select(func.count(PersonSighting.sighting_id)))).scalar()
+        before = (await session.execute(mine())).scalar()
 
     for n in range(300):
         await recorder.observe(
@@ -347,7 +358,7 @@ async def test_the_rate_bound_limits_how_many_sightings_are_written(
         )
 
     async with session_factory() as session:
-        after = (await session.execute(select(func.count(PersonSighting.sighting_id)))).scalar()
+        after = (await session.execute(mine())).scalar()
 
     written = after - before
     assert 14 <= written <= 17, f"expected ~15 sightings over 30 s, wrote {written}"
@@ -505,12 +516,17 @@ async def test_a_linked_incident_is_summarised(session_factory, redis_client, ca
 async def test_a_search_fetches_only_vectors_it_has_not_seen(redis_client, camera_id):
     """Every search used to pull and decode every vector in the window; in the
     demo that reached 26 s per sighting after five minutes and stalled the
-    camera's frame loop. A vector never changes, so it is read once."""
+    camera's frame loop. A vector never changes, so it is read once.
+
+    **On a camera id of its own**, searched alone: the running pipeline indexes
+    real people on the seeded cameras, and their vectors were not written
+    through this index, so a search across them fetched them."""
+    own = uuid.uuid4()
     index = EmbeddingIndex(redis_client)
     for seed in range(3):
         await index.add(
             sighting_id=uuid.uuid4(),
-            camera_id=camera_id,
+            camera_id=own,
             ts=NOW,
             vector=vector(seed) / np.linalg.norm(vector(seed)),
         )
@@ -523,15 +539,19 @@ async def test_a_search_fetches_only_vectors_it_has_not_seen(redis_client, camer
 
     redis_client.mget = counting_mget
     try:
-        assert len(await index.search(vector(0), within=timedelta(hours=1), now=NOW)) == 1
+        found = await index.search(vector(0), within=timedelta(hours=1), now=NOW, cameras=[own])
+        assert len(found) == 1
         assert fetched == []  # all three were written through this index
     finally:
         redis_client.mget = real_mget
 
     # A second index, as the API's is, starts cold and still finds them.
     cold = EmbeddingIndex(redis_client)
-    hits = await cold.search(vector(1), within=timedelta(hours=1), now=NOW)
-    assert len(hits) == 1 and hits[0].score == pytest.approx(1.0, abs=1e-5)
+    try:
+        hits = await cold.search(vector(1), within=timedelta(hours=1), now=NOW, cameras=[own])
+        assert len(hits) == 1 and hits[0].score == pytest.approx(1.0, abs=1e-5)
+    finally:
+        await redis_client.delete(INDEX_KEY.format(camera_id=own))
 
 
 async def test_cameras_are_listed_from_their_set_not_a_keyspace_scan(redis_client, camera_id):

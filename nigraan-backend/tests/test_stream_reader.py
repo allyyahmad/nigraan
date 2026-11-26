@@ -410,7 +410,11 @@ def test_a_freshly_connected_camera_is_not_reported_degraded():
 
 def test_reading_from_another_thread_is_safe():
     """FR-M02-09: one writer, many readers — M03 and M05 both consume this."""
-    capture = FakeCapture([(True, a_frame(i % 250)) for i in range(400)])
+    # **Ten frames, reused**, not four hundred: 400 distinct 720p frames were
+    # 1.1 GB, over the test container's 640 MB, and the suite was killed when
+    # the VM had no swap left. The readers need frames arriving, not new memory.
+    pool = [a_frame(value) for value in range(10)]
+    capture = FakeCapture([(True, pool[i % len(pool)]) for i in range(400)])
     reader = StreamReader(CAMERA, "rtsp://x", capture_factory=lambda url: capture)
     seen: list[int] = []
     errors: list[BaseException] = []
