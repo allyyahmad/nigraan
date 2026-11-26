@@ -184,3 +184,24 @@ def test_tier2_probabilities_match_the_reference(tier2_pair):
     assert got.uncertain == expected["uncertain"]
     for label, p in expected["probs"].items():
         assert got.probs[label] == pytest.approx(p, abs=1e-5)
+
+
+# ── the two copies of each recipe ─────────────────────────────────────────────
+
+#: The pipeline reads `models/`; the training team's reference bundles in
+#: `nigraan-ai/` read the copy beside them. Both are kept on purpose (the parity
+#: tests above load the bundles), so they must stay byte-identical: a recipe
+#: edited in one place and not the other makes the parity tests compare the
+#: pipeline against a model it is not running.
+RECIPE_COPIES = [
+    (MODELS / "tier1" / "preprocessing.json", AI / "tier1_backend" / "preprocessing.json"),
+    (MODELS / "tier2" / "tier2_config.json", AI / "tier2_backend_v5" / "tier2_config.json"),
+    (MODELS / "tier2_v4" / "tier2_config.json", AI / "tier2_backend" / "tier2_config.json"),
+]
+
+
+@pytest.mark.parametrize(("runtime", "reference"), RECIPE_COPIES, ids=lambda p: p.parent.name)
+def test_the_runtime_recipe_is_the_reference_recipe(runtime, reference):
+    if not (runtime.exists() and reference.exists()):
+        pytest.skip("both copies are needed (the container mounts neither nigraan-ai nor models)")
+    assert runtime.read_bytes() == reference.read_bytes(), f"{runtime} and {reference} differ"

@@ -325,6 +325,30 @@ Links: operator dashboard http://localhost:5173 (`operator@nigraan.example` / `n
 http://localhost:8081, API docs http://localhost:8000/docs. Click once on the dashboard after loading, or the
 browser keeps the siren muted.
 
+### 9.1 Running the demo in Docker (since 3.91)
+
+The full container stack now fits the dev laptop, so `docker compose up -d` is enough; nothing lives outside
+the repository except the clips and models, which git ignores.
+
+| Setting | Where | Value |
+|---|---|---|
+| Tier-2 model, budget, threads | compose defaults | int8, 15 s, 3 threads (D62) |
+| Frames processed per camera | `PIPELINE_MAX_FPS` | 15 a second |
+| Frame skip | AI settings or the camera page, per camera | **6** on this laptop (the SRS default is 3) |
+| Person detector | `models/yolov8n.onnx` | the 320 px export (`yolov8n_640.onnx` kept) |
+| Re-ID | compose defaults | on, if `models/osnet_*_msmt17.onnx` exist |
+| Weapon detector | `WEAPON_COCO_FALLBACK` | off until a trained model exists (task 5.9b) |
+| Cameras | the camera page | **4 to 5 streaming** on this laptop; 7 work, with more unclassified alerts |
+
+Camera feeds: build them with `evaluation/integration/make_fixtures.sh` into `rtsp/fixtures/cam-0X.mp4` with a
+keyframe every second and no B-frames (`-g 30 -bf 0`), so the simulator passes them through instead of encoding
+them again. `cam-08` stays without a feed on purpose: the seeded "Rear service lane" shows a camera going offline.
+
+On the day: mains power (on battery the CPU is throttled and Tier-2 takes twice as long), the Balanced or Best
+performance plan, and VS Code, the Docker Desktop window and spare browser tabs closed; together they took about
+1.5 of the laptop's cores. `docker compose logs pipeline | grep "stage budget"` shows, every minute, where the
+CPU goes.
+
 ---
 
 ## 10. What is still wrong today
