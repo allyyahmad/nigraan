@@ -201,8 +201,11 @@ class StreamReader:
         config: StreamConfig | None = None,
         *,
         capture_factory=None,
+        clock=None,
     ) -> None:
         self._camera_id = camera_id
+        #: `StageClock` for NFR-PER-3's published budget; `None` in tests.
+        self._clock = clock
         self._url = url
         self._config = config or StreamConfig()
         # Injected so reconnect and stall handling can be driven by a fake
@@ -366,6 +369,11 @@ class StreamReader:
         while not self._stop.is_set():
             ok, image = capture.read()
             now = time.monotonic()
+            if self._clock is not None:
+                # Counted, not timed: the read blocks until the camera sends the
+                # next frame, so its duration is mostly waiting. Decoding's CPU
+                # is what `process_cores` holds beyond the timed stages.
+                self._clock.add("decode", 0.0)
 
             if not ok or image is None:
                 log.debug("camera %s: read failed after %d frames", self._camera_id, delivered)
@@ -398,10 +406,21 @@ class StreamReader:
             self._nominal = nominal
 
     def _downscale(self, image: np.ndarray) -> np.ndarray:
-        target = (self._config.width, self._config.height)
-        if (image.shape[1], image.shape[0]) == target:
+        """Fit the frame inside the configured size, keeping its shape.
+
+        **Never enlarged, never stretched.** Resizing every frame to exactly
+        640x360 enlarged a 320x240 stream to nearly three times its pixels, which
+        every stage after it then paid for (measured: the person detector at
+        530-710 ms a call, the loop keeping up with 44-91 of 150 decoded frames
+        a second across five cameras), and stretched 4:3 footage to 16:9, which
+        no model here was trained on.
+        """
+        h, w = image.shape[:2]
+        scale = min(self._config.width / w, self._config.height / h)
+        if scale >= 1.0:
             return image
-        return cv2.resize(image, target, interpolation=cv2.INTER_AREA)
+        size = (max(1, round(w * scale)), max(1, round(h * scale)))
+        return cv2.resize(image, size, interpolation=cv2.INTER_AREA)
 
     def _publish(self, image: np.ndarray, at: float) -> None:
         with self._lock:

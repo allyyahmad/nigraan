@@ -476,6 +476,8 @@ services:
       # How long Tier-2 may take, and on how many threads (D62). Overridable for
       # a faster box; see `TIER2_TIMEOUT_SECONDS` in app/core/config.py.
       TIER2_TIMEOUT_SECONDS: ${TIER2_TIMEOUT_SECONDS:-15}
+      # Frames processed per camera per second, at most (decoding is not capped).
+      PIPELINE_MAX_FPS: ${PIPELINE_MAX_FPS:-15}
       TIER2_INTRA_OP_THREADS: ${TIER2_INTRA_OP_THREADS:-3}
       LEARNED_PATH_PUBLISH: ${LEARNED_PATH_PUBLISH:-auto}
       # Off until a fine-tuned weapon model exists (task 5.9b): COCO's `knife`

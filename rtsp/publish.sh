@@ -29,6 +29,18 @@ FPS="10"
 ENCODE="-c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 20 -b:v 600k"
 
 if [ -f "$FIXTURE" ]; then
+  # **H.264 already: passed through, not encoded again.** A real camera does its
+  # own encoding; re-encoding five clips live took 1.35 cores of the dev
+  # laptop's 8 from the pipeline it exists to feed. Any other codec is encoded
+  # as before. (Clips cut for this keep a keyframe a second and no B-frames, so
+  # a reader joining mid-stream has a picture within a second.)
+  CODEC=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 "$FIXTURE" 2>/dev/null || true)
+  if [ "$CODEC" = "h264" ]; then
+    echo "[$CAMERA] serving real footage from $FIXTURE (passed through)"
+    exec ffmpeg -hide_banner -loglevel warning \
+      -re -stream_loop -1 -i "$FIXTURE" \
+      -an -c:v copy -f rtsp -rtsp_transport tcp "$TARGET"
+  fi
   echo "[$CAMERA] serving real footage from $FIXTURE"
   exec ffmpeg -hide_banner -loglevel warning \
     -re -stream_loop -1 -i "$FIXTURE" \

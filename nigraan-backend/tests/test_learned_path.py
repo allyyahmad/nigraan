@@ -754,6 +754,50 @@ def _answer(crime_class, confidence, unavailable=None):
     return classify
 
 
+async def test_a_confident_normal_rests_the_camera_longer(redis_client):
+    """Most of Tier-2's work was confirming nothing. A Normal the model is sure
+    of rests the camera for `TIER2_NORMAL_COOLDOWN_SECONDS`; an unsure one keeps
+    it on the short rest (D71), so a shooting read as Normal is looked at again."""
+    calls = []
+
+    def answer(confidence):
+        async def classify(clip, *, fallback_confidence, fresh=None, **_context):
+            calls.append(confidence)
+            return Tier2Outcome(
+                crime_class=CrimeClass.UNCLASSIFIED,
+                confidence=fallback_confidence,
+                unavailable="normal",
+                model_confidence=confidence,
+            )
+
+        return classify
+
+    sure = a_path(
+        FixedScreener(),
+        redis=redis_client,
+        config=eight_of_eight(),
+        cooldown_s=0.01,
+        classifier=SlowClassifier(0),
+    )
+    sure._tier2.classify = answer(0.97)
+    await drive(sure, 20)
+    await drive(sure, 20, start=NOW + timedelta(seconds=5))
+    assert calls.count(0.97) == 1, "a sure Normal should rest the camera"
+
+    unsure = a_path(
+        FixedScreener(),
+        redis=redis_client,
+        config=eight_of_eight(),
+        cooldown_s=0.01,
+        classifier=SlowClassifier(0),
+    )
+    unsure._tier2.classify = answer(0.55)
+    await drive(unsure, 20)
+    await asyncio.sleep(0.05)
+    await drive(unsure, 20, start=NOW + timedelta(seconds=5))
+    assert calls.count(0.55) >= 2, "an unsure Normal is looked at again soon"
+
+
 async def test_a_normal_answer_publishes_nothing(redis_client):
     """The model looked and said nothing criminal is happening: no incident,
     not even a LOW one. Those rows were the bulk of 1,800 nobody was shown."""

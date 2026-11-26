@@ -70,6 +70,7 @@ from app.pipeline.gatekeeper.metrics import GatekeeperCounters
 from app.pipeline.model_publisher import claim_active, publish_model_event
 from app.pipeline.motion_stack import MotionStackBuilder
 from app.pipeline.shadow import record_alert as record_shadow_alert
+from app.pipeline.stage_clock import StageClock, timed
 from app.pipeline.tier1.aggregator import EscalationWindow, Verdict
 from app.pipeline.tier1.base import BinaryScreener
 from app.pipeline.tier2.base import Tier2Classifier
@@ -165,10 +166,18 @@ class Tier2Budget:
     itself took.
     """
 
-    def __init__(self, classifier: Tier2Classifier, *, timeout: float | None = None) -> None:
+    def __init__(
+        self,
+        classifier: Tier2Classifier,
+        *,
+        timeout: float | None = None,
+        clock: StageClock | None = None,
+    ) -> None:
         self._classifier = classifier
         self._timeout = timeout if timeout is not None else settings.TIER2_TIMEOUT_SECONDS
         self._lock = _PriorityGate()
+        #: Process-wide: Tier-2 is one model shared by every camera.
+        self.clock = clock
 
     @property
     def impl_name(self) -> str:
@@ -222,6 +231,8 @@ class Tier2Budget:
             return _unclassified(fallback_confidence, "busy")
 
         waited_ms = (time.monotonic() - started) * 1000
+        if self.clock is not None:
+            self.clock.add("tier2_wait", waited_ms / 1000)
         remaining = self._timeout - waited_ms / 1000
         loop = asyncio.get_running_loop()
         future = loop.run_in_executor(None, self._run_locked, clip, fresh)
@@ -312,12 +323,13 @@ class Tier2Budget:
                     clip = clip if newest is None else newest
                 except (RuntimeError, ValueError):
                     pass  # A generic buffer changing under us: the escalation's clip will do.
-            detailed = getattr(self._classifier, "classify_detailed", None)
-            if detailed is not None:
-                r = detailed(clip)
-                return r.crime_class, r.confidence, r.label, r.uncertain
-            model_class, confidence = self._classifier.classify(clip)
-            return model_class, confidence, model_class.value, False
+            with timed(self.clock, "tier2_run"):
+                detailed = getattr(self._classifier, "classify_detailed", None)
+                if detailed is not None:
+                    r = detailed(clip)
+                    return r.crime_class, r.confidence, r.label, r.uncertain
+                model_class, confidence = self._classifier.classify(clip)
+                return model_class, confidence, model_class.value, False
         finally:
             self._lock.release()
 
@@ -350,8 +362,11 @@ class LearnedPath:
         on_outcome: Callable[[Verdict, Tier2Outcome, datetime], None] | None = None,
         on_verifying: Callable[[uuid.UUID, bool], Awaitable[None]] | None = None,
         cooldown_s: float | None = None,
+        clock: StageClock | None = None,
     ) -> None:
         self.camera_id = camera_id
+        #: The camera's `StageClock`: `buffers` and `tier1` (NFR-PER-3).
+        self._clock = clock
         #: Called with every escalation's outcome, before publishing. The replay
         #: tool (`app/pipeline/replay.py`) collects predictions through it; the
         #: running pipeline passes nothing.
@@ -368,6 +383,8 @@ class LearnedPath:
         self._tier2_done_at: float | None = None
         #: The last answer named something, so the shorter cooldown applies.
         self._hot = False
+        #: The last answer was a Normal the model was sure of: the longer one.
+        self._calm = False
         #: D67: `(class, answers so far, when the last was)`.
         self._streak: tuple[CrimeClass, int, datetime] | None = None
         self._redis = redis
@@ -467,27 +484,28 @@ class LearnedPath:
         # time, with Bouncer 2's boxes where it ran — `None` (not `[]`) where
         # the cascade stopped before it, so "nobody here" and "nobody looked"
         # stay different things.
-        if self._resampled_clip:
-            ran_bouncer2 = result.stopped_at not in (
-                GatekeeperStage.FRAME_SKIP,
-                GatekeeperStage.MOTION,
-            )
-            self._clip.push(bgr, t, people=result.people if ran_bouncer2 else None)
-        elif not skipped:
-            self._clip.push(bgr)
+        with timed(self._clock, "buffers"):
+            if self._resampled_clip:
+                ran_bouncer2 = result.stopped_at not in (
+                    GatekeeperStage.FRAME_SKIP,
+                    GatekeeperStage.MOTION,
+                )
+                self._clip.push(bgr, t, people=result.people if ran_bouncer2 else None)
+            elif not skipped:
+                self._clip.push(bgr)
 
-        # Tier-1's history.
-        if self._resampled_stacks:
-            kept = self._stacks.push(bgr, t)
-            stack = self._stacks.stack() if kept else None
-        elif not skipped:
-            grey = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-            grey = cv2.resize(
-                grey, (self._stack_size, self._stack_size), interpolation=cv2.INTER_AREA
-            )
-            stack = self._stacks.push(grey)
-        else:
-            stack = None
+            # Tier-1's history.
+            if self._resampled_stacks:
+                kept = self._stacks.push(bgr, t)
+                stack = self._stacks.stack() if kept else None
+            elif not skipped:
+                grey = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+                grey = cv2.resize(
+                    grey, (self._stack_size, self._stack_size), interpolation=cv2.INTER_AREA
+                )
+                stack = self._stacks.push(grey)
+            else:
+                stack = None
 
         if not result.reached_tier1 or stack is None:
             return None
@@ -496,7 +514,8 @@ class LearnedPath:
         self._last_score_t = t
         # `person_count` is the heuristic's optional extra; the ONNX screener
         # accepts and ignores it. See `HeuristicScreener.score`.
-        return float(self._screener.score(stack, person_count=len(result.people)))
+        with timed(self._clock, "tier1"):
+            return float(self._screener.score(stack, person_count=len(result.people)))
 
     # ── escalation ───────────────────────────────────────────────────────────
 
@@ -523,6 +542,8 @@ class LearnedPath:
     def _current_cooldown(self) -> float:
         if self._hot:
             return min(self._cooldown_s, settings.TIER2_HOT_COOLDOWN_SECONDS)
+        if self._calm:
+            return max(self._cooldown_s, settings.TIER2_NORMAL_COOLDOWN_SECONDS)
         return self._cooldown_s
 
     async def _classify_and_publish(
@@ -576,6 +597,10 @@ class LearnedPath:
                 self._hot = outcome.unavailable is None or (
                     outcome.unavailable == "normal"
                     and (outcome.model_confidence or 1.0) < settings.TIER2_UNSURE_NORMAL_BELOW
+                )
+                self._calm = (
+                    outcome.unavailable == "normal"
+                    and (outcome.model_confidence or 0.0) >= settings.TIER2_CONFIDENT_NORMAL_AT
                 )
                 sustained = self._note_answer(outcome.crime_class, at) if named else False
                 self._counters.record_learned(

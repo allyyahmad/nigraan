@@ -114,6 +114,13 @@ class Settings(BaseSettings):
     # one per core had 4 cameras using 5 of 8 logical cores, and Tier-2's answers
     # took 15 s instead of 2 s (D67).
     PIPELINE_OPENCV_THREADS: int = 1
+    # **Frames processed per camera per second, at most.** Every camera is still
+    # decoded at its own rate, but the loop only takes what the models can use:
+    # Tier-1 resamples to 10 fps, Tier-2 to 8, the evidence buffer to 5. With
+    # no cap the loop took whatever it could reach, 40-90 frames a second across
+    # five cameras at 30 fps, and each frame cost three thread hand-offs.
+    # Frame skip (`cameras.frame_skip`) applies to the frames processed. 0 = no cap.
+    PIPELINE_MAX_FPS: float = 15.0
     # D72: RAM the pipeline asks Windows to keep it resident in, in MB; 0 is
     # off. On the demo's 8 GB laptop a browser held 3.7 GB, Windows paged out
     # 900 MB of the pipeline's 1.5 GB, and every Tier-2 call read its model
@@ -205,6 +212,13 @@ class Settings(BaseSettings):
     # D71: a Normal answer below this probability counts as unsure, and keeps the
     # camera on the short cooldown.
     TIER2_UNSURE_NORMAL_BELOW: float = 0.70
+    # A Normal the model is sure of (at or above `TIER2_CONFIDENT_NORMAL_AT`)
+    # rests the camera longer. Tier-1 flags most ordinary footage, so most of
+    # Tier-2's work was confirming nothing: 45 of 65 checks in eight minutes
+    # with five cameras were Normal, and every one held the model while other
+    # cameras waited. A scene that changes still escalates when the rest ends.
+    TIER2_CONFIDENT_NORMAL_AT: float = 0.90
+    TIER2_NORMAL_COOLDOWN_SECONDS: float = 15.0
     # D67: this many answers naming the same crime at >= the MEDIUM threshold,
     # each within the window of the last, is HIGH however confident each was.
     PRIORITY_SUSTAINED_ANSWERS: int = 2

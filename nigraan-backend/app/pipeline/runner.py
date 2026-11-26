@@ -91,6 +91,7 @@ from app.pipeline.snapshots import (
     SNAPSHOT_TTL,
     snapshot_key,
 )
+from app.pipeline.stage_clock import ProcessCpu, StageClock, summarise
 from app.pipeline.stream_reader import StreamConfig, StreamReader
 from app.pipeline.tier1.base import BinaryScreener
 from app.pipeline.weapon.branch import WeaponBranch
@@ -99,6 +100,9 @@ from app.pipeline.zones.publisher import publish_zone_event
 from app.pipeline.zones.rule_engine import ZoneRuleEngine
 
 log = logging.getLogger(__name__)
+
+#: How often the stage budget is summarised and published (NFR-PER-3/5).
+STAGE_REPORT_SECONDS = 60.0
 
 
 #: How long a reader may take to come up before its failure to connect counts as
@@ -233,15 +237,19 @@ class CameraPipeline:
         #: same space.
         self._recorder = recorder
 
+        #: Where this camera's time goes, stage by stage (NFR-PER-3/5).
+        self.stages = StageClock()
         self._reader = StreamReader(
-            camera.camera_id, decrypt_url(stream_of(camera)), StreamConfig()
+            camera.camera_id, decrypt_url(stream_of(camera)), StreamConfig(), clock=self.stages
         )
         self._clock = FrameClock()
         # The detector is shared across cameras: an ONNX session is thread-safe
         # for inference and holds ~12 MB of weights, so one per camera would
         # cost eight copies of the same model for nothing. The gatekeeper's
         # other two stages are per-camera because they hold scene state.
-        self._gatekeeper = Gatekeeper(person_detector, frame_skip=camera.frame_skip)
+        self._gatekeeper = Gatekeeper(
+            person_detector, frame_skip=camera.frame_skip, clock=self.stages
+        )
         self.counters = GatekeeperCounters(camera.camera_id, shadow_mode=shadow_mode)
 
         # Stages 4-5. Per camera, because the stack history, the clip and the
@@ -261,6 +269,7 @@ class CameraPipeline:
                 shadow_label=shadow_label,
                 # FR-M07-12. Shadow mode raises nothing, so it has nothing to show.
                 on_verifying=None if shadow_mode else verifying.announce,
+                clock=self.stages,
             )
 
         # FR-M03-09/10/11 — the weapon branch, beside the cascade. Per camera
@@ -347,15 +356,25 @@ class CameraPipeline:
 
     async def _loop(self) -> None:
         log.info("pipeline started for camera %s (%s)", self.camera_id, self.name)
+        # `PIPELINE_MAX_FPS`. A little under the full gap, so a 30 fps camera
+        # capped at 15 keeps every second frame rather than every third one when
+        # capture times jitter.
+        gap = 0.8 / settings.PIPELINE_MAX_FPS if settings.PIPELINE_MAX_FPS > 0 else 0.0
+        last_taken: float | None = None
         while True:
             frame = self._reader.latest()
             if frame is None or frame.sequence == self._last_sequence:
                 await asyncio.sleep(POLL_INTERVAL)
                 continue
             self._last_sequence = frame.sequence
+            if gap and last_taken is not None and 0 <= frame.captured_at - last_taken < gap:
+                await asyncio.sleep(POLL_INTERVAL)
+                continue
+            last_taken = frame.captured_at
 
             try:
-                await self._process(frame)
+                with self.stages.time("frame"):
+                    await self._process(frame)
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -403,9 +422,10 @@ class CameraPipeline:
         # for the learned path's reason.
         if self._weapon is not None:
             try:
-                await self._weapon.observe(
-                    frame.image, result, at=captured_utc, binding=self._binding
-                )
+                with self.stages.time("weapon"):
+                    await self._weapon.observe(
+                        frame.image, result, at=captured_utc, binding=self._binding
+                    )
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -432,9 +452,10 @@ class CameraPipeline:
         # FR-M04-02's rate bound makes cheap — the tracker still sees every
         # frame, and the same people are due again at the next interval.
         if self._recorder is not None:
-            due = self._recorder.track(
-                [box_from(p.box, frame.image) for p in result.people], at=captured_utc
-            )
+            with self.stages.time("reid"):
+                due = self._recorder.track(
+                    [box_from(p.box, frame.image) for p in result.people], at=captured_utc
+                )
             if due and (self._reid_task is None or self._reid_task.done()):
                 self._reid_task = asyncio.create_task(
                     self._recorder.record(frame.image, due, at=captured_utc),
@@ -513,6 +534,10 @@ class CameraPipeline:
         except Exception:
             log.exception("camera %s: could not record a shadow alert", self.camera_id)
 
+    def _encode_timed(self, image) -> bytes | None:
+        with self.stages.time("evidence"):
+            return _encode_jpeg(image, settings.EVIDENCE_BUFFER_QUALITY)
+
     async def _buffer_frame(self, frame, at: datetime) -> None:
         """Sample this frame into the evidence ring, if it is due.
 
@@ -524,9 +549,7 @@ class CameraPipeline:
         try:
             if not self.buffer.due(at):
                 return
-            jpeg = await asyncio.to_thread(
-                _encode_jpeg, frame.image, settings.EVIDENCE_BUFFER_QUALITY
-            )
+            jpeg = await asyncio.to_thread(self._encode_timed, frame.image)
             if jpeg is not None:
                 self.buffer.add(at, jpeg)
         except asyncio.CancelledError:
@@ -562,6 +585,11 @@ class PipelineRunner:
         self._detector: PersonDetector | None = None
         self._screener: BinaryScreener | None = None
         self._tier2: Tier2Budget | None = None
+        #: Tier-2's own `StageClock`: one model, shared by every camera.
+        self._tier2_stages = StageClock()
+        self._process_cpu = ProcessCpu()
+        #: The last minute's budget, published on the heartbeat (NFR-PER-3/5).
+        self._stages_summary: dict[str, object] | None = None
         self._weapon_detector: WeaponDetector | None = None
         self._tasks: list[asyncio.Task] = []
         self._evidence: EvidenceConsumer | None = None
@@ -604,7 +632,7 @@ class PipelineRunner:
         # which logs what it chose and falls back to the stubs when a weights
         # file is absent or will not load.
         self._screener = build_screener()
-        self._tier2 = Tier2Budget(build_classifier())
+        self._tier2 = Tier2Budget(build_classifier(), clock=self._tier2_stages)
         # FR-M03-09. Once per process, like the person detector.
         self._weapon_detector = build_weapon_detector()
 
@@ -655,6 +683,7 @@ class PipelineRunner:
             asyncio.create_task(self._watch_config(), name="pipeline-config-watch"),
             asyncio.create_task(self._flush_metrics(), name="pipeline-metrics-flush"),
             asyncio.create_task(self._heartbeat(), name="pipeline-heartbeat"),
+            asyncio.create_task(self._report_stages(), name="pipeline-stage-budget"),
             # The console grid's frames (FR-M07-01, M07-R1), for watched cameras only.
             asyncio.create_task(
                 live_frames.publish_loop(self._redis, self._pipelines), name="pipeline-live-frames"
@@ -916,12 +945,59 @@ class PipelineRunner:
             "cameras": cameras,
             "connected": connected,
             "total": len(self._pipelines),
+            # NFR-PER-3/5: the last minute's measured budget per stage, or
+            # `None` until the first minute has passed.
+            "stages": self._stages_summary,
             # When this snapshot was taken. The key's 35 s TTL already bounds
             # staleness, but a reader deciding *how old is too old* should not
             # have to infer it from the fact that the key still exists — and
             # `missed/router.py` judges buffer coverage against this instant.
             "ts": datetime.now(timezone.utc).isoformat(),
         }
+
+    async def _report_stages(self) -> None:
+        """Publish where the last minute went — NFR-PER-3/5's measured budget.
+
+        One log line and the heartbeat's `stages`: per stage, calls a second,
+        milliseconds a call and share of a core, summed over cameras; the whole
+        process's cores beside them, and `untimed` for what no stage accounts
+        for (decoding, the live grid, evidence extraction, the event loop).
+        """
+        self._process_cpu.take()
+        window_started = time.monotonic()
+        while True:
+            await asyncio.sleep(STAGE_REPORT_SECONDS)
+            try:
+                window = time.monotonic() - window_started
+                window_started = time.monotonic()
+                takes = [p.stages.take() for p in self._pipelines.values()]
+                takes.append(self._tier2_stages.take())
+                stages = summarise(takes, window)
+                process = self._process_cpu.take()
+                timed_cores = sum(
+                    v["cores"] for k, v in stages.items() if k not in ("frame", "tier2_wait")
+                )
+                self._stages_summary = {
+                    "window_s": round(window, 1),
+                    "cameras": len(self._pipelines),
+                    "process_cores": process,
+                    "untimed_cores": round(max(process - timed_cores, 0.0), 2),
+                    "stages": stages,
+                }
+                log.info(
+                    "stage budget over %.0f s, %d camera(s): process %.2f cores; %s",
+                    window,
+                    len(self._pipelines),
+                    process,
+                    "; ".join(
+                        f"{k} {v['per_s']}/s {v['ms']} ms {v['cores']} cores"
+                        for k, v in stages.items()
+                    ),
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("could not report the stage budget")
 
     async def _heartbeat(self) -> None:
         while True:

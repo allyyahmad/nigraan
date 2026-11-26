@@ -77,12 +77,13 @@ fine-tune adds firearms: drop its YOLO export as `weapon/weapon.onnx` with a
 `weapon/weapon_classes.json` beside it, `{"classes": {"0": "pistol", "1": "knife"}}`
 (the ids are the export's own), and restart. No code changes.
 
-**`yolov8n.onnx` on this machine is the 320 px export** that came with Tier-2
-(`tier2_backend/yolov8n_person.onnx`, md5 `bac32e6ba52c…`). The 640 px file
-described below was never generated here, and without any detector nothing
-reaches Tier-1. 320 px is also D43's first option for Bouncer 2's CPU cost, and
-it is the detector Tier-2's person crops were trained with. `make weights`
-still produces the 640 px export described below.
+**`yolov8n.onnx` is the 320 px export, and `make weights` produces it.** It
+is the detector Tier-2's person crops were trained with (`tier2_backend/
+yolov8n_person.onnx`, md5 `bac32e6ba52c…`) and D43's first option for Bouncer
+2's CPU cost: on the dev laptop the 640 px graph took 530-710 ms a call beside
+five cameras. `make weights` also writes the 640 px export as
+`yolov8n_640.onnx`, for a camera whose people are small in frame; point
+`PERSON_MODEL_PATH` at it there.
 
 ---
 
