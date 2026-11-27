@@ -102,17 +102,36 @@ def _signing_client(fallback: Minio) -> Minio:
     this process may not be able to reach, which would turn a signing operation
     into a connection error.
     """
-    public = settings.MINIO_PUBLIC_ENDPOINT.strip()
-    if not public or public == settings.MINIO_ENDPOINT:
+    host, secure = public_endpoint(settings.MINIO_PUBLIC_ENDPOINT)
+    if not host or host == settings.MINIO_ENDPOINT:
         return fallback
-    log.info("pre-signed evidence URLs will be signed for %s", public)
+    log.info(
+        "pre-signed evidence URLs will be signed for %s://%s", "https" if secure else "http", host
+    )
     return Minio(
-        public,
+        host,
         access_key=settings.MINIO_ACCESS_KEY,
         secret_key=settings.MINIO_SECRET_KEY,
-        secure=public.startswith("https://"),
+        secure=secure,
         region="us-east-1",
     )
+
+
+def public_endpoint(value: str) -> tuple[str, bool]:
+    """`MINIO_PUBLIC_ENDPOINT` as `(host[:port], https?)`.
+
+    **The scheme is accepted, then removed.** The setting names an address a
+    browser uses, so `https://app.example` is the natural way to write it; the
+    MinIO client takes a bare host and refused that value outright, so evidence
+    links over HTTPS (the public tunnel) never worked. A bare host is plain
+    HTTP, as on the LAN.
+    """
+    text = value.strip().rstrip("/")
+    if text.startswith("https://"):
+        return text.removeprefix("https://"), True
+    if text.startswith("http://"):
+        return text.removeprefix("http://"), False
+    return text, False
 
 
 class ObjectStore:

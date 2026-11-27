@@ -19,6 +19,19 @@ class Settings(BaseSettings):
         "http://localhost:5198",
         "http://localhost:8081",
     ]
+    # **Where people reach this system from outside**, e.g.
+    # `https://app.nigraan.example` behind the Cloudflare Tunnel (`deploy/`).
+    # Allowed as a browser origin on top of the list above, and the base of
+    # every link the system sends out (invitations, password resets). Empty on
+    # a machine only used locally.
+    PUBLIC_URL: str = ""
+    # **The one header that carries the caller's real address**, when the API
+    # sits behind a proxy that sets it: `CF-Connecting-IP` behind Cloudflare,
+    # which Cloudflare's edge overwrites so a caller cannot forge it. Empty
+    # keeps the LAN behaviour (`X-Forwarded-For`, then the socket's peer).
+    # The sign-in rate limit is keyed on this address, so behind the tunnel an
+    # untrusted header would let every request claim a fresh one.
+    CLIENT_IP_HEADER: str = ""
 
     DATABASE_URL: str = "postgresql+asyncpg://nigraan:nigraan@localhost:5432/nigraan"
     REDIS_URL: str = "redis://localhost:6379/0"
@@ -606,6 +619,25 @@ class Settings(BaseSettings):
     # in Phase 1; never valid in a real deployment.
     MINIO_SECRET_KEY: str = "minioadmin"  # noqa: S105
     MINIO_BUCKET: str = "nigraan"
+
+
+def allowed_origins(config: "Settings") -> list[str]:
+    """`ALLOWED_ORIGINS`, plus `PUBLIC_URL`'s origin when one is set.
+
+    Shared by the REST CORS middleware and the Socket.IO handshake, so a public
+    address is allowed in both or neither: allowed in one only, the console
+    loaded and its live updates were silently refused.
+    """
+    origins = list(config.ALLOWED_ORIGINS)
+    public = config.PUBLIC_URL.strip().rstrip("/")
+    if public:
+        from urllib.parse import urlsplit
+
+        parts = urlsplit(public)
+        origin = f"{parts.scheme}://{parts.netloc}" if parts.scheme and parts.netloc else public
+        if origin not in origins:
+            origins.append(origin)
+    return origins
 
 
 settings = Settings()
