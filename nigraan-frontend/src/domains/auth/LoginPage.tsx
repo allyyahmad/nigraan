@@ -1,13 +1,19 @@
 import { ArrowBigUp, ArrowRight, Clock, Eye, EyeOff, LoaderCircle, LockKeyhole, Mail } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { HOME_ROUTE_BY_ROLE } from "@/app/shell/screens";
 import { useDocumentTitle } from "@/app/useDocumentTitle";
 import { Button, FIELD, cx } from "@/design-system";
 import { useAppSelector } from "@/store";
 import { isSecondFactorStep, useSignInMutation, useSignOutMutation } from "./api";
-import { SIGN_IN_AUTHENTICATOR, SIGN_IN_CODE, afterSignIn, type SignInState } from "./afterSignIn";
+import {
+  FORGOT_PASSWORD,
+  SIGN_IN_AUTHENTICATOR,
+  SIGN_IN_CODE,
+  afterSignIn,
+  type SignInState,
+} from "./afterSignIn";
 import { ProblemLine } from "./ProblemLine";
 import { SignInLayout } from "./SignInLayout";
 import { FIELD_GUARD_PROBLEM, signInError, type SignInProblem } from "./signInError";
@@ -41,6 +47,11 @@ import { FIELD_GUARD_PROBLEM, signInError, type SignInProblem } from "./signInEr
  * with the same words in the same time (O-29), so the page cannot tell them
  * apart either, and does the same thing for both.
  *
+ * Forgotten passwords: where the server sends email, the footer links to the
+ * page that emails a reset link (`/forgot-password`), carrying the address
+ * already typed; elsewhere it says an administrator can reset it, as before.
+ * A person coming back from choosing a password finds their address filled in.
+ *
  * A refusal is one short line that slides in again on each attempt, so a
  * second wrong password visibly answers; a refused email or password marks
  * both boxes until either is typed in again. Fields and card carry 1.5 px
@@ -55,8 +66,23 @@ const ENDED_NOTICE = {
 /** The console's field, a size up for the one form everyone fills, with room for an icon. */
 const SIGN_IN_FIELD = cx(FIELD, "h-11 pl-10 ring-[1.5px] transition-colors focus:bg-canvas");
 
+/** The footer's link to the reset page, or the administrator, by what the server offers. */
+function forgotten(emailReset: boolean, email: string) {
+  if (!emailReset) return "Forgotten your password? An administrator can reset it.";
+  return (
+    <Link
+      to={FORGOT_PASSWORD}
+      state={{ email }}
+      className="font-medium text-ink underline underline-offset-2 hover:text-ink-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+    >
+      Forgotten your password?
+    </Link>
+  );
+}
+
 export default function LoginPage() {
-  const [email, setEmail] = useState("");
+  const location = useLocation();
+  const [email, setEmail] = useState(() => (location.state as { email?: string } | null)?.email ?? "");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
@@ -69,7 +95,6 @@ export default function LoginPage() {
   const [signIn, { isLoading }] = useSignInMutation();
   const [signOut] = useSignOutMutation();
   const navigate = useNavigate();
-  const location = useLocation();
   const status = useAppSelector((s) => s.auth.status);
   const user = useAppSelector((s) => s.auth.user);
   const ended = useAppSelector((s) => s.auth.ended);
@@ -77,7 +102,7 @@ export default function LoginPage() {
   useDocumentTitle("Sign in");
   // A ref rather than `autoFocus`: the redirect below returns before the form
   // exists, and focus is only taken once, when the page first opens.
-  useEffect(() => emailRef.current?.focus(), []);
+  useEffect(() => (email ? passwordRef : emailRef).current?.focus(), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Already signed in with a web console role: go there. A field guard is the
   // exception; their home is the mobile app, and redirecting them here again
@@ -132,7 +157,9 @@ export default function LoginPage() {
   const describedBy = (...ids: (string | false)[]) => ids.filter(Boolean).join(" ") || undefined;
 
   return (
-    <SignInLayout footer="Forgotten your password? An administrator can reset it.">
+    <SignInLayout
+      footer={(presence) => forgotten(presence.state === "reachable" && presence.emailReset, email)}
+    >
       <h1 className="text-headline">Sign in</h1>
       <p className="mt-1 text-body text-ink-muted">Use the account your administrator set up for you.</p>
 

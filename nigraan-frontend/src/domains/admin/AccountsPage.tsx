@@ -11,7 +11,14 @@ import type { Account, Role } from "@/types";
 
 import { AccountFormDialog, PasswordDialog } from "./AccountDialogs";
 import { AdminNav } from "./AdminNav";
-import { refusal, useAccountActionMutation, useAccountsQuery, type AccountAction } from "./api";
+import {
+  refusal,
+  useAccountActionMutation,
+  useAccountsQuery,
+  useEmailSetupQuery,
+  useSendInvitationMutation,
+  type AccountAction,
+} from "./api";
 
 /**
  * Accounts (F2, scene 2; B2, FR-M13-02).
@@ -31,13 +38,23 @@ const ROLES: Role[] = ["ADMIN", "OPERATOR", "SECURITY_COMMAND", "FIELD_GUARD", "
  * The states an account can be in, in the order they matter. More than one can
  * hold (a locked account can also owe a password change); "active" is none.
  */
-type State = "deactivated" | "locked" | "paused" | "pending" | "noAuthenticator" | "active";
+type State =
+  | "deactivated"
+  | "locked"
+  | "paused"
+  | "invited"
+  | "inviteExpired"
+  | "pending"
+  | "noAuthenticator"
+  | "active";
 
 function statesOf(a: Account): State[] {
   const states: State[] = [];
   if (!a.is_active) states.push("deactivated");
   if (a.locked_by_admin) states.push("locked");
   if (a.paused_until) states.push("paused");
+  if (a.invitation === "pending" && a.is_active) states.push("invited");
+  if (a.invitation === "expired" && a.is_active) states.push("inviteExpired");
   if (a.must_change_password && a.is_active) states.push("pending");
   if (a.is_active && SECOND_FACTOR_ROLES.has(a.role) && !a.totp_enabled) states.push("noAuthenticator");
   return states.length ? states : ["active"];
@@ -46,6 +63,8 @@ function statesOf(a: Account): State[] {
 /** Each state in words, for the filter and, `paused` aside, the board. */
 const STATE_WORDS: Record<State, string> = {
   active: "Active",
+  invited: "Invited, not yet accepted",
+  inviteExpired: "Invitation expired",
   pending: "Password change pending",
   noAuthenticator: "Authenticator set up at next sign-in",
   paused: "Paused",
@@ -59,7 +78,16 @@ const STATE_WORDS: Record<State, string> = {
  * them; the default ticks every state but that one. A deactivated account
  * shows only when *Deactivated* is ticked, whatever else it owed.
  */
-const STATUS_ORDER: State[] = ["active", "pending", "noAuthenticator", "locked", "paused", "deactivated"];
+const STATUS_ORDER: State[] = [
+  "active",
+  "invited",
+  "inviteExpired",
+  "pending",
+  "noAuthenticator",
+  "locked",
+  "paused",
+  "deactivated",
+];
 const CURRENT: State[] = STATUS_ORDER.filter((s) => s !== "deactivated");
 
 function hasStatus(a: Account, wanted: readonly State[]): boolean {
@@ -135,6 +163,8 @@ export default function AccountsPage() {
   const [confirming, setConfirming] = useState<Confirming | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [act, acting] = useAccountActionMutation();
+  const [invite, inviting] = useSendInvitationMutation();
+  const emailReady = useEmailSetupQuery().data?.configured === true;
 
   const shown = useMemo(() => {
     const needle = find.trim().toLowerCase();
@@ -161,6 +191,19 @@ export default function AccountsPage() {
     } catch (err) {
       setNotice(refusal(err, "That change could not be made. Try again."));
       return false;
+    }
+  };
+
+  const inviteAgain = async (account: Account) => {
+    try {
+      const answer = await invite(account.user_id).unwrap();
+      setNotice(
+        answer.sent
+          ? `A new invitation is on its way to ${account.email}. The earlier link no longer works.`
+          : `The invitation to ${account.email} could not be sent: ${answer.problem ?? "the mail server did not accept it."}`,
+      );
+    } catch (err) {
+      setNotice(refusal(err, "The invitation could not be sent. Try again."));
     }
   };
 
@@ -298,7 +341,9 @@ export default function AccountsPage() {
                         key={a.user_id}
                         account={a}
                         isSelf={a.user_id === myId}
-                        busy={acting.isLoading}
+                        busy={acting.isLoading || inviting.isLoading}
+                        canInvite={emailReady && !a.last_login && a.is_active && !a.locked_by_admin}
+                        onInvite={() => void inviteAgain(a)}
                         onEdit={() => setEditing(a)}
                         onReset={() => setResetting(a)}
                         onLock={() => setConfirming({ account: a, action: "lock" })}
@@ -358,6 +403,9 @@ interface RowProps {
   account: Account;
   isSelf: boolean;
   busy: boolean;
+  /** Never signed in, active and not locked, with email set up: an invitation can go (again). */
+  canInvite: boolean;
+  onInvite: () => void;
   onEdit: () => void;
   onReset: () => void;
   onLock: () => void;
@@ -367,7 +415,7 @@ interface RowProps {
   onResetAuthenticator: () => void;
 }
 
-function AccountRow({ account: a, isSelf, busy, ...on }: RowProps) {
+function AccountRow({ account: a, isSelf, busy, canInvite, ...on }: RowProps) {
   return (
     <tr className={cx("align-middle", !a.is_active && "text-ink-muted")}>
       <td className="px-4 py-3">
@@ -408,6 +456,11 @@ function AccountRow({ account: a, isSelf, busy, ...on }: RowProps) {
               className="z-40 min-w-[200px] rounded-soft bg-raised p-1 font-ui text-ink ring-1 ring-line-strong"
             >
               <Item onSelect={on.onEdit}>Edit details</Item>
+              {canInvite && !isSelf && (
+                <Item onSelect={on.onInvite}>
+                  {a.invitation ? "Send invitation again" : "Email an invitation"}
+                </Item>
+              )}
               <Item onSelect={on.onReset} disabled={isSelf}>
                 Set a new password
               </Item>
@@ -464,6 +517,8 @@ function Item({
 
 const STATE_LOOK: Record<State, { dot: string; text?: string }> = {
   active: { dot: "bg-cam-healthy" },
+  invited: { dot: "bg-sev-medium" },
+  inviteExpired: { dot: "bg-sev-high" },
   pending: { dot: "bg-sev-medium" },
   noAuthenticator: { dot: "bg-sev-medium" },
   paused: { dot: "bg-sev-high" },

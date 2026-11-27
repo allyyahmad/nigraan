@@ -33,6 +33,33 @@ class Settings(BaseSettings):
     # untrusted header would let every request claim a fresh one.
     CLIENT_IP_HEADER: str = ""
 
+    # ── Email (invitations, password resets, alert emails) ───────────────────
+    # Plain SMTP, so any provider works: Mailpit while developing (compose's
+    # default, an inbox at localhost:8025 that sends nothing on), Brevo or any
+    # relay in a deployment (deploy/README.md). Email is off until both the
+    # host and the sender are set; the sign-in page then says to ask an
+    # administrator, as before.
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    # `starttls` (port 587), `ssl` (port 465) or `none` (Mailpit only).
+    SMTP_SECURITY: str = "starttls"
+    #: The sender address. A provider sends only from a domain it has verified.
+    MAIL_FROM: str = ""
+    MAIL_FROM_NAME: str = "Nigraan"
+    #: How long a password reset link works. Short, since it is a way in to
+    #: the account for whoever holds the mailbox.
+    PASSWORD_RESET_MINUTES: int = 30
+    #: How long an invitation works: long enough to be read after a weekend.
+    INVITATION_HOURS: int = 72
+    #: A verified incident of these priorities is emailed to these roles, on
+    #: top of the live alerts: people who are often away from a console.
+    EMAIL_ALERT_PRIORITIES: list[str] = ["CRITICAL"]
+    EMAIL_ALERT_ROLES: list[str] = ["SECURITY_COMMAND", "SOCIETY_MANAGER"]
+    #: The 06:00 shift briefing (FR-M12-04) is emailed to the same roles.
+    EMAIL_BRIEFING: bool = True
+
     DATABASE_URL: str = "postgresql+asyncpg://nigraan:nigraan@localhost:5432/nigraan"
     REDIS_URL: str = "redis://localhost:6379/0"
 
@@ -638,6 +665,15 @@ def allowed_origins(config: "Settings") -> list[str]:
         if origin not in origins:
             origins.append(origin)
     return origins
+
+
+def link_base(config: "Settings") -> str:
+    """Where a link in an email points: the public address when there is one,
+    else the console on this machine, which is all a developer's Mailpit needs."""
+    public = config.PUBLIC_URL.strip().rstrip("/")
+    if public:
+        return public
+    return config.ALLOWED_ORIGINS[0].rstrip("/") if config.ALLOWED_ORIGINS else ""
 
 
 settings = Settings()

@@ -93,11 +93,13 @@ from app.admin.accounts import router as accounts_router  # noqa: E402
 from app.admin.ai_config import router as ai_config_router  # noqa: E402
 from app.admin.audit import router as audit_router  # noqa: E402
 from app.admin.backups import router as backups_router  # noqa: E402
+from app.admin.email import router as email_admin_router  # noqa: E402
 from app.admin.exports import router as exports_router  # noqa: E402
 from app.admin.health import router as health_router  # noqa: E402
 from app.analytics import review as _analytics_review  # noqa: E402, F401  (B6, B9: its routes)
 from app.analytics.router import router as analytics_router  # noqa: E402
 from app.assistant.router import router as assistant_router  # noqa: E402
+from app.auth.links_router import router as auth_links_router  # noqa: E402
 from app.auth.router import router as auth_router  # noqa: E402
 from app.cameras.coverage import router as coverage_router  # noqa: E402
 from app.cameras.router import router as cameras_router  # noqa: E402
@@ -113,7 +115,9 @@ from app.zones.router import router as zones_router  # noqa: E402
 API_PREFIX = "/api/v1"
 
 app.include_router(auth_router, prefix=API_PREFIX)
+app.include_router(auth_links_router, prefix=API_PREFIX)
 app.include_router(accounts_router, prefix=API_PREFIX)
+app.include_router(email_admin_router, prefix=API_PREFIX)
 app.include_router(audit_router, prefix=API_PREFIX)
 app.include_router(health_router, prefix=API_PREFIX)
 app.include_router(incidents_router, prefix=API_PREFIX)

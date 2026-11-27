@@ -69,6 +69,7 @@ a restart.
 | `MINIO_PUBLIC_ENDPOINT` | Evidence links are signed for this address; a signature covers the host, so it must be the one the browser uses |
 | `CLIENT_IP_HEADER=CF-Connecting-IP` | The caller's real address. The sign-in rate limit is keyed on it, and Cloudflare's edge overwrites this header so a caller can't forge it |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Ties `cloudflared` to the tunnel made in the dashboard |
+| `SMTP_*`, `MAIL_FROM` | How email is sent: Mailpit by default, Brevo or any relay in a deployment (below) |
 
 The web server listens on `127.0.0.1:8080` only. From outside, people come
 through the tunnel. If it listened on every interface, someone on the LAN could
@@ -77,5 +78,53 @@ send `CF-Connecting-IP` themselves.
 ## Email while developing: Mailpit
 
 Every email the system sends lands in a web inbox at <http://localhost:8025>,
-and nothing reaches a real mailbox. A deployment points the SMTP settings at the
-real provider (Brevo) instead.
+and nothing reaches a real mailbox. That is compose's default, so invitations,
+password resets, alert emails and the morning briefing can all be tried with no
+account anywhere. **System > Email** in the console shows the setup and sends a
+test to the administrator.
+
+What the system sends:
+
+| Email | When | To |
+|---|---|---|
+| Invitation | An administrator makes an account with *Send an invitation* | The new person; the link works once, for 3 days |
+| Password reset | *Forgotten your password?* on the sign-in page | The account's address, if there is one; the link works once, for 30 minutes |
+| Password changed | A password is set from a reset link | The same person, in case it was not them |
+| Alert | An incident of `EMAIL_ALERT_PRIORITIES` (CRITICAL) is verified | Every active account in `EMAIL_ALERT_ROLES` (security command, society manager) |
+| Shift briefing | 06:00 every day | The same roles |
+
+Links in emails start with `PUBLIC_URL`, so set it (see above) before sending
+real invitations; without it they point at `http://localhost:5173`, which works
+only on this machine.
+
+## Real email: Brevo
+
+Brevo's free plan sends 300 emails a day over plain SMTP. Any SMTP provider
+works the same way; only the values in step 4 change.
+
+1. Make a Brevo account at <https://www.brevo.com> (free plan).
+2. **Senders, domains and dedicated IPs > Domains > Add a domain**: your domain.
+   Brevo shows DNS records (a TXT for the code, DKIM, and DMARC). Add them in
+   Cloudflare under **DNS > Records**, then press **Verify** in Brevo. Without
+   this, mail sent as your domain lands in spam or is refused.
+3. **SMTP & API > SMTP**: note the **login**, then **Generate a new SMTP key**
+   and copy it (it is shown once).
+4. In `.env` at the repository root:
+
+   ```
+   SMTP_HOST=smtp-relay.brevo.com
+   SMTP_PORT=587
+   SMTP_SECURITY=starttls
+   SMTP_USERNAME=<the SMTP login>
+   SMTP_PASSWORD=<the SMTP key>
+   MAIL_FROM=alerts@<yourdomain>
+   MAIL_FROM_NAME=Nigraan
+   ```
+
+5. Apply it: `docker compose up -d api worker`.
+6. **System > Email > Send a test email to me**. It should arrive within a
+   minute. If it does not, the line beside the button says what the server
+   answered.
+
+The SMTP key is a password: it stays in `.env`, which git ignores, and the
+console never shows it.

@@ -64,9 +64,13 @@ def test_every_channel_is_present_even_when_unconfigured():
         NotificationChannel.EMAIL,
     ],
 )
-async def test_an_unconfigured_channel_never_reports_sent(channel):
+async def test_an_unconfigured_channel_never_reports_sent(channel, monkeypatch):
     """**The one to read.** An adapter that logs "would send" and returns
-    success shows a guard notified while nobody is coming."""
+    success shows a guard notified while nobody is coming. Email is
+    unconfigured here by clearing its relay, which compose points at Mailpit."""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "SMTP_HOST", "")
     result = await build_channels()[channel].send("someone", {})
     assert result.status is NotificationStatus.UNCONFIGURED
     assert not result.ok

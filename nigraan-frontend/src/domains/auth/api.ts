@@ -6,8 +6,10 @@ import type { RootState } from "@/store";
 import type {
   EnrolmentDone,
   EnrolmentStart,
+  LinkInfo,
   LoginRequest,
   PasswordChange,
+  PasswordFromLinkDone,
   SecondFactorStep,
   Session,
   SessionActivity,
@@ -131,6 +133,24 @@ export const authApi = baseApi.injectEndpoints({
     }),
 
     /**
+     * Email a link to choose a new password. The answer is the same whether or
+     * not an account uses the address, so it says nothing about who has one.
+     */
+    forgotPassword: builder.mutation<{ detail: string }, { email: string }>({
+      query: (body) => ({ url: "/auth/forgot-password", method: "POST", body }),
+    }),
+
+    /** Whether an emailed link still works, and whose it is (410 when not). */
+    checkLink: builder.mutation<LinkInfo, { token: string }>({
+      query: (body) => ({ url: "/auth/link", method: "POST", body }),
+    }),
+
+    /** Choose a password from an invitation or a reset link; every session ends. */
+    passwordFromLink: builder.mutation<PasswordFromLinkDone, { token: string; new_password: string }>({
+      query: (body) => ({ url: "/auth/reset-password", method: "POST", body }),
+    }),
+
+    /**
      * Ends the session **server-side**, not just in this tab.
      *
      * Clearing local state alone left the refresh token live for seven days,
@@ -153,6 +173,9 @@ export const authApi = baseApi.injectEndpoints({
 
 export const {
   useChangePasswordMutation,
+  useCheckLinkMutation,
+  useForgotPasswordMutation,
+  usePasswordFromLinkMutation,
   useConfirmEnrolmentMutation,
   useReportActivityMutation,
   useSignInMutation,

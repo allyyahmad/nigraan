@@ -170,6 +170,17 @@ export type AccountCreate = S["AccountCreate"];
 export type AccountUpdate = S["AccountUpdate"];
 /** A person replacing their password (FR-M01-19). */
 export type PasswordChange = S["PasswordChange"];
+/** A new account, and for an invitation by email, whether it went. */
+export type AccountCreated = S["AccountCreated"];
+/** An invitation sent again to someone who has not signed in yet. */
+export type InvitationSent = S["InvitationSent"];
+/** How the server sends email, for the System screen. */
+export type EmailSetup = S["EmailSetup"];
+export type EmailTestResult = S["EmailTestResult"];
+/** Who an emailed link (an invitation or a password reset) is for, while it works. */
+export type LinkInfo = S["LinkInfo"];
+/** A password chosen from an emailed link. */
+export type PasswordFromLinkDone = S["PasswordFromLinkDone"];
 
 // ─── Zones (M03/M13) ──────────────────────────────────────────────────────
 

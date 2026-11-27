@@ -1,11 +1,12 @@
+import { Send } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { PAGE } from "@/app/shell/screens";
-import { StateBlock, cx } from "@/design-system";
+import { Button, StateBlock, cx } from "@/design-system";
 import { bytes, percent } from "@/domains/system/format";
 
 import { AdminNav } from "./AdminNav";
-import { useAdminHealthQuery, useBackupsQuery } from "./api";
+import { useAdminHealthQuery, useBackupsQuery, useEmailSetupQuery, useSendTestEmailMutation } from "./api";
 
 /**
  * System (F2, scene 7; FR-M13-07, FR-M13-08, FR-M13-08a).
@@ -15,6 +16,10 @@ import { useAdminHealthQuery, useBackupsQuery } from "./api";
  * machine, then the backups: the newest snapshot's age, whether one was
  * missed, and whether evidence is copied with the database, which a restore
  * without it would leave as broken links.
+ *
+ * Then email: whether it is set up, who it sends as, where its links point,
+ * and a test sent to the administrator's own address, which is the quickest
+ * way to see that a provider's settings are right.
  *
  * Restarts are not offered here (FR-M13-14, a SHOULD): restarting a container
  * from the browser needs the Docker socket, which is root on the host, and
@@ -39,7 +44,7 @@ export default function SystemPage() {
       <header className="mt-6">
         <h1 className="text-headline">System</h1>
         <p className="mt-1 text-body text-ink-muted">
-          The services behind Nigraan, the machine they run on, and its backups.
+          The services behind Nigraan, the machine they run on, its backups and its email.
         </p>
       </header>
 
@@ -122,7 +127,67 @@ export default function SystemPage() {
           </div>
         )}
       </Section>
+
+      <EmailSection />
     </div>
+  );
+}
+
+/** Whether email is set up, where its links point, and a test to the administrator. */
+function EmailSection() {
+  const setup = useEmailSetupQuery();
+  const [sendTest, test] = useSendTestEmailMutation();
+  const e = setup.data;
+  const local = e ? /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(e.link_base) : false;
+  const result = test.data;
+
+  return (
+    <Section id="email" title="Email">
+      {!e ? (
+        <StateBlock
+          state={setup.isError ? "error" : "loading"}
+          title={setup.isError ? "The email setup could not be read" : "Reading the email setup"}
+        />
+      ) : (
+        <div className="space-y-3">
+          <ul className="divide-y divide-line rounded-soft ring-1 ring-inset ring-line">
+            <BackupRow tone={e.configured ? "good" : "attention"}>
+              {e.configured
+                ? `Set up: sending as ${e.sender} through ${e.host}:${e.port}${e.security === "none" ? ", unencrypted" : ` with ${e.security.toUpperCase()}`}.`
+                : "Not set up, so invitations, password resets by email and alert emails are off. Set the SMTP values in .env (deploy/README.md)."}
+            </BackupRow>
+            <BackupRow tone={local ? "attention" : "good"}>
+              {local
+                ? `Links in emails open ${e.link_base}, which works only on this machine. Set PUBLIC_URL for links that work anywhere.`
+                : `Links in emails open ${e.link_base}.`}
+            </BackupRow>
+          </ul>
+          {e.configured && (
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                icon={<Send aria-hidden className="size-4" />}
+                disabled={test.isLoading}
+                onClick={() => void sendTest()}
+              >
+                {test.isLoading ? "Sending…" : "Send a test email to me"}
+              </Button>
+              {result && (
+                <p role="status" className="text-label">
+                  {result.sent
+                    ? `Sent to ${result.to}. Check that inbox, and its spam folder.`
+                    : `Not sent: ${result.problem ?? "the mail server did not accept it."}`}
+                </p>
+              )}
+              {test.isError && (
+                <p role="alert" className="text-label">
+                  The test could not be sent. Try again.
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </Section>
   );
 }
 

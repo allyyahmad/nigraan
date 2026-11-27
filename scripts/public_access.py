@@ -10,14 +10,15 @@
 `https://<words>.trycloudflare.com` address, new every time it starts. That is
 enough to try the system from a phone on mobile data before the domain exists.
 Because the address is only known once the tunnel is up, this script reads it
-from the tunnel's log and recreates the API with it in three settings:
+from the tunnel's log and recreates the API and the worker with it in three
+settings:
 
 - `PUBLIC_URL`, so the browser origin is allowed and emailed links point there;
 - `MINIO_PUBLIC_ENDPOINT`, so evidence links are signed for that address;
 - `CLIENT_IP_HEADER=CF-Connecting-IP`, so the sign-in rate limit sees callers.
 
-Nothing is written to `.env`: the values exist only in the API container this
-run creates. A plain `docker compose up -d` afterwards puts the API back on its
+Nothing is written to `.env`: the values exist only in the containers this run
+creates. A plain `docker compose up -d` afterwards puts the API back on its
 local defaults. The permanent tunnel, for a domain, is set in `.env` instead;
 see `deploy/README.md`.
 """
@@ -83,14 +84,14 @@ def quick(build: bool) -> None:
     run([*COMPOSE, "up", "-d", "--force-recreate", "web", "quick-tunnel"])
     address = tunnel_address()
 
-    print(f"Wiring {address} into the API ...")
+    print(f"Wiring {address} into the API and the worker ...")
     env = {
         **os.environ,
         "PUBLIC_URL": address,
         "MINIO_PUBLIC_ENDPOINT": address,
         "CLIENT_IP_HEADER": "CF-Connecting-IP",
     }
-    run([*COMPOSE, "up", "-d", "--no-deps", "api"], env=env)
+    run([*COMPOSE, "up", "-d", "--no-deps", "api", "worker"], env=env)
 
     print(
         f"""
@@ -108,8 +109,8 @@ Stop with:       python scripts/public_access.py stop
 def stop() -> None:
     print("Stopping the quick tunnel and the web server ...")
     run([*COMPOSE, "stop", "quick-tunnel", "web"])
-    print("Putting the API back on its local settings ...")
-    run(["docker", "compose", "up", "-d", "--no-deps", "api"])
+    print("Putting the API and the worker back on their local settings ...")
+    run(["docker", "compose", "up", "-d", "--no-deps", "api", "worker"])
 
 
 def main() -> None:

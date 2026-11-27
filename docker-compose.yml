@@ -186,6 +186,15 @@ services:
       # that names the real caller behind the tunnel (`CF-Connecting-IP`).
       PUBLIC_URL: ${PUBLIC_URL:-}
       CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-}
+      # Email (deploy/README.md): Mailpit by default, which keeps every message
+      # in its inbox at localhost:8025; a deployment sets the real relay in .env.
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURITY: ${SMTP_SECURITY:-none}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-nigraan@nigraan.local}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Nigraan}
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
       MINIO_BUCKET: ${MINIO_BUCKET:-nigraan}
@@ -257,6 +266,18 @@ services:
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
       MINIO_BUCKET: ${MINIO_BUCKET:-nigraan}
       DEBUG: ${DEBUG:-false}
+      # Alert and briefing emails go out from here; links in them point at
+      # PUBLIC_URL, as the API's do.
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      # Email (deploy/README.md): Mailpit by default, which keeps every message
+      # in its inbox at localhost:8025; a deployment sets the real relay in .env.
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURITY: ${SMTP_SECURITY:-none}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-nigraan@nigraan.local}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Nigraan}
     volumes:
       - ./nigraan-backend/app:/srv/app
       - jwtkeys:/run/secrets:ro
