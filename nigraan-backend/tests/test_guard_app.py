@@ -126,7 +126,11 @@ def test_an_assignment_says_where_to_go(api, headers):
     if not mine:
         pytest.skip("this guard has never been assigned anything")
     for incident in mine:
-        camera = cameras[incident["camera_id"]]
+        # `/cameras` lists the cameras in service; an old assignment can be on
+        # one switched off since, and has nothing current to compare against.
+        camera = cameras.get(incident["camera_id"])
+        if camera is None:
+            continue
         assert incident["camera_name"] == camera["name"]
         assert incident["camera_area"] == camera.get("area")
         assert (incident["lat"], incident["lng"]) == (camera["gps_lat"], camera["gps_lng"])
