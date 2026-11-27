@@ -200,6 +200,26 @@ def test_frames_are_downscaled_to_the_configured_size():
     assert frame.image.shape == (360, 640, 3)
 
 
+@pytest.mark.parametrize(
+    ("size", "expected"),
+    [
+        ((240, 320, 3), (240, 320, 3)),  # already small: used as it is
+        ((960, 1280, 3), (360, 480, 3)),  # 4:3 stays 4:3, fitted inside 640x360
+    ],
+)
+def test_frames_are_never_enlarged_or_stretched(size, expected):
+    """Enlarging a 320x240 stream to 640x360 cost every later stage nearly
+    three times the pixels, and stretched 4:3 footage the models never saw."""
+    capture = FakeCapture([(True, a_frame(size=size))] * 3)
+    reader = StreamReader(
+        CAMERA, "rtsp://x", StreamConfig(width=640, height=360), capture_factory=lambda url: capture
+    )
+    with reader:
+        assert wait_for(lambda: reader.latest() is not None)
+        frame = reader.latest()
+    assert frame.image.shape == expected
+
+
 def test_the_slot_holds_the_newest_frame():
     """A queue would hand a slow consumer frames that are already history."""
     script = [(True, a_frame(i)) for i in (10, 20, 30)]
@@ -390,7 +410,11 @@ def test_a_freshly_connected_camera_is_not_reported_degraded():
 
 def test_reading_from_another_thread_is_safe():
     """FR-M02-09: one writer, many readers — M03 and M05 both consume this."""
-    capture = FakeCapture([(True, a_frame(i % 250)) for i in range(400)])
+    # **Ten frames, reused**, not four hundred: 400 distinct 720p frames were
+    # 1.1 GB, over the test container's 640 MB, and the suite was killed when
+    # the VM had no swap left. The readers need frames arriving, not new memory.
+    pool = [a_frame(value) for value in range(10)]
+    capture = FakeCapture([(True, pool[i % len(pool)]) for i in range(400)])
     reader = StreamReader(CAMERA, "rtsp://x", capture_factory=lambda url: capture)
     seen: list[int] = []
     errors: list[BaseException] = []

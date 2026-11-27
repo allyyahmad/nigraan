@@ -112,6 +112,16 @@ class DetectionEvent:
     modality: str | None = None
     correlation_id: str | None = None
     contributing_sources: list[str] = field(default_factory=list)
+    #: FR-M03-18. Set by the publisher when the *other* source — a zone rule
+    #: for a model event, the classifier for a zone event — fired on this camera
+    #: inside the correlation window **and the two detections overlap**. It
+    #: asks M06 to fold this event into that open incident rather than raise a
+    #: second one. Optional, so schema version 1 entries without it still read.
+    corroborates: bool = False
+    #: D67: the same crime named repeatedly on this camera, so HIGH (M06 decides).
+    sustained: bool = False
+    #: D67: raises this camera's open MEDIUM alert rather than opening a second.
+    upgrades: bool = False
 
     # ── wire format ───────────────────────────────────────────────────────────
 
@@ -148,11 +158,14 @@ class DetectionEvent:
         """
 
         def get(key: str) -> str | None:
-            for k, v in fields.items():
-                name = k.decode() if isinstance(k, bytes) else k
-                if name == key:
-                    return v.decode() if isinstance(v, bytes) else v
-            return None
+            return _field(fields, key)
+
+        if get("kind") == WeaponSignal.KIND:
+            # A weapon signal is not a detection and must never become an
+            # incident (BDR-007). The consumer branches on `kind` first; reaching
+            # here means it did not, and refusing loudly beats a Shooting
+            # incident built from a knife.
+            raise ValueError("a weapon_signal entry is not a DetectionEvent")
 
         raw_version = get("v")
         if raw_version is None or int(raw_version) != SCHEMA_VERSION:
@@ -191,10 +204,81 @@ class DetectionEvent:
             bbox=tuple(float(v) for v in bbox) if bbox else None,
             modality=body.get("modality"),
             correlation_id=body.get("correlation_id"),
+            corroborates=bool(body.get("corroborates", False)),
+            sustained=bool(body.get("sustained", False)),
+            upgrades=bool(body.get("upgrades", False)),
         )
 
 
-async def publish(redis: aioredis.Redis, event: DetectionEvent) -> str:
+def _field(fields: dict, key: str) -> str | None:
+    for k, v in fields.items():
+        name = k.decode() if isinstance(k, bytes) else k
+        if name == key:
+            return v.decode() if isinstance(v, bytes) else v
+    return None
+
+
+def entry_kind(fields: dict) -> str:
+    """`detection` or `weapon_signal` — what the consumer branches on first."""
+    return _field(fields, "kind") or "detection"
+
+
+@dataclass(frozen=True, slots=True)
+class WeaponSignal:
+    """A confirmed, unsuppressed weapon on a camera — FR-M03-09/10/11, BDR-007.
+
+    **On the `detection` stream, and never an incident.** MODULES §M03 puts the
+    weapon signal on the one stream "discriminated by source"; it carries
+    `kind = weapon_signal` outside the payload so the consumer can branch
+    without decoding a `DetectionEvent` it would have to refuse. M06 attaches
+    it to an open action or zone alert on the camera — raising that incident's
+    priority by one level — or, if there is none, does nothing: the signal is
+    also held in Redis for the correlation window, and an alert raised inside
+    it picks the weapon up at creation (WORKFLOW B3 steps 6-7).
+    """
+
+    KIND = "weapon_signal"
+
+    camera_id: uuid.UUID
+    label: str
+    confidence: float
+    detected_at: datetime
+    bbox: tuple[float, float, float, float] | None = None
+    correlation_id: str | None = None
+
+    def to_fields(self) -> dict[str, str]:
+        body = {
+            "source": "WEAPON",
+            "camera_id": str(self.camera_id),
+            "label": self.label,
+            "confidence": self.confidence,
+            "detected_at": self.detected_at.isoformat(),
+            "bbox": list(self.bbox) if self.bbox is not None else None,
+            "correlation_id": self.correlation_id,
+        }
+        return {"v": str(SCHEMA_VERSION), "kind": self.KIND, "payload": json.dumps(body)}
+
+    @classmethod
+    def from_fields(cls, fields: dict) -> WeaponSignal:
+        if _field(fields, "kind") != cls.KIND:
+            raise ValueError("not a weapon_signal entry")
+        raw = _field(fields, "payload")
+        if raw is None:
+            raise ValueError("weapon_signal entry has no payload")
+        body = json.loads(raw)
+        at = datetime.fromisoformat(body["detected_at"])
+        bbox = body.get("bbox")
+        return cls(
+            camera_id=uuid.UUID(body["camera_id"]),
+            label=str(body["label"]),
+            confidence=float(body["confidence"]),
+            detected_at=at if at.tzinfo else at.replace(tzinfo=timezone.utc),
+            bbox=tuple(float(v) for v in bbox) if bbox else None,
+            correlation_id=body.get("correlation_id"),
+        )
+
+
+async def publish(redis: aioredis.Redis, event: DetectionEvent | WeaponSignal) -> str:
     """Append an event to the stream. Returns the Redis message id.
 
     That id is the idempotency key the consumer derives the incident id from —

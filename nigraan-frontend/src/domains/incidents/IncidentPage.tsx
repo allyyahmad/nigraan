@@ -14,6 +14,7 @@ import { IncidentReport } from "./IncidentReport";
 import { NarrationTab } from "./NarrationTab";
 import { ResponseLog } from "./ResponseLogTab";
 import { TrailTab } from "./TrailTab";
+import { LegalHoldPanel } from "./LegalHoldPanel";
 import { UnmaskPanel } from "./UnmaskPanel";
 
 /**
@@ -50,7 +51,13 @@ export default function IncidentPage() {
       <div className={cx(PAGE, "py-10")}>
         <StateBlock
           state={incident.isError ? "error" : "loading"}
-          title={incident.isError ? "This incident could not be found" : "Opening the incident"}
+          title={
+            !incident.isError
+              ? "Opening the incident"
+              : (incident.error as { status?: number })?.status === 404
+                ? "This incident could not be found"
+                : "This incident could not be loaded. Try again in a moment."
+          }
         />
       </div>
     );
@@ -122,8 +129,9 @@ export default function IncidentPage() {
         >
           {tab === "evidence" && (
             <div className="space-y-6">
-              <EvidenceView incidentId={i.incident_id} />
+              <EvidenceView incidentId={i.incident_id} priority={i.priority} />
               {commandRole && <UnmaskPanel incidentId={i.incident_id} />}
+              {role === "ADMIN" && <LegalHoldPanel incidentId={i.incident_id} />}
             </div>
           )}
           {tab === "trail" && <TrailTab incidentId={i.incident_id} cameras={cameras.data ?? []} />}

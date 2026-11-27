@@ -419,6 +419,23 @@ async def test_a_covered_window_yields_a_clip_three_stills_and_no_partial_flag()
 
 
 @pytest.mark.asyncio
+async def test_a_stills_only_request_writes_the_stills_and_no_clip():
+    """The quick first look: ready in seconds, before the post-roll has happened."""
+    buffer = EvidenceBuffer(max_seconds=600.0, sample_fps=5.0)
+    fill(buffer, 0.0, 66.0)  # only the pre-roll and a few seconds after onset exist yet
+    request = a_request(stills_only=True)
+    store = FakeStore()
+
+    result = await extract(request, buffer, store, pre_seconds=20.0, post_seconds=20.0)
+
+    assert result.clip_key is None and result.public_clip_key is None
+    assert len(result.keyframe_keys) == 3
+    assert not any(key.endswith(".mp4") for key in store.objects)
+    # It cannot claim to be the whole event: the aftermath had not happened.
+    assert result.is_partial
+
+
+@pytest.mark.asyncio
 async def test_a_window_the_buffer_only_half_holds_is_marked_partial():
     """**The flag that stops a reviewer reading a truncated clip as the event.**"""
     pytest.importorskip("av")

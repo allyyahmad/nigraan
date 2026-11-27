@@ -419,7 +419,7 @@ async def seed(reset: bool = False) -> None:
     )
     print()
     print("  Development accounts — never valid in a real deployment:")
-    for _, email, _, role, _ in USERS:
+    for _, email, _, role in USERS:
         print(f"    {email:28} {role.value}")
     print(f"    password: {DEV_PASSWORD}")
     print(f"    authenticator secret ({', '.join(DEV_TOTP_ACCOUNTS)}): {DEV_TOTP_SECRET}")

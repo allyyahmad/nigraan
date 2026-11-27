@@ -23,6 +23,7 @@ dilation, blur strength, and the invariants above.
 
 from __future__ import annotations
 
+import threading
 import uuid
 from pathlib import Path
 
@@ -205,6 +206,7 @@ def a_blurrer(row: list[float], *, margin: float = 0.25, width: int = 320) -> Fa
     blurrer.margin = margin
     blurrer._detector = FakeYuNet(row)
     blurrer._size = None
+    blurrer._lock = threading.Lock()
     return blurrer
 
 
@@ -475,6 +477,45 @@ def test_the_real_detector_finds_nothing_in_a_frame_with_no_faces():
     """The synthetic fixture has no faces in it. A detector reporting some would
     mean the threshold is low enough to blur the whole scene."""
     assert FaceBlurrer(_model_path()).detect(an_image(640, 360)) == []
+
+
+def test_the_detector_never_runs_on_two_threads_at_once():
+    """Re-ID's pictures and evidence's clips share one blurrer from different
+    threads. `FaceDetectorYN` is not thread-safe: unguarded, the pipeline died of
+    heap corruption about every 25 minutes."""
+    running = 0
+    worst = 0
+    guard = threading.Lock()
+
+    class Watching(FakeYuNet):
+        def detect(self, image):
+            nonlocal running, worst
+            with guard:
+                running += 1
+                worst = max(worst, running)
+            threading.Event().wait(0.002)
+            with guard:
+                running -= 1
+            return super().detect(image)
+
+    blurrer = a_blurrer([10, 10, 20, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.9])
+    blurrer._detector = Watching([10, 10, 20, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.9])
+    image = an_image(640, 360)
+    threads = [
+        threading.Thread(target=lambda: [blurrer.detect(image) for _ in range(10)])
+        for _ in range(4)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert worst == 1
+
+
+def test_a_non_finite_box_is_skipped_rather_than_costing_the_clip():
+    inf = float("inf")
+    blurrer = a_blurrer([inf, 10, 20, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.9])
+    assert blurrer.detect(an_image(640, 360)) == []
 
 
 # ── FR-M05-07: degrade rather than fail ───────────────────────────────────────

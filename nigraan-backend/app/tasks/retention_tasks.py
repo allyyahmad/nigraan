@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
-from app.evidence.retention import sweep
+from app.evidence.retention import sweep, sweep_cases
 from app.evidence.storage import ObjectStore
 from app.tasks.celery_app import celery_app
 
@@ -37,7 +37,11 @@ async def _run() -> tuple[int, int]:
     store = ObjectStore()
     try:
         async with factory() as db:
-            return await sweep(db, store)
+            swept, objects = await sweep(db, store)
+            # The case folder in the same pass: one nightly window for every
+            # deletion, before the 04:00 backup mirrors what is left.
+            cases, case_objects = await sweep_cases(db, store)
+            return swept + cases, objects + case_objects
     finally:
         await engine.dispose()
 

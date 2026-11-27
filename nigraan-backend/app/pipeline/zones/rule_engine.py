@@ -132,8 +132,20 @@ class ZoneRuleEngine:
         *,
         now: datetime | None = None,
         zone_ids: set[uuid.UUID] | None = None,
+        guard_zones: bool | None = None,
     ) -> ZoneMatch | None:
         """The armed zone this person is standing in, or `None`.
+
+        `guard_zones` selects which kind of zone answers: `False` for the
+        Intrusion rule, `True` for weapon suppression, `None` for either.
+
+        **The Intrusion rule must pass `False`.** WORKFLOW B2 step 6: guard
+        zones "exist to suppress weapon signals, and a guard standing in the
+        guard post is not an intrusion". Until task 5.9a the runner evaluated
+        every zone, so a guard zone — armed, by definition, during its shift —
+        raised an Intrusion on the guard standing in it. And because the best
+        match wins, a guard zone could also *hide* a restricted zone it
+        overlapped. Filtering before ranking fixes both.
 
         `zone_ids` restricts evaluation to the zones covering this camera —
         a zone belongs to a camera's field of view, so testing a detection
@@ -150,6 +162,8 @@ class ZoneRuleEngine:
 
         for zone in self._zones:
             if zone_ids is not None and zone.zone_id not in zone_ids:
+                continue
+            if guard_zones is not None and zone.is_guard_zone is not guard_zones:
                 continue
             # Geometry first: it is the cheaper test, and most detections are
             # outside most zones.
@@ -176,11 +190,12 @@ class ZoneRuleEngine:
         *,
         now: datetime | None = None,
         zone_ids: set[uuid.UUID] | None = None,
+        guard_zones: bool | None = None,
     ) -> list[ZoneMatch]:
         """One match per person, for a whole frame's detections."""
         matches = []
         for box in boxes:
-            match = self.evaluate(box, now=now, zone_ids=zone_ids)
+            match = self.evaluate(box, now=now, zone_ids=zone_ids, guard_zones=guard_zones)
             if match is not None:
                 matches.append(match)
         return matches

@@ -46,7 +46,6 @@ function storedLayout(): Layout {
 export default function OperatorConsole() {
   const role = useAppSelector((s) => s.auth.user?.role);
   const canDecide = role === "OPERATOR" || role === "SECURITY_COMMAND";
-  const arrivals = useArrivals();
 
   const cameras = useCamerasQuery(undefined, { pollingInterval: 15_000 });
   const zones = useZonesQuery();
@@ -55,6 +54,9 @@ export default function OperatorConsole() {
 
   const [layout, setLayout] = useState<Layout>(storedLayout);
   const [focused, setFocused] = useState<string | null>(null);
+  // D65: a HIGH alert puts its camera full size the moment it arrives, so the
+  // operator is looking at the crime, not at a list. Back to the wall is Esc.
+  const arrivals = useArrivals({ onHigh: (incident) => setFocused(incident.camera_id) });
   const [selected, setSelected] = useState<string | null>(null);
   const [step, setStep] = useState<Step>("idle");
   const [reason, setReason] = useState<DismissalReason | null>(null);
@@ -111,7 +113,13 @@ export default function OperatorConsole() {
   }, [focused]);
   useQueueKeys({ queue, selected, open, close, step, setStep, setReason, canDecide, extra, escape });
 
-  const camName = (i: Incident) => cameraMap.get(i.camera_id)?.name ?? "an unknown camera";
+  // The camera and where it looks, so a banner says which tile to look at
+  // without the operator matching a name against the wall.
+  const camName = (i: Incident) => {
+    const camera = cameraMap.get(i.camera_id);
+    if (!camera) return "an unknown camera";
+    return camera.area && camera.area !== camera.name ? `${camera.name} (${camera.area})` : camera.name;
+  };
 
   return (
     <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_400px] font-ui">

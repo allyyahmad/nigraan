@@ -12,6 +12,7 @@ because that is the state every deployment is in today.
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
@@ -20,7 +21,7 @@ from sqlalchemy import func, select
 
 from app.models.person import Person, PersonSighting
 from app.pipeline.reid.embedder import EMBEDDING_DIM
-from app.pipeline.reid.index import EmbeddingIndex
+from app.pipeline.reid.index import INDEX_KEY, EmbeddingIndex
 from app.pipeline.reid.recorder import SightingRecorder, crop_of
 
 NOW = datetime(2026, 9, 16, 14, 0, tzinfo=timezone.utc)
@@ -45,6 +46,14 @@ def vector(seed: int) -> np.ndarray:
 
 
 def frame(height: int = 480, width: int = 640) -> np.ndarray:
+    """A frame with texture, so a crop of it passes the recorder's contrast
+    check (`MIN_CROP_CONTRAST`). An all-black frame is what that check exists
+    to skip, and every sighting test here recorded nothing once it landed."""
+    rng = np.random.default_rng(7)
+    return rng.integers(0, 256, size=(height, width, 3), dtype=np.uint8)
+
+
+def blank_frame(height: int = 480, width: int = 640) -> np.ndarray:
     return np.zeros((height, width, 3), dtype=np.uint8)
 
 
@@ -54,7 +63,11 @@ async def redis_client(requires_stack):
 
     from app.core.config import settings
 
-    client = aioredis.from_url(settings.REDIS_URL)
+    # **Decoding, as the pipeline and the API open it** (runner.py,
+    # redis_client.py). A raw client here hid that a stored float32 vector
+    # cannot be read back through a decoding one: every search after the first
+    # sighting raised `UnicodeDecodeError` in the running pipeline.
+    client = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
     try:
         yield client
     finally:
@@ -212,6 +225,41 @@ async def test_a_sighting_is_written_for_a_new_person(redis_client, session_fact
         assert row.bbox == [10, 10, 40, 100]
 
 
+async def test_a_blank_patch_is_not_recorded(redis_client, session_factory, camera_id):
+    """A detection on a letterbox bar or a uniform wall has nobody in it to
+    recognise; embedding it would add a sighting that matches every other
+    blank patch on every camera."""
+    recorder = SightingRecorder(
+        camera_id,
+        embedder=FakeEmbedder([vector(3)]),
+        index=EmbeddingIndex(redis_client, ttl=timedelta(minutes=5)),
+        session_factory=session_factory,
+    )
+    assert await recorder.observe(blank_frame(), [(10.0, 10.0, 40.0, 100.0)], at=NOW) == []
+
+
+async def test_a_sighting_carries_its_blurred_picture(redis_client, session_factory, camera_id):
+    """FR-M04-04a: the operator chooses a subject by looking at them, so the
+    row names the stored, face-blurred crop it was recorded from."""
+    from app.pipeline.reid.crops import CropStore, crop_key
+    from tests.test_reid_crops import FakeBlurrer, FakeStore
+
+    store = FakeStore()
+    recorder = SightingRecorder(
+        camera_id,
+        embedder=FakeEmbedder([vector(2)]),
+        index=EmbeddingIndex(redis_client, ttl=timedelta(minutes=5)),
+        session_factory=session_factory,
+        crops=CropStore(store, FakeBlurrer()),
+    )
+    ids = await recorder.observe(frame(), [(10.0, 10.0, 40.0, 100.0)], at=NOW)
+
+    async with session_factory() as session:
+        row = await session.get(PersonSighting, ids[0])
+    assert row.snapshot_url == crop_key(ids[0])
+    assert [key for key, _, _ in store.put_calls] == [crop_key(ids[0])]
+
+
 async def test_the_same_person_again_joins_the_existing_identity(
     redis_client, session_factory, camera_id
 ):
@@ -290,8 +338,19 @@ async def test_the_rate_bound_limits_how_many_sightings_are_written(
         index=EmbeddingIndex(redis_client, ttl=timedelta(minutes=5)),
         session_factory=session_factory,
     )
+
+    # **Only this test's rows.** The running pipeline records real people on
+    # the same cameras while this runs (Re-ID is on by default), so a count of
+    # the whole table measured the estate. NOW is a fixed date nothing live uses.
+    def mine():
+        return select(func.count(PersonSighting.sighting_id)).where(
+            PersonSighting.camera_id == camera_id,
+            PersonSighting.ts >= NOW,
+            PersonSighting.ts <= NOW + timedelta(seconds=31),
+        )
+
     async with session_factory() as session:
-        before = (await session.execute(select(func.count(PersonSighting.sighting_id)))).scalar()
+        before = (await session.execute(mine())).scalar()
 
     for n in range(300):
         await recorder.observe(
@@ -299,7 +358,7 @@ async def test_the_rate_bound_limits_how_many_sightings_are_written(
         )
 
     async with session_factory() as session:
-        after = (await session.execute(select(func.count(PersonSighting.sighting_id)))).scalar()
+        after = (await session.execute(mine())).scalar()
 
     written = after - before
     assert 14 <= written <= 17, f"expected ~15 sightings over 30 s, wrote {written}"
@@ -449,3 +508,63 @@ async def test_a_linked_incident_is_summarised(session_factory, redis_client, ca
     assert summary is not None
     assert "sighting" in summary
     assert "no coverage" in summary, "a four-minute gap is a blind spot (FR-M04-06)"
+
+
+# ── the index's cost does not grow with what it holds ────────────────────────
+
+
+async def test_a_search_fetches_only_vectors_it_has_not_seen(redis_client, camera_id):
+    """Every search used to pull and decode every vector in the window; in the
+    demo that reached 26 s per sighting after five minutes and stalled the
+    camera's frame loop. A vector never changes, so it is read once.
+
+    **On a camera id of its own**, searched alone: the running pipeline indexes
+    real people on the seeded cameras, and their vectors were not written
+    through this index, so a search across them fetched them."""
+    own = uuid.uuid4()
+    index = EmbeddingIndex(redis_client)
+    for seed in range(3):
+        await index.add(
+            sighting_id=uuid.uuid4(),
+            camera_id=own,
+            ts=NOW,
+            vector=vector(seed) / np.linalg.norm(vector(seed)),
+        )
+    fetched = []
+    real_mget = redis_client.mget
+
+    async def counting_mget(keys, *args):
+        fetched.extend(keys)
+        return await real_mget(keys, *args)
+
+    redis_client.mget = counting_mget
+    try:
+        found = await index.search(vector(0), within=timedelta(hours=1), now=NOW, cameras=[own])
+        assert len(found) == 1
+        assert fetched == []  # all three were written through this index
+    finally:
+        redis_client.mget = real_mget
+
+    # A second index, as the API's is, starts cold and still finds them.
+    cold = EmbeddingIndex(redis_client)
+    try:
+        hits = await cold.search(vector(1), within=timedelta(hours=1), now=NOW, cameras=[own])
+        assert len(hits) == 1 and hits[0].score == pytest.approx(1.0, abs=1e-5)
+    finally:
+        await redis_client.delete(INDEX_KEY.format(camera_id=own))
+
+
+async def test_cameras_are_listed_from_their_set_not_a_keyspace_scan(redis_client, camera_id):
+    index = EmbeddingIndex(redis_client)
+    await index.add(sighting_id=uuid.uuid4(), camera_id=camera_id, ts=NOW, vector=vector(4))
+
+    async def no_scan(*args, **kwargs):
+        raise AssertionError("searched by SCAN")
+        yield  # pragma: no cover
+
+    real_scan = redis_client.scan_iter
+    redis_client.scan_iter = no_scan
+    try:
+        assert camera_id in await index._cameras()
+    finally:
+        redis_client.scan_iter = real_scan

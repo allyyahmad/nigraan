@@ -75,6 +75,11 @@ class ExtractionRequest:
     #: at the incident, and the clip nobody could tie back to it was the whole
     #: point of tracing.
     correlation_id: str | None = None
+    #: Only the three stills, cut at once from what the buffer already holds. The
+    #: full clip needs the post-roll plus an encode (30-60 s on a busy host); an
+    #: operator decides in ten, so the stills go out first and the clip's row,
+    #: written later, replaces them.
+    stills_only: bool = False
 
     # ── wire format ───────────────────────────────────────────────────────────
 
@@ -88,6 +93,7 @@ class ExtractionRequest:
             "bbox": list(self.bbox) if self.bbox else None,
             "priority": self.priority,
             "correlation_id": self.correlation_id,
+            "stills_only": self.stills_only,
         }
         return {"v": str(SCHEMA_VERSION), "payload": json.dumps(body)}
 
@@ -117,6 +123,7 @@ class ExtractionRequest:
             bbox=tuple(bbox) if bbox else None,
             priority=body.get("priority"),
             correlation_id=body.get("correlation_id"),
+            stills_only=bool(body.get("stills_only")),
         )
 
 

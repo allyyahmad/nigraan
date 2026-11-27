@@ -1731,8 +1731,12 @@ added by §7 are entered here as they land — the CI check fails until they are
 | `GET /incidents/{incident_id}/events` | F5 | Response Log tab | done |
 | `GET /incidents/{incident_id}/evidence` | F3 | Evidence panel | done |
 | `POST /incidents/{incident_id}/evidence/unmask` | F5 | Unmask dialog | done |
+| `POST /incidents/{incident_id}/evidence/hold` | F5 | Keeping this footage panel (admin): place a legal hold | done |
+| `POST /incidents/{incident_id}/evidence/hold/release` | F5 | Keeping this footage panel (admin): release the hold | done |
+| `POST /incidents/{incident_id}/evidence/case/release` | F5 | Keeping this footage panel (admin): release the case early | done |
 | `GET /incidents/{incident_id}/trail` | F5 | Suspect Trail tab | done |
 | `GET /incidents/{incident_id}/trail/candidates` | F5 | Trail subject picker | done |
+| `GET /incidents/{incident_id}/trail/suggested` | F5 | Trail subject picker: suggested people with route previews (operator chooses) | done |
 | `POST /incidents/{incident_id}/transitions` | F3, F4 | Every incident action | done |
 | `GET /missed-detections` | F6 | Missed-detection reports in the review of the model | done |
 | `POST /missed-detections` | F4 | Missed-detection reporting | done |

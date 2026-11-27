@@ -15,7 +15,7 @@ export const CLASS_LABEL: Record<Incident["crime_class"], string> = {
   Robbery: "Robbery",
   Shooting: "Shooting",
   Intrusion: "Intrusion",
-  UNCLASSIFIED: "Unclassified",
+  UNCLASSIFIED: "Unclassified anomaly",
   CAMERA_OFFLINE: "Camera offline",
 };
 

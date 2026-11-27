@@ -49,6 +49,9 @@ async def enforce_ip_rate_limit(redis, ip: str | None) -> None:
         return
 
     key = _IP_KEY.format(ip=ip)
+    # A connection Docker Desktop reset while idle is retried by the client
+    # itself (`app/utils/redis_client.py`); a second retry here would count one
+    # request twice whenever the first attempt did reach Redis.
     count = await redis.incr(key)
     if count == 1:
         # Only the first request in a window sets the expiry. Refreshing it on

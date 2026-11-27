@@ -14,6 +14,13 @@ INFO for what was selected, WARN from the stub itself for what it is.
 will not start because a model file is absent is worse than one running the
 heuristic and saying so — the zone rules, the lifecycle and the whole alert path
 do not depend on Tier-1 existing at all (BDR-003).
+
+**So does one that is present and will not load** — a truncated copy, an
+export whose weights went to a separate `.onnx.data` that was not copied (the
+OSNet export did exactly that, O-25), or a manifest naming a class Tier-2 must
+not have. Those log at ERROR rather than WARN: a missing file is a deployment
+that has not received its model yet, and an unloadable one is a deployment that
+believes it has.
 """
 
 from __future__ import annotations
@@ -41,9 +48,17 @@ def build_screener(impl: str | None = None) -> BinaryScreener:
                 weights,
             )
             return _announce(HeuristicScreener())
-        from app.pipeline.tier1.binary_screener import OnnxScreener  # Phase 5
+        try:
+            from app.pipeline.tier1.binary_screener import OnnxScreener
 
-        return _announce(OnnxScreener(weights))
+            return _announce(OnnxScreener(weights))
+        except Exception:
+            log.exception(
+                "TIER1_IMPL=onnx and %s exists but could not be loaded — falling back to "
+                "the heuristic screener",
+                weights,
+            )
+            return _announce(HeuristicScreener())
 
     if choice != "heuristic":
         # Unknown value: fall back, loudly. Silently defaulting a typo'd config
@@ -66,9 +81,17 @@ def build_classifier(impl: str | None = None) -> Tier2Classifier:
                 weights,
             )
             return _announce(ScriptedClassifier())
-        from app.pipeline.tier2.videomae import VideoMAEClassifier  # Phase 5
+        try:
+            from app.pipeline.tier2.videomae import VideoMAEClassifier
 
-        return _announce(VideoMAEClassifier(weights))
+            return _announce(VideoMAEClassifier(weights))
+        except Exception:
+            log.exception(
+                "TIER2_IMPL=videomae and %s exists but could not be loaded — falling back "
+                "to the scripted classifier",
+                weights,
+            )
+            return _announce(ScriptedClassifier())
 
     if choice != "scripted":
         log.error("TIER2_IMPL=%r is not a known implementation; using the scripted one", choice)

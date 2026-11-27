@@ -16,6 +16,7 @@ import logging
 import numpy as np
 import pytest
 
+from app.core.config import settings
 from app.models.incident import CrimeClass
 from app.pipeline.factory import build_classifier, build_screener
 from app.pipeline.motion_stack import MotionStackBuilder
@@ -83,7 +84,12 @@ def test_the_stubs_satisfy_the_protocols():
     assert isinstance(ScriptedClassifier(), Tier2Classifier)
 
 
-def test_the_factory_defaults_to_the_stubs():
+def test_without_weights_the_factory_falls_back_to_the_stubs(monkeypatch, tmp_path):
+    """The trained models are the default (task 5.4); with no weights installed,
+    as on a fresh clone or in CI, the stubs run and say so. Pinned to an absent
+    path, so the test means the same on a box that has the models."""
+    monkeypatch.setattr(settings, "TIER1_MODEL_PATH", str(tmp_path / "absent-tier1.onnx"))
+    monkeypatch.setattr(settings, "TIER2_MODEL_PATH", str(tmp_path / "absent-tier2.onnx"))
     assert build_screener().impl_name == "heuristic"
     assert build_classifier().impl_name == "scripted"
 
@@ -96,10 +102,11 @@ def test_an_unknown_implementation_falls_back_loudly(caplog):
     assert any("not a known implementation" in r.message for r in caplog.records)
 
 
-def test_onnx_without_weights_falls_back_rather_than_crashing(caplog):
+def test_onnx_without_weights_falls_back_rather_than_crashing(caplog, monkeypatch, tmp_path):
     """An edge box that will not boot because a file is absent is worse than one
     running the heuristic and saying so — nothing in the alert path needs Tier-1
     to exist (BDR-003)."""
+    monkeypatch.setattr(settings, "TIER1_MODEL_PATH", str(tmp_path / "absent-tier1.onnx"))
     with caplog.at_level(logging.WARNING):
         screener = build_screener("onnx")
     assert screener.impl_name == "heuristic"
@@ -322,7 +329,9 @@ def test_a_built_stack_is_scoreable():
     for _ in range(builder.long_baseline + 1):
         stack = builder.push(_noise())
 
-    score = build_screener().score(stack)
+    # The generic builder feeds the heuristic; the trained screener brings its
+    # own builder (`make_stack_builder`), tested in `test_learned_path.py`.
+    score = build_screener("heuristic").score(stack)
     assert 0.0 <= score <= 1.0
 
 
@@ -337,7 +346,7 @@ def test_the_protocol_call_never_requires_a_person_count():
     Protocol, and the seam would stop being a config change.
     """
     stack = np.stack([_noise(), _noise(), _noise()], axis=2)
-    screener: BinaryScreener = build_screener()
+    screener: BinaryScreener = build_screener("heuristic")
     assert 0.0 <= screener.score(stack) <= 1.0
 
 

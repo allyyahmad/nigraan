@@ -82,6 +82,25 @@ class GatekeeperCounters:
                 return  # and was dropped here
             self._counts[stage][1] += 1  # and passed it
 
+    def record_learned(self, stage: GatekeeperStage, *, passed: bool) -> None:
+        """Count one sample through TIER1 or TIER2 — task 5.4.
+
+        Separate from `record`, because the learned stages are not reached by
+        the cascade's own loop. `CASCADE_ORDER` stops at CHAOS, and its doc
+        says TIER1/TIER2 "are appended by whatever runs them" — this is that.
+
+        - **TIER1**: in = motion stacks scored, passed = scored anomalous.
+        - **TIER2**: in = escalations, passed = named one of the four classes
+          (an `UNCLASSIFIED` outcome — timeout, error, no model — is in and
+          not passed, which is what makes FR-M03-17's rate visible).
+        """
+        if stage not in (GatekeeperStage.TIER1, GatekeeperStage.TIER2):
+            raise ValueError(f"{stage} is a cascade stage; use record()")
+        counts = self._counts[stage]
+        counts[0] += 1
+        if passed:
+            counts[1] += 1
+
     def snapshot(self) -> dict[GatekeeperStage, tuple[int, int]]:
         return {stage: (v[0], v[1]) for stage, v in self._counts.items()}
 

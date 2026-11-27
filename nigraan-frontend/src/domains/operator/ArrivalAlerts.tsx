@@ -1,4 +1,4 @@
-import { VolumeX } from "lucide-react";
+import { TriangleAlert, VolumeX } from "lucide-react";
 
 import { pakistanTime } from "@/app/time";
 import { Banner, Button, CLASS_LABEL, CriticalAlertDialog, sourceLabel } from "@/design-system";
@@ -16,7 +16,7 @@ export function ArrivalStrips({
   where: (i: Incident) => string;
   onOpen: (incidentId: string) => void;
 }) {
-  const { sound, armed, arm, high, clearHigh, escalation, clearEscalation } = arrivals;
+  const { sound, armed, arm, high, highsWaiting, clearHigh, escalation, clearEscalation } = arrivals;
   return (
     <>
       {!armed && sound && (
@@ -32,30 +32,16 @@ export function ArrivalStrips({
         </button>
       )}
       {high && (
-        <div className="border-b border-line">
-          <Banner
-            kind="high-alert"
-            title={`High: ${CLASS_LABEL[high.crime_class]} at ${where(high)}, ${pakistanTime(new Date(high.detection_time)).slice(0, 5)}`}
-            action={
-              <div className="flex gap-1">
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    onOpen(high.incident_id);
-                    clearHigh();
-                  }}
-                >
-                  Open
-                </Button>
-                <Button size="sm" variant="quiet" onClick={clearHigh}>
-                  Later
-                </Button>
-              </div>
-            }
-          >
-            {sourceLabel(high)}
-          </Banner>
-        </div>
+        <HighAlertPopup
+          incident={high}
+          where={where(high)}
+          waiting={highsWaiting}
+          onOpen={() => {
+            onOpen(high.incident_id);
+            clearHigh();
+          }}
+          onLater={clearHigh}
+        />
       )}
       {escalation && (
         <div className="border-b border-line">
@@ -134,5 +120,60 @@ export function ArrivalDialog({
           : undefined
       }
     />
+  );
+}
+
+/**
+ * A HIGH alert (FR-M07-03): **prominent and non-blocking.** The console puts
+ * the camera full size (D65) and this card over its corner names what and
+ * where; nothing is modal — the blocking dialog is CRITICAL's alone. It was a
+ * strip of text above the wall, and a HIGH fight went unnoticed in the demo.
+ */
+function HighAlertPopup({
+  incident,
+  where,
+  waiting,
+  onOpen,
+  onLater,
+}: {
+  incident: Incident;
+  where: string;
+  waiting: number;
+  onOpen: () => void;
+  onLater: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      aria-label={`High alert: ${CLASS_LABEL[incident.crime_class]} at ${where}`}
+      className="fixed right-4 top-16 z-40 w-[340px] overflow-hidden rounded-soft bg-canvas shadow-lg ring-2 ring-sev-high"
+    >
+      <div className="flex items-center gap-2 bg-sev-high/10 px-3 py-2">
+        <TriangleAlert aria-hidden className="size-5 shrink-0 text-sev-high" />
+        <p className="text-body font-semibold text-sev-high">High: {CLASS_LABEL[incident.crime_class]}</p>
+        <span className="ml-auto font-data text-caption tabular-nums text-ink-muted">
+          {pakistanTime(new Date(incident.detection_time)).slice(0, 8)}
+        </span>
+      </div>
+      <div className="space-y-2 px-3 py-2">
+        <p className="text-label">
+          <span className="font-medium">{where}</span>
+          <span className="text-ink-muted"> · {sourceLabel(incident)}</span>
+        </p>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="primary" onClick={onOpen}>
+            Open
+          </Button>
+          <Button size="sm" variant="quiet" onClick={onLater}>
+            Later
+          </Button>
+          {waiting > 0 && (
+            <span className="ml-auto text-caption font-medium text-sev-high">
+              {waiting} more HIGH waiting
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

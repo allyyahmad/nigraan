@@ -4,7 +4,7 @@
 > **Version:** 2.5
 > **Date:** 2026-09-05
 > **Status:** CURRENT — supersedes WORKFLOW v2.0 (2026-05-04) and `WORKFLOW.md` v1.0
-> **Source-of-truth:** `IDEA.md` v1.3 + `SCOPE_v2.md` v2.3 + `SRS_v2.md` v2.5 + `MODULES_v2.md` v2.4 (decisions BDR-001 … BDR-009)
+> **Source-of-truth:** `IDEA.md` v1.3 + `SCOPE_v2.md` v2.3 + `SRS_v2.md` v2.5 + `MODULES_v2.md` v2.5 (decisions BDR-001 … BDR-009)
 > **Reading mode:** This is an internal team-understanding document. Diagrams are mermaid for source-control diffability; the prose around each explains the diagram step-by-step so anyone can read this file in a text editor and understand exactly what happens.
 > **Revision rationale:** §Revision History.
 

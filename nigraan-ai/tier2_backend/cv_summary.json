@@ -1,0 +1,25 @@
+{
+  "n_events": 288,
+  "n_folds": 5,
+  "epochs": 12,
+  "f1_macro_mean": 0.6652684080312831,
+  "f1_macro_std": 0.07634982842828805,
+  "accuracy_mean": 0.6943738656987295,
+  "accuracy_std": 0.07146160579976132,
+  "pooled_f1_macro": 0.6679983920928803,
+  "confusion_matrix": [
+    [79, 29, 9],
+    [15, 93, 9],
+    [11, 15, 28]
+  ],
+  "classes": ["Fight/Assault", "Robbery", "Shooting"],
+  "frozen_f1_macro": 0.29620837741354245,
+  "frozen_accuracy": 0.3159722222222222,
+  "ordinary_conf": 0.5120255699647325,
+  "event_conf": 0.6387818650239043,
+  "lift": {
+    "Fight/Assault": 1.6593687642280994,
+    "Robbery": 1.438936088926083,
+    "Shooting": 1.7147593392931149
+  }
+}

@@ -32,7 +32,6 @@ as what survived.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import time
 import uuid
@@ -48,6 +47,7 @@ from app.evidence.faces import FaceBlurrer
 from app.evidence.requests import ExtractionRequest
 from app.evidence.storage import ObjectStore
 from app.models.evidence import EvidenceRecord
+from app.pipeline.background import run_in_background
 from app.pipeline.evidence_buffer import BufferedFrame, EvidenceBuffer
 
 log = logging.getLogger(__name__)
@@ -56,7 +56,7 @@ log = logging.getLogger(__name__)
 KEYFRAME_OFFSETS: tuple[float, ...] = (-10.0, 0.0, 10.0)
 
 #: FR-M05-06's budget, measured from the moment the post-roll elapses.
-EXTRACTION_BUDGET_SECONDS = 10.0
+EXTRACTION_BUDGET_SECONDS = settings.EVIDENCE_EXTRACTION_BUDGET_SECONDS
 
 
 @dataclass(slots=True)
@@ -159,6 +159,14 @@ async def extract(
     result.keyframe_keys = stills.original_keys
     result.public_keyframe_keys = stills.public_keys
     result.faces_blurred += stills.faces
+
+    if request.stills_only:
+        # The quick first look: the stills are the whole job. The post-roll has not
+        # happened, so the "aftermath" still is the latest frame, captioned with how
+        # far it is from the moment asked for, and the row is marked partial.
+        result.is_partial = True
+        result.elapsed = time.monotonic() - started
+        return result
 
     if lateness > EXTRACTION_BUDGET_SECONDS:
         # **Lateness, not this clip's own duration, is what "burst load" means.**
@@ -321,7 +329,8 @@ async def _encode_and_store(
         return outcome
 
     try:
-        outcome = await asyncio.to_thread(work)
+        # Below Tier-2's priority (D72): a clip can wait a second, a detection cannot.
+        outcome = await run_in_background(work)
     except Exception:
         # An incident with keyframes and no clip is worth more than an incident
         # with neither, so a failed encode must not take the stills down with
@@ -421,7 +430,7 @@ async def _keyframes_and_store(
         return out
 
     try:
-        return await asyncio.to_thread(work)
+        return await run_in_background(work)
     except Exception:
         log.exception("incident %s: keyframe extraction failed", request.incident_id)
         return _StillsOutcome()

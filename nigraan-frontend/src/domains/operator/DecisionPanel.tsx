@@ -14,6 +14,7 @@ import {
   sourceLabel,
 } from "@/design-system";
 import { EvidenceView } from "@/domains/evidence/EvidenceView";
+import { TrailTab } from "@/domains/incidents/TrailTab";
 import { useNearestGuardQuery } from "@/domains/guards/api";
 import { useIncidentQuery, useTransitionMutation } from "@/domains/incidents/api";
 import { refusal } from "@/store/refusal";
@@ -96,7 +97,24 @@ export function DecisionPanel({
           Full record
         </Link>
       </div>
-      <EvidenceView incidentId={i.incident_id} />
+      {i.crime_class === "UNCLASSIFIED" && (
+        // FR-M03-17: something moved that the screener flagged, and the model
+        // could not say what in time. The footage is the only answer.
+        <p className="text-label text-ink-muted">
+          The model could not name a crime in time. Review the footage before deciding.
+        </p>
+      )}
+      <EvidenceView incidentId={i.incident_id} priority={i.priority} />
+      {/* FR-M04-04 and -04a, where the operator is deciding: on a CRITICAL or
+          HIGH alert, who was in frame, to choose one and follow them across
+          cameras. It was on the full record only, one click away from the
+          moment it matters. */}
+      {(i.priority === "HIGH" || i.priority === "CRITICAL") && (
+        <section aria-label="Follow a person across cameras" className="space-y-2">
+          <h3 className="text-body font-semibold">Follow a person across cameras</h3>
+          <TrailTab incidentId={i.incident_id} cameras={[...cameras.values()]} />
+        </section>
+      )}
       {canDecide ? (
         <Actions
           incident={i}

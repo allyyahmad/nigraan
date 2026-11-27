@@ -26,12 +26,22 @@ import { IN_PROGRESS, NEEDS_DECISION, REASONS, incidentFromEvent } from "./queue
  * is the shell's no-guard banner already.
  */
 
+/** How long a HIGH alert's chime repeats unless answered first. */
+const HIGH_CHIME_MS = 10_000;
+
 export type Escalation = { incident: Incident; kind: "unattended" | "auto-assigned" };
-export function useArrivals() {
+export function useArrivals({ onHigh }: { onHigh?: (incident: Incident) => void } = {}) {
+  const onHighRef = useRef(onHigh);
+  useEffect(() => {
+    onHighRef.current = onHigh;
+  }, [onHigh]);
   const dispatch = useAppDispatch();
   const { sound } = usePreferences();
   const [critical, setCritical] = useState<Incident | null>(null);
-  const [high, setHigh] = useState<Incident | null>(null);
+  // HIGH alerts queue rather than replace one another: in the demo three of seven
+  // arrived while another was open and were never seen (D71).
+  const [highs, setHighs] = useState<Incident[]>([]);
+  const high = highs[0] ?? null;
   const [escalation, setEscalation] = useState<Escalation | null>(null);
   const [armed, setArmed] = useState(soundArmed);
   const siren = useRef<(() => void) | null>(null);
@@ -65,7 +75,12 @@ export function useArrivals() {
       const list = incident.status === "PENDING_VERIFICATION" ? NEEDS_DECISION : IN_PROGRESS;
       dispatch(
         incidentsApi.util.updateQueryData("incidents", list, (draft) => {
-          if (draft.items.some((i) => i.incident_id === incident.incident_id)) return;
+          // A MEDIUM raised to HIGH arrives again (D67): the same row, updated.
+          const at = draft.items.findIndex((i) => i.incident_id === incident.incident_id);
+          if (at >= 0) {
+            draft.items[at] = { ...draft.items[at], ...incident };
+            return;
+          }
           draft.items.unshift(incident);
           draft.total += 1;
         }),
@@ -77,13 +92,36 @@ export function useArrivals() {
           siren.current = playCue("critical", { loop: true });
         }
       } else if (incident.priority === "HIGH") {
-        setHigh(incident);
-        if (sound) playCue("high");
+        setHighs((queue) =>
+          queue.some((i) => i.incident_id === incident.incident_id)
+            ? queue.map((i) => (i.incident_id === incident.incident_id ? incident : i))
+            : [...queue, incident],
+        );
+        // **HIGH's own chime, repeated for at most ten seconds** (FR-M07-03).
+        // A single chime went unheard (D65), and the fix had been CRITICAL's
+        // siren, which made the two sound the same: the siren now means
+        // CRITICAL and nothing else. Stopped by Open or Later, or by itself;
+        // CRITICAL's runs until acknowledged.
+        if (sound) {
+          stopSiren();
+          siren.current = playCue("high", { loop: true });
+          const stop = siren.current;
+          window.setTimeout(() => {
+            if (siren.current === stop) stopSiren();
+          }, HIGH_CHIME_MS);
+        }
       }
     },
     [dispatch, sound, stopSiren],
   );
   useRealtimeEvent(INCIDENT_CREATED, onCreated);
+
+  // The camera goes full size for whichever HIGH is in front, as each comes up.
+  const front = high?.incident_id;
+  useEffect(() => {
+    if (high) onHighRef.current?.(high);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the front changes
+  }, [front]);
 
   const onEscalated = useCallback(
     (event: IncidentEventPayload) => {
@@ -105,7 +143,12 @@ export function useArrivals() {
     armed,
     arm: () => void armSound().then(setArmed),
     high,
-    clearHigh: () => setHigh(null),
+    /** HIGH alerts behind the one shown. */
+    highsWaiting: Math.max(0, highs.length - 1),
+    clearHigh: () => {
+      stopSiren();
+      setHighs((queue) => queue.slice(1));
+    },
     escalation,
     clearEscalation: () => setEscalation(null),
     critical,

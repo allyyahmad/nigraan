@@ -175,6 +175,9 @@ async def test_a_trail_for_a_real_sighting_reads_correctly():
     engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
     factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     client = aioredis.from_url(settings.REDIS_URL)
+    # Set before the `try`, so a failure ahead of the recording cleans up
+    # nothing instead of raising a second error over the first.
+    ids: list = []
     try:
         async with factory() as session:
             incident = (
@@ -190,9 +193,10 @@ async def test_a_trail_for_a_real_sighting_reads_correctly():
             index=EmbeddingIndex(client, ttl=timedelta(days=1)),
             session_factory=factory,
         )
-        ids = await recorder.observe(
-            np.zeros((480, 640, 3), dtype=np.uint8), [(10.0, 10.0, 60.0, 150.0)], at=at
-        )
+        # Textured, so the crop passes the recorder's contrast check; a black
+        # frame is skipped as a blank patch and records nothing.
+        textured = np.random.default_rng(7).integers(0, 256, size=(480, 640, 3), dtype=np.uint8)
+        ids = await recorder.observe(textured, [(10.0, 10.0, 60.0, 150.0)], at=at)
         assert ids, "the sighting should have been recorded"
 
         # An async client inside an async test: ruff's ASYNC210 is right that a
@@ -204,8 +208,18 @@ async def test_a_trail_for_a_real_sighting_reads_correctly():
                 params={"subject_sighting_id": str(ids[0])},
                 headers=headers("operator"),
             )
+            suggested = await api.get(
+                f"{E2E_URL}/incidents/{incident_id}/trail/suggested", headers=headers("operator")
+            )
         assert r.status_code == 200, r.text
         body = r.json()
+
+        # FR-M04-04a: suggested, each with a preview of their route, and never
+        # followed until the operator picks one.
+        assert suggested.status_code == 200, suggested.text
+        suggestions = suggested.json()
+        assert suggestions, "the person recorded at the alert should be suggested"
+        assert all(s["route"] and s["route"]["cameras"] >= 1 for s in suggestions)
 
         assert body["subject_sighting_id"] == str(ids[0])
         assert any(p["is_subject"] for p in body["points"]), "the subject belongs on its own trail"
