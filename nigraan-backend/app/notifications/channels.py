@@ -6,7 +6,8 @@ configured*.
 **The LAN Socket.IO channel is the real one, and it is primary.** BDR-009 and
 FR-M06-09a make it so: it is the only channel that works during an internet
 partition, which is precisely when an estate most needs its guards reachable.
-FCM is the redundant secondary for a device that is off site.
+FCM is the redundant secondary for a device that is off site, sent through
+Expo's push service (`push.py`).
 
 **An unconfigured channel returns `UNCONFIGURED`, never `SENT`.** FCM needs a
 service account, SMS needs a provider and credit, and this deployment has
@@ -27,6 +28,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
 import socketio
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.mail import messages as mail_messages
@@ -118,8 +120,8 @@ class EmailChannel:
 class _Unconfigured:
     """A channel this deployment cannot use, saying so honestly.
 
-    Shared by FCM, SMS and WhatsApp until credentials exist, and by Email
-    until an SMTP relay is set. It is a
+    Shared by SMS and WhatsApp until credentials exist, by Email until an
+    SMTP relay is set, and by push when it is turned off. It is a
     single class rather than four stubs because four stubs are four chances to
     accidentally write `return SENT` in one of them.
     """
@@ -138,6 +140,7 @@ class _Unconfigured:
 
 def build_channels(
     manager: socketio.AsyncRedisManager | None = None,
+    db: AsyncSession | None = None,
 ) -> dict[NotificationChannel, Channel]:
     """Every channel this deployment has, configured or not.
 
@@ -145,12 +148,20 @@ def build_channels(
     whether *all* channels failed, and a channel silently missing from the map
     would make "all channels" mean "all the ones that happened to exist", which
     is how a fan-out to nobody reports success.
+
+    Push needs `db` to find each person's phone; without one it reports
+    itself unconfigured rather than guessing.
     """
+    from app.notifications.push import PushChannel, for_database
+
+    push: Channel = (
+        (for_database(db) if db is not None else PushChannel(None))
+        if settings.PUSH_ENABLED
+        else _Unconfigured(NotificationChannel.FCM, "PUSH_ENABLED (FR-M06-09)")
+    )
     channels: dict[NotificationChannel, Channel] = {
         NotificationChannel.LAN_SOCKET: LanSocketChannel(manager),
-        NotificationChannel.FCM: _Unconfigured(
-            NotificationChannel.FCM, "a Firebase service account (FR-M06-09)"
-        ),
+        NotificationChannel.FCM: push,
         NotificationChannel.SMS: _Unconfigured(
             NotificationChannel.SMS, "an SMS provider and credit (FR-M06-09)"
         ),

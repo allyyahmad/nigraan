@@ -277,7 +277,7 @@ async def drain(
     if not ready:
         return 0, 0
 
-    available = channels or build_channels()
+    available = channels or build_channels(db=db)
     attempted = succeeded = 0
     touched: set[uuid.UUID] = set()
 

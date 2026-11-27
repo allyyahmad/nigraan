@@ -70,6 +70,7 @@ a restart.
 | `CLIENT_IP_HEADER=CF-Connecting-IP` | The caller's real address. The sign-in rate limit is keyed on it, and Cloudflare's edge overwrites this header so a caller can't forge it |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Ties `cloudflared` to the tunnel made in the dashboard |
 | `SMTP_*`, `MAIL_FROM` | How email is sent: Mailpit by default, Brevo or any relay in a deployment (below) |
+| `PUSH_ENABLED`, `EXPO_ACCESS_TOKEN` | Push to the guard app through Expo (below); on by default |
 
 The web server listens on `127.0.0.1:8080` only. From outside, people come
 through the tunnel. If it listened on every interface, someone on the LAN could
@@ -128,3 +129,79 @@ works the same way; only the values in step 4 change.
 
 The SMTP key is a password: it stays in `.env`, which git ignores, and the
 console never shows it.
+
+## Push to the guard app
+
+An assignment or a panic reaches a guard's phone two ways: the live socket
+while the app is open (the first path, and the only one with no internet), and
+a push notification that arrives with the app closed or the phone off the
+estate's Wi-Fi.
+
+```
+worker ──► Expo push service ──► FCM (Android) ──► the guard's phone
+```
+
+The server sends through Expo's push service, which hands each message to FCM
+with the Firebase credentials uploaded to the Expo project once. So the server
+holds no Firebase key, and the same code reaches Expo Go while developing and
+the installed app at the demo. Each phone registers its address after sign-in
+and clears it on sign-out; a guard's language picks the words (Urdu or English).
+
+What is pushed: a new assignment to the assigned guard, and a panic to every
+other guard on duty. A record of each push, and Expo's answer, is in the
+incident's notifications like every other channel.
+
+### 1. The Expo project (needed for any push, Expo Go included)
+
+1. Make a free account at <https://expo.dev> (one for the team).
+2. In `nigraan-mobile`:
+
+   ```
+   npx eas-cli login
+   npx eas-cli init
+   ```
+
+   `init` creates the project and writes its id into `app.json` under
+   `extra.eas.projectId`. Commit that change; the id is not a secret.
+
+That is enough to try push in **Expo Go** on an Android phone (this app is on
+Expo SDK 51, whose Expo Go still receives push): `pnpm -C nigraan-mobile start`,
+open it in Expo Go, sign in as a guard, allow notifications. **Settings >
+Notifications** should say *On*.
+
+### 2. The installed app (the demo): Firebase, once
+
+An installed build reaches FCM through the team's own Firebase project.
+
+1. <https://console.firebase.google.com> > **Add project** (Analytics off is fine).
+2. **Add app > Android**, package name `com.nigraan.guardapp`. Download
+   `google-services.json` and put it in `nigraan-mobile/` (git ignores it;
+   `app.config.js` uses it when it is there).
+3. **Project settings > Service accounts > Generate new private key**. This
+   JSON is a secret: do not commit it.
+4. Upload it to Expo: `npx eas-cli credentials` > Android > production >
+   **Google Service Account** > **Manage your Google Service Account Key for
+   Push Notifications (FCM V1)** > upload the JSON. (Or on expo.dev: the
+   project > Credentials > Android.)
+5. Build an APK the guards install:
+
+   ```
+   npx eas-cli build --platform android --profile preview
+   ```
+
+   It builds on Expo's servers and prints a link to the APK. Open it on each
+   guard's phone, install, sign in, and allow notifications.
+6. In the app: **Settings > Server**, the public address with `/api/v1`
+   (see "The permanent tunnel"), so the phone reaches the server off the LAN.
+
+### Trying it
+
+With a guard signed in and on duty, put the app in the background (or lock the
+phone), then dispatch an incident to that guard from the command console. The
+notification arrives within seconds; tapping it opens the assignment. A guard
+who signs out stops receiving them.
+
+If nothing arrives, the incident's record shows push's answer: *has not
+registered* (the phone never signed in with push allowed; **Settings >
+Notifications** says why), *no longer registered* (the app was removed; it
+registers again at the next sign-in), or Expo's own refusal.

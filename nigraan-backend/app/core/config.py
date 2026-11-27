@@ -60,6 +60,17 @@ class Settings(BaseSettings):
     #: The 06:00 shift briefing (FR-M12-04) is emailed to the same roles.
     EMAIL_BRIEFING: bool = True
 
+    # ── Push to the guard app (FR-M06-09, FR-M11-01) ──────────────────────────
+    # Through Expo's push service, which hands Android messages to FCM with the
+    # Firebase credentials uploaded to the Expo project (deploy/README.md), so
+    # this server holds no Firebase key. Needs the internet; the LAN socket is
+    # the first path either way (BDR-009). False turns push off.
+    PUSH_ENABLED: bool = True
+    EXPO_PUSH_URL: str = "https://exp.host/--/api/v2/push/send"
+    #: Optional: with "enhanced push security" on in the Expo project, only a
+    #: sender holding this token can push to its phones.
+    EXPO_ACCESS_TOKEN: str = ""
+
     DATABASE_URL: str = "postgresql+asyncpg://nigraan:nigraan@localhost:5432/nigraan"
     REDIS_URL: str = "redis://localhost:6379/0"
 

@@ -269,6 +269,9 @@ services:
       # Alert and briefing emails go out from here; links in them point at
       # PUBLIC_URL, as the API's do.
       PUBLIC_URL: ${PUBLIC_URL:-}
+      # Push to the guard app, through Expo's push service (deploy/README.md).
+      PUSH_ENABLED: ${PUSH_ENABLED:-true}
+      EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
       # Email (deploy/README.md): Mailpit by default, which keeps every message
       # in its inbox at localhost:8025; a deployment sets the real relay in .env.
       SMTP_HOST: ${SMTP_HOST:-mailpit}

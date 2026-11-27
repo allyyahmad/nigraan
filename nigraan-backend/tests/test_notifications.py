@@ -6,8 +6,8 @@ delivery acknowledgement.
 
 The tests that carry the weight:
 
-**`test_an_unconfigured_channel_never_reports_sent`.** FCM needs a service
-account and SMS needs a provider, and this deployment has neither. The tempting
+**`test_an_unconfigured_channel_never_reports_sent`.** SMS needs a provider,
+and push needs the phone's address, and a deployment may have neither. The tempting
 adapter logs "would send" and returns success — and then the dashboard shows a
 guard notified, the incident is not flagged, and nobody is coming. Same shape as
 a face blurrer that finds no faces: the safe-looking default is the one that
@@ -76,9 +76,13 @@ async def test_an_unconfigured_channel_never_reports_sent(channel, monkeypatch):
     assert not result.ok
 
 
-def test_the_lan_socket_is_the_configured_one():
+def test_the_lan_socket_is_the_configured_one(monkeypatch):
     """BDR-009 makes it primary because it is the only channel that survives an
-    internet partition — which is exactly when guards must stay reachable."""
+    internet partition — which is exactly when guards must stay reachable. Push
+    is configured only while `PUSH_ENABLED` says so."""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "PUSH_ENABLED", False)
     channels = build_channels()
     assert channels[NotificationChannel.LAN_SOCKET].configured
     assert not channels[NotificationChannel.FCM].configured
