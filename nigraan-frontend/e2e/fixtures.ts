@@ -235,14 +235,17 @@ export async function* candidateCodes(secret = DEV_TOTP_SECRET): AsyncGenerator<
   }
 }
 
-/** On the code page: a fresh code, trying the next if one was just used. */
+/**
+ * On the code page: a fresh code, trying the next if one was just used. The
+ * page checks a code the moment its sixth digit is in, so filling the box is
+ * the submission.
+ */
 export async function giveTheCode(page: Page, secret = DEV_TOTP_SECRET): Promise<void> {
   await expect(page).toHaveURL(/\/sign-in\/code$/, { timeout: SIGN_IN_TIMEOUT });
   for await (const code of candidateCodes(secret)) {
-    await page.getByLabel("Six-digit code").fill(code);
     const [answer] = await Promise.all([
       page.waitForResponse((r) => r.url().endsWith("/auth/session/code"), { timeout: SIGN_IN_TIMEOUT }),
-      page.getByRole("button", { name: "Continue" }).click(),
+      page.getByLabel("Six-digit code").fill(code),
     ]);
     if (answer.ok()) return;
   }

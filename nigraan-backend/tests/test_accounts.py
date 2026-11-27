@@ -273,11 +273,10 @@ async def test_a_lock_holds_until_an_administrator_lifts_it(client):
         password = await _ready(client, account, first)
         locked = await client.post(f"/admin/users/{account['user_id']}/lock", headers=admin)
         assert locked.status_code == 200 and locked.json()["locked_by_admin"] is True
+        # The right password, refused as a wrong one would be: a distinct
+        # "locked" answer would tell anyone that the account exists (O-29).
         refused = await _bearer(client, account["email"], password)
-        assert (
-            refused.status_code == 403
-            and refused.json()["detail"] == "Account locked by an administrator"
-        )
+        assert refused.status_code == 401 and refused.json()["detail"] == "Invalid credentials"
         unlocked = await client.post(f"/admin/users/{account['user_id']}/unlock", headers=admin)
         assert unlocked.json()["locked_by_admin"] is False
         assert (await _bearer(client, account["email"], password)).status_code == 200

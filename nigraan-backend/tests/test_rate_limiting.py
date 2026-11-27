@@ -205,9 +205,15 @@ def test_a_non_operator_is_hard_locked_after_five(api):
     for _ in range(settings.MAX_FAILED_ATTEMPTS):
         api.post("/auth/login", json={"email": email, "password": "wrong"})
 
+    # Locked: even the right password is refused, and in the words an unknown
+    # email gets, so the refusal says nothing about whether the account exists
+    # or whether the password was right (O-29).
     r = api.post("/auth/login", json={"email": email, "password": PASSWORD})
-    assert r.status_code == 403
-    assert "locked" in r.json()["detail"].lower()
+    unknown = api.post(
+        "/auth/login", json={"email": "nobody@nigraan.example", "password": PASSWORD}
+    )
+    assert r.status_code == unknown.status_code == 401
+    assert r.json() == unknown.json() == {"detail": "Invalid credentials"}
 
 
 @live
