@@ -104,9 +104,10 @@ function Layout({
         <div>
           <Plate presence={presence} />
           {presence.state === "unreachable" && (
-            <p className="mt-3 max-w-[46ch] text-label text-ink-muted">
-              Signing in needs the server. Check this computer&apos;s network connection, or ask your
-              administrator.
+            // Wide screens only: folded to one row, the panel already says "Not
+            // reachable", and the explanation sits by the form instead (below).
+            <p className="mt-3 hidden max-w-[46ch] text-label text-ink-muted lg:block">
+              <UnreachableHint />
             </p>
           )}
         </div>
@@ -130,6 +131,13 @@ function Layout({
           transition={{ duration: 0.2, ease: "easeOut" }}
           className={cx("w-full", wide ? "max-w-[460px]" : "max-w-[420px]")}
         >
+          {presence.state === "unreachable" && (
+            // Narrow screens: here rather than in the panel, so the panel stays one
+            // row and the form stays on the first screen whatever the server's state.
+            <p className="mb-4 text-label text-ink-muted lg:hidden">
+              <UnreachableHint />
+            </p>
+          )}
           {above && <div className="mb-4">{above}</div>}
           <div className="overflow-hidden rounded-soft bg-raised shadow-[0_1px_2px_rgb(0_0_0/0.05),0_12px_32px_-12px_rgb(0_0_0/0.18)] ring-[1.5px] ring-line-strong/50">
             <div className="p-6 sm:p-8">{children}</div>
@@ -214,6 +222,15 @@ function Wordmark({ className }: { className?: string }) {
     <span lang="ur" dir="rtl" className={cx("block w-fit font-urdu", className)}>
       نگران
     </span>
+  );
+}
+
+/** What to do when the server does not answer; one wording, shown beside the panel or the form. */
+function UnreachableHint() {
+  return (
+    <>
+      Signing in needs the server. Check this computer&apos;s network connection, or ask your administrator.
+    </>
   );
 }
 
