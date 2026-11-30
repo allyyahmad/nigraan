@@ -1,407 +1,136 @@
 {
-  "recipe": {
-    "target_fps": 10,
-    "offsets_frames": [2, 5, 10],
-    "gain": 4.0,
-    "blur": 3,
-    "size": 224
+  "settings": {
+    "use_gates": true,
+    "person_mask": false,
+    "source_weight": {
+      "rlvs": 0.35
+    },
+    "leave_out": null,
+    "hard_neg_rounds": 2,
+    "seed": 42
   },
-  "A": {
-    "val": {
-      "n": 5962,
-      "acc": 0.7772559543777255,
-      "precision": 0.5059625212947189,
-      "recall": 0.8761061946902655,
-      "f1": 0.6414686825053996,
-      "auc": 0.8749600527463857
-    },
-    "threshold": 0.18999999999999995,
-    "ucf_at_0.5": {
-      "slice": {
-        "n": 12211,
-        "acc": 0.5021701744328884,
-        "precision": 0.3117965819091288,
-        "recall": 0.6658753709198814,
-        "f1": 0.42471846313996403,
-        "auc": 0.5927743246413644
+  "split_fingerprint": "7aab705dc443",
+  "chosen": "base epoch 3",
+  "validation": {
+    "threshold": 0.23,
+    "events": 31,
+    "events_reachable": 26,
+    "gate_ceiling": 0.8387096774193549,
+    "event_recall": 0.8064516129032258,
+    "reachable_recall": 0.9615384615384616,
+    "ordinary_minutes": 184,
+    "ordinary_minutes_escalated": 0.2608695652173913,
+    "false_escalations_per_hour": 101.861504095309,
+    "ordinary_stacks_flagged": 0.2698984605306256,
+    "per_class": {
+      "Assault": {
+        "events": 7,
+        "reachable": 6,
+        "detected": 6
       },
-      "events": 288,
-      "event_recall": 0.9166666666666666,
-      "normal_flagged": 0.5602307431286053,
-      "alarm_episodes_per_hour": 233.93281303020018,
-      "per_class": [
-        {
-          "n": 3909,
-          "acc": 0.3926835507802507,
-          "precision": 0.211814051031108,
-          "recall": 0.8358620689655173,
-          "f1": 0.3379810373675404,
-          "auc": 0.6457626494541675,
-          "class": "Fighting",
-          "events": 68,
-          "event_recall": 0.9852941176470589
-        },
-        {
-          "n": 1789,
-          "acc": 0.49357182783678033,
-          "precision": 0.28071833648393196,
-          "recall": 0.6719457013574661,
-          "f1": 0.396,
-          "auc": 0.5955433055524763,
-          "class": "Assault",
-          "events": 49,
-          "event_recall": 0.9183673469387755
-        },
-        {
-          "n": 4469,
-          "acc": 0.5730588498545536,
-          "precision": 0.4972043010752688,
-          "recall": 0.6100263852242744,
-          "f1": 0.547867298578199,
-          "auc": 0.6213925330020317,
-          "class": "Robbery",
-          "events": 117,
-          "event_recall": 0.8888888888888888
-        },
-        {
-          "n": 2044,
-          "acc": 0.5640900195694716,
-          "precision": 0.19412381951731375,
-          "recall": 0.6006493506493507,
-          "f1": 0.2934179222839017,
-          "auc": 0.6056672302352026,
-          "class": "Shooting",
-          "events": 54,
-          "event_recall": 0.8888888888888888
-        }
-      ]
-    },
-    "ucf_at_thr": {
-      "slice": {
-        "n": 12211,
-        "acc": 0.38432560805830807,
-        "precision": 0.29582594999015555,
-        "recall": 0.8916913946587537,
-        "f1": 0.44426374926079243,
-        "auc": 0.5927743246413644
+      "Fighting": {
+        "events": 6,
+        "reachable": 6,
+        "detected": 6
       },
-      "events": 288,
-      "event_recall": 0.9861111111111112,
-      "normal_flagged": 0.8090713720167402,
-      "alarm_episodes_per_hour": 180.18323719036306,
-      "per_class": [
-        {
-          "n": 3909,
-          "acc": 0.24354054745459197,
-          "precision": 0.19290038525041278,
-          "recall": 0.9668965517241379,
-          "f1": 0.3216334021564579,
-          "auc": 0.6457626494541675,
-          "class": "Fighting",
-          "events": 68,
-          "event_recall": 1.0
-        },
-        {
-          "n": 1789,
-          "acc": 0.37003912800447175,
-          "precision": 0.27181878747501664,
-          "recall": 0.9230769230769231,
-          "f1": 0.4199691199176531,
-          "auc": 0.5955433055524763,
-          "class": "Assault",
-          "events": 49,
-          "event_recall": 0.9591836734693877
-        },
-        {
-          "n": 4469,
-          "acc": 0.5171179234728127,
-          "precision": 0.4628635978537136,
-          "recall": 0.8649076517150396,
-          "f1": 0.6030169242089772,
-          "auc": 0.6213925330020317,
-          "class": "Robbery",
-          "events": 117,
-          "event_recall": 0.9914529914529915
-        },
-        {
-          "n": 2044,
-          "acc": 0.37573385518590996,
-          "precision": 0.17341430499325236,
-          "recall": 0.8344155844155844,
-          "f1": 0.2871508379888268,
-          "auc": 0.6056672302352026,
-          "class": "Shooting",
-          "events": 54,
-          "event_recall": 0.9814814814814815
-        }
-      ]
-    },
-    "still": {
-      "no_motion": 0.24842850863933563,
-      "faint_noise": 0.013567631132900715
-    },
-    "per_source_val": [
-      {
-        "source": "cctv_fights",
-        "labels": "only 1",
-        "n": 393,
-        "acc": 0.8854961832061069,
-        "precision": 1.0,
-        "recall": 0.8854961832061069,
-        "f1": 0.9392712550607287,
-        "auc": NaN
+      "Robbery": {
+        "events": 13,
+        "reachable": 11,
+        "detected": 10
       },
-      {
-        "source": "rlvs",
-        "labels": "both",
-        "n": 886,
-        "acc": 0.8826185101580135,
-        "precision": 0.8217213114754098,
-        "recall": 0.9593301435406698,
-        "f1": 0.8852097130242825,
-        "auc": 0.9630771275508118
-      },
-      {
-        "source": "shanghaitech",
-        "labels": "only 0",
-        "n": 147,
-        "acc": 1.0,
-        "precision": 0.0,
-        "recall": 0.0,
-        "f1": 0.0,
-        "auc": NaN
-      },
-      {
-        "source": "ubi_fights",
-        "labels": "both",
-        "n": 4536,
-        "acc": 0.7400793650793651,
-        "precision": 0.29034391534391535,
-        "recall": 0.8055045871559633,
-        "f1": 0.42683519688867283,
-        "auc": 0.810373110140017
+      "Shooting": {
+        "events": 5,
+        "reachable": 3,
+        "detected": 3
       }
-    ]
+    },
+    "target_met": true
   },
-  "B": {
-    "val": {
-      "n": 7403,
-      "acc": 0.7215993516142104,
-      "precision": 0.4606099110546379,
-      "recall": 0.7997793712079426,
-      "f1": 0.5845595646039105,
-      "auc": 0.8336588660508926
-    },
-    "val_at_thr": {
-      "n": 7403,
-      "acc": 0.5597730649736593,
-      "precision": 0.35226808336738863,
-      "recall": 0.9509100937672367,
-      "f1": 0.5140897569703295,
-      "auc": 0.8336588660508926
-    },
-    "threshold": 0.09999999999999998,
-    "per_source_val": [
-      {
-        "source": "cctv_fights",
-        "labels": "only 1",
-        "n": 393,
-        "acc": 0.9033078880407125,
-        "precision": 1.0,
-        "recall": 0.9033078880407125,
-        "f1": 0.9491978609625669,
-        "auc": NaN
+  "test": {
+    "threshold": 0.23,
+    "events": 93,
+    "events_reachable": 80,
+    "gate_ceiling": 0.8602150537634409,
+    "event_recall": 0.7956989247311828,
+    "reachable_recall": 0.8875,
+    "ordinary_minutes": 430,
+    "ordinary_minutes_escalated": 0.2930232558139535,
+    "false_escalations_per_hour": 182.5687511484045,
+    "ordinary_stacks_flagged": 0.3347739361702128,
+    "per_class": {
+      "Assault": {
+        "events": 15,
+        "reachable": 14,
+        "detected": 15
       },
-      {
-        "source": "rlvs",
-        "labels": "both",
-        "n": 908,
-        "acc": 0.9251101321585903,
-        "precision": 0.9121338912133892,
-        "recall": 0.9437229437229437,
-        "f1": 0.9276595744680851,
-        "auc": 0.9742540717877041
+      "Fighting": {
+        "events": 19,
+        "reachable": 19,
+        "detected": 19
       },
-      {
-        "source": "shanghaitech",
-        "labels": "only 0",
-        "n": 141,
-        "acc": 0.9929078014184397,
-        "precision": 0.0,
-        "recall": 0.0,
-        "f1": 0.0,
-        "auc": NaN
+      "Robbery": {
+        "events": 38,
+        "reachable": 34,
+        "detected": 28
       },
-      {
-        "source": "ubi_fights",
-        "labels": "both",
-        "n": 3830,
-        "acc": 0.7751958224543081,
-        "precision": 0.31121495327102805,
-        "recall": 0.7286652078774617,
-        "f1": 0.4361493123772102,
-        "auc": 0.8305198769219592
-      },
-      {
-        "source": "ucf_crime",
-        "labels": "both",
-        "n": 2131,
-        "acc": 0.48709526044110746,
-        "precision": 0.2620578778135048,
-        "recall": 0.6506986027944112,
-        "f1": 0.37363896848137534,
-        "auc": 0.5905305952512153
+      "Shooting": {
+        "events": 21,
+        "reachable": 13,
+        "detected": 12
       }
-    ],
-    "ucf_val": {
-      "slice": {
-        "n": 2131,
-        "acc": 0.2867198498357579,
-        "precision": 0.23559937727036845,
-        "recall": 0.906187624750499,
-        "f1": 0.37397034596375617,
-        "auc": 0.5905305952512153
-      },
-      "events": 40,
-      "event_recall": 1.0,
-      "normal_flagged": 0.903680981595092,
-      "alarm_episodes_per_hour": 126.99386503067484,
-      "per_class": [
-        {
-          "n": 1187,
-          "acc": 0.1946082561078349,
-          "precision": 0.17244367417677642,
-          "recall": 0.995,
-          "f1": 0.29394387001477107,
-          "auc": 0.7428723404255319,
-          "class": "Fighting",
-          "events": 17,
-          "event_recall": 1.0
-        },
-        {
-          "n": 186,
-          "acc": 0.2903225806451613,
-          "precision": 0.21212121212121213,
-          "recall": 0.9459459459459459,
-          "f1": 0.3465346534653465,
-          "auc": 0.639941955378197,
-          "class": "Assault",
-          "events": 5,
-          "event_recall": 1.0
-        },
-        {
-          "n": 710,
-          "acc": 0.4225352112676056,
-          "precision": 0.36316695352839934,
-          "recall": 0.8406374501992032,
-          "f1": 0.5072115384615384,
-          "auc": 0.5630810092961487,
-          "class": "Robbery",
-          "events": 16,
-          "event_recall": 1.0
-        },
-        {
-          "n": 48,
-          "acc": 0.5416666666666666,
-          "precision": 0.3333333333333333,
-          "recall": 0.6923076923076923,
-          "f1": 0.45,
-          "auc": 0.5692307692307692,
-          "class": "Shooting",
-          "events": 2,
-          "event_recall": 1.0
-        }
-      ]
-    },
-    "still": {
-      "no_motion": 0.1144193485379219,
-      "faint_noise": 0.040733352303504944
     }
   },
-  "C": {
-    "seq_len": 4,
-    "val_auc": 0.901793319474278,
-    "threshold": 0.04999999999999993,
-    "ucf": {
-      "slice": {
-        "n": 12211,
-        "acc": 0.3857996888051757,
-        "precision": 0.2865853658536585,
-        "recall": 0.8228486646884273,
-        "f1": 0.4251111451785988,
-        "auc": 0.5744231002239699
+  "test_ucf_eval": {
+    "threshold": 0.23,
+    "events": 93,
+    "events_reachable": 80,
+    "gate_ceiling": 0.8602150537634409,
+    "event_recall": 0.7956989247311828,
+    "reachable_recall": 0.8875,
+    "ordinary_minutes": 158,
+    "ordinary_minutes_escalated": 0.5569620253164557,
+    "false_escalations_per_hour": 526.431804762842,
+    "ordinary_stacks_flagged": 0.5941503504955281,
+    "per_class": {
+      "Assault": {
+        "events": 15,
+        "reachable": 14,
+        "detected": 15
       },
-      "events": 288,
-      "event_recall": 0.9305555555555556,
-      "normal_flagged": 0.7807940278249067,
-      "alarm_episodes_per_hour": 104.44519850695622,
-      "per_class": [
-        {
-          "n": 3909,
-          "acc": 0.23842414939882323,
-          "precision": 0.18791574279379158,
-          "recall": 0.9351724137931035,
-          "f1": 0.3129471497807524,
-          "auc": 0.6517516461618437,
-          "class": "Fighting",
-          "events": 68,
-          "event_recall": 1.0
-        },
-        {
-          "n": 1789,
-          "acc": 0.3789826718837339,
-          "precision": 0.26592022393282017,
-          "recall": 0.8597285067873304,
-          "f1": 0.4061998931052913,
-          "auc": 0.5827899773923618,
-          "class": "Assault",
-          "events": 49,
-          "event_recall": 0.9183673469387755
-        },
-        {
-          "n": 4469,
-          "acc": 0.5231595435220407,
-          "precision": 0.4631480324797002,
-          "recall": 0.7825857519788918,
-          "f1": 0.581910927996861,
-          "auc": 0.6144729208053746,
-          "class": "Robbery",
-          "events": 117,
-          "event_recall": 0.905982905982906
-        },
-        {
-          "n": 2044,
-          "acc": 0.3732876712328767,
-          "precision": 0.16144745998608212,
-          "recall": 0.7532467532467533,
-          "f1": 0.2659025787965616,
-          "auc": 0.5539436082350829,
-          "class": "Shooting",
-          "events": 54,
-          "event_recall": 0.9074074074074074
-        }
-      ]
-    },
-    "comparison": [
-      {
-        "model": "v2 single stack",
-        "AUC all UCF": 0.5927743246413644,
-        "videos with calibration": 132,
-        "AUC same subset, raw": 0.5816320133274406,
-        "AUC same subset, + camera baseline": 0.6015798090161819
+      "Fighting": {
+        "events": 19,
+        "reachable": 19,
+        "detected": 19
       },
-      {
-        "model": "v3 temporal 4",
-        "AUC all UCF": 0.5744231002239699,
-        "videos with calibration": 132,
-        "AUC same subset, raw": 0.576454061202992,
-        "AUC same subset, + camera baseline": 0.6025578229484083
+      "Robbery": {
+        "events": 38,
+        "reachable": 34,
+        "detected": 28
+      },
+      "Shooting": {
+        "events": 21,
+        "reachable": 13,
+        "detected": 12
       }
-    ]
+    }
   },
+  "test_normal": {
+    "threshold": 0.23,
+    "events": 0,
+    "events_reachable": 0,
+    "gate_ceiling": NaN,
+    "event_recall": NaN,
+    "reachable_recall": NaN,
+    "ordinary_minutes": 272,
+    "ordinary_minutes_escalated": 0.13970588235294118,
+    "false_escalations_per_hour": 27.20967455095145,
+    "ordinary_stacks_flagged": 0.1152036013914467,
+    "per_class": {}
+  },
+  "test_stack_auc": 0.7294745116940944,
   "export": {
-    "onnx_mb": 16.029201,
-    "parity_max_abs": 0.00011539459228515625,
-    "cpu_ms_one_stack": 9.166520000235323
+    "parity_max_abs": 0.0002353191375732422,
+    "cpu_ms_one_stack": 8.956071498687379,
+    "onnx_mb": 16.029201
   }
 }
