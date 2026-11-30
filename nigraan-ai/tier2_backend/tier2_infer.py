@@ -1,4 +1,4 @@
-"""Nigraan Tier-2 crime-type classifier: CPU inference with onnxruntime (VideoMAE v4-merged).
+"""Nigraan Tier-2 crime-type classifier: CPU inference with onnxruntime (VideoMAE v5-normal).
 
 Needs only: numpy, opencv-python, pillow, onnxruntime. Every number comes from tier2_config.json.
 
@@ -10,8 +10,8 @@ Needs only: numpy, opencv-python, pillow, onnxruntime. Every number comes from t
     if tier1_fired: res = stream.classify_now()
 
 res = {"label", "confidence", "uncertain", "probs": {class: p}, "n_windows", "window_probs"}
-"uncertain" = confidence below the configured value: the model was trained to give equal probabilities
-on ordinary footage, so a low confidence means "nothing clearly criminal" -> show "possible incident".
+label "Normal" = nothing criminal is happening. "uncertain" = confidence below the configured value: no class
+stands out, so show no crime type.
 """
 import json
 import os

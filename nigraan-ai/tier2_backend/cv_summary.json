@@ -1,25 +1,43 @@
 {
-  "n_events": 288,
+  "n_events": 1261,
   "n_folds": 5,
   "epochs": 12,
-  "f1_macro_mean": 0.6652684080312831,
-  "f1_macro_std": 0.07634982842828805,
-  "accuracy_mean": 0.6943738656987295,
-  "accuracy_std": 0.07146160579976132,
-  "pooled_f1_macro": 0.6679983920928803,
+  "f1_macro_mean": 0.5149469186644197,
+  "f1_macro_std": 0.04943177667741093,
+  "accuracy_mean": 0.7816582838213162,
+  "accuracy_std": 0.0360506746302397,
+  "pooled_f1_macro": 0.513983324810641,
   "confusion_matrix": [
-    [79, 29, 9],
-    [15, 93, 9],
-    [11, 15, 28]
+    [46, 20, 10, 7],
+    [11, 52, 4, 12],
+    [6, 5, 16, 6],
+    [54, 88, 51, 873]
   ],
-  "classes": ["Fight/Assault", "Robbery", "Shooting"],
-  "frozen_f1_macro": 0.29620837741354245,
-  "frozen_accuracy": 0.3159722222222222,
-  "ordinary_conf": 0.5120255699647325,
-  "event_conf": 0.6387818650239043,
+  "classes": ["Fight/Assault", "Robbery", "Shooting", "Normal"],
+  "crime_only_accuracy": 0.6564102564102564,
+  "crime_only_f1_macro": 0.6391919191919192,
+  "crimes_lost_to_normal": 0.1282051282051282,
+  "normal_footage": {
+    "same camera as a crime": {
+      "windows": 666,
+      "called_normal": 0.7267267267267268,
+      "would_alert": 0.07957957957957958,
+      "would_be_high": 0.02252252252252252
+    },
+    "UCF Normal videos": {
+      "windows": 400,
+      "called_normal": 0.9725,
+      "would_alert": 0.0075,
+      "would_be_high": 0.0025
+    }
+  },
+  "frozen_f1_macro": 0.23915490785719795,
+  "frozen_accuracy": 0.2205128205128205,
+  "ordinary_conf": 0.3053031517813603,
+  "event_conf": 0.5498855535036479,
   "lift": {
-    "Fight/Assault": 1.6593687642280994,
-    "Robbery": 1.438936088926083,
-    "Shooting": 1.7147593392931149
+    "Fight/Assault": 1.7238805970149251,
+    "Robbery": 1.1177525403466828,
+    "Shooting": 1.5277777777777777
   }
 }
