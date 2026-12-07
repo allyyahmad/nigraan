@@ -45,6 +45,17 @@ def client_ip(request: Request) -> str | None:
     spoofable — acceptable for an audit note on a LAN, and **not** acceptable
     as an input to any authorisation decision. Nothing here makes one.
     """
+    from app.core.config import settings
+
+    # Behind a proxy that names the caller in a header it controls
+    # (`CLIENT_IP_HEADER`, e.g. Cloudflare's `CF-Connecting-IP`), that header
+    # and only that one: the rate limit is keyed on this address.
+    trusted = settings.CLIENT_IP_HEADER.strip()
+    if trusted:
+        named = request.headers.get(trusted)
+        if named:
+            return named.split(",")[0].strip()
+        return request.client.host if request.client else None
     forwarded = request.headers.get("X-Forwarded-For")
     if forwarded:
         return forwarded.split(",")[0].strip()

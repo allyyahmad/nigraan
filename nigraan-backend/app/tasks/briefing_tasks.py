@@ -46,6 +46,41 @@ SYSTEM_AUTHOR = uuid.UUID("00000000-0000-0000-0000-000000000004")
 BRIEFING_QUESTION = "scheduled overnight shift briefing"
 
 
+async def email_briefing(db: AsyncSession, text: str, window_end) -> int:
+    """FR-M12-04's "where configured, by email": the briefing to the alerting
+    roles (`EMAIL_ALERT_ROLES`). One failed address does not stop the rest.
+    Returns how many were sent."""
+    from sqlalchemy import select
+
+    from app.mail import messages, sender
+    from app.models.user import User, UserRole
+
+    if not settings.EMAIL_BRIEFING or not sender.configured():
+        return 0
+    roles = [UserRole(r) for r in settings.EMAIL_ALERT_ROLES if r in UserRole.__members__]
+    if not roles:
+        return 0
+    addresses = sorted(
+        {
+            a.lower()
+            for a in (
+                await db.execute(
+                    select(User.email).where(User.role.in_(roles), User.is_active.is_(True))
+                )
+            ).scalars()
+            if a
+        }
+    )
+    sent = 0
+    for address in addresses:
+        try:
+            await sender.send(messages.briefing(to=address, text=text, window_end=window_end))
+            sent += 1
+        except sender.MailError as err:
+            log.warning("could not email the briefing to %s: %s", address, err)
+    return sent
+
+
 async def _generate() -> tuple[str, int]:
     engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
     factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
@@ -78,6 +113,7 @@ async def _generate() -> tuple[str, int]:
                 )
             )
             await db.commit()
+            await email_briefing(db, text, payload.window_end)
             return text, payload.total
     finally:
         await engine.dispose()

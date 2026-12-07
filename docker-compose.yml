@@ -181,6 +181,20 @@ services:
       # the browser will use. `localhost:9000` is the published port below.
       # Override it when the stack is reached by anything but the host itself.
       MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-localhost:${MINIO_PORT:-9000}}
+      # Public access (deploy/README.md): the address people use from outside,
+      # allowed as a browser origin and used in emailed links; and the header
+      # that names the real caller behind the tunnel (`CF-Connecting-IP`).
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-}
+      # Email (deploy/README.md): Mailpit by default, which keeps every message
+      # in its inbox at localhost:8025; a deployment sets the real relay in .env.
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURITY: ${SMTP_SECURITY:-none}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-nigraan@nigraan.local}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Nigraan}
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
       MINIO_BUCKET: ${MINIO_BUCKET:-nigraan}
@@ -252,6 +266,21 @@ services:
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
       MINIO_BUCKET: ${MINIO_BUCKET:-nigraan}
       DEBUG: ${DEBUG:-false}
+      # Alert and briefing emails go out from here; links in them point at
+      # PUBLIC_URL, as the API's do.
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      # Push to the guard app, through Expo's push service (deploy/README.md).
+      PUSH_ENABLED: ${PUSH_ENABLED:-true}
+      EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
+      # Email (deploy/README.md): Mailpit by default, which keeps every message
+      # in its inbox at localhost:8025; a deployment sets the real relay in .env.
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURITY: ${SMTP_SECURITY:-none}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-nigraan@nigraan.local}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Nigraan}
     volumes:
       - ./nigraan-backend/app:/srv/app
       - jwtkeys:/run/secrets:ro
@@ -522,6 +551,62 @@ services:
     # Tier-2 timing out. 1.5 GB leaves the rest of the stack ~1 GB of a 3.7 GB
     # Docker VM (the whole stack used ~2.1 GB alongside it).
     mem_limit: 1536m
+
+  # ── Public access (deploy/README.md) ────────────────────────────────────────
+  # Off unless asked for: `--profile public` serves the built console, the API
+  # and evidence on one address; a tunnel profile then publishes it over HTTPS.
+  web:
+    image: caddy:2.8.4-alpine
+    profiles: ["public"]
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      MINIO_BUCKET: ${MINIO_BUCKET:-nigraan}
+    # Loopback only: from outside, people come through the tunnel. Published on
+    # every interface, a LAN caller could set `CF-Connecting-IP` themselves.
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./nigraan-frontend/dist:/srv/web:ro
+    mem_limit: 64m
+
+  # The permanent tunnel, for a domain on Cloudflare: a token from the
+  # Cloudflare dashboard, and the public hostname pointed at http://web:80.
+  tunnel:
+    image: cloudflare/cloudflared:2024.12.2
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      - web
+    mem_limit: 128m
+
+  # A temporary tunnel with no account or domain: a random
+  # https://<words>.trycloudflare.com address, new on every start. For testing
+  # before the domain exists; `scripts/public_access.py` starts it and wires
+  # the address into the API.
+  quick-tunnel:
+    image: cloudflare/cloudflared:2024.12.2
+    profiles: ["quick-tunnel"]
+    command: tunnel --no-autoupdate --url http://web:80
+    depends_on:
+      - web
+    mem_limit: 128m
+
+  # Catches every email the system sends, in a web inbox at localhost:8025, so
+  # invitations and password resets can be tried without sending real mail.
+  # Development only: a deployment points SMTP at the real provider instead.
+  mailpit:
+    image: axllent/mailpit:v1.21.8
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+    mem_limit: 64m
 
 volumes:
   pgdata:

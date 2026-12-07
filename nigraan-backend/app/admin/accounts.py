@@ -13,6 +13,10 @@ as the target (FR-M01-03).
 - **The badge number is the server's** (FR-M13-02a): the next staff number,
   `NG-0007`, given at creation and never changed or reused, so it can serve as
   the person's ID everywhere. The screen shows the likely next one beforehand.
+- **Or invited by email** instead of handed a first password: the person gets
+  a link that works once, for `INVITATION_HOURS`, and chooses their own
+  password with it (`app/auth/links_router.py`). An invitation that could not
+  be sent says why, and can be sent again until the person has signed in.
 - **An administrator cannot lock, deactivate, demote or reset their own
   account**: each is how a control room locks itself out, and the console
   unlock (FR-M01-05) is for the night that happens anyway, not for every day.
@@ -23,6 +27,7 @@ as the target (FR-M01-03).
 from __future__ import annotations
 
 import asyncio
+import secrets
 import uuid
 from datetime import datetime, timezone
 from typing import Annotated
@@ -31,14 +36,25 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth import account_links
 from app.auth.deps import require_role
 from app.auth.password_policy import password_problem
 from app.auth.ratelimit import clear_failed_logins
 from app.auth.revocation import revoke_sessions
 from app.auth.service import hash_password
 from app.db.session import get_db
+from app.mail import messages, sender
+from app.models.account_link import LinkPurpose
 from app.models.user import User, UserRole
-from app.schemas.accounts import AccountCreate, AccountOut, AccountUpdate, NextBadge, PasswordSet
+from app.schemas.accounts import (
+    AccountCreate,
+    AccountCreated,
+    AccountOut,
+    AccountUpdate,
+    InvitationSent,
+    NextBadge,
+    PasswordSet,
+)
 from app.utils.audit import audit_log, client_ip
 from app.utils.redis_client import get_redis
 
@@ -109,9 +125,13 @@ def _checked(password: str) -> str:
 async def list_accounts(admin: Admin, db: Db) -> list[AccountOut]:
     """Every account, administrators first, then by role and name."""
     users = (await db.execute(select(User).order_by(User.role, User.full_name))).scalars().all()
+    invited = await account_links.invitation_states(db)
     now = _now()
     return sorted(
-        (AccountOut.of(u, now) for u in users),
+        (
+            AccountOut.of(u, now, invited.get(u.user_id) if u.last_login is None else None)
+            for u in users
+        ),
         key=lambda a: (a.role is not UserRole.ADMIN, a.role.value, a.full_name.lower()),
     )
 
@@ -128,14 +148,51 @@ async def next_badge(admin: Admin, db: Db) -> NextBadge:
     return NextBadge(badge_number=staff_number(last + 1 if called else last))
 
 
-@router.post("", response_model=AccountOut, status_code=status.HTTP_201_CREATED)
-async def create_account(body: AccountCreate, request: Request, admin: Admin, db: Db) -> AccountOut:
+async def _invite(
+    db: AsyncSession, request: Request, admin: User, user: User
+) -> tuple[bool, str | None]:
+    """Make a new invitation link, commit it, then email it. Returns whether it went."""
+    token, _ = await account_links.issue(db, user, LinkPurpose.INVITE, created_by=admin.user_id)
+    await db.commit()
+    email = messages.invitation(
+        to=user.email,
+        name=user.full_name,
+        role=user.role.value,
+        inviter=admin.full_name,
+        token=token,
+    )
+    try:
+        await sender.send(email)
+        sent, problem = True, None
+    except sender.MailError as err:
+        sent, problem = False, str(err)
+    await _record(db, request, admin, "INVITATION_SENT", user, sent=sent, problem=problem)
+    await db.commit()
+    return sent, problem
+
+
+@router.post("", response_model=AccountCreated, status_code=status.HTTP_201_CREATED)
+async def create_account(
+    body: AccountCreate, request: Request, admin: Admin, db: Db
+) -> AccountCreated:
     email = body.email.lower()
     if await db.scalar(
         select(func.count()).select_from(User).where(func.lower(User.email) == email)
     ):
         raise _refuse("An account with this email already exists.")
-    password = _checked(body.password)
+    if body.invite:
+        if not sender.configured():
+            raise _refuse("Email is not set up on this server. Set a first password instead.")
+        # Nobody knows this one, and nobody needs to: the person chooses their
+        # own with the invitation, and until then the account cannot sign in.
+        password = secrets.token_urlsafe(32)
+    elif body.password:
+        password = _checked(body.password)
+    else:
+        raise _refuse(
+            "Set a first password, or send an invitation by email.",
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+        )
     user = User(
         email=email,
         full_name=body.full_name,
@@ -145,13 +202,46 @@ async def create_account(body: AccountCreate, request: Request, admin: Admin, db
         badge_number=await db.scalar(text("SELECT next_staff_number()")),
         language=body.language,
         password_hash=await asyncio.to_thread(hash_password, password),
-        must_change_password=True,
+        must_change_password=not body.invite,
     )
     db.add(user)
     await db.flush()
-    await _record(db, request, admin, "USER_CREATED", user, role=user.role.value)
+    await _record(
+        db, request, admin, "USER_CREATED", user, role=user.role.value, invited=body.invite
+    )
     await db.commit()
-    return AccountOut.of(user, _now())
+    if not body.invite:
+        return AccountCreated(**AccountOut.of(user, _now()).model_dump())
+    sent, problem = await _invite(db, request, admin, user)
+    state = (await account_links.invitation_states(db)).get(user.user_id)
+    return AccountCreated(
+        **AccountOut.of(user, _now(), state).model_dump(),
+        invitation_sent=sent,
+        invitation_problem=problem,
+    )
+
+
+@router.post("/{user_id}/invitation", response_model=InvitationSent)
+async def send_invitation(
+    user_id: uuid.UUID, request: Request, admin: Admin, db: Db
+) -> InvitationSent:
+    """A new invitation for someone who has not signed in yet, replacing any
+    earlier link. For anyone else, Forgot password on the sign-in page, or a
+    new first password, is the way back in."""
+    user = await _account(db, user_id)
+    _not_yourself(user, admin, "invite")
+    if user.last_login is not None:
+        raise _refuse(
+            "They have already signed in. They can use Forgot password on the sign-in page, "
+            "or you can set a new password."
+        )
+    if not user.is_active or user.locked_by_admin_at is not None:
+        raise _refuse("Reactivate or unlock the account first.")
+    if not sender.configured():
+        raise _refuse("Email is not set up on this server. Set a first password instead.")
+    sent, problem = await _invite(db, request, admin, user)
+    state = (await account_links.invitation_states(db)).get(user.user_id)
+    return InvitationSent(account=AccountOut.of(user, _now(), state), sent=sent, problem=problem)
 
 
 @router.patch("/{user_id}", response_model=AccountOut)
@@ -288,6 +378,8 @@ async def set_password(
     password = _checked(body.password)
     user.password_hash = await asyncio.to_thread(hash_password, password)
     user.must_change_password = True
+    # An emailed link still lying in an inbox would undo this one.
+    await account_links.revoke_unused(db, user)
     await _end_sessions(db, redis, request, admin, user, "password_reset")
     await _record(db, request, admin, "PASSWORD_RESET_BY_ADMIN", user)
     await db.commit()

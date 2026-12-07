@@ -157,13 +157,48 @@ async def notify_verified(db: AsyncSession, redis: aioredis.Redis, incident: Inc
         # LOW is "silent log, no surface" (FR-M06-02a). Nobody is told, and that
         # is the requirement rather than an omission.
         return 0
-    return await fan_out(
+    queued = await fan_out(
         db,
         redis,
         incident,
         trigger="VERIFIED",
         recipients=list(rooms),
         channels=VERIFY_CHANNELS,
+    )
+    return queued + await email_verified(db, redis, incident)
+
+
+async def email_verified(db: AsyncSession, redis: aioredis.Redis, incident: Incident) -> int:
+    """Email a verified incident of an alerting priority to the alerting roles.
+
+    On top of the live alerts, for people who are often away from a console:
+    security command and the society manager by default (`EMAIL_ALERT_ROLES`,
+    `EMAIL_ALERT_PRIORITIES`). **Queued only when email is set up**: the live
+    socket is what FR-M06-11 judges delivery by, and a row per person saying
+    "no relay" on every incident would be noise rather than news.
+    """
+    from app.core.config import settings
+    from app.mail import sender
+    from app.models.user import User, UserRole
+
+    if not sender.configured() or incident.priority.value not in settings.EMAIL_ALERT_PRIORITIES:
+        return 0
+    roles = [UserRole(r) for r in settings.EMAIL_ALERT_ROLES if r in UserRole.__members__]
+    if not roles:
+        return 0
+    addresses = (
+        await db.execute(select(User.email).where(User.role.in_(roles), User.is_active.is_(True)))
+    ).scalars()
+    recipients = sorted({a.lower() for a in addresses if a})
+    if not recipients:
+        return 0
+    return await fan_out(
+        db,
+        redis,
+        incident,
+        trigger="VERIFIED",
+        recipients=recipients,
+        channels=(NotificationChannel.EMAIL,),
     )
 
 
@@ -242,7 +277,7 @@ async def drain(
     if not ready:
         return 0, 0
 
-    available = channels or build_channels()
+    available = channels or build_channels(db=db)
     attempted = succeeded = 0
     touched: set[uuid.UUID] = set()
 

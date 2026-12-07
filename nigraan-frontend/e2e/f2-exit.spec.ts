@@ -67,8 +67,9 @@ test("an empty estate is set up end to end: authenticator, accounts, a camera, a
     await main.getByRole("button", { name: "New account" }).click();
     const dialog = page.getByRole("dialog", { name: "New account" });
     await dialog.getByLabel("Full name").fill(name);
-    await dialog.getByLabel("Email").fill(email);
+    await dialog.getByLabel("Email", { exact: true }).fill(email);
     await dialog.getByLabel("Role").selectOption(role);
+    await dialog.getByRole("radio", { name: /Give a temporary password/ }).check();
     await dialog.getByRole("button", { name: "Create account" }).click();
     const created = page.getByRole("dialog", { name: "Account created" });
     await expect(created).toContainText(/NG-\d{4}/);

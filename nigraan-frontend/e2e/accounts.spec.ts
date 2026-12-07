@@ -35,7 +35,10 @@ test("an account made on screen, its first sign-in, a lock that signs it out, an
   await main.getByRole("button", { name: "New account" }).click();
   const dialog = page.getByRole("dialog", { name: "New account" });
   await dialog.getByLabel("Full name").fill(name);
-  await dialog.getByLabel("Email").fill(email);
+  await dialog.getByLabel("Email", { exact: true }).fill(email);
+  // With email set up the dialog offers an invitation first; this account is
+  // the one handed a first password.
+  await dialog.getByRole("radio", { name: /Give a temporary password/ }).check();
   const first = await dialog.getByLabel("First password").inputValue();
   expect(first).toMatch(/^[a-z2-9]{4}(-[a-z2-9]{4}){3}$/);
   // The server's next staff number, shown before saving (FR-M13-02a).
@@ -181,7 +184,8 @@ test("the seeded development password cannot be given to a new account", async (
   await page.getByRole("main").getByRole("button", { name: "New account" }).click();
   const dialog = page.getByRole("dialog", { name: "New account" });
   await dialog.getByLabel("Full name").fill("Test Person");
-  await dialog.getByLabel("Email").fill(`e2e-refused-${Date.now()}@nigraan.example`);
+  await dialog.getByLabel("Email", { exact: true }).fill(`e2e-refused-${Date.now()}@nigraan.example`);
+  await dialog.getByRole("radio", { name: /Give a temporary password/ }).check();
   await dialog.getByLabel("First password").fill(PASSWORD);
   await dialog.getByRole("button", { name: "Create account" }).click();
   await expect(dialog.getByRole("alert")).toContainText("commonly used");

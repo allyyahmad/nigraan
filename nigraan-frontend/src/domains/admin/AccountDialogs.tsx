@@ -1,8 +1,8 @@
-import { Check, Copy, RefreshCw } from "lucide-react";
+import { Check, Copy, MailCheck, MailWarning, RefreshCw } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { ROLE_LABEL } from "@/app/shell/screens";
-import { Button, Dialog, FIELD, Field, Select } from "@/design-system";
+import { Button, Dialog, FIELD, Field, Select, cx } from "@/design-system";
 import { PasswordRules } from "@/domains/auth/PasswordRules";
 import { generatePassword, meetsRules } from "@/domains/auth/passwordCheck";
 import type { Account, Language, Role } from "@/types";
@@ -10,6 +10,7 @@ import type { Account, Language, Role } from "@/types";
 import {
   refusal,
   useCreateAccountMutation,
+  useEmailSetupQuery,
   useSetAccountPasswordMutation,
   useUpdateAccountMutation,
   useNextBadgeQuery,
@@ -20,7 +21,128 @@ import {
  * and a new first password. A first password is handed over and replaced at the
  * person's first sign-in (FR-M01-19), so the dialog shows it once, after saving,
  * with a way to copy it.
+ *
+ * Where the server sends email, a new account can instead be sent an
+ * invitation: a link that works for three days, with which the person chooses
+ * their own password, so nobody hands one over. That is the default when email
+ * is set up. An invitation that could not be sent says why; the account exists
+ * either way, and the invitation can be sent again from its menu.
  */
+
+type FirstSignIn = "invite" | "password";
+
+/** How a new account signs in first: an emailed invitation, or a password handed over. */
+function FirstSignInChoice({
+  value,
+  onChange,
+  emailReady,
+}: {
+  value: FirstSignIn;
+  onChange: (v: FirstSignIn) => void;
+  emailReady: boolean;
+}) {
+  const options: { value: FirstSignIn; title: string; detail: string }[] = [
+    {
+      value: "invite",
+      title: "Send an invitation",
+      detail: emailReady
+        ? "They get a link, valid for 3 days, to choose their own password."
+        : "Email is not set up on this server (System, Email).",
+    },
+    {
+      value: "password",
+      title: "Give a temporary password",
+      detail: "You hand it over in person; they replace it when they first sign in.",
+    },
+  ];
+  return (
+    <fieldset className="space-y-1.5">
+      <legend className="mb-1.5 text-label font-medium">First sign-in</legend>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {options.map((o) => {
+          const disabled = o.value === "invite" && !emailReady;
+          const chosen = value === o.value;
+          return (
+            <label
+              key={o.value}
+              className={cx(
+                "flex cursor-pointer gap-2.5 rounded-soft px-3 py-2.5 ring-1 ring-inset transition-colors",
+                chosen ? "bg-panel ring-[1.5px] ring-ink" : "ring-line hover:bg-panel/60",
+                disabled && "cursor-not-allowed opacity-60 hover:bg-transparent",
+              )}
+            >
+              <input
+                type="radio"
+                name="first-sign-in"
+                value={o.value}
+                checked={chosen}
+                disabled={disabled}
+                onChange={() => onChange(o.value)}
+                className="mt-1 accent-current"
+              />
+              <span>
+                <span className="block text-label font-medium">{o.title}</span>
+                <span className="block text-caption text-ink-muted">{o.detail}</span>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+/** After an invitation: whether it went, and the badge number. */
+function Invited({
+  name,
+  email,
+  badge,
+  problem,
+  onDone,
+}: {
+  name: string;
+  email: string;
+  badge: string;
+  problem: string | null;
+  onDone: () => void;
+}) {
+  return (
+    <div className="space-y-4">
+      <p className="text-body">
+        {name}&apos;s badge number is <span className="font-data font-medium">{badge}</span>. It is their ID
+        in Nigraan and never changes.
+      </p>
+      {problem ? (
+        <div
+          role="alert"
+          className="flex gap-2.5 rounded-soft bg-sev-high/10 px-3 py-2.5 text-label ring-1 ring-inset ring-sev-high/40"
+        >
+          <MailWarning aria-hidden className="mt-0.5 size-4 shrink-0 text-sev-high" />
+          <span>
+            The account is made, but the invitation could not be sent: {problem} Send it again from the
+            account&apos;s menu, or set a first password instead.
+          </span>
+        </div>
+      ) : (
+        <div
+          role="status"
+          className="flex gap-2.5 rounded-soft bg-cam-healthy/10 px-3 py-2.5 text-label ring-1 ring-inset ring-cam-healthy/40"
+        >
+          <MailCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-cam-healthy" />
+          <span>
+            Invitation sent to <span className="font-data">{email}</span>. The link works for 3 days; until
+            they use it, the account shows as invited.
+          </span>
+        </div>
+      )}
+      <div className="flex justify-end">
+        <Button variant="primary" onClick={onDone}>
+          Done
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 const ROLES: Role[] = ["OPERATOR", "SECURITY_COMMAND", "FIELD_GUARD", "SOCIETY_MANAGER", "ADMIN"];
 
@@ -149,8 +271,18 @@ export function AccountFormDialog({ open, onOpenChange, account, isSelf = false,
   const [language, setLanguage] = useState<Language>(account?.language ?? "EN");
   const [password, setPassword] = useState(() => (editing ? "" : generatePassword()));
   const [error, setError] = useState<string | null>(null);
-  const [created, setCreated] = useState<{ name: string; password: string; badge: string } | null>(null);
+  const [created, setCreated] = useState<
+    | { kind: "password"; name: string; password: string; badge: string }
+    | { kind: "invite"; name: string; email: string; badge: string; problem: string | null }
+    | null
+  >(null);
   const nextBadge = useNextBadgeQuery(undefined, { skip: editing });
+  const emailSetup = useEmailSetupQuery(undefined, { skip: editing });
+  const emailReady = emailSetup.data?.configured === true;
+  const [chosen, setChosen] = useState<FirstSignIn | null>(null);
+  // Invitation by default once the server says email works; until then, and
+  // without email, a first password.
+  const how: FirstSignIn = chosen ?? (emailReady ? "invite" : "password");
   const [create, creating] = useCreateAccountMutation();
   const [update, updating] = useUpdateAccountMutation();
   const busy = creating.isLoading || updating.isLoading;
@@ -177,9 +309,34 @@ export function AccountFormDialog({ open, onOpenChange, account, isSelf = false,
         );
         close();
       } else {
-        const made = await create({ email, full_name: fullName, role, language, password }).unwrap();
-        onSaved(`Account created for ${fullName}, badge ${made.badge_number}.`);
-        setCreated({ name: fullName, password, badge: made.badge_number });
+        if (how === "invite") {
+          const made = await create({ email, full_name: fullName, role, language, invite: true }).unwrap();
+          onSaved(
+            made.invitation_sent
+              ? `Account created for ${fullName}, badge ${made.badge_number}, and an invitation sent.`
+              : `Account created for ${fullName}, badge ${made.badge_number}; the invitation was not sent.`,
+          );
+          setCreated({
+            kind: "invite",
+            name: fullName,
+            email: made.email,
+            badge: made.badge_number,
+            problem: made.invitation_sent
+              ? null
+              : (made.invitation_problem ?? "the mail server did not accept it."),
+          });
+        } else {
+          const made = await create({
+            email,
+            full_name: fullName,
+            role,
+            language,
+            password,
+            invite: false,
+          }).unwrap();
+          onSaved(`Account created for ${fullName}, badge ${made.badge_number}.`);
+          setCreated({ kind: "password", name: fullName, password, badge: made.badge_number });
+        }
       }
     } catch (err) {
       setError(refusal(err, "The account could not be saved. Try again."));
@@ -193,7 +350,15 @@ export function AccountFormDialog({ open, onOpenChange, account, isSelf = false,
       title={created ? "Account created" : editing ? `Edit ${account.full_name}` : "New account"}
       description={created ? undefined : editing ? account.email : "Someone who will sign in to Nigraan."}
     >
-      {created ? (
+      {created?.kind === "invite" ? (
+        <Invited
+          name={created.name}
+          email={created.email}
+          badge={created.badge}
+          problem={created.problem}
+          onDone={close}
+        />
+      ) : created ? (
         <HandOver name={created.name} password={created.password} badge={created.badge} onDone={close} />
       ) : (
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
@@ -271,16 +436,27 @@ export function AccountFormDialog({ open, onOpenChange, account, isSelf = false,
               </Select>
             </Field>
           </div>
-          {!editing && <FirstPassword value={password} onChange={setPassword} />}
+          {!editing && <FirstSignInChoice value={how} onChange={setChosen} emailReady={emailReady} />}
+          {!editing && how === "password" && <FirstPassword value={password} onChange={setPassword} />}
           <Refusal text={error} />
           <div className="flex justify-end gap-2 pt-1">
             <Button onClick={close}>Cancel</Button>
             <Button
               type="submit"
               variant="primary"
-              disabled={busy || !fullName.trim() || (!editing && (!email.trim() || !meetsRules(password)))}
+              disabled={
+                busy ||
+                !fullName.trim() ||
+                (!editing && (!email.trim() || (how === "password" && !meetsRules(password))))
+              }
             >
-              {busy ? "Saving…" : editing ? "Save" : "Create account"}
+              {busy
+                ? "Saving…"
+                : editing
+                  ? "Save"
+                  : how === "invite"
+                    ? "Create and invite"
+                    : "Create account"}
             </Button>
           </div>
         </form>

@@ -4,6 +4,9 @@ import { HOME_ROUTE_BY_ROLE } from "@/app/shell/screens";
 import type { User } from "@/types";
 
 /** Where the screens between the password and the console live (FR-M01-12). */
+/** Asking for a reset link by email, and the page an emailed link opens. */
+export const FORGOT_PASSWORD = "/forgot-password";
+export const SET_PASSWORD = "/set-password";
 export const SIGN_IN_CODE = "/sign-in/code";
 export const SIGN_IN_AUTHENTICATOR = "/sign-in/authenticator";
 export const CHANGE_PASSWORD = "/change-password";

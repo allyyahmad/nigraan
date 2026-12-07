@@ -147,6 +147,37 @@ async def test_the_push_address_is_registered_and_forgotten():
 
 
 @live
+async def test_one_phone_pushes_to_one_guard():
+    """A phone handed to the next guard without signing out: the address moves
+    to whoever registered it last, so the first guard's assignments stop
+    arriving on a phone they no longer hold."""
+    token = signin.token("guard")
+    guard = _me(token)
+    other = (
+        await _sql(
+            "SELECT user_id FROM users WHERE role = 'FIELD_GUARD' AND user_id <> :u LIMIT 1",
+            u=guard,
+        )
+    )[0][0]
+    address = f"ExponentPushToken[{uuid.uuid4().hex}]"
+    try:
+        await _sql("UPDATE users SET fcm_token = :a WHERE user_id = :u", a=address, u=other)
+        async with httpx.AsyncClient(timeout=30) as client:
+            r = await client.put(
+                f"{E2E_URL}/guards/me/push-token",
+                json={"token": address},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+        assert r.status_code == 204, r.text
+        rows = await _sql("SELECT fcm_token FROM users WHERE user_id = :u", u=other)
+        assert rows[0][0] is None
+        rows = await _sql("SELECT fcm_token FROM users WHERE user_id = :u", u=guard)
+        assert rows[0][0] == address
+    finally:
+        await _sql("UPDATE users SET fcm_token = NULL WHERE user_id IN (:u, :o)", u=guard, o=other)
+
+
+@live
 def test_only_a_guard_has_a_push_address():
     r = httpx.put(
         f"{E2E_URL}/guards/me/push-token",

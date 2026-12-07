@@ -10,11 +10,14 @@ import { useEffect, useState } from "react";
  * people, nothing that helps someone who should not be here. An answer that is
  * not Nigraan's (a captive portal, a router's page) counts as unreachable,
  * which is the reason the guard app checks it too.
+ *
+ * It also says whether a forgotten password can be reset by email here
+ * (`password_reset`), so the sign-in page offers the link only when it works.
  */
 
 export type Presence =
   | { state: "checking"; site: null }
-  | { state: "reachable"; site: string }
+  | { state: "reachable"; site: string; emailReset: boolean }
   | { state: "unreachable"; site: null };
 
 const URL = "/.well-known/nigraan.json";
@@ -27,10 +30,10 @@ async function ask(): Promise<Presence> {
   try {
     const response = await fetch(URL, { signal: controller.signal, cache: "no-store" });
     if (!response.ok) return { state: "unreachable", site: null };
-    const body = (await response.json()) as { service?: unknown; site?: unknown };
+    const body = (await response.json()) as { service?: unknown; site?: unknown; password_reset?: unknown };
     if (body.service !== "nigraan" || typeof body.site !== "string")
       return { state: "unreachable", site: null };
-    return { state: "reachable", site: body.site };
+    return { state: "reachable", site: body.site, emailReset: body.password_reset === "email" };
   } catch {
     return { state: "unreachable", site: null };
   } finally {

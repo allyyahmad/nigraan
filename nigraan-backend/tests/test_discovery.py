@@ -84,6 +84,9 @@ def test_the_document_leaks_nothing_useful_to_a_stranger():
         "socket_path",
         "socket_auth",
         "server_time",
+        # "email" or "administrator": how a forgotten password is reset here.
+        # About the server, never about an account.
+        "password_reset",
     }
     assert set(doc) == allowed, f"unexpected fields: {set(doc) - allowed}"
 
