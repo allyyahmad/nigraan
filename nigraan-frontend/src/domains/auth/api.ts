@@ -1,3 +1,5 @@
+import type { FetchBaseQueryMeta } from "@reduxjs/toolkit/query";
+
 import { baseApi } from "@/store/baseApi";
 import { activityReported, sessionStarted, signedOut } from "./authSlice";
 import type { RootState } from "@/store";
@@ -57,6 +59,12 @@ export const authApi = baseApi.injectEndpoints({
     submitCode: builder.mutation<Session, { code: string }>({
       query: (body) => ({ url: "/auth/session/code", method: "POST", body }),
       onQueryStarted: (_, { dispatch, queryFulfilled }) => storeSession(queryFulfilled, dispatch),
+      // Near the end the server says how many wrong codes are left before
+      // codes pause, in a header beside its words.
+      transformErrorResponse: (error, meta) => {
+        const left = (meta as FetchBaseQueryMeta | undefined)?.response?.headers.get("X-Code-Tries-Left");
+        return left === null || left === undefined ? error : { ...error, triesLeft: Number(left) };
+      },
     }),
 
     /** A new authenticator secret, to scan or type in; nothing is kept yet. */

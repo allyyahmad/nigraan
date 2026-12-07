@@ -241,11 +241,13 @@ async def test_wrong_codes_run_out():
                 "/auth/session", json={"email": account["email"], "password": password}
             )
             jar = _jar(r)
-            for _ in range(5):
+            # The count of tries left comes with the last refusals only.
+            for expected in (None, None, "2", "1", "0"):
                 wrong = await client.post(
                     "/auth/session/code", headers=_headers(jar), json={"code": "000000"}
                 )
                 assert wrong.status_code == 401
+                assert wrong.headers.get("x-code-tries-left") == expected
             after = await client.post(
                 "/auth/session/code", headers=_headers(jar), json={"code": "000000"}
             )

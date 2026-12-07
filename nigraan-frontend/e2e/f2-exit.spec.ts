@@ -46,8 +46,8 @@ test("an empty estate is set up end to end: authenticator, accounts, a camera, a
   await page.getByRole("button", { name: /sign in/i }).click();
   await expect(page).toHaveURL(/\/sign-in\/authenticator$/, { timeout: SIGN_IN_TIMEOUT });
   const key = ((await page.getByLabel("Authenticator key").textContent()) ?? "").replaceAll(" ", "");
+  // Checked the moment the sixth digit is in: no button.
   await page.getByLabel("Six-digit code").fill(totpCode(key));
-  await page.getByRole("button", { name: "Turn on the authenticator" }).click();
   await expect(page.getByRole("list", { name: "Recovery codes" }).getByRole("listitem")).toHaveCount(10);
   await page.getByLabel("I have saved these codes").check();
   await page.getByRole("button", { name: "Continue" }).click();

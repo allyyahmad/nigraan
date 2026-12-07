@@ -155,34 +155,31 @@ async def _check_credentials(body: LoginRequest, ip: str, db: AsyncSession, redi
         await db.commit()
         raise _unauthorised("Invalid credentials")
 
-    # --- account locked
-    if user.locked_until and user.locked_until > datetime.now(timezone.utc):
+    # --- locked: by repeated wrong passwords, or by an administrator (B2).
+    # Refused with the wrong-password answer, at its cost, and without checking
+    # the password. A distinct "locked" answer told anyone who typed an email
+    # that it has an account (unknown emails never lock), and answering it at
+    # once told the same to anyone timing it. Checking the password during a
+    # lock would be worse: "locked" for a right guess and "incorrect" for a
+    # wrong one keeps guessing open through the very lock meant to end it. The
+    # person locked out is told the rule on the sign-in page instead, and the
+    # administrator sees the lock on the account (O-29, FR-M01-04).
+    timed_lock = bool(user.locked_until and user.locked_until > datetime.now(timezone.utc))
+    if timed_lock or user.locked_by_admin_at is not None:
+        await asyncio.to_thread(lambda: verify_password(body.password, _stand_in_hash()))
         await audit_log(
             db,
             action="LOGIN_LOCKED",
             user_id=user.user_id,
             ip_address=ip,
-            details={"locked_until": user.locked_until.isoformat()},
+            details=(
+                {"locked_until": user.locked_until.isoformat()}
+                if timed_lock and user.locked_until
+                else {"locked_by": "administrator"}
+            ),
         )
         await db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Account locked until {user.locked_until.isoformat()}",
-        )
-
-    # --- locked by an administrator (B2): until one, or the console, unlocks it
-    if user.locked_by_admin_at is not None:
-        await audit_log(
-            db,
-            action="LOGIN_LOCKED",
-            user_id=user.user_id,
-            ip_address=ip,
-            details={"locked_by": "administrator"},
-        )
-        await db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Account locked by an administrator"
-        )
+        raise _unauthorised("Invalid credentials")
 
     # --- wrong password
     # In a worker thread: bcrypt at cost 12 holds the thread for a quarter of a
@@ -292,6 +289,19 @@ def _fail_key(user_id: object) -> str:
     return f"totp_fail:{user_id}"
 
 
+#: A code that matched nothing. The clock is named because it is the usual
+#: cause: a phone set by hand drifts out of the 30-second window.
+WRONG_CODE = (
+    "That code didn't work. Use the newest code, and check your phone's time is set automatically."
+)
+#: Sent with the last few refusals before codes pause, for the page to say how
+#: many tries are left. Only near the end: earlier it would be noise. The
+#: password is already proven at this step, so the count tells an attacker
+#: nothing they could not count themselves.
+TRIES_LEFT_HEADER = "X-Code-Tries-Left"
+TRIES_LEFT_SHOWN_FROM = 2
+
+
 async def _check_code(user: User, code: str, ip: str, db: AsyncSession, redis) -> int | None:
     """Accept a current authenticator code or an unused recovery code.
 
@@ -343,20 +353,28 @@ async def _check_code(user: User, code: str, ip: str, db: AsyncSession, redis) -
     # A reused code is refused but not counted: it is a code the person really
     # had, given twice, not a guess, and counting it would let a second tab
     # signing in at the same moment use up the account's attempts.
+    headers: dict[str, str] = {}
     if reason == "wrong_code":
         window = settings.TOTP_FAILURE_WINDOW_MINUTES * 60
         pipe = redis.pipeline()
         pipe.incr(_fail_key(user.user_id))
         pipe.expire(_fail_key(user.user_id), window, nx=True)
-        await pipe.execute()
+        failures_now, _ = await pipe.execute()
+        tries_left = max(settings.TOTP_MAX_FAILURES - int(failures_now), 0)
+        if tries_left <= TRIES_LEFT_SHOWN_FROM:
+            headers[TRIES_LEFT_HEADER] = str(tries_left)
     await audit_log(
         db, action="TOTP_FAILED", user_id=user.user_id, ip_address=ip, details={"reason": reason}
     )
     await db.commit()
-    raise _unauthorised(
-        "That code was already used. Wait for the next one."
-        if reason == "code_reused"
-        else "That code is not right. Check the time on your phone, and try the newest code."
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail=(
+            "That code was already used. Wait for the next one."
+            if reason == "code_reused"
+            else WRONG_CODE
+        ),
+        headers=headers or None,
     )
 
 
@@ -737,9 +755,7 @@ async def enrol_confirm(
             details={"reason": "enrolment_code_wrong"},
         )
         await db.commit()
-        raise _unauthorised(
-            "That code is not right. Check the time on your phone, and try the newest code."
-        )
+        raise _unauthorised(WRONG_CODE)
     codes = totp.new_recovery_codes()
     user.totp_secret_encrypted = encrypt_url(secret)
     user.totp_enabled_at = datetime.now(timezone.utc)
