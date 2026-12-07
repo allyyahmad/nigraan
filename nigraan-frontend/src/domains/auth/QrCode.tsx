@@ -5,7 +5,8 @@ import { useMemo } from "react";
  * A QR code drawn in the page (FR-M01-12: no outside service ever sees the
  * secret). One SVG path of dark modules on a light quiet zone, in the video
  * tokens that stay the same in both themes, because a phone camera reads
- * dark on light.
+ * dark on light. The size is rounded to whole pixels per module, so every
+ * module is drawn the same width and none blur into their neighbours.
  */
 export function QrCode({ value, label, size = 200 }: { value: string; label: string; size?: number }) {
   const { path, count } = useMemo(() => {
@@ -21,14 +22,15 @@ export function QrCode({ value, label, size = 200 }: { value: string; label: str
     }
     return { path: d, count: n + 8 };
   }, [value]);
+  const drawn = Math.max(2, Math.round(size / count)) * count;
 
   return (
     <svg
       role="img"
       aria-label={label}
       viewBox={`0 0 ${count} ${count}`}
-      width={size}
-      height={size}
+      width={drawn}
+      height={drawn}
       shapeRendering="crispEdges"
       className="rounded-soft bg-on-video"
     >
