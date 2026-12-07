@@ -1,0 +1,40 @@
+# The web server for public access: the console, the API and evidence, all on one
+# address, so the browser sees one origin (first-party cookies, no CORS).
+#
+#   browser ──► Cloudflare ──► cloudflared ──► web (this) ──┬─► api:8000   /api, /socket.io, /.well-known, /health
+#                                                           ├─► minio:9000 /<bucket>/…  (pre-signed evidence)
+#                                                           └─► the built console (nigraan-frontend/dist)
+#
+# TLS is the tunnel's job: Cloudflare holds the certificate and cloudflared
+# reaches this server over the compose network, so it speaks plain HTTP.
+
+{
+	auto_https off
+	admin off
+}
+
+:80 {
+	encode gzip
+
+	# The API, its live socket (WebSocket, proxied as is), the discovery
+	# document the sign-in page reads, and the health probe.
+	@api path /api/* /socket.io/* /.well-known/* /health
+	handle @api {
+		reverse_proxy api:8000
+	}
+
+	# Evidence. The API signs links for this address (`MINIO_PUBLIC_ENDPOINT`),
+	# path-style, so they start with the bucket. The Host header is passed on
+	# unchanged, which is what the signature was computed over.
+	handle /{$MINIO_BUCKET:nigraan}/* {
+		reverse_proxy minio:9000
+	}
+
+	# The console: a single-page app, so a path it does not have is index.html.
+	handle {
+		root * /srv/web
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /index.html
+		file_server
+	}
+}

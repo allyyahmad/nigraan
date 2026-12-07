@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
@@ -35,9 +36,18 @@ class AccountOut(BaseModel):
     totp_enabled: bool
     last_login: datetime | None
     created_at: datetime
+    #: Invited by email and not yet accepted: `pending` until the link expires,
+    #: then `expired`. Empty once the person has chosen their password.
+    invitation: Literal["pending", "expired"] | None = None
+    invitation_expires_at: datetime | None = None
 
     @classmethod
-    def of(cls, user: User, now: datetime) -> AccountOut:
+    def of(
+        cls,
+        user: User,
+        now: datetime,
+        invitation: tuple[str, datetime] | None = None,
+    ) -> AccountOut:
         return cls(
             user_id=user.user_id,
             email=user.email,
@@ -54,7 +64,26 @@ class AccountOut(BaseModel):
             totp_enabled=user.totp_enabled,
             last_login=user.last_login,
             created_at=user.created_at,
+            invitation=invitation[0] if invitation else None,
+            invitation_expires_at=invitation[1] if invitation else None,
         )
+
+
+class AccountCreated(AccountOut):
+    """A new account, and for an invitation, whether its email went."""
+
+    #: True when the invitation email was sent; False when it could not be, in
+    #: which case `invitation_problem` says why. Empty without an invitation.
+    invitation_sent: bool | None = None
+    invitation_problem: str | None = None
+
+
+class InvitationSent(BaseModel):
+    """`POST /admin/users/{id}/invitation`: a new invitation, and whether it went."""
+
+    account: AccountOut
+    sent: bool
+    problem: str | None = None
 
 
 class AccountCreate(BaseModel):
@@ -62,8 +91,12 @@ class AccountCreate(BaseModel):
     full_name: str = Field(..., min_length=1, max_length=255)
     role: UserRole
     language: Language = Language.EN
-    #: The first password, which the person must replace at their first sign-in (FR-M01-19).
-    password: str = Field(..., min_length=1)
+    #: The first password, which the person must replace at their first sign-in
+    #: (FR-M01-19). Not sent with `invite`: the person chooses their own.
+    password: str | None = Field(None, min_length=1)
+    #: Email the person a link to choose their own password, instead of a
+    #: first password handed over in person.
+    invite: bool = False
 
     @field_validator("full_name")
     @classmethod
@@ -99,3 +132,21 @@ class NextBadge(BaseModel):
 class PasswordSet(BaseModel):
     #: A new first password, which the person must replace at their next sign-in.
     password: str = Field(..., min_length=1)
+
+
+class EmailSetup(BaseModel):
+    """How this server sends email, for the System screen. Never the password."""
+
+    configured: bool
+    host: str | None
+    port: int
+    security: str
+    sender: str | None
+    #: Where links in emails point (`PUBLIC_URL`, or the console on this machine).
+    link_base: str
+
+
+class EmailTestResult(BaseModel):
+    sent: bool
+    to: str
+    problem: str | None = None

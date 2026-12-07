@@ -1,0 +1,207 @@
+# Public access
+
+The system runs on the control-room machine, beside the cameras. Video never
+leaves the site. To reach the console and the guard app from anywhere, the
+machine opens an outgoing tunnel to Cloudflare: no port forwarding, no public IP,
+and HTTPS with Cloudflare's certificate.
+
+```
+browser / guard app ──► Cloudflare ──► cloudflared ──► web ──┬─► api     /api, /socket.io, /.well-known, /health
+                          (HTTPS)       (compose)    (Caddy) ├─► minio   /<bucket>/…  signed evidence links
+                                                             └─► the built console
+```
+
+Everything goes through one address, so the browser sees a single origin:
+first-party cookies and no CORS.
+
+## Try it now, with no domain: a quick tunnel
+
+```
+python scripts/public_access.py quick
+```
+
+This builds the console, starts the web server and a temporary tunnel, and prints
+an address like `https://<words>.trycloudflare.com`. Open it on any device, on
+any network. In the guard app: **Settings > Server address**, then the printed
+`…/api/v1` address.
+
+The address changes every time the tunnel starts. When you're finished:
+
+```
+python scripts/public_access.py stop
+```
+
+## The permanent tunnel, once the domain is bought
+
+1. Add the domain to Cloudflare (free plan) and change its nameservers at the
+   registrar to the two Cloudflare gives you.
+2. In the Cloudflare dashboard: **Zero Trust > Networks > Tunnels > Create a
+   tunnel**, type *Cloudflared*. Copy the **token** it shows.
+3. In the tunnel's **Public Hostname** tab, add one hostname, for example
+   `app.<yourdomain>`. Set the service to **HTTP** and the URL to `web:80`.
+4. Put these in `.env` at the repository root:
+
+   ```
+   CLOUDFLARE_TUNNEL_TOKEN=<the token>
+   PUBLIC_URL=https://app.<yourdomain>
+   MINIO_PUBLIC_ENDPOINT=https://app.<yourdomain>
+   CLIENT_IP_HEADER=CF-Connecting-IP
+   ```
+
+5. Build the console and start everything:
+
+   ```
+   pnpm -C nigraan-frontend build
+   docker compose --profile public --profile tunnel up -d
+   ```
+
+6. The guard app: **Settings > Server address**, `https://app.<yourdomain>/api/v1`,
+   or build the app with `EXPO_PUBLIC_API_URL` set to it.
+
+The permanent address doesn't change, and the tunnel starts again by itself after
+a restart.
+
+## What each setting does
+
+| Setting | Why |
+|---|---|
+| `PUBLIC_URL` | Allowed as a browser origin for the API and its live socket; the base of emailed links (invitations, password resets) |
+| `MINIO_PUBLIC_ENDPOINT` | Evidence links are signed for this address; a signature covers the host, so it must be the one the browser uses |
+| `CLIENT_IP_HEADER=CF-Connecting-IP` | The caller's real address. The sign-in rate limit is keyed on it, and Cloudflare's edge overwrites this header so a caller can't forge it |
+| `CLOUDFLARE_TUNNEL_TOKEN` | Ties `cloudflared` to the tunnel made in the dashboard |
+| `SMTP_*`, `MAIL_FROM` | How email is sent: Mailpit by default, Brevo or any relay in a deployment (below) |
+| `PUSH_ENABLED`, `EXPO_ACCESS_TOKEN` | Push to the guard app through Expo (below); on by default |
+
+The web server listens on `127.0.0.1:8080` only. From outside, people come
+through the tunnel. If it listened on every interface, someone on the LAN could
+send `CF-Connecting-IP` themselves.
+
+## Email while developing: Mailpit
+
+Every email the system sends lands in a web inbox at <http://localhost:8025>,
+and nothing reaches a real mailbox. That is compose's default, so invitations,
+password resets, alert emails and the morning briefing can all be tried with no
+account anywhere. **System > Email** in the console shows the setup and sends a
+test to the administrator.
+
+What the system sends:
+
+| Email | When | To |
+|---|---|---|
+| Invitation | An administrator makes an account with *Send an invitation* | The new person; the link works once, for 3 days |
+| Password reset | *Forgotten your password?* on the sign-in page | The account's address, if there is one; the link works once, for 30 minutes |
+| Password changed | A password is set from a reset link | The same person, in case it was not them |
+| Alert | An incident of `EMAIL_ALERT_PRIORITIES` (CRITICAL) is verified | Every active account in `EMAIL_ALERT_ROLES` (security command, society manager) |
+| Shift briefing | 06:00 every day | The same roles |
+
+Links in emails start with `PUBLIC_URL`, so set it (see above) before sending
+real invitations; without it they point at `http://localhost:5173`, which works
+only on this machine.
+
+## Real email: Brevo
+
+Brevo's free plan sends 300 emails a day over plain SMTP. Any SMTP provider
+works the same way; only the values in step 4 change.
+
+1. Make a Brevo account at <https://www.brevo.com> (free plan).
+2. **Senders, domains and dedicated IPs > Domains > Add a domain**: your domain.
+   Brevo shows DNS records (a TXT for the code, DKIM, and DMARC). Add them in
+   Cloudflare under **DNS > Records**, then press **Verify** in Brevo. Without
+   this, mail sent as your domain lands in spam or is refused.
+3. **SMTP & API > SMTP**: note the **login**, then **Generate a new SMTP key**
+   and copy it (it is shown once).
+4. In `.env` at the repository root:
+
+   ```
+   SMTP_HOST=smtp-relay.brevo.com
+   SMTP_PORT=587
+   SMTP_SECURITY=starttls
+   SMTP_USERNAME=<the SMTP login>
+   SMTP_PASSWORD=<the SMTP key>
+   MAIL_FROM=alerts@<yourdomain>
+   MAIL_FROM_NAME=Nigraan
+   ```
+
+5. Apply it: `docker compose up -d api worker`.
+6. **System > Email > Send a test email to me**. It should arrive within a
+   minute. If it does not, the line beside the button says what the server
+   answered.
+
+The SMTP key is a password: it stays in `.env`, which git ignores, and the
+console never shows it.
+
+## Push to the guard app
+
+An assignment or a panic reaches a guard's phone two ways: the live socket
+while the app is open (the first path, and the only one with no internet), and
+a push notification that arrives with the app closed or the phone off the
+estate's Wi-Fi.
+
+```
+worker ──► Expo push service ──► FCM (Android) ──► the guard's phone
+```
+
+The server sends through Expo's push service, which hands each message to FCM
+with the Firebase credentials uploaded to the Expo project once. So the server
+holds no Firebase key, and the same code reaches Expo Go while developing and
+the installed app at the demo. Each phone registers its address after sign-in
+and clears it on sign-out; a guard's language picks the words (Urdu or English).
+
+What is pushed: a new assignment to the assigned guard, and a panic to every
+other guard on duty. A record of each push, and Expo's answer, is in the
+incident's notifications like every other channel.
+
+### 1. The Expo project (needed for any push, Expo Go included)
+
+1. Make a free account at <https://expo.dev> (one for the team).
+2. In `nigraan-mobile`:
+
+   ```
+   npx eas-cli login
+   npx eas-cli init
+   ```
+
+   `init` creates the project and writes its id into `app.json` under
+   `extra.eas.projectId`. Commit that change; the id is not a secret.
+
+That is enough to try push in **Expo Go** on an Android phone (this app is on
+Expo SDK 51, whose Expo Go still receives push): `pnpm -C nigraan-mobile start`,
+open it in Expo Go, sign in as a guard, allow notifications. **Settings >
+Notifications** should say *On*.
+
+### 2. The installed app (the demo): Firebase, once
+
+An installed build reaches FCM through the team's own Firebase project.
+
+1. <https://console.firebase.google.com> > **Add project** (Analytics off is fine).
+2. **Add app > Android**, package name `com.nigraan.guardapp`. Download
+   `google-services.json` and put it in `nigraan-mobile/` (git ignores it;
+   `app.config.js` uses it when it is there).
+3. **Project settings > Service accounts > Generate new private key**. This
+   JSON is a secret: do not commit it.
+4. Upload it to Expo: `npx eas-cli credentials` > Android > production >
+   **Google Service Account** > **Manage your Google Service Account Key for
+   Push Notifications (FCM V1)** > upload the JSON. (Or on expo.dev: the
+   project > Credentials > Android.)
+5. Build an APK the guards install:
+
+   ```
+   npx eas-cli build --platform android --profile preview
+   ```
+
+   It builds on Expo's servers and prints a link to the APK. Open it on each
+   guard's phone, install, sign in, and allow notifications.
+6. In the app: **Settings > Server**, the public address with `/api/v1`
+   (see "The permanent tunnel"), so the phone reaches the server off the LAN.
+
+### Trying it
+
+With a guard signed in and on duty, put the app in the background (or lock the
+phone), then dispatch an incident to that guard from the command console. The
+notification arrives within seconds; tapping it opens the assignment. A guard
+who signs out stops receiving them.
+
+If nothing arrives, the incident's record shows push's answer: *has not
+registered* (the phone never signed in with push allowed; **Settings >
+Notifications** says why), *no longer registered* (the app was removed; it
+registers again at the next sign-in), or Expo's own refusal.

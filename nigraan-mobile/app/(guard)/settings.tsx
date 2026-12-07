@@ -1,5 +1,7 @@
 /**
- * Settings: language, fingerprint sign-in, the server's address, sign out.
+ * Settings: language, fingerprint sign-in, notifications, the server's
+ * address, sign out. Notifications says in words whether push reaches this
+ * phone, and why not when it does not (`lib/push.ts`).
  *
  * Signing out takes the guard off duty first, so the map does not keep a
  * guard who has gone home, and forgets this phone's push address, so the next
@@ -8,7 +10,7 @@
 
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Switch, TextInput, View } from 'react-native';
+import { Linking, Switch, TextInput, View } from 'react-native';
 
 import { Button, Card, Label, LanguageSwitch, Screen, Txt } from '../../components/ui';
 import { usePushTokenMutation, useSetDutyMutation } from '../../lib/api';
@@ -16,6 +18,7 @@ import { signedOut } from '../../lib/authSlice';
 import { clearOutbox } from '../../lib/outbox';
 import { biometricAvailable, biometricChosen, chooseBiometric } from '../../lib/biometric';
 import { useT } from '../../lib/i18n';
+import { usePushState } from '../../lib/push';
 import { getServerUrl, setServerUrl } from '../../lib/serverUrl';
 import { signOut } from '../../lib/session';
 import { useAppDispatch, useAppSelector } from '../../lib/store';
@@ -33,6 +36,7 @@ export default function Settings() {
   const [bio, setBio] = useState(false);
   const [server, setServer] = useState('');
   const [busy, setBusy] = useState(false);
+  const push = usePushState();
 
   useEffect(() => {
     biometricAvailable().then(setHasBio);
@@ -83,6 +87,12 @@ export default function Settings() {
         ) : (
           <Txt tone="muted">{t('settings.biometricNone')}</Txt>
         )}
+      </Card>
+
+      <Card>
+        <Label>{t('settings.push')}</Label>
+        <Txt tone={push === 'on' ? undefined : 'muted'}>{t(`push.${push}`)}</Txt>
+        {push === 'denied' && <Button label={t('push.allow')} onPress={() => void Linking.openSettings()} />}
       </Card>
 
       <Card>

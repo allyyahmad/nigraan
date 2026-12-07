@@ -19,6 +19,57 @@ class Settings(BaseSettings):
         "http://localhost:5198",
         "http://localhost:8081",
     ]
+    # **Where people reach this system from outside**, e.g.
+    # `https://app.nigraan.example` behind the Cloudflare Tunnel (`deploy/`).
+    # Allowed as a browser origin on top of the list above, and the base of
+    # every link the system sends out (invitations, password resets). Empty on
+    # a machine only used locally.
+    PUBLIC_URL: str = ""
+    # **The one header that carries the caller's real address**, when the API
+    # sits behind a proxy that sets it: `CF-Connecting-IP` behind Cloudflare,
+    # which Cloudflare's edge overwrites so a caller cannot forge it. Empty
+    # keeps the LAN behaviour (`X-Forwarded-For`, then the socket's peer).
+    # The sign-in rate limit is keyed on this address, so behind the tunnel an
+    # untrusted header would let every request claim a fresh one.
+    CLIENT_IP_HEADER: str = ""
+
+    # ── Email (invitations, password resets, alert emails) ───────────────────
+    # Plain SMTP, so any provider works: Mailpit while developing (compose's
+    # default, an inbox at localhost:8025 that sends nothing on), Brevo or any
+    # relay in a deployment (deploy/README.md). Email is off until both the
+    # host and the sender are set; the sign-in page then says to ask an
+    # administrator, as before.
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    # `starttls` (port 587), `ssl` (port 465) or `none` (Mailpit only).
+    SMTP_SECURITY: str = "starttls"
+    #: The sender address. A provider sends only from a domain it has verified.
+    MAIL_FROM: str = ""
+    MAIL_FROM_NAME: str = "Nigraan"
+    #: How long a password reset link works. Short, since it is a way in to
+    #: the account for whoever holds the mailbox.
+    PASSWORD_RESET_MINUTES: int = 30
+    #: How long an invitation works: long enough to be read after a weekend.
+    INVITATION_HOURS: int = 72
+    #: A verified incident of these priorities is emailed to these roles, on
+    #: top of the live alerts: people who are often away from a console.
+    EMAIL_ALERT_PRIORITIES: list[str] = ["CRITICAL"]
+    EMAIL_ALERT_ROLES: list[str] = ["SECURITY_COMMAND", "SOCIETY_MANAGER"]
+    #: The 06:00 shift briefing (FR-M12-04) is emailed to the same roles.
+    EMAIL_BRIEFING: bool = True
+
+    # ── Push to the guard app (FR-M06-09, FR-M11-01) ──────────────────────────
+    # Through Expo's push service, which hands Android messages to FCM with the
+    # Firebase credentials uploaded to the Expo project (deploy/README.md), so
+    # this server holds no Firebase key. Needs the internet; the LAN socket is
+    # the first path either way (BDR-009). False turns push off.
+    PUSH_ENABLED: bool = True
+    EXPO_PUSH_URL: str = "https://exp.host/--/api/v2/push/send"
+    #: Optional: with "enhanced push security" on in the Expo project, only a
+    #: sender holding this token can push to its phones.
+    EXPO_ACCESS_TOKEN: str = ""
 
     DATABASE_URL: str = "postgresql+asyncpg://nigraan:nigraan@localhost:5432/nigraan"
     REDIS_URL: str = "redis://localhost:6379/0"
@@ -606,6 +657,34 @@ class Settings(BaseSettings):
     # in Phase 1; never valid in a real deployment.
     MINIO_SECRET_KEY: str = "minioadmin"  # noqa: S105
     MINIO_BUCKET: str = "nigraan"
+
+
+def allowed_origins(config: "Settings") -> list[str]:
+    """`ALLOWED_ORIGINS`, plus `PUBLIC_URL`'s origin when one is set.
+
+    Shared by the REST CORS middleware and the Socket.IO handshake, so a public
+    address is allowed in both or neither: allowed in one only, the console
+    loaded and its live updates were silently refused.
+    """
+    origins = list(config.ALLOWED_ORIGINS)
+    public = config.PUBLIC_URL.strip().rstrip("/")
+    if public:
+        from urllib.parse import urlsplit
+
+        parts = urlsplit(public)
+        origin = f"{parts.scheme}://{parts.netloc}" if parts.scheme and parts.netloc else public
+        if origin not in origins:
+            origins.append(origin)
+    return origins
+
+
+def link_base(config: "Settings") -> str:
+    """Where a link in an email points: the public address when there is one,
+    else the console on this machine, which is all a developer's Mailpit needs."""
+    public = config.PUBLIC_URL.strip().rstrip("/")
+    if public:
+        return public
+    return config.ALLOWED_ORIGINS[0].rstrip("/") if config.ALLOWED_ORIGINS else ""
 
 
 settings = Settings()

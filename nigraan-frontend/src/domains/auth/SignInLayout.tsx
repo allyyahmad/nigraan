@@ -39,13 +39,19 @@ export function SignInLayout({
   above,
 }: {
   children: ReactNode;
-  footer?: ReactNode;
+  /** Under the form; given the server's presence when it depends on it. */
+  footer?: ReactNode | ((presence: Presence) => ReactNode);
   wide?: boolean;
   above?: ReactNode;
 }) {
   const presence = useServerPresence();
   return (
-    <Layout presence={presence} footer={footer} wide={wide} above={above}>
+    <Layout
+      presence={presence}
+      footer={typeof footer === "function" ? footer(presence) : footer}
+      wide={wide}
+      above={above}
+    >
       {children}
     </Layout>
   );
