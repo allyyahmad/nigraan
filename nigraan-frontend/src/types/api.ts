@@ -1299,14 +1299,15 @@ export interface paths {
         get?: never;
         /**
          * Register Push Token
-         * @description Where FCM reaches this guard's phone — FR-M11-01, the app's half.
+         * @description Where push reaches this guard's phone — FR-M11-01, the app's half.
          *
-         *     The guard app sends it after signing in and whenever the platform rotates
-         *     it, and sends `null` on signing out, so a phone handed to the next shift
-         *     does not keep receiving the last guard's dispatches. Sending through FCM
-         *     needs a Firebase service account this deployment does not have yet
-         *     (`notifications/channels.py`); the LAN socket is the primary path either
-         *     way (BDR-009).
+         *     The guard app sends its Expo push address after signing in, and `null` on
+         *     signing out, so a phone handed to the next shift does not keep receiving
+         *     the last guard's dispatches. A phone handed over without signing out is
+         *     covered too: the address is taken off any other account that had it, so
+         *     one phone is one guard's. Sent through Expo's push service
+         *     (`notifications/push.py`); the LAN socket is the primary path either way
+         *     (BDR-009).
          */
         put: operations["register_push_token_api_v1_guards_me_push_token_put"];
         post?: never;

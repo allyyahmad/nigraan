@@ -1682,6 +1682,9 @@ added by §7 are entered here as they land — the CI check fails until they are
 | `POST /admin/users/{user_id}/totp/reset` | F2 | Reset someone else's authenticator (FR-M01-12) | done |
 | `POST /admin/users/{user_id}/reactivate` | F2 | Reactivate an account (B2) | done |
 | `POST /admin/users/{user_id}/unlock` | F2 | Lift a lock or a pause after wrong passwords (B2) | done |
+| `GET /admin/email` | F2 | Whether email is set up, on the System page | done |
+| `POST /admin/email/test` | F2 | Send a test email from the System page | done |
+| `POST /admin/users/{user_id}/invitation` | F2 | Email an invitation link to set a first password (B2) | done |
 | `GET /analytics/heatmap` | F6 | The review's map and the command map's heatmap (B6) | done |
 | `GET /analytics/model-review` | F6 | The AI's record (B9, in part) | done |
 | `GET /analytics/patrol` | F6 | Patrol planning (B6) | done |
@@ -1696,6 +1699,9 @@ added by §7 are entered here as they land — the CI check fails until they are
 | `POST /auth/logout` | F3 | Guard app sign-out | done |
 | `GET /auth/me` | F3 | Guard app current user after sign-in; the web gets the user from `/auth/session` | done |
 | `POST /auth/refresh` | F3 | Guard app token rotation | done |
+| `POST /auth/forgot-password` | F2 | Forgot password: email a reset link | done |
+| `POST /auth/link` | F2 | Whether an emailed invitation or reset link still works, and whose it is | done |
+| `POST /auth/reset-password` | F2 | Choose a password from an emailed link | done |
 | `DELETE /auth/session` | F1 | Web sign-out | done |
 | `GET /auth/session` | F1 | Session restore on load | done |
 | `POST /auth/session` | F1 | Web sign-in | done |
