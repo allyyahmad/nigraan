@@ -1,7 +1,12 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
-import { SIGN_IN_AUTHENTICATOR, SIGN_IN_CODE } from "@/domains/auth/afterSignIn";
+import {
+  FORGOT_PASSWORD,
+  SET_PASSWORD,
+  SIGN_IN_AUTHENTICATOR,
+  SIGN_IN_CODE,
+} from "@/domains/auth/afterSignIn";
 import LoginPage from "@/domains/auth/LoginPage";
 import { CHANGE_PASSWORD, RequireAuth } from "@/domains/auth/RequireAuth";
 import { useSessionKeepAlive, useSessionRestore } from "@/domains/auth/useSession";
@@ -33,6 +38,8 @@ const ProjectPage = lazy(() => import("@/domains/project/ProjectPage"));
 const ChangePasswordPage = lazy(() => import("@/domains/auth/ChangePasswordPage"));
 const SecondFactorPage = lazy(() => import("@/domains/auth/SecondFactorPage"));
 const AuthenticatorSetupPage = lazy(() => import("@/domains/auth/AuthenticatorSetupPage"));
+const ForgotPasswordPage = lazy(() => import("@/domains/auth/ForgotPasswordPage"));
+const SetPasswordPage = lazy(() => import("@/domains/auth/SetPasswordPage"));
 
 // F0's design specimen (docs/FRONTEND_PLAN.md, 6.0a). Development builds only:
 // the condition is evaluated at build time, so in production the dynamic
@@ -75,6 +82,24 @@ export default function App() {
           element={
             <Suspense fallback={null}>
               <ProjectPage />
+            </Suspense>
+          }
+        />
+        {/* A forgotten password, and the page an emailed link (an invitation or a
+            reset) opens: for people who cannot sign in, so no guard. */}
+        <Route
+          path={FORGOT_PASSWORD}
+          element={
+            <Suspense fallback={null}>
+              <ForgotPasswordPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path={SET_PASSWORD}
+          element={
+            <Suspense fallback={null}>
+              <SetPasswordPage />
             </Suspense>
           }
         />

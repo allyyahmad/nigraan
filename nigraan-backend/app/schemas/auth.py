@@ -128,3 +128,47 @@ class PasswordChange(BaseModel):
 
     current_password: str = Field(..., min_length=1)
     new_password: str = Field(..., min_length=1)
+
+
+# ── Links by email: forgotten passwords and invitations ───────────────────────
+
+
+class ForgotPassword(BaseModel):
+    email: EmailStr
+
+
+class ForgotPasswordAccepted(BaseModel):
+    """The same answer whether or not an account uses the address, so the
+    form cannot be used to find out who has one."""
+
+    detail: str
+
+
+class LinkToken(BaseModel):
+    """The token from an emailed link. Sent in a body, never in a URL, so it
+    stays out of access logs."""
+
+    token: str = Field(..., min_length=1, max_length=128)
+
+
+class LinkInfo(BaseModel):
+    """Who a working link is for, so the page can greet them by name."""
+
+    purpose: Literal["INVITE", "RESET"]
+    full_name: str
+    email: str
+    role: UserRole
+    expires_at: datetime
+
+
+class PasswordFromLink(BaseModel):
+    token: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=1)
+
+
+class PasswordFromLinkDone(BaseModel):
+    """The password is set; the person signs in with it next. A guard on the app."""
+
+    purpose: Literal["INVITE", "RESET"]
+    email: str
+    role: UserRole

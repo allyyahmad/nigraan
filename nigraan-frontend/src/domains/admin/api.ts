@@ -4,10 +4,14 @@ import type {
   AIConfigUpdate,
   Account,
   AccountCreate,
+  AccountCreated,
   AccountUpdate,
   AuditPage,
   BackupStatus,
+  EmailSetup,
+  EmailTestResult,
   Health,
+  InvitationSent,
 } from "@/types";
 
 /** The audit log's filters (FR-M13-06); empty ones are left out. */
@@ -41,7 +45,7 @@ export const adminApi = baseApi.injectEndpoints({
       transformResponse: (r: { badge_number: string }) => r.badge_number,
       providesTags: LIST,
     }),
-    createAccount: builder.mutation<Account, AccountCreate>({
+    createAccount: builder.mutation<AccountCreated, AccountCreate>({
       query: (body) => ({ url: "/admin/users", method: "POST", body }),
       invalidatesTags: LIST,
     }),
@@ -79,6 +83,19 @@ export const adminApi = baseApi.injectEndpoints({
       query: () => "/admin/audit-logs/actions",
       providesTags: ["Audit"],
     }),
+    /** A new invitation for someone who has not signed in yet; the old link stops working. */
+    sendInvitation: builder.mutation<InvitationSent, string>({
+      query: (id) => ({ url: `/admin/users/${id}/invitation`, method: "POST" }),
+      invalidatesTags: LIST,
+    }),
+    /** How this server sends email; never its password. */
+    emailSetup: builder.query<EmailSetup, void>({
+      query: () => "/admin/email",
+    }),
+    /** A test email to the administrator's own address. */
+    sendTestEmail: builder.mutation<EmailTestResult, void>({
+      query: () => ({ url: "/admin/email/test", method: "POST" }),
+    }),
     setAccountPassword: builder.mutation<Account, { id: string; password: string }>({
       query: ({ id, password }) => ({
         url: `/admin/users/${id}/password`,
@@ -103,6 +120,9 @@ export const {
   useUpdateAccountMutation,
   useAccountActionMutation,
   useSetAccountPasswordMutation,
+  useSendInvitationMutation,
+  useEmailSetupQuery,
+  useSendTestEmailMutation,
 } = adminApi;
 
 export { refusal } from "@/store/refusal";

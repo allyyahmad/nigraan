@@ -442,6 +442,132 @@
         ]
       }
     },
+    "/api/v1/auth/forgot-password": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Forgot Password",
+        "description": "Email a link to choose a new password, if an account uses the address.",
+        "operationId": "forgot_password_api_v1_auth_forgot_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgotPassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForgotPasswordAccepted"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/link": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Check Link",
+        "description": "Whether an emailed link still works, and whose it is.",
+        "operationId": "check_link_api_v1_auth_link_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/reset-password": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Password From Link",
+        "description": "Choose a password from an invitation or a reset link. Ends every session\nthe account had; the person then signs in with the new password.",
+        "operationId": "password_from_link_api_v1_auth_reset_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordFromLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordFromLinkDone"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/users": {
       "get": {
         "tags": [
@@ -494,7 +620,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AccountOut"
+                  "$ref": "#/components/schemas/AccountCreated"
                 }
               }
             }
@@ -542,6 +668,55 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/api/v1/admin/users/{user_id}/invitation": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Send Invitation",
+        "description": "A new invitation for someone who has not signed in yet, replacing any\nearlier link. For anyone else, Forgot password on the sign-in page, or a\nnew first password, is the way back in.",
+        "operationId": "send_invitation_api_v1_admin_users__user_id__invitation_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationSent"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/admin/users/{user_id}": {
@@ -904,6 +1079,58 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/admin/email": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Email Setup",
+        "operationId": "email_setup_api_v1_admin_email_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSetup"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/email/test": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Send Test",
+        "operationId": "send_test_api_v1_admin_email_test_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailTestResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/admin/audit-logs": {
@@ -3307,7 +3534,7 @@
           "guards"
         ],
         "summary": "Register Push Token",
-        "description": "Where FCM reaches this guard's phone \u2014 FR-M11-01, the app's half.\n\nThe guard app sends it after signing in and whenever the platform rotates\nit, and sends `null` on signing out, so a phone handed to the next shift\ndoes not keep receiving the last guard's dispatches. Sending through FCM\nneeds a Firebase service account this deployment does not have yet\n(`notifications/channels.py`); the LAN socket is the primary path either\nway (BDR-009).",
+        "description": "Where push reaches this guard's phone \u2014 FR-M11-01, the app's half.\n\nThe guard app sends its Expo push address after signing in, and `null` on\nsigning out, so a phone handed to the next shift does not keep receiving\nthe last guard's dispatches. A phone handed over without signing out is\ncovered too: the address is taken off any other account that had it, so\none phone is one guard's. Sent through Expo's push service\n(`notifications/push.py`); the LAN socket is the primary path either way\n(BDR-009).",
         "operationId": "register_push_token_api_v1_guards_me_push_token_put",
         "requestBody": {
           "content": {
@@ -4394,19 +4621,169 @@
             "default": "EN"
           },
           "password": {
-            "type": "string",
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Password"
+          },
+          "invite": {
+            "type": "boolean",
+            "title": "Invite",
+            "default": false
           }
         },
         "type": "object",
         "required": [
           "email",
           "full_name",
-          "role",
-          "password"
+          "role"
         ],
         "title": "AccountCreate"
+      },
+      "AccountCreated": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          },
+          "role": {
+            "$ref": "#/components/schemas/UserRole"
+          },
+          "badge_number": {
+            "type": "string",
+            "title": "Badge Number"
+          },
+          "language": {
+            "$ref": "#/components/schemas/Language"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "locked_by_admin": {
+            "type": "boolean",
+            "title": "Locked By Admin"
+          },
+          "paused_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused Until"
+          },
+          "must_change_password": {
+            "type": "boolean",
+            "title": "Must Change Password"
+          },
+          "totp_enabled": {
+            "type": "boolean",
+            "title": "Totp Enabled"
+          },
+          "last_login": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Login"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "invitation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "expired"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invitation"
+          },
+          "invitation_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invitation Expires At"
+          },
+          "invitation_sent": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invitation Sent"
+          },
+          "invitation_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invitation Problem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "email",
+          "full_name",
+          "role",
+          "badge_number",
+          "language",
+          "is_active",
+          "locked_by_admin",
+          "paused_until",
+          "must_change_password",
+          "totp_enabled",
+          "last_login",
+          "created_at"
+        ],
+        "title": "AccountCreated",
+        "description": "A new account, and for an invitation, whether its email went."
       },
       "AccountOut": {
         "properties": {
@@ -4477,6 +4854,33 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "invitation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "expired"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invitation"
+          },
+          "invitation_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invitation Expires At"
           }
         },
         "type": "object",
@@ -5604,6 +6008,88 @@
         "title": "DutyUpdate",
         "description": "What a guard sends when they go on or off shift.\n\n**No `guard_id`.** The mock the guard app is written against has one, and\ntask 4.9 is scheduled to stop sending it \u2014 a body-supplied identity would\nlet any guard put another on duty, or take them off it mid-incident. The\nserver reads the subject from the token."
       },
+      "EmailSetup": {
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "title": "Configured"
+          },
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "port": {
+            "type": "integer",
+            "title": "Port"
+          },
+          "security": {
+            "type": "string",
+            "title": "Security"
+          },
+          "sender": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sender"
+          },
+          "link_base": {
+            "type": "string",
+            "title": "Link Base"
+          }
+        },
+        "type": "object",
+        "required": [
+          "configured",
+          "host",
+          "port",
+          "security",
+          "sender",
+          "link_base"
+        ],
+        "title": "EmailSetup",
+        "description": "How this server sends email, for the System screen. Never the password."
+      },
+      "EmailTestResult": {
+        "properties": {
+          "sent": {
+            "type": "boolean",
+            "title": "Sent"
+          },
+          "to": {
+            "type": "string",
+            "title": "To"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sent",
+          "to"
+        ],
+        "title": "EmailTestResult"
+      },
       "EnrolmentDone": {
         "properties": {
           "session": {
@@ -5837,6 +6323,34 @@
         ],
         "title": "ExportStatusOut",
         "description": "What the active-learning export directory holds.\n\n`total_bytes` is the field FR-M10-09b actually asks for; `total_mb` exists\nbecause a status page reads better in megabytes and rounding it client-side\ninvites two surfaces to round differently."
+      },
+      "ForgotPassword": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "ForgotPassword"
+      },
+      "ForgotPasswordAccepted": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "ForgotPasswordAccepted",
+        "description": "The same answer whether or not an account uses the address, so the\nform cannot be used to find out who has one."
       },
       "FunnelResponse": {
         "properties": {
@@ -7043,6 +7557,35 @@
         ],
         "title": "IncidentStatus"
       },
+      "InvitationSent": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/AccountOut"
+          },
+          "sent": {
+            "type": "boolean",
+            "title": "Sent"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account",
+          "sent"
+        ],
+        "title": "InvitationSent",
+        "description": "`POST /admin/users/{id}/invitation`: a new invitation, and whether it went."
+      },
       "Language": {
         "type": "string",
         "enum": [
@@ -7051,6 +7594,60 @@
         ],
         "title": "Language",
         "description": "UI language. BO-7 \u2014 the guard app ships Urdu.\n\nA property of the person, not the device, so a guard signing in on a\nreplacement handset keeps their language."
+      },
+      "LinkInfo": {
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "INVITE",
+              "RESET"
+            ],
+            "title": "Purpose"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "role": {
+            "$ref": "#/components/schemas/UserRole"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "purpose",
+          "full_name",
+          "email",
+          "role",
+          "expires_at"
+        ],
+        "title": "LinkInfo",
+        "description": "Who a working link is for, so the page can greet them by name."
+      },
+      "LinkToken": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "LinkToken",
+        "description": "The token from an emailed link. Sent in a body, never in a URL, so it\nstays out of access logs."
       },
       "LoginRequest": {
         "properties": {
@@ -7527,6 +8124,54 @@
         ],
         "title": "PasswordChange",
         "description": "FR-M01-19: a person replacing a password, the one an administrator set\namong them. The rules (FR-M01-18) are checked by the handler, so a refusal\nsays why in plain words rather than as a schema error."
+      },
+      "PasswordFromLink": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Token"
+          },
+          "new_password": {
+            "type": "string",
+            "minLength": 1,
+            "title": "New Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "new_password"
+        ],
+        "title": "PasswordFromLink"
+      },
+      "PasswordFromLinkDone": {
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "INVITE",
+              "RESET"
+            ],
+            "title": "Purpose"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "role": {
+            "$ref": "#/components/schemas/UserRole"
+          }
+        },
+        "type": "object",
+        "required": [
+          "purpose",
+          "email",
+          "role"
+        ],
+        "title": "PasswordFromLinkDone",
+        "description": "The password is set; the person signs in with it next. A guard on the app."
       },
       "PasswordSet": {
         "properties": {

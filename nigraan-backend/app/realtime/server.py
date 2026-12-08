@@ -32,7 +32,7 @@ from app.auth.socket_auth import (
     reconcile_rooms,
     rooms_for,
 )
-from app.core.config import settings
+from app.core.config import allowed_origins, settings
 from app.db.session import SessionLocal
 from app.models.user import UserRole
 from app.notifications import outbox
@@ -59,7 +59,7 @@ sio = socketio.AsyncServer(
     # Mirrors the REST allow-list rather than defining a second, laxer one:
     # `cors_allowed_origins="*"` here would quietly undo the restriction the
     # FastAPI middleware applies four lines away in `main.py`.
-    cors_allowed_origins=settings.ALLOWED_ORIGINS,
+    cors_allowed_origins=allowed_origins(settings),
     logger=False,
     engineio_logger=False,
 )

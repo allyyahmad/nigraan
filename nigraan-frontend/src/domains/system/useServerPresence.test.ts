@@ -25,8 +25,20 @@ describe("the server's presence", () => {
     const { result } = renderHook(() => useServerPresence());
     expect(result.current.state).toBe("checking");
     await waitFor(() =>
-      expect(result.current).toEqual({ state: "reachable", site: "Gulberg Greens edge server" }),
+      expect(result.current).toEqual({
+        state: "reachable",
+        site: "Gulberg Greens edge server",
+        emailReset: false,
+      }),
     );
+  });
+
+  it("says when a forgotten password can be reset by email", async () => {
+    answer(async () =>
+      json({ service: "nigraan", site: "Gulberg Greens edge server", password_reset: "email" }),
+    );
+    const { result } = renderHook(() => useServerPresence());
+    await waitFor(() => expect(result.current).toMatchObject({ state: "reachable", emailReset: true }));
   });
 
   it("is unreachable when something other than Nigraan answers", async () => {

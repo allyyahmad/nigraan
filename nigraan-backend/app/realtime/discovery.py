@@ -39,6 +39,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from app.core.config import settings
+from app.mail import sender as mail_sender
 
 log = logging.getLogger(__name__)
 
@@ -84,6 +85,9 @@ def discovery_document() -> dict[str, Any]:
         # accepts exactly one of those (FR-M01-08).
         "socket_auth": "handshake-auth-token",
         "server_time": datetime.now(timezone.utc).isoformat(),
+        # Whether a forgotten password can be reset by email from the sign-in
+        # page, or only by an administrator. Says nothing about any account.
+        "password_reset": "email" if mail_sender.configured() else "administrator",
     }
 
 

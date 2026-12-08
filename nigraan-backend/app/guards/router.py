@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import get_current_user, require_role
@@ -140,15 +140,22 @@ async def register_push_token(
     user: Annotated[User, Depends(require_role(UserRole.FIELD_GUARD))],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Where FCM reaches this guard's phone — FR-M11-01, the app's half.
+    """Where push reaches this guard's phone — FR-M11-01, the app's half.
 
-    The guard app sends it after signing in and whenever the platform rotates
-    it, and sends `null` on signing out, so a phone handed to the next shift
-    does not keep receiving the last guard's dispatches. Sending through FCM
-    needs a Firebase service account this deployment does not have yet
-    (`notifications/channels.py`); the LAN socket is the primary path either
-    way (BDR-009).
+    The guard app sends its Expo push address after signing in, and `null` on
+    signing out, so a phone handed to the next shift does not keep receiving
+    the last guard's dispatches. A phone handed over without signing out is
+    covered too: the address is taken off any other account that had it, so
+    one phone is one guard's. Sent through Expo's push service
+    (`notifications/push.py`); the LAN socket is the primary path either way
+    (BDR-009).
     """
+    if body.token:
+        await db.execute(
+            update(User)
+            .where(User.fcm_token == body.token, User.user_id != user.user_id)
+            .values(fcm_token=None)
+        )
     user.fcm_token = body.token
     await db.commit()
 

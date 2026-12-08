@@ -296,7 +296,9 @@ and the header's *Admin* tab their total.
 ### 1.5c — The staff's accounts
 
 *New account*: Ayesha Khan, `operator@nigraan.example`,
-Operator; then Bilal Ahmed, `command@nigraan.example`, Security command.
+Operator; then Bilal Ahmed, `command@nigraan.example`, Security command. With
+email set up, the dialog offers *Send an invitation* first; for these two,
+choose *Give a temporary password*.
 
 **Expected:** each gets the next staff number (`NG-0002`, `NG-0003`) and a
 generated temporary password shown once to hand over; the list shows
@@ -304,6 +306,14 @@ generated temporary password shown once to hand over; the list shows
 
 **What to say:** *"The administrator never knows anyone's real password: the
 first one is temporary and must be replaced before anything else opens."*
+
+**The invitation, shown once.** A third account, any name and address, with
+*Send an invitation*. **Expected:** *Invitation sent*, and the list shows
+*Invited, not yet accepted*. Open the email (Mailpit at <http://localhost:8025>
+while rehearsing, a real inbox once Brevo is set up), follow its link, choose a
+password, sign in. **What to say:** *"Nobody hands over a password at all: the
+link works once, for three days. A forgotten password is the same, from the
+sign-in page, and that link lasts half an hour."*
 
 ### 1.5d — A camera, watched within a minute
 

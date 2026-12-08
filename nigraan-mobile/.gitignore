@@ -36,3 +36,7 @@ pnpm-debug.log*
 Thumbs.db
 .idea/
 .vscode/
+
+# Firebase app config for push (deploy/README.md); each team downloads its own
+google-services.json
+GoogleService-Info.plist

@@ -247,6 +247,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/forgot-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Forgot Password
+         * @description Email a link to choose a new password, if an account uses the address.
+         */
+        post: operations["forgot_password_api_v1_auth_forgot_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Link
+         * @description Whether an emailed link still works, and whose it is.
+         */
+        post: operations["check_link_api_v1_auth_link_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Password From Link
+         * @description Choose a password from an invitation or a reset link. Ends every session
+         *     the account had; the person then signs in with the new password.
+         */
+        post: operations["password_from_link_api_v1_auth_reset_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users": {
         parameters: {
             query?: never;
@@ -284,6 +345,28 @@ export interface paths {
         get: operations["next_badge_api_v1_admin_users_next_badge_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{user_id}/invitation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Invitation
+         * @description A new invitation for someone who has not signed in yet, replacing any
+         *     earlier link. For anyone else, Forgot password on the sign-in page, or a
+         *     new first password, is the way back in.
+         */
+        post: operations["send_invitation_api_v1_admin_users__user_id__invitation_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -431,6 +514,40 @@ export interface paths {
          *     Ends their sessions, since the old password may be the reason for the reset.
          */
         post: operations["set_password_api_v1_admin_users__user_id__password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Email Setup */
+        get: operations["email_setup_api_v1_admin_email_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send Test */
+        post: operations["send_test_api_v1_admin_email_test_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1182,14 +1299,15 @@ export interface paths {
         get?: never;
         /**
          * Register Push Token
-         * @description Where FCM reaches this guard's phone — FR-M11-01, the app's half.
+         * @description Where push reaches this guard's phone — FR-M11-01, the app's half.
          *
-         *     The guard app sends it after signing in and whenever the platform rotates
-         *     it, and sends `null` on signing out, so a phone handed to the next shift
-         *     does not keep receiving the last guard's dispatches. Sending through FCM
-         *     needs a Firebase service account this deployment does not have yet
-         *     (`notifications/channels.py`); the LAN socket is the primary path either
-         *     way (BDR-009).
+         *     The guard app sends its Expo push address after signing in, and `null` on
+         *     signing out, so a phone handed to the next shift does not keep receiving
+         *     the last guard's dispatches. A phone handed over without signing out is
+         *     covered too: the address is taken off any other account that had it, so
+         *     one phone is one guard's. Sent through Expo's push service
+         *     (`notifications/push.py`); the LAN socket is the primary path either way
+         *     (BDR-009).
          */
         put: operations["register_push_token_api_v1_guards_me_push_token_put"];
         post?: never;
@@ -1750,7 +1868,56 @@ export interface components {
             /** @default EN */
             language: components["schemas"]["Language"];
             /** Password */
-            password: string;
+            password?: string | null;
+            /**
+             * Invite
+             * @default false
+             */
+            invite: boolean;
+        };
+        /**
+         * AccountCreated
+         * @description A new account, and for an invitation, whether its email went.
+         */
+        AccountCreated: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Email */
+            email: string;
+            /** Full Name */
+            full_name: string;
+            role: components["schemas"]["UserRole"];
+            /** Badge Number */
+            badge_number: string;
+            language: components["schemas"]["Language"];
+            /** Is Active */
+            is_active: boolean;
+            /** Locked By Admin */
+            locked_by_admin: boolean;
+            /** Paused Until */
+            paused_until: string | null;
+            /** Must Change Password */
+            must_change_password: boolean;
+            /** Totp Enabled */
+            totp_enabled: boolean;
+            /** Last Login */
+            last_login: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Invitation */
+            invitation?: ("pending" | "expired") | null;
+            /** Invitation Expires At */
+            invitation_expires_at?: string | null;
+            /** Invitation Sent */
+            invitation_sent?: boolean | null;
+            /** Invitation Problem */
+            invitation_problem?: string | null;
         };
         /** AccountOut */
         AccountOut: {
@@ -1784,6 +1951,10 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Invitation */
+            invitation?: ("pending" | "expired") | null;
+            /** Invitation Expires At */
+            invitation_expires_at?: string | null;
         };
         /** AccountUpdate */
         AccountUpdate: {
@@ -2262,6 +2433,33 @@ export interface components {
             lng?: number | null;
         };
         /**
+         * EmailSetup
+         * @description How this server sends email, for the System screen. Never the password.
+         */
+        EmailSetup: {
+            /** Configured */
+            configured: boolean;
+            /** Host */
+            host: string | null;
+            /** Port */
+            port: number;
+            /** Security */
+            security: string;
+            /** Sender */
+            sender: string | null;
+            /** Link Base */
+            link_base: string;
+        };
+        /** EmailTestResult */
+        EmailTestResult: {
+            /** Sent */
+            sent: boolean;
+            /** To */
+            to: string;
+            /** Problem */
+            problem?: string | null;
+        };
+        /**
          * EnrolmentDone
          * @description Enrolment confirmed: the session begins, and the recovery codes are
          *     shown this once.
@@ -2377,6 +2575,23 @@ export interface components {
             sources: string[];
             /** Root */
             root: string;
+        };
+        /** ForgotPassword */
+        ForgotPassword: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+        };
+        /**
+         * ForgotPasswordAccepted
+         * @description The same answer whether or not an account uses the address, so the
+         *     form cannot be used to find out who has one.
+         */
+        ForgotPasswordAccepted: {
+            /** Detail */
+            detail: string;
         };
         /** FunnelResponse */
         FunnelResponse: {
@@ -2818,6 +3033,17 @@ export interface components {
          */
         IncidentStatus: "DETECTED" | "PENDING_VERIFICATION" | "VERIFIED" | "DISPATCHED" | "ACKNOWLEDGED" | "ON_SCENE" | "RESOLVED" | "DISMISSED";
         /**
+         * InvitationSent
+         * @description `POST /admin/users/{id}/invitation`: a new invitation, and whether it went.
+         */
+        InvitationSent: {
+            account: components["schemas"]["AccountOut"];
+            /** Sent */
+            sent: boolean;
+            /** Problem */
+            problem?: string | null;
+        };
+        /**
          * Language
          * @description UI language. BO-7 — the guard app ships Urdu.
          *
@@ -2826,6 +3052,36 @@ export interface components {
          * @enum {string}
          */
         Language: "EN" | "UR";
+        /**
+         * LinkInfo
+         * @description Who a working link is for, so the page can greet them by name.
+         */
+        LinkInfo: {
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "INVITE" | "RESET";
+            /** Full Name */
+            full_name: string;
+            /** Email */
+            email: string;
+            role: components["schemas"]["UserRole"];
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /**
+         * LinkToken
+         * @description The token from an emailed link. Sent in a body, never in a URL, so it
+         *     stays out of access logs.
+         */
+        LinkToken: {
+            /** Token */
+            token: string;
+        };
         /** LoginRequest */
         LoginRequest: {
             /**
@@ -3036,6 +3292,27 @@ export interface components {
             current_password: string;
             /** New Password */
             new_password: string;
+        };
+        /** PasswordFromLink */
+        PasswordFromLink: {
+            /** Token */
+            token: string;
+            /** New Password */
+            new_password: string;
+        };
+        /**
+         * PasswordFromLinkDone
+         * @description The password is set; the person signs in with it next. A guard on the app.
+         */
+        PasswordFromLinkDone: {
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "INVITE" | "RESET";
+            /** Email */
+            email: string;
+            role: components["schemas"]["UserRole"];
         };
         /** PasswordSet */
         PasswordSet: {
@@ -4067,6 +4344,105 @@ export interface operations {
             };
         };
     };
+    forgot_password_api_v1_auth_forgot_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotPassword"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForgotPasswordAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_link_api_v1_auth_link_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkToken"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    password_from_link_api_v1_auth_reset_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordFromLink"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordFromLinkDone"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_accounts_api_v1_admin_users_get: {
         parameters: {
             query?: never;
@@ -4106,7 +4482,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AccountOut"];
+                    "application/json": components["schemas"]["AccountCreated"];
                 };
             };
             /** @description Validation Error */
@@ -4136,6 +4512,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NextBadge"];
+                };
+            };
+        };
+    };
+    send_invitation_api_v1_admin_users__user_id__invitation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationSent"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -4361,6 +4768,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    email_setup_api_v1_admin_email_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSetup"];
+                };
+            };
+        };
+    };
+    send_test_api_v1_admin_email_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailTestResult"];
                 };
             };
         };
