@@ -1,7 +1,7 @@
 # Nigraan — Frontend Plan (task 6.0)
 
-> **Version:** 2.19
-> **Date:** 2026-10-18
+> **Version:** 2.20
+> **Date:** 2026-11-27
 > **Branch:** `feat/fe-restructure`
 > **Status:** **F0 done 2026-10-16; F1 done 2026-10-21**, closed on the user's
 > review with the sign-in's redesign moved to F2. **The phases after F1 are
@@ -1389,6 +1389,9 @@ Built alongside the frontend phases so none of them waits.
 | **B26** | **A camera's Tier-2 verification in progress**, found in F3: FR-M07-12's *verifying* tile has nothing to show, since the server announces an incident only once Tier-2 has decided. A socket event when a camera's clip goes to Tier-2 and when it returns. **Waits for Tier-2 running in the pipeline** (Stage 5): `build_classifier` has no caller, so nothing is being verified to show | FR-M07-12 | F9 | todo |
 | **B27** | **An auto-assigned guard told**, found in F4: the 90-second sweep (FR-M06-04a) moved an incident to DISPATCHED and told the control room, but queued no notification and sent no status change to the guard's room. **Done 2026-10-22**: the sweep notifies the assigned guard and emits the status change; a live test | FR-M06-04a, FR-M06-12 | F4 | done |
 | **B28** | **A panic to every guard on duty**, found in F4: FR-M11-07a's fan-out reached only the nearest other guard, as a dispatch. **Done 2026-10-22**: a `PANIC` notification to every other guard on duty over the LAN socket (and FCM once configured), naming who pressed it and the camera; every notification now carries the camera's name; a live test with two extra guards, failing with the fan-out removed | FR-M11-07a | F4 | done |
+| **B29** | **Reaching the system from outside**, for the final demo: a phone on mobile data and a browser anywhere. **Done 2026-11-27**: a one-origin web server (`deploy/Caddyfile`: the built console, the API and its socket, signed evidence links) behind a Cloudflare Tunnel, a quick tunnel now and a named one once the domain exists (`scripts/public_access.py`, `deploy/README.md`); `PUBLIC_URL` allowed as an origin for REST and the socket alike; evidence links signed for an `https://` address, which the MinIO client used to refuse; the caller's address from `CF-Connecting-IP` only when `CLIENT_IP_HEADER` says so, so the sign-in limit cannot be dodged with a forged header; 36 tests, checked end to end through a real tunnel | NFR-SEC-7, FR-M01-04 | F2, F3 | done |
+| **B30** | **Email**: a forgotten password, invitations, alert emails and the morning briefing. **Done 2026-11-27**: SMTP to any provider (Mailpit while developing, Brevo for the demo; `app/mail/`); `POST /auth/forgot-password` answers alike for every address, at most 3 emails an hour per account, a link that works once for 30 minutes (only its SHA-256 stored, migration 028) and ends every session; the new-account dialog sends an invitation (3 days) instead of a temporary password, resent from the account's menu until the person signs in; a verified CRITICAL incident and the 06:00 briefing emailed to security command and the society manager; *System, Email* shows the setup and sends a test; 15 live tests and 3 browser journeys read the mail from Mailpit | FR-M06-09, FR-M12-04, FR-M13-02, FR-M01-18 | F2 | done |
+| **B31** | **Push to the guard app** with the app closed or off the estate's Wi-Fi. **Done 2026-11-27**: through Expo's push service, which hands Android messages to FCM with credentials uploaded to the Expo project, so the server holds no Firebase key (`notifications/push.py`); an assignment and a panic, in the guard's language; a phone Expo reports gone is forgotten; one phone pushes to one guard; a CRITICAL the triage consumer dispatched by itself now notifies its guard at all (until now it queued nothing, so no push and no delivery record); the app registers its Expo address and *Settings, Notifications* says whether push is on and why not; 12 tests and a real round trip to Expo. A phone test waits on the team's Expo project (`eas init`) | FR-M06-09, FR-M11-01 | F3 | done |
 
 ---
 
@@ -1663,7 +1666,7 @@ added by §7 are entered here as they land — the CI check fails until they are
 
 | Route | Phase | Used by | Status |
 |---|---|---|---|
-| `GET /.well-known/nigraan.json` | F2, F3 | The sign-in panel: the site's name and whether the server answers; mobile LAN discovery | in progress |
+| `GET /.well-known/nigraan.json` | F2, F3 | The sign-in panel: the site's name, whether the server answers, and whether a forgotten password is reset by email (B30); mobile LAN discovery | in progress |
 | `GET /admin/ai-config` | F2 | AI settings, and whether the running pipeline applied them | done |
 | `PATCH /admin/ai-config` | F2 | AI settings | done |
 | `GET /admin/backups` | F2 | Backups on the System page | done |
@@ -1679,6 +1682,9 @@ added by §7 are entered here as they land — the CI check fails until they are
 | `POST /admin/users/{user_id}/deactivate` | F2 | Deactivate an account; never deleted (B2) | done |
 | `POST /admin/users/{user_id}/lock` | F2 | Lock until an administrator unlocks (B2) | done |
 | `POST /admin/users/{user_id}/password` | F2 | Set a new first password (B2) | done |
+| `POST /admin/users/{user_id}/invitation` | F2 | Send an invitation again, until the person signs in (B30) | done |
+| `GET /admin/email` | F2 | *System, Email*: how the server sends email (B30) | done |
+| `POST /admin/email/test` | F2 | *System, Email*: a test to the administrator's own address (B30) | done |
 | `POST /admin/users/{user_id}/totp/reset` | F2 | Reset someone else's authenticator (FR-M01-12) | done |
 | `POST /admin/users/{user_id}/reactivate` | F2 | Reactivate an account (B2) | done |
 | `POST /admin/users/{user_id}/unlock` | F2 | Lift a lock or a pause after wrong passwords (B2) | done |
@@ -1701,6 +1707,9 @@ added by §7 are entered here as they land — the CI check fails until they are
 | `POST /auth/session` | F1 | Web sign-in | done |
 | `POST /auth/session/refresh` | F1 | Session renewal ahead of expiry | done |
 | `POST /auth/session/password` | F2 | Choose a new password, forced after an administrator set one (FR-M01-19) | done |
+| `POST /auth/forgot-password` | F2 | *Forgotten your password?*: email a link to choose a new one (B30) | done |
+| `POST /auth/link` | F2 | The page an emailed link opens: whose link it is, while it works (B30) | done |
+| `POST /auth/reset-password` | F2 | Choose a password from an invitation or a reset link (B30) | done |
 | `POST /auth/session/code` | F2 | The code step after the password (FR-M01-12) | done |
 | `POST /auth/session/enrol` | F2 | Authenticator setup: the key and QR code (FR-M01-12) | done |
 | `POST /auth/session/enrol/confirm` | F2 | Authenticator setup: the first code, the recovery codes (FR-M01-12) | done |
@@ -1767,6 +1776,17 @@ added by §7 are entered here as they land — the CI check fails until they are
 ---
 
 ## 11. Change log
+
+- **2.20 · 2026-11-27** — **Ready for the final demo: reached from outside,
+  email and push** (B29, B30, B31), on branch `feat/remote-access-notifications`.
+  The console, API and evidence on one public address through a Cloudflare
+  Tunnel; *Forgotten your password?* on the sign-in page and the page an
+  emailed link opens (`/forgot-password`, `/set-password`, the token after the
+  `#` so no log or proxy sees it); invitations from the new-account dialog,
+  whose two choices are *Send an invitation* and *Give a temporary password*,
+  with *Invited* and *Invitation expired* among the account states; *System,
+  Email*; and push to the guard app, whose *Settings* say whether it is on.
+  Six routes added to §9.
 
 - **2.19 · 2026-10-19** — Recorded for after the demo, on the user's review:
   setting a camera's position on the estate map instead of typing it (F9,

@@ -106,6 +106,37 @@ destroyed on the live system disappears from the secondary disk on the next
 run. An add-only backup would have kept it a further 28 days on a disk whose
 stated purpose is to be carried off-site.
 
+### 2.4 Reached from outside, and links into an account (2026-11-27)
+
+The final demo puts the system on the internet, through a Cloudflare Tunnel
+(`deploy/README.md`), and adds email links that let a person set a password.
+Each opens a way in, so each is narrow:
+
+- **No inbound port.** The machine dials out to Cloudflare; the web server
+  listens on `127.0.0.1:8080` only, so nothing on the LAN or the internet
+  reaches it except through the tunnel, and HTTPS on the public side is
+  Cloudflare's.
+- **The caller's address is trusted only from Cloudflare.** With
+  `CLIENT_IP_HEADER=CF-Connecting-IP`, the sign-in rate limit and the audit log
+  read the address Cloudflare's edge writes, and ignore `X-Forwarded-For`,
+  which any caller can set: trusted behind the tunnel, it would give every
+  request a fresh rate-limit budget.
+- **Only the public address is an allowed origin**, for REST and the live
+  socket alike (`PUBLIC_URL`).
+- **A reset link** works once, for 30 minutes, and ends every session the
+  account had; the person is emailed that their password changed. *Forgotten
+  your password?* answers the same words for every address, and sends after
+  the answer, so neither the words nor the time say who has an account. Three
+  emails an hour per account, on top of the per-address limit on `/auth/*`.
+  A locked or deactivated account gets no working link, and an authenticator,
+  where the role has one, is still asked for at the next sign-in.
+- **Only the SHA-256 of a link's token is stored**, and the read-only role
+  cannot read even that (migration 028). The token travels after the link's
+  `#` and in request bodies, so it never reaches an access log, a proxy or a
+  `Referer` header.
+- **An invitation** works once, for 3 days; a newer link, or a password an
+  administrator sets, stops the old one working.
+
 ---
 
 ## 3. NFR-SEC status, checked against the code
@@ -182,6 +213,11 @@ to click through trust warnings, which costs more than it buys.
 A deployment task, not a code change — but not optional, and adversary 3 in §1
 is exactly who it is for.
 
+**Closed for access from outside (2026-11-27):** through the Cloudflare
+Tunnel, every request from beyond the estate is HTTPS with Cloudflare's
+certificate (§2.4). The LAN path, from guard-room PCs and phones on the
+estate's WiFi, is still plain HTTP.
+
 ### 4.3 The assistant's read-only role (NFR-SEC-3, O-5)
 
 Not implemented. Defensible — BDR-005 removes the class it guards against, and
@@ -222,6 +258,15 @@ In priority order, and none of these are code:
 6. **Rehearse the admin recovery path** on the real deployment — `make locked`
    then `make unlock EMAIL=…`. It works here; the thing to confirm on site is
    that whoever is on shift at 3am knows it exists (NFR-SEC-6).
+7. **Keep the outside world's secrets out of git.** `CLOUDFLARE_TUNNEL_TOKEN`,
+   `SMTP_PASSWORD` (Brevo's SMTP key) and `EXPO_ACCESS_TOKEN` go in `.env`,
+   which git ignores; the Firebase service-account key is uploaded to Expo and
+   kept nowhere in the repository (`deploy/README.md`).
+8. **Behind the tunnel, set `CLIENT_IP_HEADER=CF-Connecting-IP`**, and never
+   publish the web server's port beyond `127.0.0.1`: someone who could reach
+   it directly could write that header themselves (§2.4).
+9. **Verify the email domain** (SPF, DKIM, DMARC) with the provider before
+   sending invitations, or they land in spam.
 
 ---
 

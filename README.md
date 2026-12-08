@@ -43,6 +43,7 @@ Each package has its own README covering setup, layout and status. Read that one
 | `IMPLEMENTATION_PLAN.md` | **Current state, drift register, phased plan** — read before writing code |
 | `DEMO_SCRIPT.md` | The rehearsed walkthrough. **Only steps that have been run go in** |
 | `SDS_UPDATE_PLAN.md` | Change list for the Word SDS deliverable |
+| `../deploy/README.md` | **Reaching the system from outside** (Cloudflare Tunnel), **email** (Mailpit, Brevo) and **push** to the guard app (Expo, Firebase): every setting, and the steps once the domain is bought |
 
 **If you need to change a contract, change the document first.** The decision records in `SRS_v2.md` Appendix B exist so that "why is it built this way?" has an answer that outlives the conversation.
 
@@ -78,6 +79,20 @@ make test        # pytest inside the container
 make down        # stop, keep the data
 make nuke        # stop and DESTROY the volumes
 ```
+
+Every email the system sends (invitations, password resets, alert emails)
+lands in **Mailpit**, a web inbox at <http://localhost:8025>, and nothing
+reaches a real mailbox.
+
+To try the console from a phone on mobile data, or anywhere off the LAN:
+
+```bash
+python scripts/public_access.py quick    # prints a https://….trycloudflare.com address
+python scripts/public_access.py stop
+```
+
+The permanent address, real email and push to the guard app are set up in
+`.env`; [`deploy/README.md`](deploy/README.md) has every step.
 
 It also loads demo data — 5 accounts (one per role), 8 cameras, 3 zones and 12 incidents
 covering every status. Sign in as `operator@nigraan.example` with password

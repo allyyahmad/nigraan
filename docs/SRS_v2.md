@@ -3,7 +3,7 @@
 > **Project:** Nigraan — Edge-AI Surveillance for Bounded Premises
 > **Institution:** COMSATS University Islamabad, Islamabad Campus
 > **Programme:** Bachelor of Science in Data Science (2023–2027)
-> **Document Version:** 2.11
+> **Document Version:** 2.12
 > **Date:** 2026-11-27
 > **Status:** CURRENT — supersedes SRS v2.0 (2026-05-04), `SRS.md` v1.0 and `SRS_MODULES.md` v1.0
 > **Source-of-truth:** `IDEA.md` v1.3 (locked) + `SCOPE_v2.md` v2.3 (locked)
@@ -96,8 +96,8 @@ flowchart LR
     subgraph Internet["Internet (Optional — coordination only)"]
         WA[WhatsApp Business]
         SMS[Twilio SMS]
-        Email[SendGrid Email]
-        FCM[Firebase FCM Push]
+        Email[Email over SMTP]
+        FCM[Push: Expo to FCM]
         LLM[Cloud LLM API]
         SYNC[Optional metadata sync<br/>endpoint]
     end
@@ -243,7 +243,7 @@ flowchart TB
         FCMCH[FCM Push]
         SMSCH[Twilio SMS]
         WACH[WhatsApp Business]
-        EMCH[SendGrid Email]
+        EMCH[Email over SMTP]
         SYNC[Optional metadata sync]
     end
 
@@ -478,7 +478,7 @@ UI conventions (UI-1 .. UI-8): dark-themed; status colour-coded **with a seconda
 | SW-2 | RTSP ingestion via **OpenCV `cv2.VideoCapture`** with **FFmpeg fallback**. |
 | SW-3 | Model inference via **ONNX Runtime CPU EP**, INT8 where quantisation preserves accuracy within tolerance. |
 | SW-4 | Mobile push via **Firebase Cloud Messaging** (Expo Push as dev fallback). |
-| SW-5 | SMS via **Twilio Python SDK**; Email via **SendGrid Python SDK**; WhatsApp via **WhatsApp Business Cloud API**. FCM and SMS ship live; Email and WhatsApp are adapters against the same channel interface. |
+| SW-5 | Push to the guard app through **Expo's push service**, which delivers to **FCM** on Android with the credentials held by the Expo project (the server holds no Firebase key); Email over **plain SMTP** to any provider (Brevo for the pilot, Mailpit in development); SMS via **Twilio Python SDK**; WhatsApp via **WhatsApp Business Cloud API**. Push and Email ship live; SMS and WhatsApp are adapters against the same channel interface until a provider is contracted (`IMPLEMENTATION_PLAN.md` D74). *(Revised in v2.12.)* |
 | SW-6 | Assistant generation via **`llama.cpp` with a local quantised model by default, connected or not**; a cloud LLM API is an **off-by-default, admin-enabled** option with camera names, zone names and incident IDs redacted (FR-M12-09/10). Database access is exclusively through pre-written parameterised query templates executed by a **read-only PostgreSQL role**. |
 | SW-7 | Re-ID via **TorchReID OSNet-x0.25** for embedding extraction; cosine similarity over a Redis-backed embedding store. |
 | SW-8 | Evidence files in **MinIO** with **pre-signed URLs (1-hour expiry)** generated via boto3. |
@@ -1715,7 +1715,8 @@ The actor least dependent on the internet, standing inside the perimeter, was th
 | **2.9** | 2026-10-22 | **FR-M01-12 completed as built (F2):** another administrator may reset an authenticator from the accounts screen, beside the console reset; a code is accepted once (RFC 6238 §5.2); five wrong codes refuse further codes for ten minutes | Decided while the project lead was away and recorded for review: a lost phone is an everyday event that should not need shell access, and the other two close a replay and a guessing gap the requirement left open |
 | **2.10** | 2026-10-18 | **FR-M13-16 revised on the project lead's review:** the administrator's overview page gives way to counts on the administration tabs (accounts locked or paused, cameras offline, a mark when the internet link is down) and their total on the header's Admin tab; a role nobody holds is stated on the accounts screen, which is where the administrator's screens now open | The overview repeated what the tabs could say themselves, and a count on the tab is seen without opening a page; the lead asked for it |
 | **2.11** | 2026-11-27 | **The trained models, as reviewed before the merge of the model work:** FR-M06-02's thresholds move to the classifier's own scale (HIGH from 0.85, MEDIUM from 0.65) with the sustained and raise rules; FR-M03-17 separates a Tier-2 that could not classify (MEDIUM, shown) from one that looked and was unsure (LOW) or said Normal (not written), and its budget is configurable; FR-M07-03 gives HIGH a repeated chime and the camera full size, the siren staying CRITICAL's; FR-M05-04b and FR-M05-08 add the case folder (a year for a verified incident's blurred evidence) and the audited legal hold, originals keeping their 30 days | Decided with the project lead on the review of the model work (`IMPLEMENTATION_PLAN.md` 3.91, D62, D65, D66, D67, D72); the thresholds still to be confirmed on SC-1 |
+| **2.12** | 2026-11-27 | **The outside world, for the final demo:** SW-5 names how notifications travel as built: push through Expo's push service to FCM, email over plain SMTP to any provider (SendGrid was never integrated), both live; SMS and WhatsApp remain adapters (D74 records FR-M06-09's "SMS ships live" as open). Remote access through a Cloudflare Tunnel, email invitations and password resets are recorded in `MODULES_v2.md` v2.21 and `deploy/README.md` | Decided with the project lead for the final demo (`IMPLEMENTATION_PLAN.md` 3.92): a free SMTP provider any team member can set up, and push that needs no Firebase key on the server |
 
 ---
 
-*End of SRS_v2.md — version 2.11, 2026-11-27. Backend decision (BDR-001) locked: FastAPI Combo. Subsequent decisions BDR-002 … BDR-009 recorded in Appendix B.*
+*End of SRS_v2.md — version 2.12, 2026-11-27. Backend decision (BDR-001) locked: FastAPI Combo. Subsequent decisions BDR-002 … BDR-009 recorded in Appendix B.*

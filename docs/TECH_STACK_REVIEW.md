@@ -1,7 +1,7 @@
 # Nigraan — Tech Stack Review
 
-> **Version:** 1.2
-> **Date:** 2026-09-05
+> **Version:** 1.3
+> **Date:** 2026-11-27
 > **Status:** CURRENT — realigned to the v2.4 chain. Covers BDR-001 … BDR-009.
 > **Purpose:** A complete, defensible review of every technology in the v2 doc chain — why it was chosen, what alternatives exist, and why each alternative was rejected. Use this as the panel-defence reference and as the basis for any deliberate stack swap.
 > **Source-of-truth:** `IDEA.md` v1.3 · `SCOPE_v2.md` v2.3 §14 · `SRS_v2.md` v2.5 (per-module Stack lines, decisions BDR-001 … BDR-009) · `MODULES_v2.md` v2.5
@@ -228,7 +228,7 @@ The constraints that drive almost every decision:
 
 ### 7.2 Expo Notifications (FCM-compatible)
 
-| Why | Wraps APNS and FCM behind one API; Expo Push as a dev fallback so full FCM credentials aren't needed locally. |
+| Why | Wraps APNS and FCM behind one API. **As built (v1.3), Expo's push service carries production push too**: the server posts to Expo, which delivers to FCM with the Firebase credentials uploaded to the Expo project once, so the server holds no Firebase service account, and the same code reaches Expo Go in development and the installed app. |
 |---|---|
 | **Alternatives / why skipped** | Direct FCM — works, but the wrapper saves platform-config drudgery and we still target FCM in production. OneSignal / Pusher Beams — cloud-only with per-event billing. |
 
@@ -351,10 +351,10 @@ The constraints that drive almost every decision:
 
 | Channel | Status in v1 | Why | Alternative skipped |
 |---|---|---|---|
-| **Firebase Cloud Messaging** | **Live, but secondary** | Free, multi-platform mobile push, integrates with Expo. **Ships for real, but the dispatch loop does not depend on it** — FCM requires internet, so on-site delivery goes over LAN Socket.IO and FCM covers guards who are off the local network (BDR-009). Making a cloud service the sole path to the one actor standing inside the perimeter was the defect that decision corrects. | OneSignal — cloud-only with per-event billing. Separate APNS + FCM — extra integration for no gain. |
-| **Twilio SMS** | **Live** | Universal fallback when a smartphone is absent or out of data; works on any GSM SIM. Also carries the admin service alerts (E3) and backup failures (E4). | Local SIM gateways are cheaper but unreliable and need hardware. Vonage and Plivo are equivalent; Twilio has the most familiar Python SDK. |
+| **Firebase Cloud Messaging** (through Expo's push service) | **Live, but secondary** | Free, multi-platform mobile push, integrates with Expo; the server sends through Expo and holds no Firebase key (v1.3). **Ships for real, but the dispatch loop does not depend on it** — FCM requires internet, so on-site delivery goes over LAN Socket.IO and FCM covers guards who are off the local network (BDR-009). Making a cloud service the sole path to the one actor standing inside the perimeter was the defect that decision corrects. | OneSignal — cloud-only with per-event billing. Separate APNS + FCM — extra integration for no gain. |
+| **Twilio SMS** | **Adapter until a provider is contracted** (D74) | Universal fallback when a smartphone is absent or out of data; works on any GSM SIM. Also carries the admin service alerts (E3) and backup failures (E4). | Local SIM gateways are cheaper but unreliable and need hardware. Vonage and Plivo are equivalent; Twilio has the most familiar Python SDK. |
 | **WhatsApp Business Cloud API** | **Adapter** | Pakistan's dominant messaging channel and the right long-term choice for reaching stakeholders. | Implemented against the shared channel interface but not shipped live, because onboarding requires business verification, a Meta app and template approval — **weeks of waiting with no engineering content, and it can simply fail for a student project.** Keeping it off the critical path is a schedule decision, stated rather than hidden. |
-| **SendGrid Email** | **Adapter** | High-deliverability transactional email; free tier covers our volume. | Same reasoning — the dispatcher, the retry semantics and the durable queue are the architecturally interesting parts, and they are channel-agnostic. The third and fourth channels add integration work, not insight. |
+| **Email over SMTP** (Brevo for the pilot, Mailpit in development) | **Live** (v1.3) | Invitations, password resets, alert emails and the morning briefing. Plain SMTP from the standard library, so the provider is four settings: Brevo's free plan sends 300 a day, and Mailpit catches everything while developing. | SendGrid's SDK, as first planned: it ties the code to one provider, where every provider speaks SMTP. |
 
 All four are connected-mode only. Under partition they persist to the durable queue and replay idempotently (FR-M06-10).
 
@@ -550,7 +550,7 @@ PostgreSQL · FastAPI · Celery · Redis · Docker · React · React Native · O
 | Recharts | Plotly everywhere / D3 / Visx | 3 days |
 | AsyncStorage | MMKV | 1 day |
 | Twilio | Vonage, Plivo, a local SIM gateway | 1 day |
-| SendGrid | AWS SES, Mailgun, Postmark | 1 day |
+| Brevo (SMTP) | Any SMTP relay: AWS SES, Mailgun, Postmark | Minutes — four settings in `.env` |
 | Leaflet | MapLibre GL | 2 days |
 | Locust | k6, JMeter | 2 days |
 | Local assistant model | Any other quantised ~3B instruct model | Hours — it is behind an engine interface |
@@ -593,7 +593,8 @@ Say which layer and to what. The response should confirm whether the swap respec
 | | | **§6.3, §6.5, §7.6 added or revised** — Radix accessibility commitments, canvas/SVG zone editor, `i18n-js` for Urdu and RTL | New surfaces in v2.1 |
 | | | **§16 updated** — replaceable and load-bearing lists revised; verdict rewritten around the six corrections | Reflect the current stack |
 | **1.2** | 2026-09-05 | **Provenance corrected** — the source-of-truth line cited `MODULES_v2.md` v2.1 while MODULES stood at v2.3, and a **Status** line was added; the document had none, so nothing in it said whether it was current | A stack review whose own header points at a superseded specification cannot be used to defend the stack |
+| **1.3** | 2026-11-27 | **Notifications and remote access as built for the final demo** (§7.2, §9, §16): push through Expo's push service to FCM, email over plain SMTP to any provider instead of SendGrid's SDK, SMS an adapter until a provider is contracted (D74). Remote access is a Cloudflare Tunnel in front of a one-origin Caddy server (`deploy/README.md`): no port forwarding, no public IP, and Cloudflare's certificate on the public side | Built on the project lead's plan for the demo (`IMPLEMENTATION_PLAN.md` 3.92) |
 
 ---
 
-*End of TECH_STACK_REVIEW.md — v1.2, 2026-09-05.*
+*End of TECH_STACK_REVIEW.md — v1.3, 2026-11-27.*
