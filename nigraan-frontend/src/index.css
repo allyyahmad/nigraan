@@ -97,6 +97,6 @@
    health or selection here. Classes rather than Leaflet's colour options, so
    the tokens follow the theme. */
 .nigraan-heat {
-  fill: rgb(var(--n-ink) / 0.18);
-  stroke: rgb(var(--n-ink) / 0.55);
+  fill: rgb(var(--n-action) / 0.28);
+  stroke: rgb(var(--n-action) / 0.9);
 }

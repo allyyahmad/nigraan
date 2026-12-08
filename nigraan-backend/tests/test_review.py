@@ -95,3 +95,29 @@ def test_the_model_review_reports_what_exists_and_says_what_does_not():
 
 def test_an_operator_does_not_see_the_review():
     assert _get("/analytics/heatmap", who="operator", days=30).status_code == 403
+
+
+async def test_the_summary_counts_what_the_database_holds_and_medians_from_the_log():
+    body = _get("/analytics/summary", days=30).json()
+    now = body["current"]
+    raised = await _scalar(
+        "SELECT count(*) FROM incidents WHERE detection_time >= now() - interval '30 days'"
+    )
+    dismissed = await _scalar(
+        "SELECT count(*) FROM incidents WHERE status = 'DISMISSED'"
+        " AND detection_time >= now() - interval '30 days'"
+    )
+    # A moment apart: the live pipeline may raise one between the two reads.
+    assert abs(now["raised"] - raised) <= 3
+    assert abs(now["dismissed"] - dismissed) <= 3
+    assert set(body["previous"]) == set(now)
+    for key in ("decision_seconds", "dispatch_seconds", "arrival_seconds", "response_seconds"):
+        assert now[key] is None or now[key] >= 0
+    if now["dismissal_rate"] is not None:
+        assert 0 <= now["dismissal_rate"] <= 1
+    assert sum(c["raised"] for c in body["by_class"]) == now["raised"]
+    assert body["weekly"] == sorted(body["weekly"], key=lambda w: w["week"])
+
+
+def test_the_summary_is_for_reviewers_only():
+    assert _get("/analytics/summary", who="operator", days=30).status_code == 403

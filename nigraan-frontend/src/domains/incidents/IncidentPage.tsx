@@ -12,6 +12,7 @@ import { useAppSelector } from "@/store";
 import { useIncidentQuery } from "./api";
 import { IncidentReport } from "./IncidentReport";
 import { NarrationTab } from "./NarrationTab";
+import { IncidentSummary } from "./IncidentSummary";
 import { ResponseLog } from "./ResponseLogTab";
 import { TrailTab } from "./TrailTab";
 import { LegalHoldPanel } from "./LegalHoldPanel";
@@ -28,6 +29,18 @@ import { UnmaskPanel } from "./UnmaskPanel";
  */
 
 type Tab = "evidence" | "trail" | "log" | "narration";
+
+/** The status, as the people working it say it (the command map's legend uses the same words). */
+const STATUS_LABEL: Record<string, string> = {
+  DETECTED: "Detected",
+  PENDING_VERIFICATION: "Awaiting a decision",
+  VERIFIED: "Verified",
+  DISPATCHED: "Guard dispatched",
+  ACKNOWLEDGED: "Guard on the way",
+  ON_SCENE: "Guard on scene",
+  RESOLVED: "Resolved",
+  DISMISSED: "Dismissed",
+};
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "evidence", label: "Evidence" },
@@ -67,25 +80,40 @@ export default function IncidentPage() {
 
   return (
     <>
-      <div className={cx(PAGE, "py-6 font-ui print:hidden")}>
+      <div className="mx-auto w-full max-w-[1440px] px-8 py-6 font-ui print:hidden">
         <button
           type="button"
           onClick={() => navigate(-1)}
-          className="inline-flex items-center gap-1 text-label text-ink-muted hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+          className="inline-flex items-center gap-1 rounded-soft text-label text-ink-muted hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
         >
           <ArrowLeft aria-hidden className="size-4" /> Back
         </button>
         <header className="mt-3 flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="text-headline">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <SeverityBadge priority={i.priority} />
+              <span className="inline-flex h-6 items-center rounded-full bg-action/15 px-2.5 text-caption font-semibold text-ink ring-1 ring-inset ring-action/30">
+                {STATUS_LABEL[i.status] ?? i.status}
+              </span>
+              {i.source !== "MODEL" && (
+                <span className="inline-flex h-6 items-center rounded-full bg-panel px-2.5 text-caption text-ink-muted ring-1 ring-inset ring-line">
+                  {sourceLabel(i)}
+                </span>
+              )}
+            </div>
+            <h1 className="mt-2 text-display">
               {CLASS_LABEL[i.crime_class]} at {where}
             </h1>
-            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-label text-ink-muted">
-              <SeverityBadge priority={i.priority} />
-              <span>{pakistanDateTime(new Date(i.detection_time))}</span>
-              <span>{sourceLabel(i)}</span>
-              <span>{i.status.replaceAll("_", " ").toLowerCase()}</span>
-              <span className="font-data">{i.incident_id.slice(0, 8)}</span>
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 text-body text-ink-muted">
+              <span>Detected {pakistanDateTime(new Date(i.detection_time))}</span>
+              {i.source === "MODEL" && (
+                <>
+                  <span aria-hidden>·</span>
+                  <span>{Math.round(i.confidence * 100)}% confidence</span>
+                </>
+              )}
+              <span aria-hidden>·</span>
+              <span className="font-data text-label">#{i.incident_id.slice(0, 8)}</span>
             </p>
           </div>
           {commandRole && (
@@ -95,49 +123,56 @@ export default function IncidentPage() {
           )}
         </header>
 
-        <div
-          role="tablist"
-          aria-label="The incident's record"
-          className="mt-6 flex gap-1 border-b border-line"
-        >
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              id={`tab-${t.id}`}
-              aria-selected={tab === t.id}
-              aria-controls={`panel-${t.id}`}
-              onClick={() => setTab(t.id)}
-              className={cx(
-                "-mb-px border-b-2 px-3 py-2 text-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus",
-                tab === t.id
-                  ? "border-ink font-medium text-ink"
-                  : "border-transparent text-ink-muted hover:text-ink",
-              )}
+        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="min-w-0">
+            <div
+              role="tablist"
+              aria-label="The incident's record"
+              className="inline-flex gap-1 rounded-soft bg-panel p-1 ring-1 ring-inset ring-line"
             >
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        <section
-          role="tabpanel"
-          id={`panel-${tab}`}
-          aria-labelledby={`tab-${tab}`}
-          className="mt-5 max-w-3xl"
-        >
-          {tab === "evidence" && (
-            <div className="space-y-6">
-              <EvidenceView incidentId={i.incident_id} priority={i.priority} />
-              {commandRole && <UnmaskPanel incidentId={i.incident_id} />}
-              {role === "ADMIN" && <LegalHoldPanel incidentId={i.incident_id} />}
+              {TABS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  id={`tab-${t.id}`}
+                  aria-selected={tab === t.id}
+                  aria-controls={`panel-${t.id}`}
+                  onClick={() => setTab(t.id)}
+                  className={cx(
+                    "rounded-tight px-3.5 py-1.5 text-label transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus",
+                    tab === t.id
+                      ? "bg-raised font-semibold text-ink shadow-sm ring-1 ring-inset ring-line"
+                      : "text-ink-muted hover:bg-raised/60 hover:text-ink",
+                  )}
+                >
+                  {t.label}
+                </button>
+              ))}
             </div>
-          )}
-          {tab === "trail" && <TrailTab incidentId={i.incident_id} cameras={cameras.data ?? []} />}
-          {tab === "log" && <ResponseLog incident={i} />}
-          {tab === "narration" && <NarrationTab incidentId={i.incident_id} />}
-        </section>
+
+            <section role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="mt-5">
+              {tab === "evidence" && (
+                <div className="space-y-6">
+                  <EvidenceView
+                    incidentId={i.incident_id}
+                    priority={i.priority}
+                    detectedAt={i.detection_time}
+                  />
+                  {commandRole && <UnmaskPanel incidentId={i.incident_id} />}
+                  {role === "ADMIN" && <LegalHoldPanel incidentId={i.incident_id} />}
+                </div>
+              )}
+              {tab === "trail" && <TrailTab incidentId={i.incident_id} cameras={cameras.data ?? []} />}
+              {tab === "log" && <ResponseLog incident={i} />}
+              {tab === "narration" && <NarrationTab incidentId={i.incident_id} />}
+            </section>
+          </div>
+
+          <aside aria-label="Summary" className="lg:sticky lg:top-6 lg:self-start">
+            <IncidentSummary incident={i} camera={camera} />
+          </aside>
+        </div>
       </div>
       {commandRole && <IncidentReport incident={i} camera={camera} />}
     </>

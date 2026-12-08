@@ -22,7 +22,19 @@ const POLL_MS = 5000;
  * **Every state says why.** "Nothing yet" on its own looks like a broken page, so a
  * missing clip, an empty record and a record that was kept all read differently.
  */
-export function EvidenceView({ incidentId, priority }: { incidentId: string; priority?: string }) {
+/** After this long, an incident with no evidence record has none coming. */
+const EVIDENCE_EXPECTED_WITHIN_MS = 10 * 60_000;
+
+export function EvidenceView({
+  incidentId,
+  priority,
+  detectedAt,
+}: {
+  incidentId: string;
+  priority?: string;
+  /** When it was detected: an old incident with no record is told apart from a new one. */
+  detectedAt?: string;
+}) {
   const [openedAt] = useState(() => new Date().getTime());
   const now = useNow().getTime();
   // Read what is already cached to decide how often to ask, since the interval is an
@@ -36,9 +48,11 @@ export function EvidenceView({ incidentId, priority }: { incidentId: string; pri
     return (
       <div className="grid aspect-video place-items-center rounded-soft bg-video px-4 text-center text-label text-on-video/80">
         {evidence.isError
-          ? priority === "LOW"
-            ? "No clip is recorded for a low-priority alert. Verify it and the system saves what the camera still holds."
-            : "Preparing the evidence. The first pictures appear within seconds of the alert and the clip about a minute after."
+          ? detectedAt && now - new Date(detectedAt).getTime() > EVIDENCE_EXPECTED_WITHIN_MS
+            ? "No footage is stored for this incident."
+            : priority === "LOW"
+              ? "No clip is recorded for a low-priority alert. Verify it and the system saves what the camera still holds."
+              : "Preparing the evidence. The first pictures appear within seconds of the alert and the clip about a minute after."
           : "Loading the evidence"}
       </div>
     );

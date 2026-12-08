@@ -7,6 +7,7 @@ export type Heatmap = S["Heatmap"];
 export type Trends = S["Trends"];
 export type Patrol = S["Patrol"];
 export type ModelReview = S["ModelReview"];
+export type Summary = S["Summary"];
 export type ExportStatus = S["ExportStatusOut"];
 
 /**
@@ -46,6 +47,10 @@ export const analyticsApi = baseApi.injectEndpoints({
     heatmap: builder.query<Heatmap, { days: number; crime_class?: string }>({
       query: (params) => ({ url: "/analytics/heatmap", params }),
     }),
+    /** The headline figures against the window before, response times by week, and classes. */
+    summary: builder.query<Summary, { days: number }>({
+      query: (params) => ({ url: "/analytics/summary", params }),
+    }),
     /** B6: by hour, weekday and month, with peaks (FR-M09-02). */
     trends: builder.query<Trends, { days: number }>({
       query: (params) => ({ url: "/analytics/trends", params }),
@@ -68,6 +73,7 @@ export const analyticsApi = baseApi.injectEndpoints({
 export const {
   useGatekeeperFunnelQuery,
   useHeatmapQuery,
+  useSummaryQuery,
   useTrendsQuery,
   usePatrolQuery,
   useModelReviewQuery,

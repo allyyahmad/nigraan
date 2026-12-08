@@ -15,12 +15,16 @@ import { expect, needsStack, test } from "./fixtures";
 needsStack();
 test.use({ account: "command" });
 
-test("the estate over weeks: briefing, heatmap, trends, patrol, and the summary on paper", async ({
+test("the estate over weeks: headline figures, briefing, heatmap, trends, patrol, and the summary on paper", async ({
   page,
 }) => {
   test.setTimeout(180_000);
   await page.goto("/analytics");
-  await expect(page.getByRole("heading", { name: "Review" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Analytics" })).toBeVisible();
+  const figures = page.getByRole("region", { name: "Headline figures" });
+  await expect(figures.getByText("Incidents raised")).toBeVisible({ timeout: 30_000 });
+  await expect(figures.getByText("Median response")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Response times" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Start of shift" })).toBeVisible();
   await expect(page.locator("blockquote").first()).toBeVisible({ timeout: 30_000 });
 
@@ -30,10 +34,12 @@ test("the estate over weeks: briefing, heatmap, trends, patrol, and the summary 
   await page.getByLabel("Class").selectOption({ label: "Robbery" });
   await expect(page.getByText(/verified incidents; larger circles/)).not.toHaveText(everything!);
 
-  await expect(page.getByText(/^Busiest hour: \d\d:00 to \d\d:00\. Busiest day: \w{3}\.$/)).toBeVisible();
+  await expect(
+    page.getByText(/^Verified incidents\. Busiest hour \d\d:00 to \d\d:00; busiest day \w{3}\.$/),
+  ).toBeVisible();
   await expect(page.getByRole("list", { name: "By hour of day" }).getByRole("listitem")).toHaveCount(24);
-  await expect(page.getByRole("heading", { name: "Patrol planning" })).toBeVisible();
-  await expect(page.getByText("From counts and how recently, with no risk score.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Busiest places" })).toBeVisible();
+  await expect(page.getByText("Counts and how recently, with no risk score.")).toBeVisible();
 
   await page.getByLabel("Over").selectOption({ label: "The last 90 days" });
   const ninety = (await (await page.request.get("/api/v1/analytics/trends?days=90")).json()) as {
