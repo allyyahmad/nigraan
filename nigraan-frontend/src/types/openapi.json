@@ -3534,7 +3534,7 @@
           "guards"
         ],
         "summary": "Register Push Token",
-        "description": "Where FCM reaches this guard's phone \u2014 FR-M11-01, the app's half.\n\nThe guard app sends it after signing in and whenever the platform rotates\nit, and sends `null` on signing out, so a phone handed to the next shift\ndoes not keep receiving the last guard's dispatches. Sending through FCM\nneeds a Firebase service account this deployment does not have yet\n(`notifications/channels.py`); the LAN socket is the primary path either\nway (BDR-009).",
+        "description": "Where push reaches this guard's phone \u2014 FR-M11-01, the app's half.\n\nThe guard app sends its Expo push address after signing in, and `null` on\nsigning out, so a phone handed to the next shift does not keep receiving\nthe last guard's dispatches. A phone handed over without signing out is\ncovered too: the address is taken off any other account that had it, so\none phone is one guard's. Sent through Expo's push service\n(`notifications/push.py`); the LAN socket is the primary path either way\n(BDR-009).",
         "operationId": "register_push_token_api_v1_guards_me_push_token_put",
         "requestBody": {
           "content": {
