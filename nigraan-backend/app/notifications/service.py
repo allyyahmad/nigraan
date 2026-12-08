@@ -202,6 +202,31 @@ async def email_verified(db: AsyncSession, redis: aioredis.Redis, incident: Inci
     )
 
 
+async def notify_raised(db: AsyncSession, redis: aioredis.Redis, incident: Incident) -> int:
+    """An incident the system raised already decided: tell whoever it reaches.
+
+    **The path most dispatches take, and the one that told nobody.** A CRITICAL
+    enters at `VERIFIED` and is dispatched to the nearest guard on duty inside
+    `create_incident` (FR-M06-02a), with no human transition to call
+    `notify_verified` or `notify_dispatched`. So until 3.92 the assigned guard
+    got the socket's broadcast and nothing else: no push for a phone off the
+    Wi-Fi or with the app closed, no delivery record for FR-M06-09b, no
+    `NOTIFICATION_FAILED` for FR-M06-11, and no alert email. Measured on the
+    running stack: 116 camera incidents auto-dispatched, none notified.
+
+    Verified first (the rooms, and the alert email), then the dispatch to the
+    guard, each on the same paths an operator's own transitions use.
+    """
+    from app.models.incident import IncidentStatus
+
+    queued = 0
+    if incident.auto_verified:
+        queued += await notify_verified(db, redis, incident)
+    if incident.status is IncidentStatus.DISPATCHED and incident.guard_id is not None:
+        queued += await notify_dispatched(db, redis, incident)
+    return queued
+
+
 async def notify_dispatched(db: AsyncSession, redis: aioredis.Redis, incident: Incident) -> int:
     """FR-M06-12: on `DISPATCHED`, reach the assigned guard within ten seconds."""
     if incident.guard_id is None:
