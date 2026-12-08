@@ -1,91 +1,78 @@
-import { NavLink } from "react-router-dom";
+import { Clock3, Inbox } from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
 
-import { ThemeToggle } from "@/app/theme/ThemeToggle";
 import { pakistanTime, useNow } from "@/app/time";
-import { AttentionCount, Button, cx } from "@/design-system";
-import { attentionLabel, useAdminAttention } from "@/domains/admin/attention";
-import { useSignOutMutation } from "@/domains/auth/api";
+import { cx } from "@/design-system";
 import { useIncidentsQuery } from "@/domains/incidents/api";
 import { SHOWN_PRIORITIES } from "@/domains/operator/queue";
 import { useRealtimeStatus } from "@/realtime/useRealtime";
 import { useAppSelector } from "@/store";
 
-import { INCIDENT_ROLES, ROLE_LABEL, screensFor } from "./screens";
+import { HOME_ROUTE_BY_ROLE, INCIDENT_ROLES, screenAt } from "./screens";
 
 /**
- * The system-status header, on every signed-in screen (FR-M07-11): the
- * connection, the screens this role may open, the pending count, the time and
- * who is signed in. The partition banner it also asks for sits directly
- * beneath, in `SystemBanners`, because a banner needs a full row to be read.
+ * The system-status header, on every signed-in screen (FR-M07-11): which
+ * screen this is, the connection, the pending count and the time. The screens
+ * and who is signed in are in the sidebar beside it; the partition banner it
+ * also asks for sits directly beneath, in `SystemBanners`.
  */
 export function StatusBar() {
   const user = useAppSelector((s) => s.auth.user);
+  const { pathname } = useLocation();
   const { connected } = useRealtimeStatus();
-  const [signOut] = useSignOutMutation();
   const seesIncidents = user ? INCIDENT_ROLES.has(user.role) : false;
   const { data: pending } = useIncidentsQuery(
     { status: ["PENDING_VERIFICATION"], priority: SHOWN_PRIORITIES, page_size: 1 },
     { skip: !seesIncidents },
   );
-  const attention = useAdminAttention(user?.role === "ADMIN");
   if (!user) return null;
+  const screen = screenAt(pathname);
+  const waiting = pending?.total ?? 0;
 
   return (
     <header
       aria-label="System status"
-      className="flex h-10 shrink-0 items-center gap-6 border-b border-line bg-canvas px-4"
+      className="flex h-14 shrink-0 items-center gap-4 border-b border-line bg-canvas px-5"
     >
-      <span className="text-label font-semibold tracking-[0.08em]">NIGRAAN</span>
+      <span className="text-body-lg font-semibold">{screen?.label ?? "Nigraan"}</span>
 
-      <nav aria-label="Screens" className="flex items-center gap-1">
-        {screensFor(user.role)
-          .filter((s) => s.nav !== false)
-          .map((s) => (
-            <NavLink
-              key={s.path}
-              to={s.path}
-              className={({ isActive }) =>
-                cx(
-                  "flex items-center gap-1.5 rounded-soft px-2.5 py-1 text-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus",
-                  isActive ? "bg-raised font-medium text-ink" : "text-ink-muted hover:text-ink",
-                )
-              }
-            >
-              {s.label}
-              {s.path === "/admin" && attention.total > 0 && (
-                <>
-                  <AttentionCount count={attention.total} />
-                  <span className="sr-only">{attentionLabel(attention.total, "thing")}</span>
-                </>
+      <div className="ml-auto flex items-center gap-2 text-label">
+        <span
+          role="status"
+          aria-live="polite"
+          className={cx(
+            "inline-flex h-8 items-center gap-2 rounded-full px-3 ring-1 ring-inset",
+            connected ? "bg-cam-healthy/10 ring-cam-healthy/30" : "bg-sev-medium/10 ring-sev-medium/40",
+          )}
+        >
+          <span aria-hidden className="relative flex size-2">
+            {connected && (
+              <span className="absolute inline-flex size-full animate-ping rounded-full bg-cam-healthy opacity-60" />
+            )}
+            <span
+              className={cx(
+                "relative inline-flex size-2 rounded-full",
+                connected ? "bg-cam-healthy" : "bg-sev-medium",
               )}
-            </NavLink>
-          ))}
-      </nav>
-
-      <div className="ml-auto flex items-center gap-5 text-label">
-        <span role="status" aria-live="polite" className="flex items-center gap-1.5">
-          <span
-            aria-hidden
-            className={cx("size-2 rounded-full", connected ? "bg-cam-healthy" : "bg-sev-medium")}
-          />
+            />
+          </span>
           {connected ? "Live" : "Reconnecting"}
         </span>
+
         {seesIncidents && (
-          <span>
-            Pending{" "}
-            <span className="font-medium tabular-nums">
-              {pending ? pending.total.toLocaleString("en-GB") : "…"}
+          <Link
+            to={HOME_ROUTE_BY_ROLE[user.role]}
+            className="inline-flex h-8 items-center gap-2 rounded-full bg-panel px-3 ring-1 ring-inset ring-line transition-colors hover:bg-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+          >
+            <Inbox aria-hidden className="size-4 text-ink-muted" />
+            <span className="text-ink-muted">Pending</span>{" "}
+            <span className={cx("font-semibold tabular-nums", waiting > 0 ? "text-ink" : "text-ink-muted")}>
+              {pending ? waiting.toLocaleString("en-GB") : "…"}
             </span>
-          </span>
+          </Link>
         )}
+
         <Clock />
-        <span className="text-ink-muted">
-          <span className="text-ink">{user.full_name}</span> · {ROLE_LABEL[user.role]}
-        </span>
-        <ThemeToggle />
-        <Button size="sm" variant="quiet" onClick={() => void signOut()}>
-          Sign out
-        </Button>
       </div>
     </header>
   );
@@ -95,8 +82,11 @@ export function StatusBar() {
 function Clock() {
   const now = useNow();
   return (
-    <time dateTime={now.toISOString()} className="font-data tabular-nums">
-      {pakistanTime(now)}
-    </time>
+    <span className="inline-flex h-8 items-center gap-2 rounded-full bg-panel px-3 ring-1 ring-inset ring-line">
+      <Clock3 aria-hidden className="size-4 text-ink-muted" />
+      <time dateTime={now.toISOString()} className="font-medium tabular-nums">
+        {pakistanTime(now)}
+      </time>
+    </span>
   );
 }

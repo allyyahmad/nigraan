@@ -143,7 +143,13 @@ function List({
           {total > shown ? `${shown} of ${total.toLocaleString("en-GB")}` : total}
         </span>
       </h2>
-      <div role="listbox" aria-labelledby={id} className="min-h-0 flex-1 overflow-y-auto">
+      {/* An empty list is no listbox: ARIA requires one to hold options, and
+          the empty state inside it is a sentence, not a choice. */}
+      <div
+        role={shown > 0 ? "listbox" : undefined}
+        aria-labelledby={shown > 0 ? id : undefined}
+        className="min-h-0 flex-1 overflow-y-auto"
+      >
         {children}
       </div>
     </section>

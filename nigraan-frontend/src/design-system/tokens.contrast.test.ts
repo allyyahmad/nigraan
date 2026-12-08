@@ -22,6 +22,7 @@ const SURFACES = ["canvas", "panel", "raised"] as const;
 const TEXT = [
   "ink",
   "ink-muted",
+  "action",
   "sev-critical",
   "sev-high",
   "sev-medium",
@@ -85,6 +86,10 @@ describe.each(Object.entries(THEMES))("%s theme contrast", (_, t) => {
     // Overlays sit on video that may be bright in places; the chip under the
     // text is the video colour at 60%, laid over white as the worst case.
     expect(contrast(t["on-video"], blend(t.video, [255, 255, 255], 0.6))).toBeGreaterThanOrEqual(3);
+  });
+
+  it("text on the action colour (the main button) reads at 4.5:1", () => {
+    expect(contrast(t["on-action"], t.action)).toBeGreaterThanOrEqual(4.5);
   });
 
   it("text on the filled CRITICAL badge reads at 4.5:1", () => {
