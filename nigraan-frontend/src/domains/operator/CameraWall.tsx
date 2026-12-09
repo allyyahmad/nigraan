@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, Minimize2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { pakistanTime } from "@/app/time";
-import { Button, CLASS_LABEL, CameraTile, SEVERITY, StateBlock, cx } from "@/design-system";
+import { Button, incidentName, CameraTile, SEVERITY, StateBlock, cx } from "@/design-system";
 import type { Camera, Incident } from "@/types";
 
 import { GridFrame } from "./GridFrame";
@@ -48,7 +48,7 @@ type TileAlert = {
 const NOW_WINDOW_MS = 60_000;
 
 /** The same words as the queue and the panel, unclassified included. */
-const tileClass = (i: Incident) => CLASS_LABEL[i.crime_class];
+const tileClass = (i: Incident) => incidentName(i);
 
 const urgent = (a: Incident, b: Incident | null) =>
   !b ||

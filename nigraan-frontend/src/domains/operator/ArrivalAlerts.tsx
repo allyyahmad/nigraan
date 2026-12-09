@@ -1,7 +1,7 @@
 import { TriangleAlert, VolumeX } from "lucide-react";
 
 import { pakistanTime } from "@/app/time";
-import { Banner, Button, CLASS_LABEL, CriticalAlertDialog, sourceLabel } from "@/design-system";
+import { Banner, Button, incidentName, CriticalAlertDialog, sourceLabel } from "@/design-system";
 import type { Incident } from "@/types";
 
 import type { Arrivals } from "./useArrivals";
@@ -51,8 +51,8 @@ export function ArrivalStrips({
             kind={escalation.kind}
             title={
               escalation.kind === "unattended"
-                ? `Unattended for over a minute: ${CLASS_LABEL[escalation.incident.crime_class]} at ${where(escalation.incident)}`
-                : `Nobody dispatched ${CLASS_LABEL[escalation.incident.crime_class]} at ${where(escalation.incident)} in 90 seconds`
+                ? `Unattended for over a minute: ${incidentName(escalation.incident)} at ${where(escalation.incident)}`
+                : `Nobody dispatched ${incidentName(escalation.incident)} at ${where(escalation.incident)} in 90 seconds`
             }
             action={
               <div className="flex gap-1">
@@ -98,7 +98,7 @@ export function ArrivalDialog({
   return (
     <CriticalAlertDialog
       open
-      title={`Critical: ${CLASS_LABEL[critical.crime_class]} at ${where(critical)}`}
+      title={`Critical: ${incidentName(critical)} at ${where(critical)}`}
       summary={
         critical.auto_verified
           ? "Verified and dispatched already; a critical incident does not wait for a decision. Recall it if it is not real."
@@ -147,7 +147,7 @@ function HighAlertPopup({
   return (
     <div
       role="alert"
-      aria-label={`High alert: ${CLASS_LABEL[incident.crime_class]} at ${where}`}
+      aria-label={`High alert: ${incidentName(incident)} at ${where}`}
       // The camera area's bottom right, clear of everything that takes a
       // click: at the window's top corner it covered the queue's first rows,
       // and at the camera area's top it covered the banners' Open buttons.
@@ -155,7 +155,7 @@ function HighAlertPopup({
     >
       <div className="flex items-center gap-2 bg-sev-high/10 px-3 py-2">
         <TriangleAlert aria-hidden className="size-5 shrink-0 text-sev-high" />
-        <p className="text-body font-semibold text-sev-high">High: {CLASS_LABEL[incident.crime_class]}</p>
+        <p className="text-body font-semibold text-sev-high">High: {incidentName(incident)}</p>
         <span className="ml-auto font-data text-caption tabular-nums text-ink-muted">
           {pakistanTime(new Date(incident.detection_time)).slice(0, 8)}
         </span>

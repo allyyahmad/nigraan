@@ -1,7 +1,7 @@
 import type { KeyboardEvent } from "react";
 
 import { cx } from "../cx";
-import { CLASS_LABEL, INCIDENT_FLAGS, elapsed, sourceLabel, type Incident } from "../incident-format";
+import { INCIDENT_FLAGS, elapsed, incidentName, sourceLabel, type Incident } from "../incident-format";
 import { SeverityBadge } from "./SeverityBadge";
 
 const STATUS_LABEL: Partial<Record<Incident["status"], string>> = {
@@ -66,7 +66,7 @@ export function IncidentRow({
 
       <div className="min-w-0">
         <div className="flex items-baseline gap-2">
-          <span className="truncate text-body font-medium text-ink">{CLASS_LABEL[incident.crime_class]}</span>
+          <span className="truncate text-body font-medium text-ink">{incidentName(incident)}</span>
           {status && (
             <span className="shrink-0 whitespace-nowrap text-caption text-ink-muted">
               {incident.auto_verified && incident.status === "DISPATCHED" ? "Auto-dispatched" : status}

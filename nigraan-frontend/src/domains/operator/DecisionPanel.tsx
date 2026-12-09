@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { pakistanDateTime } from "@/app/time";
 import {
   Button,
-  CLASS_LABEL,
+  incidentName,
   Kbd,
   SEVERITY,
   SeverityBadge,
@@ -91,7 +91,7 @@ export function DecisionPanel({
   return (
     <Panel
       onClose={onClose}
-      title={`${CLASS_LABEL[i.crime_class]} at ${camera?.name ?? "an unknown camera"}`}
+      title={`${incidentName(i)} at ${camera?.name ?? "an unknown camera"}`}
       footer={
         canDecide ? (
           <Actions
@@ -248,12 +248,10 @@ function Actions({
         )}
         {step === "verify" && (
           <Confirm
-            question={`Verify this as a real ${CLASS_LABEL[i.crime_class].toLowerCase()} at ${where}? It goes to security command and to dispatch.`}
+            question={`Verify this as a real ${incidentName(i).toLowerCase()} at ${where}? It goes to security command and to dispatch.`}
             confirm="Confirm verify"
             busy={busy.isLoading}
-            onConfirm={() =>
-              void move({ to: "VERIFIED" }, `Verified: ${CLASS_LABEL[i.crime_class]} at ${where}.`, true)
-            }
+            onConfirm={() => void move({ to: "VERIFIED" }, `Verified: ${incidentName(i)} at ${where}.`, true)}
             onBack={() => onStep("idle")}
           />
         )}
@@ -269,11 +267,7 @@ function Actions({
                 onStep("idle");
                 onReason(null);
                 onHoldDismissal(i, reason, where);
-              } else
-                void move(
-                  { to: "DISMISSED", reason },
-                  `Dismissed: ${CLASS_LABEL[i.crime_class]} at ${where}.`,
-                );
+              } else void move({ to: "DISMISSED", reason }, `Dismissed: ${incidentName(i)} at ${where}.`);
             }}
             onBack={() => {
               onStep("idle");
@@ -367,8 +361,7 @@ function Actions({
           busy={busy.isLoading}
           confirm={i.status === "DISPATCHED" ? "Confirm recall" : "Confirm stand down"}
           onConfirm={() =>
-            reason &&
-            void move({ to: "DISMISSED", reason }, `Recalled: ${CLASS_LABEL[i.crime_class]} at ${where}.`)
+            reason && void move({ to: "DISMISSED", reason }, `Recalled: ${incidentName(i)} at ${where}.`)
           }
           onBack={() => {
             onStep("idle");
@@ -424,7 +417,7 @@ function Reopen({
               id: i.incident_id,
               body: { to: "PENDING_VERIFICATION", notes: why.trim(), client_action_id: crypto.randomUUID() },
             }).unwrap();
-            onDone(`Reopened: ${CLASS_LABEL[i.crime_class]} at ${where}. It awaits a decision again.`, true);
+            onDone(`Reopened: ${incidentName(i)} at ${where}. It awaits a decision again.`, true);
           } catch (err) {
             setError(refusal(err, "It could not be reopened."));
           }

@@ -4,7 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 
 import { PAGE } from "@/app/shell/screens";
 import { pakistanDateTime } from "@/app/time";
-import { Button, CLASS_LABEL, SeverityBadge, StateBlock, cx, sourceLabel } from "@/design-system";
+import { Button, incidentName, SeverityBadge, StateBlock, cx, sourceLabel } from "@/design-system";
 import { useCamerasQuery } from "@/domains/cameras/api";
 import { EvidenceView } from "@/domains/evidence/EvidenceView";
 import { useAppSelector } from "@/store";
@@ -102,7 +102,7 @@ export default function IncidentPage() {
               )}
             </div>
             <h1 className="mt-2 text-display">
-              {CLASS_LABEL[i.crime_class]} at {where}
+              {incidentName(i)} at {where}
             </h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 text-body text-ink-muted">
               <span>Detected {pakistanDateTime(new Date(i.detection_time))}</span>

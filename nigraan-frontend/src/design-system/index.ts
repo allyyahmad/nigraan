@@ -14,7 +14,7 @@ export { FIELD, Field } from "./components/Field";
 export { IncidentRow } from "./components/IncidentRow";
 export { MultiSelect, type MultiSelectOption } from "./components/MultiSelect";
 export { Select } from "./components/Select";
-export { CLASS_LABEL, elapsed, sourceLabel, type Incident } from "./incident-format";
+export { CLASS_LABEL, elapsed, incidentName, sourceLabel, type Incident } from "./incident-format";
 export { Kbd } from "./components/Kbd";
 export { SeverityBadge } from "./components/SeverityBadge";
 export { StateBlock, type DataState } from "./components/StateBlock";
