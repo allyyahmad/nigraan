@@ -8,23 +8,24 @@
  * and cleared by resolving it.
  */
 
+import { Ionicons } from '@expo/vector-icons';
+import * as Location from 'expo-location';
+import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AssignmentRow } from '../../components/AssignmentRow';
-import { PartitionBanner } from '../../components/Notices';
-import { OutboxCard } from '../../components/OutboxCard';
-import { Button, Card, Label, PriorityTag, StateDot, Txt } from '../../components/ui';
-import { useAssignmentsQuery, useDutyQuery } from '../../lib/api';
-import { ago, placeLine, useT, whatOf } from '../../lib/i18n';
-import { currentFix, useGpsReporting } from '../../lib/location';
-import { shownDuty, submit, useOutbox } from '../../lib/outbox';
-import { useLink } from '../../lib/realtime';
-import { useAppSelector } from '../../lib/store';
-import { size, usePalette } from '../../lib/theme';
-import { useRouter } from 'expo-router';
-import * as Location from 'expo-location';
+import { AssignmentRow } from '../../../components/AssignmentRow';
+import { PartitionBanner } from '../../../components/Notices';
+import { OutboxCard } from '../../../components/OutboxCard';
+import { Avatar, Button, Card, IconTile, Label, Pill, PriorityTag, Txt } from '../../../components/ui';
+import { useAssignmentsQuery, useDutyQuery } from '../../../lib/api';
+import { ago, useT, whatOf } from '../../../lib/i18n';
+import { currentFix, useGpsReporting } from '../../../lib/location';
+import { shownDuty, submit, useOutbox } from '../../../lib/outbox';
+import { useLink } from '../../../lib/realtime';
+import { useAppSelector } from '../../../lib/store';
+import { priorityColour, size, tint, usePalette } from '../../../lib/theme';
 
 const RANK: Record<string, number> = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
 
@@ -62,7 +63,10 @@ export default function Home() {
     submit({ kind: 'duty', status: 'ON_DUTY', ...(fix ?? {}) });
   };
 
-  const linkColour = link === 'live' ? p.healthy : link === 'connecting' ? p.medium : p.inkMuted;
+  // Green is the console's "working"; amber that something needs a look.
+  const linkColour = link === 'live' ? p.healthy : link === 'connecting' ? p.inkMuted : p.high;
+  const dutyColour = status === 'ON_SCENE' ? p.action : onDuty ? p.action : p.lineStrong;
+  const accent = current ? priorityColour(p, current.priority) : undefined;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: p.canvas }} edges={['top']}>
@@ -75,13 +79,14 @@ export default function Home() {
               assignments.refetch();
               duty.refetch();
             }}
-            tintColor={p.ink}
+            tintColor={p.action}
           />
         }
       >
         <View style={styles.header}>
+          <Avatar name={user?.full_name ?? ''} />
           <View style={{ flex: 1 }}>
-            <Txt size={size.title} weight="600" role="header">
+            <Txt size={20} weight="700" role="header" numberOfLines={1}>
               {user?.full_name ?? ''}
             </Txt>
             <Txt size={size.label} tone="muted">
@@ -89,19 +94,26 @@ export default function Home() {
             </Txt>
           </View>
           <View accessibilityLiveRegion="polite">
-            <StateDot colour={linkColour} label={t(`link.${link}`)} />
+            <Pill colour={linkColour} label={t(`link.${link}`)} />
           </View>
         </View>
         {link !== 'live' && link !== 'connecting' ? <Txt tone="high">{t('link.offline')}</Txt> : null}
         <PartitionBanner />
         <OutboxCard />
 
-        <Card>
-          <Label>{t('duty.title')}</Label>
-          <StateDot
-            colour={status === 'ON_SCENE' ? p.ink : onDuty ? p.healthy : p.inkMuted}
-            label={t(`duty.${status}`)}
-          />
+        <Card accent={dutyColour} style={onDuty ? { backgroundColor: tint(p.action, 0.06) } : null}>
+          <View style={styles.dutyHead}>
+            <IconTile
+              name={status === 'ON_SCENE' ? 'location' : onDuty ? 'shield-checkmark' : 'moon-outline'}
+              colour={onDuty ? p.action : p.inkMuted}
+            />
+            <View style={{ flex: 1 }}>
+              <Label>{t('duty.title')}</Label>
+              <Txt size={20} weight="700">
+                {t(`duty.${status}`)}
+              </Txt>
+            </View>
+          </View>
           <Txt size={size.label} tone="muted">
             {status === 'ON_SCENE' ? t('duty.sceneNote') : onDuty ? t('duty.onNote') : t('duty.offNote')}
           </Txt>
@@ -110,6 +122,7 @@ export default function Home() {
             <Button
               label={onDuty ? t('duty.goOff') : t('duty.goOn')}
               variant={onDuty ? 'secondary' : 'primary'}
+              icon={onDuty ? 'pause-circle-outline' : 'play-circle-outline'}
               busy={busy}
               onPress={toggle}
               testID="duty-toggle"
@@ -117,41 +130,69 @@ export default function Home() {
           ) : null}
         </Card>
 
-        <View style={{ gap: 8 }}>
+        <View style={{ gap: 10 }}>
           <Label>{t('home.assignment')}</Label>
           {current ? (
-            <Card style={{ borderColor: current.priority === 'CRITICAL' ? p.critical : p.lineStrong }}>
+            <Card
+              accent={accent}
+              style={
+                current.priority === 'CRITICAL' ? { borderColor: p.critical } : { borderColor: p.lineStrong }
+              }
+            >
               <View style={styles.cardHead}>
                 <Txt size={size.display} weight="700" style={{ flexShrink: 1 }}>
                   {whatOf(tx, current)}
                 </Txt>
                 <PriorityTag priority={current.priority} />
               </View>
-              <Txt size={18}>{placeLine(current.camera_name, current.camera_area)}</Txt>
-              <Txt size={size.label} tone="muted">
-                {tx(`status.${current.status}`, current.status)} · {ago(t, current.detection_time)}
-              </Txt>
+              <View style={styles.meta}>
+                <Ionicons name="location-outline" size={18} color={p.inkMuted} />
+                <Txt size={17} weight="600" style={{ flexShrink: 1 }}>
+                  {current.camera_name ?? ''}
+                </Txt>
+                {current.camera_area && current.camera_area !== current.camera_name ? (
+                  <Txt tone="muted" style={{ flexShrink: 1 }}>
+                    {current.camera_area}
+                  </Txt>
+                ) : null}
+              </View>
+              <View style={styles.meta}>
+                <Ionicons name="time-outline" size={18} color={p.inkMuted} />
+                <Txt size={size.label} tone="muted">
+                  {tx(`status.${current.status}`, current.status)} · {ago(t, current.detection_time)}
+                </Txt>
+              </View>
               <Button
                 label={t('home.open')}
                 variant="primary"
                 big
+                icon="navigate-circle-outline"
                 onPress={() =>
                   router.push({ pathname: '/incident/[id]', params: { id: current.incident_id } })
                 }
               />
             </Card>
           ) : (
-            <Card>
-              <Txt tone="muted">{t('home.none')}</Txt>
+            <Card style={styles.quiet}>
+              <IconTile name="shield-checkmark-outline" colour={p.inkMuted} />
+              <Txt size={18} weight="700">
+                {t('home.quiet')}
+              </Txt>
+              <Txt tone="muted" style={{ textAlign: 'center' }}>
+                {t('home.none')}
+              </Txt>
             </Card>
           )}
         </View>
 
         {open.length > 1 ? (
-          <View>
-            {open.slice(1).map((a) => (
-              <AssignmentRow key={a.incident_id} a={a} />
-            ))}
+          <View style={{ gap: 10 }}>
+            <Label>{t('home.alsoOpen')}</Label>
+            <View style={{ gap: 8 }}>
+              {open.slice(1).map((a) => (
+                <AssignmentRow key={a.incident_id} a={a} />
+              ))}
+            </View>
           </View>
         ) : null}
       </ScrollView>
@@ -160,7 +201,10 @@ export default function Home() {
 }
 
 const styles = StyleSheet.create({
-  body: { padding: size.gutter, gap: 16, paddingBottom: 32 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  body: { padding: size.gutter, gap: 18, paddingBottom: 32 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 4 },
+  dutyHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   cardHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  quiet: { alignItems: 'center', paddingVertical: 24, gap: 8 },
 });

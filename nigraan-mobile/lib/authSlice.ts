@@ -17,11 +17,20 @@ interface AuthState {
   status: Status;
   user: User | null;
   locked: boolean;
+  /** Why the screen is locked: idle for five minutes, or a remembered guard
+   *  opening the app. The lock screen says which, so neither reads as the other. */
+  lockedBy: 'idle' | 'launch' | null;
   /** Why the last session ended, shown once on the sign-in screen. */
   notice: 'ended' | null;
 }
 
-const initialState: AuthState = { status: 'restoring', user: null, locked: false, notice: null };
+const initialState: AuthState = {
+  status: 'restoring',
+  user: null,
+  locked: false,
+  lockedBy: null,
+  notice: null,
+};
 
 const authSlice = createSlice({
   name: 'auth',
@@ -32,6 +41,7 @@ const authSlice = createSlice({
       state.user = action.payload;
       state.status = action.payload ? 'signedIn' : 'signedOut';
       state.locked = action.payload !== null;
+      state.lockedBy = action.payload !== null ? 'launch' : null;
     },
     signedIn(state, action: PayloadAction<User>) {
       state.user = action.payload;
@@ -40,7 +50,10 @@ const authSlice = createSlice({
       state.notice = null;
     },
     locked(state) {
-      if (state.status === 'signedIn') state.locked = true;
+      if (state.status === 'signedIn') {
+        state.locked = true;
+        state.lockedBy = 'idle';
+      }
     },
     unlocked(state) {
       state.locked = false;

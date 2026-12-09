@@ -7,6 +7,6 @@ import { usePalette } from '../../lib/theme';
 export default function AuthLayout() {
   const p = usePalette();
   const status = useAppSelector((s) => s.auth.status);
-  if (status === 'signedIn') return <Redirect href="/(guard)" />;
+  if (status === 'signedIn') return <Redirect href="/(guard)/(tabs)" />;
   return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: p.canvas } }} />;
 }

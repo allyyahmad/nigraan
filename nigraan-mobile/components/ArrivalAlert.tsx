@@ -1,16 +1,20 @@
 /**
  * A new assignment, over whatever screen is showing (FR-M06-12; F3, scene 5).
  * The phone has already buzzed; this says what and where, and opens it.
+ *
+ * Edged and headed in the assignment's own priority colour: red only for a
+ * CRITICAL, as everywhere else. A HIGH in red read as an emergency it was not.
  */
 
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { useAssignmentsQuery } from '../lib/api';
 import { placeLine, useT } from '../lib/i18n';
 import { clearArrival, useArrival } from '../lib/realtime';
-import { useAssignmentsQuery } from '../lib/api';
-import { size, usePalette } from '../lib/theme';
+import { priorityColour, size, tint, usePalette } from '../lib/theme';
 import { Button, PriorityTag, Txt } from './ui';
 
 export function ArrivalAlert() {
@@ -21,29 +25,43 @@ export function ArrivalAlert() {
   const { data } = useAssignmentsQuery({ activeOnly: true });
   if (!arrival) return null;
   const place = data?.find((a) => a.incident_id === arrival.incident_id);
+  const colour = priorityColour(p, arrival.priority);
 
   return (
     <View
-      style={[StyleSheet.absoluteFill, styles.scrim, { backgroundColor: `${p.video}99` }]}
+      style={[StyleSheet.absoluteFill, styles.scrim, { backgroundColor: tint(p.video, 0.6) }]}
       accessibilityViewIsModal
     >
       <View
         accessibilityRole="alert"
         testID="arrival"
-        style={[styles.sheet, { backgroundColor: p.raised, borderColor: p.critical }]}
+        style={[styles.sheet, { backgroundColor: p.panel, borderColor: colour }]}
       >
-        <Txt size={size.label} weight="700" tone="critical">
-          {t('assigned.title')}
-        </Txt>
+        <View style={styles.head}>
+          <View style={[styles.bell, { backgroundColor: tint(colour, 0.16) }]}>
+            <Ionicons name="notifications" size={20} color={colour} />
+          </View>
+          <Txt size={size.label} weight="700" style={{ color: colour, flex: 1 }}>
+            {t('assigned.title')}
+          </Txt>
+          <PriorityTag priority={arrival.priority} />
+        </View>
         <Txt size={size.display} weight="700">
           {tx(`class.${arrival.crime_class}`, arrival.crime_class)}
         </Txt>
-        <PriorityTag priority={arrival.priority} />
-        {place?.camera_name ? <Txt size={18}>{placeLine(place.camera_name, place.camera_area)}</Txt> : null}
+        {place?.camera_name ? (
+          <View style={styles.place}>
+            <Ionicons name="location-outline" size={18} color={p.inkMuted} />
+            <Txt size={17} style={{ flexShrink: 1 }}>
+              {placeLine(place.camera_name, place.camera_area)}
+            </Txt>
+          </View>
+        ) : null}
         <Button
           label={t('home.open')}
           variant="primary"
           big
+          icon="navigate-circle-outline"
           onPress={() => {
             clearArrival();
             router.push({ pathname: '/incident/[id]', params: { id: arrival.incident_id } });
@@ -58,5 +76,17 @@ export function ArrivalAlert() {
 
 const styles = StyleSheet.create({
   scrim: { zIndex: 10, justifyContent: 'flex-end' },
-  sheet: { margin: size.gutter, padding: 20, gap: 12, borderWidth: 2, borderRadius: size.radius },
+  sheet: {
+    margin: size.gutter,
+    padding: 20,
+    gap: 12,
+    borderWidth: 2,
+    borderRadius: 20,
+    maxWidth: 560,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  bell: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  place: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

@@ -7,7 +7,8 @@
  * **Light in daylight, dark at night, by the phone's own setting.** A guard
  * reads this outdoors at noon, where a dark screen is a mirror, and at 3 a.m.,
  * where a white one is a torch. Colour means something or it is not there:
- * graphite chrome, hue only for priority and state, red for CRITICAL alone.
+ * cool graphite chrome, steel blue for what the guard can do next, hue for
+ * priority and state, red for CRITICAL and the panic button alone.
  */
 
 import { useColorScheme } from 'react-native';
@@ -20,6 +21,9 @@ export interface Palette {
   lineStrong: string;
   ink: string;
   inkMuted: string;
+  /** The next thing to do: main buttons, what is chosen, the active tab. */
+  action: string;
+  onAction: string;
   focus: string;
   critical: string;
   onCritical: string;
@@ -31,39 +35,44 @@ export interface Palette {
   onVideo: string;
 }
 
+// Palette B (2026-12-08), as on the console.
 const dark: Palette = {
-  canvas: '#0E0F0E',
-  panel: '#151715',
-  raised: '#1C1F1C',
-  line: '#2A2E2A',
-  lineStrong: '#676C67',
-  ink: '#E6E3DA',
-  inkMuted: '#8A8F88',
-  focus: '#8DB8C8',
-  critical: '#E7555A',
-  onCritical: '#0E0F0E',
+  canvas: '#15181A',
+  panel: '#1B1F22',
+  raised: '#23282C',
+  line: '#30373C',
+  lineStrong: '#6C757C',
+  ink: '#E2E5E7',
+  inkMuted: '#A1A9AF',
+  action: '#7FB0DA',
+  onAction: '#0F1214',
+  focus: '#7FB0DA',
+  critical: '#F06A6E',
+  onCritical: '#0F1214',
   high: '#EF8A2B',
   medium: '#CFAE3E',
-  low: '#8A8F88',
-  healthy: '#4A9E73',
+  low: '#A1A9AF',
+  healthy: '#55AA7E',
   video: '#0A0B0A',
   onVideo: '#E6E3DA',
 };
 
 const light: Palette = {
-  canvas: '#F4F2EC',
-  panel: '#ECE9E1',
+  canvas: '#EDF0F3',
+  panel: '#F6F8F9',
   raised: '#FFFFFF',
-  line: '#D6D2C8',
-  lineStrong: '#7F847F',
-  ink: '#141513',
-  inkMuted: '#646862',
-  focus: '#3E6E81',
+  line: '#D8DEE3',
+  lineStrong: '#78818A',
+  ink: '#1C2226',
+  inkMuted: '#545D65',
+  action: '#2D6BA3',
+  onAction: '#FFFFFF',
+  focus: '#2D6BA3',
   critical: '#CB1D22',
   onCritical: '#FFFFFF',
   high: '#914C0B',
   medium: '#6F5D1C',
-  low: '#646862',
+  low: '#545D65',
   healthy: '#367353',
   video: '#0A0B0A',
   onVideo: '#E6E3DA',
@@ -71,6 +80,12 @@ const light: Palette = {
 
 export function usePalette(): Palette {
   return useColorScheme() === 'light' ? light : dark;
+}
+
+/** A colour at some opacity, for tinted fills: `tint(p.action, 0.15)`. */
+export function tint(hex: string, alpha: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
 
 export function priorityColour(p: Palette, priority: string): string {
@@ -89,12 +104,15 @@ export function priorityColour(p: Palette, priority: string): string {
 /** Spacing and type, in one place. Touch targets are at least 48 points. */
 export const size = {
   touch: 48,
-  action: 64,
-  radius: 6,
+  action: 60,
+  /** Buttons and fields. */
+  radius: 10,
+  /** Cards and sheets. */
+  card: 14,
   gutter: 16,
   body: 16,
   label: 14,
   caption: 12,
-  title: 22,
+  title: 24,
   display: 28,
 };

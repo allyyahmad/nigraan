@@ -24,7 +24,7 @@ export default function Entry() {
       .catch(() => dispatch(restored(null)));
   }, [status, dispatch]);
 
-  if (status === 'signedIn') return <Redirect href="/(guard)" />;
+  if (status === 'signedIn') return <Redirect href="/(guard)/(tabs)" />;
   if (status === 'signedOut') return <Redirect href="/(auth)/login" />;
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: p.canvas }}>
