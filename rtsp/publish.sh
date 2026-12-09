@@ -28,6 +28,28 @@ FPS="10"
 
 ENCODE="-c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 20 -b:v 600k"
 
+# **A cut, if one is given.** `rtsp/fixtures/<camera>.cut` holds the seconds to
+# play, "START END" (or "START" for the rest). Clips cut from the same source
+# footage share scenes, and looping whole files put the same street on two
+# tiles of the wall at once; each camera keeping its own part means no scene
+# is ever on two cameras. The original stays untouched (mounted read-only);
+# the trimmed copy is made here at each start, in a second with `-c copy`.
+CUT="/fixtures/${CAMERA}.cut"
+if [ -f "$FIXTURE" ] && [ -f "$CUT" ]; then
+  START=""
+  END=""
+  read -r START END < "$CUT" || true
+  TRIMMED="/tmp/${CAMERA}.cut.mp4"
+  # shellcheck disable=SC2086  # END is a number or empty, and empty means "to the end"
+  if [ -n "$START" ] && ffmpeg -hide_banner -loglevel error -y     -ss "$START" ${END:+-to $END} -i "$FIXTURE"     -an -c copy -avoid_negative_ts make_zero "$TRIMMED"; then
+    if [ -n "$END" ]; then UNTIL="${END} s"; else UNTIL="the end"; fi
+    echo "[$CAMERA] playing from ${START} s to $UNTIL of $FIXTURE"
+    FIXTURE="$TRIMMED"
+  else
+    echo "[$CAMERA] could not apply $CUT; playing the whole clip"
+  fi
+fi
+
 if [ -f "$FIXTURE" ]; then
   # **H.264 already: passed through, not encoded again.** A real camera does its
   # own encoding; re-encoding five clips live took 1.35 cores of the dev
