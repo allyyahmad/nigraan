@@ -1,0 +1,15 @@
+{
+  "preprocess": "letterbox: scale the frame so its longer side is image_size, centre it on a grey (114) square, BGR to RGB, divide by 255; map boxes back by removing the padding",
+  "image_size": 960,
+  "mode": "letterbox",
+  "threshold": 0.5,
+  "nms_iou": 0.45,
+  "person_crops": {
+    "used": false,
+    "person_model": "yolov8n.pt",
+    "person_confidence": 0.3,
+    "margin": 0.2,
+    "max_persons": 4
+  },
+  "alert_rule": "detection in at least 3 of 5 consecutive frames at 2 frames per second"
+}
