@@ -270,6 +270,13 @@ class Settings(BaseSettings):
     # cameras waited. A scene that changes still escalates when the rest ends.
     TIER2_CONFIDENT_NORMAL_AT: float = 0.90
     TIER2_NORMAL_COOLDOWN_SECONDS: float = 15.0
+    # How long an escalation waits for Tier-2's clip to fill before it gives up
+    # and is raised `clip-not-full`. A camera that stalls for over a second
+    # starts its ~3.9 s clip again, and Tier-1 often escalated inside that gap:
+    # 15 of 22 unclassified alerts in ten minutes with six cameras (2026-12-08)
+    # were raised before the model had anything to look at. One window plus a
+    # margin; 0 raises at once, as before.
+    TIER2_CLIP_WAIT_SECONDS: float = 5.0
     # D67: this many answers naming the same crime at >= the MEDIUM threshold,
     # each within the window of the last, is HIGH however confident each was.
     PRIORITY_SUSTAINED_ANSWERS: int = 2
