@@ -42,6 +42,10 @@ export default function Home() {
 
   // What the guard last chose shows at once, sent or still on its way.
   const status = shownDuty(outbox, duty.data?.duty_status ?? 'OFF_DUTY');
+  // Not known until the server answers, or the guard has chosen on this phone:
+  // shown as "off duty" before that, a guard already on duty who tapped in the
+  // first second took himself off it.
+  const dutyKnown = duty.data !== undefined || outbox.some((e) => e.kind === 'duty');
   const onDuty = status !== 'OFF_DUTY';
   const gps = useGpsReporting(onDuty);
 
@@ -110,7 +114,7 @@ export default function Home() {
             <View style={{ flex: 1 }}>
               <Label>{t('duty.title')}</Label>
               <Txt size={20} weight="700">
-                {t(`duty.${status}`)}
+                {dutyKnown ? t(`duty.${status}`) : t('incident.loading')}
               </Txt>
             </View>
           </View>
@@ -123,7 +127,7 @@ export default function Home() {
               label={onDuty ? t('duty.goOff') : t('duty.goOn')}
               variant={onDuty ? 'secondary' : 'primary'}
               icon={onDuty ? 'pause-circle-outline' : 'play-circle-outline'}
-              busy={busy}
+              busy={busy || !dutyKnown}
               onPress={toggle}
               testID="duty-toggle"
             />

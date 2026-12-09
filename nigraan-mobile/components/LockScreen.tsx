@@ -14,7 +14,7 @@ import { useT } from '../lib/i18n';
 import { useArrival } from '../lib/realtime';
 import { SignInRefused, Unreachable, renew, signIn, signOut } from '../lib/session';
 import { useAppDispatch, useAppSelector } from '../lib/store';
-import { size, usePalette } from '../lib/theme';
+import { priorityColour, size, usePalette } from '../lib/theme';
 import { Avatar, Button, Card, Heading, IconTile, Txt } from './ui';
 
 export function LockScreen() {
@@ -92,7 +92,7 @@ export function LockScreen() {
           </View>
         ) : null}
         {arrival ? (
-          <Card style={{ borderColor: p.critical }}>
+          <Card accent={priorityColour(p, arrival.priority)}>
             <Txt weight="600" role="alert">
               {t('assigned.title')}: {tx(`class.${arrival.crime_class}`, arrival.crime_class)}
             </Txt>

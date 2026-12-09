@@ -12,7 +12,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useAssignmentsQuery } from '../lib/api';
-import { placeLine, useT } from '../lib/i18n';
+import { placeLine, useT, whatOf } from '../lib/i18n';
 import { clearArrival, useArrival } from '../lib/realtime';
 import { priorityColour, size, tint, usePalette } from '../lib/theme';
 import { Button, PriorityTag, Txt } from './ui';
@@ -47,13 +47,13 @@ export function ArrivalAlert() {
           <PriorityTag priority={arrival.priority} />
         </View>
         <Txt size={size.display} weight="700">
-          {tx(`class.${arrival.crime_class}`, arrival.crime_class)}
+          {whatOf(tx, { crime_class: arrival.crime_class, source: place?.source ?? arrival.source ?? '' })}
         </Txt>
-        {place?.camera_name ? (
+        {place?.camera_name || arrival.camera_name ? (
           <View style={styles.place}>
             <Ionicons name="location-outline" size={18} color={p.inkMuted} />
             <Txt size={17} style={{ flexShrink: 1 }}>
-              {placeLine(place.camera_name, place.camera_area)}
+              {place?.camera_name ? placeLine(place.camera_name, place.camera_area) : arrival.camera_name}
             </Txt>
           </View>
         ) : null}
