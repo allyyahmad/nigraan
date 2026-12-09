@@ -5,7 +5,7 @@ import { API, PASSWORD, candidateCodes, publishDetection, sql } from "./fixtures
 /**
  * The guard app (F3, scene 5; FR-M11-01 to -06, -10, -11, FR-M01-11), on its
  * browser build at a phone's size: `pnpm -C nigraan-mobile web` with
- * `EXPO_PUBLIC_API_URL=http://localhost:8000/api/v1`.
+ * `EXPO_PUBLIC_API_URL=http://127.0.0.1:8000/api/v1`.
  *
  * A detection is verified and dispatched to the guard on duty, as the console
  * does it; the assignment reaches the phone over the LAN socket within

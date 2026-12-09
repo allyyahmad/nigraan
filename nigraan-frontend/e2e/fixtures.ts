@@ -15,7 +15,10 @@ import { fileURLToPath } from "node:url";
  * bcrypt; any other test asks for an `account` and starts already signed in.
  */
 
-export const API = process.env.NIGRAAN_API ?? "http://localhost:8000/api/v1";
+// 127.0.0.1, as the dev server's proxy: Docker Desktop's IPv6 forward for
+// `localhost` stalls now and then while IPv4 answers (seen 2026-12-09). These
+// direct calls carry bearer tokens; a page's cookies come through the dev server.
+export const API = process.env.NIGRAAN_API ?? "http://127.0.0.1:8000/api/v1";
 export const PASSWORD = "nigraan-dev-1234";
 
 /**
