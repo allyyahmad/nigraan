@@ -148,10 +148,10 @@ function HighAlertPopup({
     <div
       role="alert"
       aria-label={`High alert: ${CLASS_LABEL[incident.crime_class]} at ${where}`}
-      // Over the camera area's top right, clear of the 400 px alert column:
-      // at the window's corner it covered the first rows of the queue, the
-      // very rows the operator reaches for next.
-      className="fixed right-[416px] top-[72px] z-40 w-[340px] overflow-hidden rounded-soft bg-canvas shadow-lg ring-2 ring-sev-high"
+      // The camera area's bottom right, clear of everything that takes a
+      // click: at the window's top corner it covered the queue's first rows,
+      // and at the camera area's top it covered the banners' Open buttons.
+      className="fixed bottom-6 right-[416px] z-40 w-[340px] overflow-hidden rounded-soft bg-canvas shadow-lg ring-2 ring-sev-high"
     >
       <div className="flex items-center gap-2 bg-sev-high/10 px-3 py-2">
         <TriangleAlert aria-hidden className="size-5 shrink-0 text-sev-high" />

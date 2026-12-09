@@ -19,7 +19,7 @@ import { HOME_ROUTE_BY_ROLE, INCIDENT_ROLES, screenAt } from "./screens";
 export function StatusBar() {
   const user = useAppSelector((s) => s.auth.user);
   const { pathname } = useLocation();
-  const { connected } = useRealtimeStatus();
+  const { connected, state } = useRealtimeStatus();
   const seesIncidents = user ? INCIDENT_ROLES.has(user.role) : false;
   const { data: pending } = useIncidentsQuery(
     { status: ["PENDING_VERIFICATION"], priority: SHOWN_PRIORITIES, page_size: 1 },
@@ -42,7 +42,11 @@ export function StatusBar() {
           aria-live="polite"
           className={cx(
             "inline-flex h-8 items-center gap-2 rounded-full px-3 ring-1 ring-inset",
-            connected ? "bg-cam-healthy/10 ring-cam-healthy/30" : "bg-sev-medium/10 ring-sev-medium/40",
+            connected
+              ? "bg-cam-healthy/10 ring-cam-healthy/30"
+              : state === "connecting"
+                ? "bg-panel ring-line-strong text-ink-muted"
+                : "bg-sev-medium/10 ring-sev-medium/40",
           )}
         >
           <span aria-hidden className="relative flex size-2">
@@ -52,11 +56,11 @@ export function StatusBar() {
             <span
               className={cx(
                 "relative inline-flex size-2 rounded-full",
-                connected ? "bg-cam-healthy" : "bg-sev-medium",
+                connected ? "bg-cam-healthy" : state === "connecting" ? "bg-ink-muted" : "bg-sev-medium",
               )}
             />
           </span>
-          {connected ? "Live" : "Reconnecting"}
+          {connected ? "Live" : state === "connecting" ? "Connecting" : "Reconnecting"}
         </span>
 
         {seesIncidents && (

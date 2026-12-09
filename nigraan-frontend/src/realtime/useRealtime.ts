@@ -154,7 +154,14 @@ export function useRealtimeConnection(): void {
  * Whether the socket is connected, read from the socket itself rather than
  * mirrored into React state, which would allow a render where the two disagree.
  */
-export function useRealtimeStatus(): { connected: boolean } {
+/** Whether this page has had a connection yet: before it, the socket is
+ *  connecting, not reconnecting, and saying "Reconnecting" in amber on every
+ *  page load read as a fault. */
+let everConnected = false;
+
+export type RealtimeState = "live" | "connecting" | "reconnecting";
+
+export function useRealtimeStatus(): { connected: boolean; state: RealtimeState } {
   const subscribe = useCallback((notify: () => void) => {
     const s = getSocket();
     s.on("connect", notify);
@@ -164,12 +171,18 @@ export function useRealtimeStatus(): { connected: boolean } {
       s.off("disconnect", notify);
     };
   }, []);
-  const connected = useSyncExternalStore(
+  const state = useSyncExternalStore<RealtimeState>(
     subscribe,
-    () => getSocket().connected,
-    () => false,
+    () => {
+      if (getSocket().connected) {
+        everConnected = true;
+        return "live";
+      }
+      return everConnected ? "reconnecting" : "connecting";
+    },
+    () => "connecting",
   );
-  return { connected };
+  return { connected: state === "live", state };
 }
 
 /**

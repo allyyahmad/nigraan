@@ -124,8 +124,8 @@ function SetupProgress({ at }: { at: number }) {
               aria-hidden
               className={cx(
                 "grid size-5 shrink-0 place-items-center rounded-full transition-colors",
-                i < at && "bg-ink text-canvas",
-                i === at && "ring-[1.5px] ring-inset ring-ink",
+                i < at && "bg-action text-on-action",
+                i === at && "ring-[1.5px] ring-inset ring-action",
                 i > at && "ring-[1.5px] ring-inset ring-line-strong",
               )}
             >
@@ -334,7 +334,7 @@ function Step({
         aria-hidden
         className={cx(
           "grid size-7 shrink-0 place-items-center rounded-full font-data text-label transition-colors",
-          done ? "bg-ink text-canvas" : "ring-[1.5px] ring-inset ring-line-strong",
+          done ? "bg-action text-on-action" : "ring-[1.5px] ring-inset ring-line-strong",
         )}
       >
         {done ? <Check className="size-4" strokeWidth={2.75} /> : n}
@@ -492,8 +492,8 @@ function SaveAction({
         className={cx(
           "grid size-9 shrink-0 place-items-center rounded-full transition-colors",
           done
-            ? "bg-ink text-canvas"
-            : "bg-ink/10 text-ink group-hover/save:bg-ink group-hover/save:text-canvas",
+            ? "bg-action text-on-action"
+            : "bg-action/15 text-ink group-hover/save:bg-action group-hover/save:text-on-action",
         )}
       >
         {done ? (

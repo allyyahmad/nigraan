@@ -236,7 +236,8 @@ function Settings({ config }: { config: AIConfig }) {
                       <span
                         className={cx(
                           "rounded-tight px-1.5 py-0.5 text-caption font-normal ring-1 ring-inset",
-                          isLive ? "text-cam-healthy ring-cam-healthy/40" : "text-ink-muted ring-line-strong",
+                          // Not green: green on this console means a healthy camera.
+                          isLive ? "text-action ring-action/50" : "text-ink-muted ring-line-strong",
                         )}
                       >
                         {isLive ? "Acts now" : "Stored for later"}
@@ -279,7 +280,7 @@ function Settings({ config }: { config: AIConfig }) {
             type="checkbox"
             checked={lowLight}
             onChange={(e) => setLowLight(e.target.checked)}
-            className="mt-1 size-4 accent-ink"
+            className="mt-1 size-4 accent-action"
           />
           <span>
             <span className="flex items-center gap-2 font-medium">
@@ -309,7 +310,7 @@ function Settings({ config }: { config: AIConfig }) {
               type="checkbox"
               checked={cloud}
               onChange={(e) => setCloud(e.target.checked)}
-              className="mt-1 size-4 accent-ink"
+              className="mt-1 size-4 accent-action"
             />
             <span>
               <span className="font-medium">Allow a cloud model to write summaries</span>

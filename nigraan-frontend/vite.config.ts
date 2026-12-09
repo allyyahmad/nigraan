@@ -11,8 +11,14 @@ import react from "@vitejs/plugin-react";
  *
  * `VITE_API_TARGET` points the proxy at an API somewhere other than this
  * machine's port 8000.
+ *
+ * **127.0.0.1, not localhost.** Windows tries `localhost` as IPv6 first, and
+ * Docker Desktop's IPv6 forward can stall while IPv4 keeps answering: every
+ * request then waited out a timeout and the console sat on "Restoring your
+ * session" (seen 2026-12-09). Only the proxy's own hop changes; the browser
+ * still talks to this server, so cookies are unaffected.
  */
-const target = process.env.VITE_API_TARGET ?? "http://localhost:8000";
+const target = process.env.VITE_API_TARGET ?? "http://127.0.0.1:8000";
 const proxy: Record<string, ProxyOptions> = {
   "/api": { target },
   "/socket.io": { target, ws: true },

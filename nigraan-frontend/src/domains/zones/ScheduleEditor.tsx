@@ -71,7 +71,7 @@ export function ScheduleEditor({
                   className={cx(
                     "h-8 w-11 rounded-tight text-caption font-medium ring-1 ring-inset focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus",
                     window.days.includes(day)
-                      ? "bg-ink text-canvas ring-ink"
+                      ? "bg-action/15 text-ink ring-2 ring-action"
                       : "text-ink-muted ring-line-strong hover:text-ink",
                   )}
                 >

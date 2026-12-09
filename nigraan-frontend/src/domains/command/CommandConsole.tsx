@@ -143,7 +143,7 @@ export default function CommandConsole() {
               type="button"
               aria-pressed={showHeat}
               onClick={() => setShowHeat((on) => !on)}
-              className={`rounded-soft px-2.5 py-1.5 text-label ring-1 ring-inset focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus ${showHeat ? "bg-ink text-canvas ring-ink" : "ring-line-strong hover:bg-line/40"}`}
+              className={`rounded-soft px-2.5 py-1.5 text-label ring-1 ring-inset focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus ${showHeat ? "bg-action/15 font-medium text-ink ring-action" : "ring-line-strong hover:bg-line/40"}`}
             >
               Heatmap, 30 days
             </button>

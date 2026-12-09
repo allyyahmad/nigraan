@@ -50,7 +50,7 @@ export function AdminNav() {
               cx(
                 "-mb-px flex items-center gap-1.5 border-b-2 px-3 pb-2.5 pt-1 text-label focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus",
                 isActive
-                  ? "border-ink font-medium text-ink"
+                  ? "border-action font-medium text-ink"
                   : "border-transparent text-ink-muted hover:text-ink",
               )
             }
