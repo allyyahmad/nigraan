@@ -8,8 +8,9 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from app.demo_reset import NOW, PKT, SCENARIOS, plan_history
+from app.demo_reset import CAMERAS, MISSED, NOW, PKT, ROSTER, SCENARIOS, missed_at, plan_history
 from app.models.incident import IncidentPriority, IncidentSource, IncidentStatus
+from app.models.user import UserRole
 
 
 def test_the_history_is_the_same_every_run():
@@ -70,3 +71,17 @@ def test_zone_intrusions_fall_inside_their_schedules():
             start, end = windows[plan.zone]
             hour = plan.detected.astimezone(PKT).hour
             assert hour >= start or hour < end, (plan.key, hour)
+
+
+def test_missed_reports_are_past_by_operators_on_the_estates_cameras():
+    """FR-M10-09's positives: the export will not run without one, and the AI
+    review shows them. Each is inside the history, by an operator, on a camera
+    the reset keeps, and reported after it happened."""
+    assert MISSED, "an estate with no reported miss cannot be exported"
+    operators = {key for key, _, _, role, *_ in ROSTER if role is UserRole.OPERATOR}
+    cameras = {key for key, *_ in CAMERAS}
+    for days_ago, hour, minute, camera, _klass, reporter, later in MISSED:
+        at = missed_at(days_ago, hour, minute)
+        assert NOW - timedelta(days=90) < at < NOW
+        assert at.astimezone(PKT).hour == hour
+        assert reporter in operators and camera in cameras and later > 0

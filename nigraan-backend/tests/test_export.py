@@ -176,10 +176,16 @@ def test_the_total_size_is_reportable(tmp_path):
 
 
 async def test_an_export_of_the_real_estate_has_all_three_sources(session_factory, tmp_path):
-    """The live database holds 134 dismissals, 65 missed detections and guard
-    outcomes in both directions — so a real export must pass the guard."""
+    """The live database holds dismissals, missed detections and guard
+    outcomes in both directions — so a real export must pass the guard.
+
+    **Today, not `NOW`.** The estate's history is written relative to the day
+    it is reset (`make demo-reset`, ninety days back from then), so a window
+    ending at this module's fixed date stops covering it a week later."""
     async with session_factory() as session:
-        result = await build_export(session, root=tmp_path, now=NOW, days=3650)
+        result = await build_export(
+            session, root=tmp_path, now=datetime.now(timezone.utc), days=3650
+        )
 
     assert result.counts[NEGATIVE] > 0, "dismissals"
     assert result.counts[POSITIVE] > 0, "missed detections — the scarce source"

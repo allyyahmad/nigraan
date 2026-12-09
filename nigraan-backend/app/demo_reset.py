@@ -61,6 +61,7 @@ from app.models.incident import (
     IncidentSource,
     IncidentStatus,
 )
+from app.models.metrics import MissedDetection
 from app.models.panic import PanicAlert, PanicSource
 from app.models.user import AuditLog, DutyStatus, Language, User, UserRole
 from app.models.zone import Zone
@@ -99,6 +100,25 @@ ROSTER = [
 # fmt: on
 
 GUARDS = ("guard", "guard2", "guard3")
+
+# What the system did not raise and an operator reported (FR-M10-09's
+# positives): (days ago, hour and minute in PKT, camera, class, reporter, and
+# how many minutes later it was reported).
+# Few by design; a reported miss costs an operator the effort of noticing it.
+# fmt: off
+MISSED = [
+    (84, 23, 12, "cam-07", CrimeClass.ROBBERY,  "operator",  6),
+    (46, 19, 41, "cam-05", CrimeClass.ASSAULT,  "operator2", 3),
+    (9,  21,  5, "cam-02", CrimeClass.FIGHTING, "operator",  4),
+]
+# fmt: on
+
+
+def missed_at(days_ago: int, hour: int, minute: int) -> datetime:
+    """A missed event's moment: that many days back, at that time in PKT."""
+    day = NOW.astimezone(PKT) - timedelta(days=days_ago)
+    return day.replace(hour=hour, minute=minute, second=0, microsecond=0)
+
 
 # What the estate's cameras raise, and how often. `hours` limits a zone rule to
 # its schedule (ZONES in app.seed): an intrusion outside it cannot happen.
@@ -568,6 +588,19 @@ async def _reset_database() -> dict[str, int]:
                         gap_start=start,
                         gap_end=start + timedelta(minutes=minutes),
                         cause=GapCause.DEGRADED,
+                    )
+                )
+
+            for i, (days_ago, hour, minute, camera, klass, reporter, later) in enumerate(MISSED):
+                at = missed_at(days_ago, hour, minute)
+                db.add(
+                    MissedDetection(
+                        missed_id=sid("demo-missed", str(i)),
+                        user_id=user_ids[reporter],
+                        camera_id=camera_ids[camera],
+                        event_ts=at,
+                        crime_class=klass,
+                        reported_at=at + timedelta(minutes=later),
                     )
                 )
 
