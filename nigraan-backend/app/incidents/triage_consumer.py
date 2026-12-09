@@ -333,12 +333,31 @@ class TriageConsumer:
             # on reconnect, which is the recovery path for a missed event.
             log.exception("incident %s created but not announced", snapshot.incident_id)
 
+        # A CRITICAL arrives verified and dispatched: the guard and the
+        # alerting roles are told on every channel, as an operator's own
+        # transitions would tell them. A failure here is logged, never a
+        # redelivery: the incident exists and has been announced.
+        if snapshot.auto_verified:
+            await self._notify(snapshot)
+
         # **After the announcement, deliberately.** FR-M05-01b: incident
         # creation, alerting and dispatch never wait on evidence — the operator
         # has a live tile meanwhile and the clip attaches when it is ready.
         await self._request_evidence(event, snapshot, priority)
 
         await self._ack(message_id)
+
+    async def _notify(self, incident) -> None:
+        from app.db.rls import system_scope
+        from app.notifications.service import notify_raised
+
+        try:
+            async with self._session_factory() as db, system_scope(db):
+                await notify_raised(db, self._redis, incident)
+        except Exception:
+            log.exception(
+                "incident %s raised but its notifications not queued", incident.incident_id
+            )
 
     async def _fold(self, message_id: str, event: DetectionEvent, priority) -> bool:
         """Fold a corroborating detection into the other source's open alert.

@@ -421,6 +421,56 @@ async def test_a_critical_detection_is_created_already_verified(consumer):
 
 
 @live
+async def test_a_critical_detection_tells_the_guard_and_the_alerting_roles(consumer):
+    """3.92: a CRITICAL is verified and dispatched inside `create_incident`,
+    with no human transition to notify anyone, and 116 camera incidents on the
+    running stack had been auto-dispatched with not one notification queued:
+    no push to the guard, no delivery record, no alert email. Now the rooms and
+    the alert email are told it was verified, and the assigned guard that it
+    is theirs, on every dispatch channel."""
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    mid = _fake_message_id()
+    await consumer.handle(mid, _fields(confidence=0.97, weapon_signal=True))
+    incident_id = incident_id_for(mid)
+    row = _incident(incident_id)
+    assert row["auto_verified"] is True
+
+    engine = create_async_engine(
+        settings.OWNER_DATABASE_URL or settings.DATABASE_URL, poolclass=NullPool
+    )
+    try:
+        async with engine.begin() as conn:
+            queued = (
+                await conn.execute(
+                    text(
+                        "SELECT channel, recipient, idempotency_key FROM notifications "
+                        "WHERE incident_id = :i"
+                    ),
+                    {"i": incident_id},
+                )
+            ).all()
+            await conn.execute(
+                text("DELETE FROM notifications WHERE incident_id = :i"), {"i": incident_id}
+            )
+    finally:
+        await engine.dispose()
+
+    verified = {(c, r) for c, r, key in queued if key.endswith(":VERIFIED")}
+    assert ("LAN_SOCKET", "role:OPERATOR") in verified or any(
+        c == "LAN_SOCKET" for c, _ in verified
+    ), queued
+    if settings.SMTP_HOST:
+        assert any(c == "EMAIL" for c, _ in verified), "the alert email was not queued"
+    if row["status"] == "DISPATCHED":
+        dispatched = {(c, r) for c, r, key in queued if key.endswith(":DISPATCHED")}
+        assert ("LAN_SOCKET", row["guard_id"]) in dispatched, queued
+        assert ("FCM", row["guard_id"]) in dispatched, "no push to the assigned guard"
+
+
+@live
 async def test_a_low_incident_is_written_but_announced_to_nobody(consumer):
     """FR-M06-02a: "silent log, no surface".
 

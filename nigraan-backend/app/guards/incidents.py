@@ -41,7 +41,7 @@ from app.models.incident import (
 )
 from app.models.panic import PanicAlert, PanicSource
 from app.models.user import User, UserRole
-from app.notifications.service import notify_dispatched, notify_panic
+from app.notifications.service import notify_panic, notify_raised
 from app.schemas.guard import GuardIncident, PanicOut, PanicRequest
 from app.utils.redis_client import get_redis
 
@@ -249,8 +249,10 @@ async def panic(
     # cannot reach a surface the rest of the system does not.
     try:
         await RealtimeEmitter().incident_created(incident)
-        if incident.guard_id is not None:
-            await notify_dispatched(db, redis, incident)
+        # Verified on raising, as every CRITICAL is: the rooms and the alert
+        # email, then the dispatch to the guard sent to help.
+        async with system_scope(db):
+            await notify_raised(db, redis, incident)
         # Every other guard on duty, not only the one sent (FR-M11-07a). The
         # guard may not read the other guards' rows, so this runs as the system.
         async with system_scope(db):

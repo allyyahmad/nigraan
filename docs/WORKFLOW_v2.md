@@ -1,8 +1,8 @@
 # Nigraan — Workflow Specification
 
 > **Document type:** Behavioural specification — sequence + activity + state diagrams **with detailed plain-English walkthroughs**
-> **Version:** 2.5
-> **Date:** 2026-09-05
+> **Version:** 2.6
+> **Date:** 2026-11-27
 > **Status:** CURRENT — supersedes WORKFLOW v2.0 (2026-05-04) and `WORKFLOW.md` v1.0
 > **Source-of-truth:** `IDEA.md` v1.3 + `SCOPE_v2.md` v2.3 + `SRS_v2.md` v2.5 + `MODULES_v2.md` v2.5 (decisions BDR-001 … BDR-009)
 > **Reading mode:** This is an internal team-understanding document. Diagrams are mermaid for source-control diffability; the prose around each explains the diagram step-by-step so anyone can read this file in a text editor and understand exactly what happens.
@@ -2021,6 +2021,8 @@ sequenceDiagram
 5. Audit: who created whom, with what role.
 6. Welcome email; failure is non-blocking and reported in the toast.
 
+**As built (v2.6).** Where the server sends email, the form offers two first sign-ins: *Send an invitation* (the default), which emails a link that works once for three days and with which the person chooses their own password, and *Give a temporary password*, handed over in person and replaced at the first sign-in. The account exists either way; an invitation that could not be sent says why and can be sent again until the person signs in. A forgotten password is reset from the sign-in page with a link that works once for thirty minutes.
+
 ### Example scenario
 > *Sarwat onboards a new guard: name Bilal, role FIELD_GUARD, language UR. Bilal installs the app, logs in with the temporary password, and the interface comes up in Urdu with right-to-left layout without him configuring anything.*
 
@@ -2373,7 +2375,8 @@ Per-workflow implementation effort is already counted in `MODULES_v2.md`. This d
 | | | **F1 corrected** — result phrasing runs on the local model by default, connected or not | Incident specifics were being sent to a cloud LLM on every query, contradicting the data-sovereignty position the project sells on |
 | | | **F3 corrected** — export takes blurred copies; 180-day bounded retention | An unspecified exporter would have built an unexpiring unblurred archive defeating the 30-day original-retention policy |
 | **2.5** | 2026-09-05 | **Provenance corrected** — the source-of-truth line cited a chain that stopped at BDR-007, so a reader following it would have missed **BDR-008** (priority-tiered routing, operator may dispatch) and **BDR-009** (LAN-primary guard dispatch), both of which the implemented workflows depend on. Version removed from the H1, which said v2.1 while the version line said 2.4 | A stale provenance line sends the reader to the wrong version of the contract this document is meant to visualise |
+| **2.6** | 2026-11-27 | **G1 as built**: an invitation by email or a temporary password, and the forgotten-password link (`MODULES_v2.md` v2.21) | The email flows built for the final demo |
 
 ---
 
-*End of WORKFLOW_v2.md — version 2.5, 2026-09-05. All workflows aligned to MODULES_v2.4 contracts and SRS v2.5. No contradictions, no orphan states.*
+*End of WORKFLOW_v2.md — version 2.6, 2026-11-27. All workflows aligned to MODULES_v2.4 contracts and SRS v2.5. No contradictions, no orphan states.*
