@@ -133,7 +133,9 @@ export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras:
                   <img
                     src={p.snapshot_url}
                     alt={`Person ${n + 1}`}
-                    className="aspect-[3/4] w-full bg-video object-cover"
+                    // The whole person, head to feet: a standing person is ~1:2.5, and `object-cover` in a 3:4 box
+                    // cut off the head and legs, leaving a torso nobody could recognise (seen with the acted footage).
+                    className="aspect-[1/2] w-full bg-video object-contain"
                   />
                 ) : (
                   <span className="grid aspect-[3/4] place-items-center bg-video text-on-video/80">
@@ -225,7 +227,7 @@ export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras:
                     <img
                       src={stop.snapshot_url}
                       alt={`The match on ${name(stop.camera_id)}`}
-                      className="aspect-[3/4] w-16 shrink-0 rounded-tight bg-video object-cover"
+                      className="aspect-[1/2] w-16 shrink-0 rounded-tight bg-video object-contain"
                     />
                   ) : (
                     <span aria-hidden className="aspect-[3/4] w-16 shrink-0 rounded-tight bg-video" />
@@ -278,7 +280,7 @@ export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras:
                       <img
                         src={p.snapshot_url}
                         alt={`A possible match on ${name(p.camera_id)}`}
-                        className="aspect-[3/4] w-16 shrink-0 rounded-tight bg-video object-cover"
+                        className="aspect-[1/2] w-16 shrink-0 rounded-tight bg-video object-contain"
                       />
                     ) : (
                       <span aria-hidden className="aspect-[3/4] w-16 shrink-0 rounded-tight bg-video" />
