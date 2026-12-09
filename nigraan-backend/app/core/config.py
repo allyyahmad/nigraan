@@ -364,7 +364,11 @@ class Settings(BaseSettings):
     # check timed out (39 of 39 in 8 minutes, run A); at 15 s, with frame skip
     # 6, none did (65 of 65 answered, run B). A late answer beats none: the
     # operator hears in ~8 s rather than never.
-    TIER2_TIMEOUT_SECONDS: float = 15.0
+    #
+    # **25 s since 2026-12-08.** Beside six live cameras and the evidence
+    # extractor, a check ran 6-23 s (median 9 s): at 15 s 57 % of checks ran
+    # out of time and were raised as UNCLASSIFIED, at 25 s 31 % (5 of 16).
+    TIER2_TIMEOUT_SECONDS: float = 25.0
     # Windows averaged per escalation. Validation averaged 5 across 8 s of
     # footage; each window is one more full VideoMAE pass, so 1 is what fits
     # the budget on CPU. Raise it on faster hardware.
