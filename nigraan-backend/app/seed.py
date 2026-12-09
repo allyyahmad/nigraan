@@ -125,7 +125,9 @@ RTSP_HOST = os.environ.get("RTSP_HOST", "rtsp:8554")
 CAMERAS = [
     # key       name                   lat       lng       area                        status                    substream
     ("cam-01", "Main gate entry",    33.6844,  73.0479,  "Main gate",                CameraStatus.HEALTHY,     False),
-    ("cam-02", "Main gate exit",     33.6845,  73.0481,  "Main gate",                CameraStatus.HEALTHY,     False),
+    # The exit across the gate from the entry, ~60 m off: at ~20 m their
+    # pins overlapped on the command map and neither could be tapped surely.
+    ("cam-02", "Main gate exit",     33.6847,  73.0485,  "Main gate",                CameraStatus.HEALTHY,     False),
     ("cam-03", "North wall west",    33.6851,  73.0470,  "North wall perimeter",   CameraStatus.HEALTHY,     True),
     ("cam-04", "North wall east",    33.6852,  73.0492,  "North wall perimeter",   CameraStatus.HEALTHY,     True),
     ("cam-05", "Children's park",      33.6838,  73.0486,  "Children's park",          CameraStatus.HEALTHY,     False),

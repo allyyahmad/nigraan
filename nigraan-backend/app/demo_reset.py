@@ -79,7 +79,8 @@ PKT = timezone(timedelta(hours=5))
 CAMERAS = [
     # key       name                 lat       lng       area                     stream
     ("cam-01", "Main gate entry",    33.6844,  73.0479,  "Main gate",             "cam-01"),
-    ("cam-02", "Main gate exit",     33.6845,  73.0481,  "Main gate",             "cam-02"),
+    # Across the gate from the entry, ~60 m off, so their map pins do not overlap.
+    ("cam-02", "Main gate exit",     33.6847,  73.0485,  "Main gate",             "cam-02"),
     ("cam-03", "North wall west",    33.6851,  73.0470,  "North wall perimeter",  "cam-03"),
     ("cam-04", "North wall east",    33.6852,  73.0492,  "North wall perimeter",  "cam-04"),
     ("cam-05", "Children's park",    33.6838,  73.0486,  "Children's park",       "cam-06"),
