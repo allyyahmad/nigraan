@@ -28,9 +28,20 @@ export function EvidenceView({ incidentId, priority }: { incidentId: string; pri
   // Read what is already cached to decide how often to ask, since the interval is an
   // option of the very query that fills it.
   const loaded = evidenceApi.endpoints.evidence.useQueryState(incidentId).data;
-  const stillWaiting = !loaded?.clip_url && now - openedAt < WAIT_FOR_CLIP_MS && priority !== "LOW";
+  // Keep asking while there is no clip, and while the clip is only the instant preview.
+  const stillWaiting =
+    (!loaded?.clip_url || loaded.clip_is_preview) && now - openedAt < WAIT_FOR_CLIP_MS && priority !== "LOW";
   const evidence = useEvidenceQuery(incidentId, { pollingInterval: stillWaiting ? POLL_MS : 0 });
   const e = evidence.data;
+
+  // **The video keeps one source until the full clip is ready.** Every answer carries
+  // freshly signed URLs, so using the latest one would restart the preview every poll.
+  // The source changes once: from the preview to the full clip.
+  const [clip, setClip] = useState<{ id: string; url: string; preview: boolean } | null>(null);
+  if (e?.clip_url && (clip?.id !== incidentId || (clip.preview && !e.clip_is_preview))) {
+    setClip({ id: incidentId, url: e.clip_url, preview: !!e.clip_is_preview });
+  }
+  const shown = clip?.id === incidentId ? clip : null;
 
   if (!e) {
     return (
@@ -48,12 +59,12 @@ export function EvidenceView({ incidentId, priority }: { incidentId: string; pri
   const nothing = !e.clip_url && frames.length === 0;
   return (
     <div className="space-y-2">
-      {e.clip_url ? (
+      {shown ? (
         <video
           controls
           muted
           playsInline
-          src={e.clip_url}
+          src={shown.url}
           aria-label="The incident's clip"
           className="aspect-video w-full rounded-soft bg-video"
         />
@@ -81,8 +92,11 @@ export function EvidenceView({ incidentId, priority }: { incidentId: string; pri
       )}
       <p className="text-caption text-ink-muted">
         {e.is_blurred ? "Faces are blurred." : "Faces are not blurred."}
+        {shown?.preview &&
+          " Preview: the seconds around the alert. The full clip replaces it in about a minute."}
         {e.is_partial &&
           e.clip_url &&
+          !e.clip_is_preview &&
           " The clip is partial: the camera's buffer did not hold the whole event."}
         {e.held
           ? " On legal hold: none of this incident's footage is deleted until the hold is released."

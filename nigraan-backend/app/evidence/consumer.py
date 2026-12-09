@@ -25,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 import uuid
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -36,7 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.logging import correlation_scope
 from app.db.session import SessionLocal
-from app.evidence.extractor import ExtractionResult, extract, persist
+from app.evidence.extractor import ExtractionResult, add_preview, extract, persist
 from app.evidence.faces import FaceBlurrer, build_face_blurrer
 from app.evidence.preserve import preserve_if_case
 from app.evidence.requests import GROUP, STREAM, ExtractionRequest
@@ -313,6 +314,21 @@ class EvidenceConsumer:
                 ("" if not result.is_partial else " [PARTIAL]")
                 + ("" if not result.degraded else " [DEGRADED]"),
             )
+
+            if request.stills_only:
+                # The stills are recorded; now the instant preview clip, as the
+                # incident's next row. It must not hold the stills back, so it
+                # comes after them. A failure here costs the preview only.
+                started = time.monotonic()
+                if await add_preview(request, buffer, self._store, self._blurrer, result):
+                    await self._record(f"{message_id}#preview", request, result)
+                    log.info(
+                        "incident %s: instant preview clip in %.1f s, %d frames, %d face(s) blurred",
+                        request.incident_id,
+                        time.monotonic() - started,
+                        result.clip_frames,
+                        result.faces_blurred,
+                    )
         except asyncio.CancelledError:
             # Do *not* ack: the entry stays pending and is reclaimed after the
             # restart. It will probably find an empty buffer, but a request that

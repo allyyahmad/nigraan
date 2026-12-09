@@ -6173,6 +6173,11 @@
             "type": "boolean",
             "title": "Is Partial"
           },
+          "clip_is_preview": {
+            "type": "boolean",
+            "title": "Clip Is Preview",
+            "default": false
+          },
           "event_onset_time": {
             "anyOf": [
               {
