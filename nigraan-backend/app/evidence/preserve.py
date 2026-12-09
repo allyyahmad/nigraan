@@ -83,6 +83,12 @@ def best_record(records: list[EvidenceRecord]) -> EvidenceRecord | None:
     buffer writes an empty row, and that must not hide the stills written earlier.
     """
     ordered = sorted(records, key=lambda r: r.uploaded_at, reverse=True)
+    # A clip beats stills: the instant preview is a clip, and if the full clip's own
+    # row came out stills-only (the system was behind, FR-M05-07) the operator keeps
+    # the preview rather than losing the video.
+    for record in ordered:
+        if has_content(record) and record.clip_url:
+            return record
     for record in ordered:
         if has_content(record):
             return record

@@ -2512,6 +2512,11 @@ export interface components {
             is_blurred: boolean;
             /** Is Partial */
             is_partial: boolean;
+            /**
+             * Clip Is Preview
+             * @default false
+             */
+            clip_is_preview: boolean;
             /** Event Onset Time */
             event_onset_time?: string | null;
             /**

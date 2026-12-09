@@ -40,6 +40,10 @@ class EvidenceOut(BaseModel):
     #: Whether the footage itself is incomplete (short buffer, undecodable
     #: frames). Distinct from `degraded`, which is not stored on the row.
     is_partial: bool
+    #: The clip is the instant preview (the seconds already buffered when the alert
+    #: fired), not the full clip. The full clip replaces it about a minute later;
+    #: a page that shows a preview keeps asking until this turns false.
+    clip_is_preview: bool = False
     event_onset_time: datetime | None = None
     uploaded_at: datetime
     #: When the *unblurred* original is deleted (FR-M05-04b). Surfaced so an
