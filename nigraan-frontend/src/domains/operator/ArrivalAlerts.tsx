@@ -28,7 +28,9 @@ export function ArrivalStrips({
           <VolumeX aria-hidden className="size-4 shrink-0" />
           Alert sounds are off until you click anywhere on this screen, as the browser requires after a
           reload.
-          <span className="ml-auto font-medium underline underline-offset-2">Turn sound on</span>
+          <span className="ml-auto shrink-0 whitespace-nowrap font-medium underline underline-offset-2">
+            Turn sound on
+          </span>
         </button>
       )}
       {high && (
@@ -146,7 +148,10 @@ function HighAlertPopup({
     <div
       role="alert"
       aria-label={`High alert: ${CLASS_LABEL[incident.crime_class]} at ${where}`}
-      className="fixed right-4 top-16 z-40 w-[340px] overflow-hidden rounded-soft bg-canvas shadow-lg ring-2 ring-sev-high"
+      // Over the camera area's top right, clear of the 400 px alert column:
+      // at the window's corner it covered the first rows of the queue, the
+      // very rows the operator reaches for next.
+      className="fixed right-[416px] top-[72px] z-40 w-[340px] overflow-hidden rounded-soft bg-canvas shadow-lg ring-2 ring-sev-high"
     >
       <div className="flex items-center gap-2 bg-sev-high/10 px-3 py-2">
         <TriangleAlert aria-hidden className="size-5 shrink-0 text-sev-high" />

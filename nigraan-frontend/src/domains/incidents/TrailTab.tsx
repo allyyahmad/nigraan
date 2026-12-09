@@ -111,7 +111,11 @@ export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras:
               ? "Suggested first: the people who were in contact with others when this alert was raised. They are persons of interest, not a finding of guilt, and the system cannot tell who started it."
               : "Nobody stood out from the others. Choose the person to follow."}
         </p>
-        <div role="radiogroup" aria-label="Who to follow" className="mt-2 flex flex-wrap gap-2">
+        <div
+          role="radiogroup"
+          aria-label="Who to follow"
+          className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2"
+        >
           {people.map((p, n) => {
             const pick = rank.get(p.sighting_id);
             const route = pick ? preview(pick.route, name, now) : null;
@@ -124,9 +128,12 @@ export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras:
                 onClick={() => setChosen(p.sighting_id)}
                 title={pick?.reason}
                 className={cx(
-                  "overflow-hidden rounded-soft text-left text-caption ring-2 ring-inset",
-                  pick ? "w-40" : "w-28",
-                  subject === p.sighting_id ? "ring-focus" : "ring-line",
+                  "overflow-hidden rounded-soft text-left text-caption ring-inset transition-shadow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+                  subject === p.sighting_id
+                    ? "ring-2 ring-action"
+                    : pick
+                      ? "ring-1 ring-action/50 hover:ring-2"
+                      : "ring-1 ring-line hover:ring-line-strong",
                 )}
               >
                 {p.snapshot_url ? (
@@ -141,10 +148,10 @@ export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras:
                   </span>
                 )}
                 <span className="block space-y-0.5 px-2 py-1">
-                  <span className="block">
-                    <span className="font-medium">{pick ? `Suggested ${pick.rank}` : `Person ${n + 1}`}</span>
-                    <span className="font-data tabular-nums text-ink-muted"> · {clock(p.ts)}</span>
+                  <span className={cx("block font-medium", pick && "text-action")}>
+                    {pick ? `Suggested ${pick.rank}` : `Person ${n + 1}`}
                   </span>
+                  <span className="block font-data tabular-nums text-ink-muted">{clock(p.ts)}</span>
                   {route && <span className="block text-ink-muted">{route}</span>}
                 </span>
               </button>

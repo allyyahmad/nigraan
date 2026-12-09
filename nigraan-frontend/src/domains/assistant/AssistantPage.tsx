@@ -47,7 +47,7 @@ function Cell({ column, value }: { column: string; value: unknown }) {
     );
   }
   if (typeof value === "number")
-    return <span className="font-data tabular-nums">{value.toLocaleString("en-GB")}</span>;
+    return <span className="font-semibold tabular-nums">{value.toLocaleString("en-GB")}</span>;
   return <>{value === null || value === undefined ? "" : String(value)}</>;
 }
 

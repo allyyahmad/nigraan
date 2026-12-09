@@ -1,4 +1,6 @@
 import { LoaderCircle } from "lucide-react";
+
+import { cx } from "@/design-system";
 import { useEffect, useRef, useState } from "react";
 
 import { getSocket } from "@/realtime/socket";
@@ -47,7 +49,13 @@ export function GridFrame({ cameraId, name }: { cameraId: string; name: string }
 
   return (
     <>
-      <img ref={img} alt={`${name}, live`} className="absolute inset-0 h-full w-full object-cover" />
+      {/* Hidden until a frame arrives: an <img> with no source draws its alt
+          text and a broken-image icon over the tile's own labels. */}
+      <img
+        ref={img}
+        alt={`${name}, live`}
+        className={cx("absolute inset-0 h-full w-full object-cover", !first && "invisible")}
+      />
       {silent && (
         <span className="absolute inset-0 grid place-items-center bg-video/85 px-2 text-center text-caption text-on-video">
           No live picture. The video pipeline is not sending frames.

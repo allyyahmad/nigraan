@@ -37,7 +37,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
         "disabled:cursor-not-allowed disabled:opacity-50 disabled:active:translate-y-0",
         size === "sm" ? "h-7 px-2.5 text-label" : "h-9 px-3.5 text-body",
-        variant === "primary" && "bg-action text-on-action shadow-sm hover:bg-action/90",
+        variant === "primary" &&
+          "bg-action text-on-action shadow-sm hover:bg-action/90 [&_kbd]:text-on-action [&_kbd]:ring-on-action/40",
         variant === "secondary" &&
           "bg-raised text-ink ring-1 ring-inset ring-line-strong hover:bg-action/10 hover:ring-action/60",
         variant === "quiet" && "text-ink-muted hover:bg-raised hover:text-ink",

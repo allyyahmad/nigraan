@@ -39,6 +39,14 @@ import { REASONS } from "./queue";
 
 export type Step = "idle" | "verify" | "dismiss" | "recall";
 
+const STATUS_WORDS: Partial<Record<Incident["status"], string>> = {
+  VERIFIED: "Verified, waiting for a guard",
+  DISPATCHED: "Guard dispatched",
+  ACKNOWLEDGED: "Guard on the way",
+  ON_SCENE: "Guard on scene",
+  RESOLVED: "Resolved",
+};
+
 interface Props {
   incidentId: string;
   cameras: Map<string, Camera>;
@@ -84,6 +92,24 @@ export function DecisionPanel({
     <Panel
       onClose={onClose}
       title={`${CLASS_LABEL[i.crime_class]} at ${camera?.name ?? "an unknown camera"}`}
+      footer={
+        canDecide ? (
+          <Actions
+            incident={i}
+            camera={camera}
+            step={step}
+            onStep={onStep}
+            reason={reason}
+            onReason={onReason}
+            onDone={onDone}
+            onHoldDismissal={onHoldDismissal}
+          />
+        ) : (
+          <p className="text-label text-ink-muted">
+            The operator and security command decide; an administrator watches.
+          </p>
+        )
+      }
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label text-ink-muted">
         <SeverityBadge priority={i.priority} />
@@ -115,22 +141,6 @@ export function DecisionPanel({
           <TrailTab incidentId={i.incident_id} cameras={[...cameras.values()]} />
         </section>
       )}
-      {canDecide ? (
-        <Actions
-          incident={i}
-          camera={camera}
-          step={step}
-          onStep={onStep}
-          reason={reason}
-          onReason={onReason}
-          onDone={onDone}
-          onHoldDismissal={onHoldDismissal}
-        />
-      ) : (
-        <p className="rounded-soft bg-panel px-3 py-2 text-label text-ink-muted ring-1 ring-inset ring-line">
-          The operator and security command decide; an administrator watches.
-        </p>
-      )}
     </Panel>
   );
 }
@@ -139,14 +149,18 @@ function Panel({
   title,
   onClose,
   children,
+  footer,
 }: {
   title: string;
   onClose: () => void;
   children: React.ReactNode;
+  /** The decision itself, kept in view under the evidence. Below the person
+   *  photos it was a scroll away, and the reasons ran off the screen. */
+  footer?: React.ReactNode;
 }) {
   return (
     <section aria-label="Decision" className="flex h-full min-h-0 flex-col">
-      <header className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
+      <header className="flex items-start justify-between gap-3 border-b border-line bg-panel px-4 py-3">
         <h2 className="text-title">{title}</h2>
         <Button
           size="sm"
@@ -157,6 +171,11 @@ function Panel({
         />
       </header>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">{children}</div>
+      {footer && (
+        <div className="max-h-[60%] shrink-0 overflow-y-auto border-t border-line bg-panel px-4 py-3">
+          {footer}
+        </div>
+      )}
     </section>
   );
 }
@@ -282,11 +301,14 @@ function Actions({
           not real.
         </p>
       )}
-      <p className="text-label">
-        Status: <span className="font-medium">{i.status.replaceAll("_", " ").toLowerCase()}</span>
+      <p className="flex items-center gap-2 text-label text-ink-muted">
+        Status
+        <span className="rounded-full bg-action/15 px-2.5 py-0.5 font-medium text-ink">
+          {STATUS_WORDS[i.status] ?? i.status.replaceAll("_", " ").toLowerCase()}
+        </span>
       </p>
       {verified && step === "idle" && (
-        <fieldset className="space-y-2 rounded-soft bg-panel p-3 ring-1 ring-inset ring-line">
+        <fieldset className="space-y-2">
           <legend className="sr-only">Dispatch a guard</legend>
           <p className="text-label font-medium">Dispatch a guard</p>
           {nearest.isLoading ? (
@@ -305,7 +327,7 @@ function Actions({
                       name="guard"
                       checked={chosen === g.user_id}
                       onChange={() => setGuard(g.user_id)}
-                      className="accent-ink"
+                      className="accent-action"
                     />
                     <span className="font-medium">{g.full_name}</span>
                     <span className="text-ink-muted">
@@ -429,7 +451,7 @@ function Confirm({
   onBack: () => void;
 }) {
   return (
-    <div className="space-y-3 rounded-soft bg-panel p-3 ring-1 ring-inset ring-line">
+    <div className="space-y-3">
       <p className="text-body">{question}</p>
       <div className="flex gap-2">
         <Button variant="primary" data-confirm disabled={busy} onClick={onConfirm}>
@@ -459,8 +481,8 @@ function ReasonPicker({
   onBack: () => void;
 }) {
   return (
-    <div className="space-y-3 rounded-soft bg-panel p-3 ring-1 ring-inset ring-line">
-      <p className="text-body">Why is it not real?</p>
+    <div className="space-y-3">
+      <p className="text-body font-medium">Why is it not real?</p>
       <div role="radiogroup" aria-label="Reason" className="space-y-1">
         {REASONS.map((r, n) => (
           <button
@@ -471,7 +493,9 @@ function ReasonPicker({
             onClick={() => onReason(r.value)}
             className={cx(
               "flex w-full items-center gap-3 rounded-tight px-2 py-1.5 text-left text-label ring-1 ring-inset focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus",
-              reason === r.value ? "bg-ink text-canvas ring-ink" : "ring-line hover:bg-line/40",
+              reason === r.value
+                ? "bg-action/15 font-medium text-ink ring-2 ring-action"
+                : "ring-line hover:bg-raised",
             )}
           >
             <Kbd>{String(n + 1)}</Kbd>

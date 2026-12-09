@@ -134,7 +134,7 @@ test("a dispatch reaches the guard within ten seconds, and is accepted, reached 
   await onDuty(page);
   await page.screenshot({ path: "test-results/guard-home.png" });
 
-  const { incidentId, operator, dispatched } = await dispatchToGuard(request, "Community hall");
+  const { incidentId, operator, dispatched } = await dispatchToGuard(request, "Children's park");
 
   const arrival = page.getByTestId("arrival");
   await expect(arrival).toBeVisible({ timeout: 30_000 });
@@ -143,7 +143,7 @@ test("a dispatch reaches the guard within ten seconds, and is accepted, reached 
   console.log(`dispatch to phone: ${tookMs} ms`);
   expect(tookMs, "FR-M06-12: on the phone within ten seconds of the dispatch").toBeLessThan(10_000);
   await expect(arrival).toContainText("Robbery");
-  await expect(arrival).toContainText("Community hall");
+  await expect(arrival).toContainText("Children's park");
   await page.screenshot({ path: "test-results/guard-arrival.png" });
 
   await arrival.getByRole("button", { name: "Open" }).click();
