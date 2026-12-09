@@ -1,7 +1,7 @@
 import { TriangleAlert, VolumeX } from "lucide-react";
 
 import { pakistanTime } from "@/app/time";
-import { Banner, Button, CLASS_LABEL, CriticalAlertDialog, sourceLabel } from "@/design-system";
+import { Banner, Button, CLASS_LABEL, CriticalAlertDialog, SEVERITY, sourceLabel } from "@/design-system";
 import type { Incident } from "@/types";
 
 import type { Arrivals } from "./useArrivals";
@@ -145,34 +145,33 @@ function HighAlertPopup({
   return (
     <div
       role="alert"
-      aria-label={`High alert: ${CLASS_LABEL[incident.crime_class]} at ${where}`}
-      className="fixed right-4 top-16 z-40 w-[340px] overflow-hidden rounded-soft bg-canvas shadow-lg ring-2 ring-sev-high"
+      aria-label={`${SEVERITY[incident.priority].label} alert: ${CLASS_LABEL[incident.crime_class]} at ${where}`}
+      // In the flow above the wall, not floating: floating at the top right it
+      // covered the first rows of the queue. Loud enough not to be missed: the
+      // severity colour across the full width, a thick edge and the chime.
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b-2 border-sev-high bg-sev-high/15 px-4 py-2"
     >
-      <div className="flex items-center gap-2 bg-sev-high/10 px-3 py-2">
-        <TriangleAlert aria-hidden className="size-5 shrink-0 text-sev-high" />
-        <p className="text-body font-semibold text-sev-high">High: {CLASS_LABEL[incident.crime_class]}</p>
-        <span className="ml-auto font-data text-caption tabular-nums text-ink-muted">
+      <TriangleAlert aria-hidden className="size-5 shrink-0 text-sev-high" />
+      <p className="text-body font-semibold text-sev-high">
+        {SEVERITY[incident.priority].label}: {CLASS_LABEL[incident.crime_class]}
+      </p>
+      <p className="min-w-0 truncate text-label">
+        <span className="font-medium">{where}</span>
+        <span className="text-ink-muted"> · {sourceLabel(incident)} · </span>
+        <span className="font-data tabular-nums text-ink-muted">
           {pakistanTime(new Date(incident.detection_time)).slice(0, 8)}
         </span>
-      </div>
-      <div className="space-y-2 px-3 py-2">
-        <p className="text-label">
-          <span className="font-medium">{where}</span>
-          <span className="text-ink-muted"> · {sourceLabel(incident)}</span>
-        </p>
-        <div className="flex items-center gap-2">
-          <Button size="sm" variant="primary" onClick={onOpen}>
-            Open
-          </Button>
-          <Button size="sm" variant="quiet" onClick={onLater}>
-            Later
-          </Button>
-          {waiting > 0 && (
-            <span className="ml-auto text-caption font-medium text-sev-high">
-              {waiting} more HIGH waiting
-            </span>
-          )}
-        </div>
+      </p>
+      <div className="ml-auto flex items-center gap-2">
+        {waiting > 0 && (
+          <span className="text-caption font-medium text-sev-high">{waiting} more waiting</span>
+        )}
+        <Button size="sm" variant="primary" onClick={onOpen}>
+          Open
+        </Button>
+        <Button size="sm" variant="quiet" onClick={onLater}>
+          Later
+        </Button>
       </div>
     </div>
   );

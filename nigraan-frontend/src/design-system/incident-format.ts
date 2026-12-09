@@ -69,5 +69,8 @@ export function elapsed(from: string, now: Date): string {
   const s = Math.max(0, Math.floor((now.getTime() - new Date(from).getTime()) / 1000));
   if (s < 60) return `${s}s`;
   if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
+  // Past two days, hours stop being readable ("470h 50m"): days and hours instead.
+  if (s >= 48 * 3600)
+    return `${Math.floor(s / 86400)}d ${String(Math.floor((s % 86400) / 3600)).padStart(2, "0")}h`;
   return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
 }

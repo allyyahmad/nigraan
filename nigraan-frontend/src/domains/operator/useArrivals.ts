@@ -91,7 +91,14 @@ export function useArrivals({ onHigh }: { onHigh?: (incident: Incident) => void 
           stopSiren();
           siren.current = playCue("critical", { loop: true });
         }
-      } else if (incident.priority === "HIGH") {
+      } else if (
+        incident.priority === "HIGH" ||
+        // An unclassified MEDIUM (Tier-2 could not look in time) stays in the queue only: in the bar
+        // it sat in front of the named crime that arrived after it.
+        (incident.priority === "MEDIUM" && incident.crime_class !== "UNCLASSIFIED")
+      ) {
+        // MEDIUM gets the bar too (one chime, no full-size switch): most real and staged fights score
+        // 0.60-0.84 and arrive MEDIUM, and a row appearing silently in the queue went unnoticed.
         setHighs((queue) =>
           queue.some((i) => i.incident_id === incident.incident_id)
             ? queue.map((i) => (i.incident_id === incident.incident_id ? incident : i))
@@ -102,7 +109,9 @@ export function useArrivals({ onHigh }: { onHigh?: (incident: Incident) => void 
         // siren, which made the two sound the same: the siren now means
         // CRITICAL and nothing else. Stopped by Open or Later, or by itself;
         // CRITICAL's runs until acknowledged.
-        if (sound) {
+        if (sound && incident.priority === "MEDIUM") {
+          playCue("high");
+        } else if (sound) {
           stopSiren();
           siren.current = playCue("high", { loop: true });
           const stop = siren.current;
@@ -119,7 +128,8 @@ export function useArrivals({ onHigh }: { onHigh?: (incident: Incident) => void 
   // The camera goes full size for whichever HIGH is in front, as each comes up.
   const front = high?.incident_id;
   useEffect(() => {
-    if (high) onHighRef.current?.(high);
+    // Full size only for a HIGH; a MEDIUM shows the bar and leaves the wall as it is.
+    if (high && high.priority === "HIGH") onHighRef.current?.(high);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the front changes
   }, [front]);
 

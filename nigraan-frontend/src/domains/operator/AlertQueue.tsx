@@ -51,7 +51,7 @@ export function AlertQueue({
   );
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <List title="Needs a decision" total={needsDecisionTotal} shown={needsDecision.length}>
+      <List title="Needs a decision" total={needsDecisionTotal} shown={needsDecision.length} grow="flex-[3]">
         {loading && needsDecision.length === 0 ? (
           <StateBlock state="loading" title="Loading the queue" />
         ) : needsDecision.length === 0 ? (
@@ -60,7 +60,7 @@ export function AlertQueue({
           needsDecision.map(row)
         )}
       </List>
-      <List title="In progress" total={inProgressTotal} shown={inProgress.length}>
+      <List title="In progress" total={inProgressTotal} shown={inProgress.length} grow="flex-[2]">
         {inProgress.length === 0 ? (
           <p className="px-3 py-6 text-center text-label text-ink-muted">Nothing is in progress.</p>
         ) : (
@@ -121,18 +121,20 @@ function List({
   title,
   total,
   shown,
+  grow = "flex-1",
   children,
 }: {
   title: string;
   total: number;
   shown: number;
+  grow?: string;
   children: React.ReactNode;
 }) {
   const id = title.toLowerCase().replaceAll(" ", "-");
   return (
     <section
       aria-labelledby={id}
-      className="flex min-h-0 flex-1 flex-col border-b border-line last:border-b-0"
+      className={`flex min-h-0 ${grow} flex-col border-b border-line last:border-b-0`}
     >
       <h2
         id={id}

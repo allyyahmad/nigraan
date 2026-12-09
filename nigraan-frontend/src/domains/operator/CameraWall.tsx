@@ -90,6 +90,7 @@ export function CameraWall({ cameras, open, layout, onLayout, focused, onFocus }
   const current = Math.min(page, pages - 1);
   const shown = cameras.slice(current * perPage, current * perPage + perPage);
   const focus = cameras.find((c) => c.camera_id === focused) ?? null;
+  const columns = Math.min(layout, Math.max(1, Math.ceil(Math.sqrt(shown.length))));
   const verifying = useVerifyingCameras();
   // Ticks so a tile returns to "Normal" when its last detection ages out.
   const [now, setNow] = useState(() => Date.now());
@@ -114,7 +115,13 @@ export function CameraWall({ cameras, open, layout, onLayout, focused, onFocus }
           </Button>
         </div>
         <div className="min-h-0 flex-1">
-          <div className="mx-auto h-full max-h-full" style={{ aspectRatio: "16 / 9", maxWidth: "100%" }}>
+          {/* The picture is 16:9 and the name bar sits under it, so the picture gets
+              the height less the bar: at full height the bar fell off the screen
+              whenever an alert strip was showing above. */}
+          <div
+            className="mx-auto"
+            style={{ aspectRatio: "16 / 9", maxWidth: "100%", height: "calc(100% - 2.25rem)" }}
+          >
             <CameraTile
               name={focus.name}
               status={focus.status}
@@ -185,8 +192,11 @@ export function CameraWall({ cameras, open, layout, onLayout, focused, onFocus }
         )}
       </div>
       <ul
-        className="grid min-h-0 flex-1 content-start gap-2 overflow-auto"
-        style={{ gridTemplateColumns: `repeat(${layout}, minmax(0, 1fr))` }}
+        // A grid no wider than the cameras need: two cameras in a 3×3 grid sat
+        // as two small tiles in an empty wall. The chosen size is the most per
+        // row; fewer cameras get bigger tiles, centred in the wall.
+        className="grid min-h-0 flex-1 content-center gap-2 overflow-auto"
+        style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
       >
         {shown.map((c) => (
           <li key={c.camera_id}>
