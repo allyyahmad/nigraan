@@ -1,8 +1,8 @@
 # Nigraan — Module Specifications
 
 > **Document type:** Implementation-ready module specification
-> **Version:** 2.20
-> **Date:** 2026-10-30
+> **Version:** 2.21
+> **Date:** 2026-11-27
 > **Status:** CURRENT — supersedes MODULES v2.0 (2026-05-04) and `SRS_MODULES.md` v1.0
 > **Source-of-truth:** `IDEA.md` v1.3 + `SCOPE_v2.md` v2.3 + `SRS_v2.md` v2.9 (decisions BDR-001 … BDR-009)
 > **Total modules:** 13 (M01–M13)
@@ -186,8 +186,9 @@ flowchart LR
 | POST | `/api/v1/auth/session/activity` | The person did something: a desk role's idle clock starts again (FR-M01-17) | Authenticated (cookie) + CSRF |
 | POST | `/api/v1/auth/session/password` | Choose a new password; ends the person's other sessions and starts a fresh one here (FR-M01-19, FR-M01-18) | Authenticated (cookie) + CSRF, including a pending change |
 | DELETE | `/api/v1/auth/session` | Web sign-out: revoke and expire the cookies | CSRF |
-| POST | `/api/v1/auth/forgot-password` | Send reset email (24-hour token) | Anonymous |
-| POST | `/api/v1/auth/reset-password` | Consume reset token, set new password | Anonymous |
+| POST | `/api/v1/auth/forgot-password` | Email a link to choose a new password: the same answer for every address, at most 3 emails an hour per account, the link working once for **30 minutes**; nothing for a locked or deactivated account | Anonymous |
+| POST | `/api/v1/auth/link` | Whether an emailed link (an invitation or a reset) still works, and whose it is; 410 when not | Anonymous (the token) |
+| POST | `/api/v1/auth/reset-password` | Choose a password from an invitation or a reset link: used once, every session ended, a reset confirmed by email. The token travels after the link's `#` and in request bodies only, so no log holds it; only its SHA-256 is stored (`account_links`, migration 028) | Anonymous (the token) |
 
 **Socket.IO:** `connect` handler validates the JWT supplied in the handshake auth payload (the mobile app) or, absent that, in the `nigraan_access` cookie (the web console, whose token is `HttpOnly` and cannot be put in a payload), and joins the socket to `role:{ROLE}` plus, for guards, `guard:{user_id}`.
 
@@ -860,10 +861,10 @@ app/incidents/
 ├── fan_out/
 │   ├── dispatcher.py        NotificationDispatcher (Celery group)
 │   ├── channel.py           NotificationChannel ABC — adapters implement this  [new]
-│   ├── fcm.py               FirebaseFCMChannel        (live)
-│   ├── sms.py               TwilioSMSChannel          (live)
+│   ├── push.py              PushChannel: Expo push → FCM (live; app/notifications/push.py)
+│   ├── sms.py               TwilioSMSChannel          (adapter until a provider, D74)
 │   ├── whatsapp.py          WhatsAppChannel           (adapter)
-│   └── email.py             SendGridEmailChannel      (adapter)
+│   └── email.py             EmailChannel: SMTP       (live; app/mail/)
 ├── durable_queue.py         DurableOutboundQueue — persist + idempotent replay [revised]
 ├── cloud_sync.py            MetadataSyncClient — metadata only, feature-flagged[new]
 ├── socketio_emitter.py      RealtimeEmitter (role-gated rooms)
@@ -1610,7 +1611,10 @@ app/assistant/
 | PATCH | `/api/v1/admin/users/{id}` | Name, role, language (the badge number never changes); a role change ends the person's sessions | ADMIN |
 | POST | `/api/v1/admin/users/{id}/lock` · `/unlock` | Lock until an administrator unlocks; unlock also lifts a pause after wrong passwords | ADMIN |
 | POST | `/api/v1/admin/users/{id}/deactivate` · `/reactivate` | Deactivate (never delete) and back | ADMIN |
-| POST | `/api/v1/admin/users/{id}/password` | A new first password, replaced at the next sign-in | ADMIN |
+| POST | `/api/v1/admin/users/{id}/password` | A new first password, replaced at the next sign-in; any emailed link stops working | ADMIN |
+| POST | `/api/v1/admin/users/{id}/invitation` | Email an invitation again (3 days, replacing the last), until the person has signed in. `POST /admin/users` takes `invite: true` instead of a password, and its answer says whether the email went | ADMIN |
+| GET | `/api/v1/admin/email` | How the server sends email (relay, sender, where links point); never the password | ADMIN |
+| POST | `/api/v1/admin/email/test` | A test email to the administrator's own address, audited | ADMIN |
 | POST | `/api/v1/admin/users/{id}/totp/reset` | Forget someone else's authenticator, for a lost phone; they set a new one up at their next sign-in (FR-M01-12) | ADMIN |
 | — | `/api/v1/cameras` | The camera registry, written by ADMIN through M02's routes (listed under M02) | ADMIN |
 | GET/POST/PATCH/DELETE | `/api/v1/zones` | Zones; drawn by the operator, command or administrator (FR-M07-09), removal keeps the row | OPERATOR, COMMAND, ADMIN |
@@ -1834,7 +1838,8 @@ CI runs tests, lint and type-check on every push. **No module is complete until 
 | **2.7** | 2026-10-22 | **M01: a refresh inside the grace window gets the same successor (B17).** `/auth/session/refresh` and `/auth/refresh` resend an unspent successor to a token presented again within 20 s of its rotation, instead of refusing it | A refresh whose answer never reached the client signed that client out, though the server had already rotated the token |
 | **2.6** | 2026-10-21 | **M06's partition signal and banner filters (F1, B12 and B13).** `GET /system/status` and the `system:uplink` event report the internet uplink, probed every 15 seconds; `GET /incidents` gains `notification_failed`, `unassignable` and `open`. M07 consumes both for its status header and persistent banners | The partition banner (FR-M07-11, NFR-PART-3) had no server-side signal, and the NOTIFICATION_FAILED and UNASSIGNABLE banners could only count the incidents on the latest page |
 | **2.20** | 2026-10-30 | **M03's learned path wired and running on the trained models** (plan tasks 5.2–5.5). §7 tree updated to the files that exist; **§7a added** — the Tier-1 v3 and Tier-2 v4 bundles and exactly what the pipeline feeds each. §10 checklist brought up to date: eight items built in Phases 3–6 were still unticked, and the training items are now done. Status row in the module index corrected from "Bouncers 1–2 implemented" **Low-light enhancer, weapon branch and cross-source fold built** the same day — §7 tree, §5 tables (no `guard_shifts`: a guard zone's schedule is its shift, per WORKFLOW B3) and §10 updated | The models were trained on Kaggle with recipes of their own — time-based resampling, motion-only stacks, person crops, a merged class — and a model fed differently from how it was trained loads, runs and is wrong on every frame. The recipe is therefore read from each model's own config and proven against its reference script |
+| **2.21** | 2026-11-27 | **Reached from outside, email and push (plan 3.92; SRS v2.12).** M01: `/auth/forgot-password` with a 30-minute single-use link (not 24 hours), `/auth/link`, and `/auth/reset-password` taking invitations as well. M13: invitations (`invite: true` on create, `POST /admin/users/{id}/invitation`) and `/admin/email`, `/admin/email/test`. M06: the email channel live over SMTP and push live through Expo to FCM, in §7's tree; verified CRITICAL incidents emailed to security command and the society manager. M12: the 06:00 briefing emailed to the same roles (FR-M12-04's "where configured, by email") | Built for the final demo on the project lead's plan; a reset link is a way into an account, so it lives half an hour, not a day |
 
 ---
 
-*End of MODULES_v2.md — version 2.20, 2026-10-30. All 13 modules locked. No overlap, no cycles, panel-defensible.*
+*End of MODULES_v2.md — version 2.21, 2026-11-27. All 13 modules locked. No overlap, no cycles, panel-defensible.*

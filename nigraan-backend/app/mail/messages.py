@@ -163,7 +163,7 @@ def incident_alert(payload: dict[str, Any]) -> Email:
     link = f"{link_base(settings)}/incidents/{payload.get('incident_id', '')}"
     heading = f"{priority.capitalize()} incident verified: {crime}"
     lines = [
-        f"An operator verified a {crime.lower()} incident on {camera} at {when}.",
+        f"A {crime.lower()} incident on {camera} at {when} has been verified.",
         f"Priority: {priority.capitalize()}.",
         "Open the incident to see the evidence and what is being done.",
     ]

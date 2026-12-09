@@ -137,6 +137,9 @@ Rows added in v1.1 of this plan are marked **⚠ NEW**.
 | **⚠ NEW** `PTZ auto-track` / `PTZ auto-tracking on HIGH alert` | *delete from design; move to future scope* | BDR-006 |
 | **⚠ NEW** `Redis Pub/Sub` *(in the **detection event** path only)* | `Redis Streams with consumer group + acknowledgement` | BDR-004. **Leave pub/sub as-is in the config hot-reload path — that one is still correct.** |
 | **⚠ NEW** `Triage Agent in-process service` | `Triage Agent (dedicated consumer process)` | FR-M06-01 |
+| **⚠ NEW** `SendGrid` / `SendGrid Email` | `Email over SMTP (Brevo for the pilot; any provider)`, **live** | SRS v2.12 SW-5 |
+| **⚠ NEW** `Firebase Cloud Messaging` *(as the server's own integration)* | `Push through Expo's push service, delivered by FCM` | SRS v2.12 SW-5; the server holds no Firebase key |
+| **⚠ NEW** `Twilio SMS (live)` | `Twilio SMS (adapter until a provider is contracted)` | D74 |
 | **⚠ NEW** `LangChain SQL agent` / `NL→SQL` / `generated SQL` | `templated parameterised query engine (intent → template ID + bound slots)` | BDR-005 |
 | **⚠ NEW** `multi-layer SQL safety (4 layers)` / `four-layer SQL validator` | `pre-written parameterised template allow-list; the model never composes SQL` | BDR-005 |
 | **⚠ NEW** `Google Gemini` | `cloud LLM (configurable) with on-device `llama.cpp` fallback` | Partition tolerance |

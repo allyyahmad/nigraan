@@ -1,94 +1,114 @@
 # Nigraan Mobile
 
-Field guard app — **Module M11**. React Native + Expo Router.
+Field guard app — **Module M11**. React Native, Expo SDK 51, Expo Router.
+English and Urdu (right to left), on the real API.
 
 ## Run
 
 ```bash
 pnpm install
-pnpm exec expo start
+pnpm start          # then open it in Expo Go (SDK 51) on an Android phone
+pnpm run web        # a browser build, for a quick look
+pnpm typecheck
 ```
 
-Open the QR code in Expo Go. For a browser smoke test:
+**Expo Go must be the SDK 51 version** (<https://expo.dev/go>, choose SDK 51).
+The Play Store's Expo Go follows the newest SDK and will not open this app.
 
-```bash
-pnpm run web
+**Where the server is.** Set it on the phone under **Settings > Server**:
 
-# Type-check
-pnpm exec tsc --noEmit
-```
+| Where the phone is | Address |
+|---|---|
+| On the same WiFi as the server | `http://<the server's LAN IP>:8000/api/v1` |
+| Anywhere, through the tunnel | `https://<public address>/api/v1` (`deploy/README.md`) |
+| The Android emulator | `http://10.0.2.2:8000/api/v1` (the default) |
 
-## Demo login
+A build can carry it instead, with `EXPO_PUBLIC_API_URL`.
+
+## Sign in
 
 ```text
-guard@nigraan.io
-guard123
+guard@nigraan.example
+nigraan-dev-1234
 ```
 
-## Smoke-test flow
+Any seeded field guard works; `make seed` prints them all. A guard whose
+password was set by an administrator chooses a new one on the web console
+first, or uses the invitation or reset link emailed to them.
 
-1. Login as the guard.
-2. On Home, confirm an active `Robbery` assignment appears.
-3. Open the active assignment.
-4. Tap `EN ROUTE - ACKNOWLEDGE`.
-5. Tap `MARK ON SCENE`.
-6. Tap `RESOLVE INCIDENT`.
-7. Open the `PANIC` tab and send a panic alert.
-8. Open Settings and confirm the offline queue count is visible.
+## Try it end to end
+
+1. Sign in as the guard and go **on duty**.
+2. From the command console (`command@nigraan.example`), dispatch an incident to
+   that guard. It arrives on the phone with a sound, live over the socket.
+3. Open it: **Accept** (or **Cannot go**), **I am on scene**, **Resolve**.
+4. **Panic**: press, and every other guard on duty is told.
+5. With the app closed or the phone locked, dispatch again: the assignment
+   arrives as a **push notification** (below), and tapping it opens it.
+6. Turn the WiFi off and act on an assignment: it waits in the outbox shown on
+   the home screen and goes when the connection is back.
+
+## Push notifications
+
+The server sends through Expo's push service, which hands Android messages to
+FCM. The app registers its push address after sign-in and clears it on
+sign-out; **Settings > Notifications** says whether push is on, and why not.
+
+Push needs the app's **Expo project id** (`extra.eas.projectId` in `app.json`):
+
+```bash
+npx eas-cli login
+npx eas-cli init    # creates the project and writes the id into app.json
+```
+
+That is enough for Expo Go. The installable app also needs the team's Firebase
+project: `google-services.json` in this folder (git ignores it; `app.config.js`
+uses it when present), the Firebase service-account key uploaded to Expo, then
+
+```bash
+npx eas-cli build --platform android --profile preview    # an APK to install
+```
+
+Every step, with where to click: `deploy/README.md`, "Push to the guard app".
 
 ## Layout
 
-```
+```text
 app/
-├── _layout.tsx  index.tsx
-├── (auth)/login.tsx
+├── _layout.tsx                The store, the session, the socket, push, the lock
+├── (auth)/login.tsx           Sign-in, with the language chosen first
 └── (guard)/
-    ├── index.tsx              Home — duty toggle + active assignment
-    ├── incident/[id].tsx      Detail + the three guard transitions
+    ├── index.tsx              Duty, the current assignment, the outbox
+    ├── incident/[id].tsx      An assignment: map, place, the guard's three steps
     ├── panic.tsx  history.tsx  settings.tsx
-components/
-├── DutyToggle · IncidentCard · PriorityBadge · StatusButton
-└── IncidentMap.tsx            web fallback panel
-    IncidentMap.native.tsx     react-native-maps
+components/                    ui.tsx (the shared pieces), the map, the lock screen,
+                               the arrival alert, the outbox card
 lib/
-├── api.ts                     RTK Query + mock base query
-├── mocks.ts                   Fixtures (ERD-shaped)
-├── authSlice.ts  incidentSlice.ts  store.ts
-├── offlineQueue.ts            AsyncStorage action queue
-├── actionId.ts                Idempotency-key generator
-└── secureStore.ts
-types/index.ts                 Canonical domain types — mirrors SRS_v2 §7.1
+├── api.ts                     RTK Query against the real API (bearer tokens)
+├── session.ts  authSlice.ts  secureStore.ts  biometric.ts  idleLock.ts
+├── realtime.ts                The LAN socket: assignments, panics, acknowledgements
+├── push.ts                    Push registration and opening a tapped notification
+├── outbox.ts  actionId.ts     Actions kept on the phone until the server has them
+├── location.ts                The position every 30 s while on duty
+├── serverUrl.ts               Where the server is
+└── i18n.tsx                   Every string, in English and Urdu
+types/index.ts                 Domain types, mirroring docs/SRS_v2.md §7.1
 ```
 
 ## The idempotency contract
 
 **Read this before touching any code that sends a guard action.**
 
-Guard actions can be attempted live and, on failure, queued for retry. If a
-request reaches the server but its response is lost, the queued retry would
-apply the transition a *second* time. `client_action_id` prevents that: the
-server treats a repeated id as a no-op and returns the current incident
-(FR-M06-06, workflow C4).
+A guard's action is written to the outbox (`lib/outbox.ts`) with its own
+`client_action_id`, shown at once, and sent; if the connection drops it waits
+and is sent again. If a request reaches the server but its answer is lost, the
+retry would apply the transition a *second* time. `client_action_id` prevents
+that: the server treats a repeated id as the same action and returns the
+incident as it is (FR-M06-06, workflow C4).
 
-The rule is **one id per logical user action**, generated with `newActionId()`
-**before** the `try` block and reused by both the live call and the queued
-retry:
-
-```ts
-const clientActionId = newActionId();   // ← before the try, not in the catch
-try {
-  await transitionIncident({ ...payload, client_action_id: clientActionId }).unwrap();
-} catch {
-  await enqueue('INCIDENT_TRANSITION', { ...payload, client_action_id: clientActionId });
-}
-```
-
-Generating a fresh id inside the `catch` defeats the whole mechanism — the
-server sees two distinct actions. `IncidentTransition.client_action_id` is
-therefore **required**, not optional, so this cannot be forgotten silently.
-
-`lib/api.ts`'s mock handler honours replay the same way the real M06 will, so
-the offline path behaves correctly in development.
+The rule is **one id per logical user action**, made once with `newActionId()`
+when the action is submitted and reused by every retry. Making a fresh id on a
+retry defeats the whole mechanism: the server sees two distinct actions.
 
 ## Source-of-truth contract
 
@@ -104,15 +124,3 @@ the offline path behaves correctly in development.
   `DISPATCHED → ACKNOWLEDGED → ON_SCENE → RESOLVED`.
 
 **Update the v2 documents first** if any of this needs to change.
-
-## Status
-
-| Area | State |
-|---|---|
-| Screens, navigation, state machine | ✅ Built |
-| Offline queue + idempotency keys | ✅ Client side complete |
-| Real API | 🟡 Mocked — server swap in plan Phase 4 |
-| Server-side idempotent replay | ⬜ Plan Phase 1 (backend `client_action_id`) |
-| Urdu / RTL | ⬜ Plan Phase 6 |
-
-Phase numbers refer to `docs/IMPLEMENTATION_PLAN.md` §5.
