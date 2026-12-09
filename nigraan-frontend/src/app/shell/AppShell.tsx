@@ -39,7 +39,11 @@ export function AppShell() {
 
 function Screen({ pathname }: { pathname: string }) {
   return (
-    <main className="min-h-0 flex-1 overflow-auto print:overflow-visible">
+    // `relative`: the containing block for every absolutely placed element
+    // inside, `sr-only` labels included. Without it they resolve against the
+    // page, sit at their unscrolled positions far below the fold and make the
+    // document itself scroll, carrying the sidebar away with it.
+    <main className="relative min-h-0 flex-1 overflow-auto print:overflow-visible">
       <ErrorBoundary resetKey={pathname}>
         <Suspense
           fallback={

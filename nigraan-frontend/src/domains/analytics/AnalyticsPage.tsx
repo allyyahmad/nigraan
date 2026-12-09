@@ -116,6 +116,11 @@ export default function AnalyticsPage() {
                 ))}
               </Select>
             </label>
+            {tab === "estate" && (
+              <Button icon={<Printer aria-hidden className="size-4" />} onClick={() => window.print()}>
+                Print summary
+              </Button>
+            )}
           </div>
         </header>
         <div role="tabpanel" className="mt-6">
@@ -213,17 +218,13 @@ function EstateTab({
         </div>
       </Card>
 
-      <Card id="briefing" title="Start of shift" note="The overnight briefing, written on this server.">
+      <Card id="briefing" title="Start of shift" note="What happened overnight, for the shift handover.">
         {briefing.data ? (
           <AssistantText text={briefing.data.briefing} generation={briefing.data.generation} />
         ) : (
           <StateBlock state={briefing.isError ? "error" : "loading"} title="Reading the briefing" />
         )}
       </Card>
-
-      <Button icon={<Printer aria-hidden className="size-4" />} onClick={() => window.print()}>
-        Print summary
-      </Button>
     </div>
   );
 }

@@ -161,7 +161,7 @@ export function Sidebar() {
           </div>
         )}
         <div className={cx("flex items-center gap-1", collapsed ? "flex-col" : "justify-between px-1")}>
-          <ThemeToggle />
+          <ThemeToggle tip="above" />
           <button
             type="button"
             onClick={() => void signOut()}

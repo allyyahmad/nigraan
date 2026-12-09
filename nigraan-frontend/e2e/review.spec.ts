@@ -27,6 +27,11 @@ test("the estate over weeks: headline figures, briefing, heatmap, trends, patrol
   await expect(page.getByRole("heading", { name: "Response times" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Start of shift" })).toBeVisible();
   await expect(page.locator("blockquote").first()).toBeVisible({ timeout: 30_000 });
+  // Only the screen scrolls, never the page: a hidden label once made the
+  // document taller than the window and the sidebar scrolled away with it.
+  const overflow = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+  expect(overflow).toBeLessThanOrEqual(0);
+  await expect(page.getByRole("figure").filter({ hasText: "llama" })).toHaveCount(0);
 
   const map = page.getByRole("region", { name: "Heatmap" });
   await expect(map.locator("path.nigraan-heat").first()).toBeVisible({ timeout: 30_000 });
