@@ -143,6 +143,9 @@ for video, (a, b) in s["windows"].items():
                 else:
                     lost += 1
                 k += direction
+    # Where he is out of the picture (demo_config.json), no box, whatever the tracker latched onto.
+    for lo_s, hi_s in s.get("out_of_frame", {}).get(video, []):
+        track = {k: b for k, b in track.items() if not lo_s * FPS <= k <= hi_s * FPS}
     tracks[video] = dict(sorted(track.items()))
     (OUT / f"track_{video}.json").write_text(json.dumps(tracks[video]))
     print(f"track {video}: {len(track)} of {hi - lo + 1} frames")
