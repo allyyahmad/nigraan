@@ -1735,6 +1735,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/incidents/{incident_id}/lookout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lookout State */
+        get: operations["lookout_state_api_v1_incidents__incident_id__lookout_get"];
+        /**
+         * Share Lookout
+         * @description Share these people with every guard on duty (replaces an earlier share for this incident).
+         */
+        put: operations["share_lookout_api_v1_incidents__incident_id__lookout_put"];
+        post?: never;
+        /** Stop Lookout */
+        delete: operations["stop_lookout_api_v1_incidents__incident_id__lookout_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/guards/me/lookouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Lookouts
+         * @description Every shared lookout of an open incident, for a guard on duty.
+         *
+         *     **Read as the system, after authorising in Python.** Row-level security lets a guard read only
+         *     the incidents assigned to them, so under their own identity every other incident looks absent
+         *     and the lookout would be taken for closed. Here the caller has already been checked (a guard,
+         *     on duty), and only what the control room chose to share is read: the incident's class and
+         *     camera, and the shared people's trail. Nothing else of the incident leaves this function.
+         */
+        get: operations["my_lookouts_api_v1_guards_me_lookouts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -3128,6 +3176,88 @@ export interface components {
             password: string;
             /** Totp Code */
             totp_code?: string | null;
+        };
+        /** LookoutOut */
+        LookoutOut: {
+            /**
+             * Incident Id
+             * Format: uuid
+             */
+            incident_id: string;
+            /** Crime Class */
+            crime_class: string;
+            /** Camera Name */
+            camera_name: string;
+            /** Area */
+            area?: string | null;
+            /**
+             * Detection Time
+             * Format: date-time
+             */
+            detection_time: string;
+            /**
+             * Shared At
+             * Format: date-time
+             */
+            shared_at: string;
+            /** People */
+            people: components["schemas"]["LookoutPerson"][];
+        };
+        /** LookoutPerson */
+        LookoutPerson: {
+            /**
+             * Subject Sighting Id
+             * Format: uuid
+             */
+            subject_sighting_id: string;
+            /** Snapshot Url */
+            snapshot_url?: string | null;
+            last_seen?: components["schemas"]["LookoutPlace"] | null;
+            /**
+             * Places
+             * @default []
+             */
+            places: components["schemas"]["LookoutPlace"][];
+        };
+        /** LookoutPlace */
+        LookoutPlace: {
+            /** Camera Name */
+            camera_name: string;
+            /** Area */
+            area?: string | null;
+            /**
+             * Last Seen
+             * Format: date-time
+             */
+            last_seen: string;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Snapshot Url */
+            snapshot_url?: string | null;
+        };
+        /** LookoutShare */
+        LookoutShare: {
+            /** Subject Sighting Ids */
+            subject_sighting_ids: string[];
+        };
+        /** LookoutState */
+        LookoutState: {
+            /**
+             * Incident Id
+             * Format: uuid
+             */
+            incident_id: string;
+            /** Shared */
+            shared: boolean;
+            /**
+             * Subject Sighting Ids
+             * @default []
+             */
+            subject_sighting_ids: string[];
+            /** Shared At */
+            shared_at?: string | null;
+            /** Shared By */
+            shared_by?: string | null;
         };
         /**
          * MissedDetectionCreate
@@ -6720,6 +6850,123 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lookout_state_api_v1_incidents__incident_id__lookout_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LookoutState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    share_lookout_api_v1_incidents__incident_id__lookout_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LookoutShare"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LookoutState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_lookout_api_v1_incidents__incident_id__lookout_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LookoutState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_lookouts_api_v1_guards_me_lookouts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LookoutOut"][];
                 };
             };
         };

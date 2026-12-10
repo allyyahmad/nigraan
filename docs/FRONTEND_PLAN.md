@@ -1734,6 +1734,7 @@ added by §7 are entered here as they land — the CI check fails until they are
 | `GET /guards/me/duty` | F3 | Guard app duty toggle | done |
 | `POST /guards/me/duty` | F3 | Guard app duty toggle | done |
 | `GET /guards/me/incidents` | F3, F5 | Guard app assignments; incident history | done |
+| `GET /guards/me/lookouts` | F5 | Guard app: people to look out for, with picture and last-seen camera | done |
 | `POST /guards/me/location` | F3 | Guard app GPS reporting | done |
 | `PUT /guards/me/push-token` | F3 | The guard app's push address (B25) | done |
 | `POST /guards/me/panic` | F4 | Guard app panic button | done |
@@ -1751,6 +1752,9 @@ added by §7 are entered here as they land — the CI check fails until they are
 | `POST /incidents/{incident_id}/evidence/hold/release` | F5 | Keeping this footage panel (admin): release the hold | done |
 | `POST /incidents/{incident_id}/evidence/case/release` | F5 | Keeping this footage panel (admin): release the case early | done |
 | `GET /incidents/{incident_id}/trail` | F5 | Suspect Trail tab | done |
+| `GET /incidents/{incident_id}/lookout` | F5 | Suspect trail: whether the chosen people are shared with the guards on duty | done |
+| `PUT /incidents/{incident_id}/lookout` | F5 | Suspect trail: share the chosen people with every guard on duty | done |
+| `DELETE /incidents/{incident_id}/lookout` | F5 | Suspect trail: stop sharing | done |
 | `GET /incidents/{incident_id}/trail/candidates` | F5 | Trail subject picker | done |
 | `GET /incidents/{incident_id}/trail/suggested` | F5 | Trail subject picker: suggested people with route previews (operator chooses) | done |
 | `POST /incidents/{incident_id}/transitions` | F3, F4 | Every incident action | done |

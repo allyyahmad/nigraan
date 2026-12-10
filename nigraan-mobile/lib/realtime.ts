@@ -182,7 +182,15 @@ export async function connect(dispatch: AppDispatch): Promise<void> {
       refresh();
     },
   );
-  s.on('incident:status_changed', refresh);
+  s.on('incident:status_changed', () => {
+    refresh();
+    dispatch(nigraanApi.util.invalidateTags(['Lookout']));
+  });
+  // The control room shared (or stopped sharing) people to look out for: fetch them, with a short buzz.
+  s.on('lookout:updated', () => {
+    Vibration.vibrate(400);
+    dispatch(nigraanApi.util.invalidateTags(['Lookout']));
+  });
   s.on('system:uplink', () => dispatch(nigraanApi.util.invalidateTags(['System'])));
 
   setLink('connecting');

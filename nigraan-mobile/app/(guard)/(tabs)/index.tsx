@@ -16,10 +16,11 @@ import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AssignmentRow } from '../../../components/AssignmentRow';
+import { LookoutCard } from '../../../components/LookoutCard';
 import { PartitionBanner } from '../../../components/Notices';
 import { OutboxCard } from '../../../components/OutboxCard';
 import { Avatar, Button, Card, IconTile, Label, Pill, PriorityTag, Txt } from '../../../components/ui';
-import { useAssignmentsQuery, useDutyQuery } from '../../../lib/api';
+import { useAssignmentsQuery, useDutyQuery, useLookoutsQuery } from '../../../lib/api';
 import { ago, useT, whatOf } from '../../../lib/i18n';
 import { currentFix, useGpsReporting } from '../../../lib/location';
 import { shownDuty, submit, useOutbox } from '../../../lib/outbox';
@@ -37,6 +38,7 @@ export default function Home() {
   const link = useLink();
   const duty = useDutyQuery(undefined, { pollingInterval: 60_000 });
   const assignments = useAssignmentsQuery({ activeOnly: true }, { pollingInterval: 30_000 });
+  const lookouts = useLookoutsQuery(undefined, { pollingInterval: 20_000 });
   const outbox = useOutbox();
   const [busy, setBusy] = useState(false);
 
@@ -82,6 +84,7 @@ export default function Home() {
             onRefresh={() => {
               assignments.refetch();
               duty.refetch();
+              lookouts.refetch();
             }}
             tintColor={p.action}
           />
@@ -188,6 +191,14 @@ export default function Home() {
             </Card>
           )}
         </View>
+
+        {onDuty && (lookouts.data ?? []).length > 0 ? (
+          <View style={{ gap: 8 }}>
+            {(lookouts.data ?? []).map((l) => (
+              <LookoutCard key={l.incident_id} lookout={l} />
+            ))}
+          </View>
+        ) : null}
 
         {open.length > 1 ? (
           <View style={{ gap: 10 }}>

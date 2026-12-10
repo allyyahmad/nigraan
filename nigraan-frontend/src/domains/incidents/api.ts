@@ -6,6 +6,7 @@ export type CameraOpenCount = components["schemas"]["CameraOpenCount"];
 export type TrailCandidate = components["schemas"]["CandidateOut"];
 export type TrailStop = components["schemas"]["TrailStopOut"];
 export type Trail = components["schemas"]["TrailOut"];
+export type LookoutState = components["schemas"]["LookoutState"];
 export type SuggestedSubject = components["schemas"]["SuggestedSubjectOut"];
 
 /**
@@ -74,6 +75,27 @@ export const incidentsApi = baseApi.injectEndpoints({
       }),
     }),
 
+    /** Whether the chosen people are shared with every guard on duty, and which. */
+    lookout: builder.query<LookoutState, string>({
+      query: (id) => `/incidents/${id}/lookout`,
+      providesTags: (_r, _e, id) => [{ type: "Incident", id: `lookout:${id}` }],
+    }),
+
+    /** Share these people with every guard on duty: their picture (face blurred) and where they were last seen. */
+    shareLookout: builder.mutation<LookoutState, { id: string; subjects: string[] }>({
+      query: ({ id, subjects }) => ({
+        url: `/incidents/${id}/lookout`,
+        method: "PUT",
+        body: { subject_sighting_ids: subjects },
+      }),
+      invalidatesTags: (_r, _e, { id }) => [{ type: "Incident", id: `lookout:${id}` }],
+    }),
+
+    stopLookout: builder.mutation<LookoutState, string>({
+      query: (id) => ({ url: `/incidents/${id}/lookout`, method: "DELETE" }),
+      invalidatesTags: (_r, _e, id) => [{ type: "Incident", id: `lookout:${id}` }],
+    }),
+
     incidentEvents: builder.query<IncidentEvent[], string>({
       query: (id) => `/incidents/${id}/events`,
       providesTags: (_r, _e, id) => [{ type: "IncidentEvents", id }],
@@ -112,5 +134,8 @@ export const {
   useTrailCandidatesQuery,
   useTrailSuggestedQuery,
   useTrailQuery,
+  useLookoutQuery,
+  useShareLookoutMutation,
+  useStopLookoutMutation,
   useTransitionMutation,
 } = incidentsApi;

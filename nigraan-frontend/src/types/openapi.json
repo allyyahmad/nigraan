@@ -4331,6 +4331,188 @@
         }
       }
     },
+    "/api/v1/incidents/{incident_id}/lookout": {
+      "get": {
+        "tags": [
+          "reid"
+        ],
+        "summary": "Lookout State",
+        "operationId": "lookout_state_api_v1_incidents__incident_id__lookout_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookoutState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "reid"
+        ],
+        "summary": "Share Lookout",
+        "description": "Share these people with every guard on duty (replaces an earlier share for this incident).",
+        "operationId": "share_lookout_api_v1_incidents__incident_id__lookout_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LookoutShare"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookoutState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "reid"
+        ],
+        "summary": "Stop Lookout",
+        "operationId": "stop_lookout_api_v1_incidents__incident_id__lookout_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookoutState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/guards/me/lookouts": {
+      "get": {
+        "tags": [
+          "guards"
+        ],
+        "summary": "My Lookouts",
+        "description": "Every shared lookout of an open incident, for a guard on duty.\n\n**Read as the system, after authorising in Python.** Row-level security lets a guard read only\nthe incidents assigned to them, so under their own identity every other incident looks absent\nand the lookout would be taken for closed. Here the caller has already been checked (a guard,\non duty), and only what the control room chose to share is read: the incident's class and\ncamera, and the shared people's trail. Nothing else of the incident leaves this function.",
+        "operationId": "my_lookouts_api_v1_guards_me_lookouts_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LookoutOut"
+                  },
+                  "type": "array",
+                  "title": "Response My Lookouts Api V1 Guards Me Lookouts Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -7760,6 +7942,220 @@
           "password"
         ],
         "title": "LoginRequest"
+      },
+      "LookoutOut": {
+        "properties": {
+          "incident_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Incident Id"
+          },
+          "crime_class": {
+            "type": "string",
+            "title": "Crime Class"
+          },
+          "camera_name": {
+            "type": "string",
+            "title": "Camera Name"
+          },
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "detection_time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Detection Time"
+          },
+          "shared_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Shared At"
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/LookoutPerson"
+            },
+            "type": "array",
+            "title": "People"
+          }
+        },
+        "type": "object",
+        "required": [
+          "incident_id",
+          "crime_class",
+          "camera_name",
+          "detection_time",
+          "shared_at",
+          "people"
+        ],
+        "title": "LookoutOut"
+      },
+      "LookoutPerson": {
+        "properties": {
+          "subject_sighting_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Subject Sighting Id"
+          },
+          "snapshot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Url"
+          },
+          "last_seen": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LookoutPlace"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/LookoutPlace"
+            },
+            "type": "array",
+            "title": "Places",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "subject_sighting_id"
+        ],
+        "title": "LookoutPerson"
+      },
+      "LookoutPlace": {
+        "properties": {
+          "camera_name": {
+            "type": "string",
+            "title": "Camera Name"
+          },
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "title": "Confirmed"
+          },
+          "snapshot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "camera_name",
+          "last_seen",
+          "confirmed"
+        ],
+        "title": "LookoutPlace"
+      },
+      "LookoutShare": {
+        "properties": {
+          "subject_sighting_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Subject Sighting Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "subject_sighting_ids"
+        ],
+        "title": "LookoutShare"
+      },
+      "LookoutState": {
+        "properties": {
+          "incident_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Incident Id"
+          },
+          "shared": {
+            "type": "boolean",
+            "title": "Shared"
+          },
+          "subject_sighting_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Subject Sighting Ids",
+            "default": []
+          },
+          "shared_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shared At"
+          },
+          "shared_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shared By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "incident_id",
+          "shared"
+        ],
+        "title": "LookoutState"
       },
       "MissedDetectionCreate": {
         "properties": {
