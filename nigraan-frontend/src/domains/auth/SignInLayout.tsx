@@ -1,4 +1,4 @@
-import { motion, useReducedMotion } from "framer-motion";
+import { m, useReducedMotion } from "framer-motion";
 import { BellRing, ScanEye, WifiOff } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -131,7 +131,7 @@ function Layout({
         <div className="absolute right-4 top-5 sm:right-6 sm:top-6">
           <ThemeToggle variant="pill" />
         </div>
-        <motion.div
+        <m.div
           initial={still ? false : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2, ease: "easeOut" }}
@@ -151,7 +151,7 @@ function Layout({
               <div className="border-t border-line px-6 py-4 text-label text-ink-muted sm:px-8">{footer}</div>
             )}
           </div>
-        </motion.div>
+        </m.div>
       </main>
     </div>
   );
@@ -178,7 +178,7 @@ function Viewfinder({ presence, children }: { presence: Presence; children: Reac
   return (
     <div className="relative mx-auto max-w-[23rem] px-10 pb-5 pt-8">
       {corners.map((place) => (
-        <motion.span
+        <m.span
           key={place}
           aria-hidden
           initial={still ? false : { opacity: 0, scale: 1.15 }}

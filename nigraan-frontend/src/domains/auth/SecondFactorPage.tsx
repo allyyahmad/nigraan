@@ -1,4 +1,4 @@
-import { motion, useReducedMotion } from "framer-motion";
+import { m, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
   CircleCheck,
@@ -280,7 +280,7 @@ function UsedRecoveryCode({ session, onContinue }: { session: Session; onContinu
       <h1 className="mt-4 text-headline">Signed in with a recovery code</h1>
       <p className="mt-1 text-body text-ink-muted">That code cannot be used again.</p>
 
-      <motion.div
+      <m.div
         initial={still ? false : { opacity: 0, y: 4 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2, ease: "easeOut", delay: 0.05 }}
@@ -288,7 +288,7 @@ function UsedRecoveryCode({ session, onContinue }: { session: Session; onContinu
       >
         <span className="font-data text-display tabular-nums">{left}</span>
         <span className="text-body">recovery {left === 1 ? "code" : "codes"} left</span>
-      </motion.div>
+      </m.div>
 
       {low && (
         <div className="mt-4 flex items-start gap-2.5 rounded-soft bg-sev-high/10 px-3 py-2.5 ring-[1.5px] ring-inset ring-sev-high/50">

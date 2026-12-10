@@ -1,4 +1,4 @@
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { m, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Moon, Sun } from "lucide-react";
 
 import { cx } from "@/design-system";
@@ -8,6 +8,9 @@ interface Props {
   className?: string;
   /** `chrome` blends into the header; `pill` stands on its own, as on sign-in. */
   variant?: "chrome" | "pill";
+  /** Where the tooltip opens. `above` at the foot of the sidebar, where one
+   * below would hang past the window and make the whole page scroll. */
+  tip?: "below" | "above";
 }
 
 /**
@@ -16,7 +19,7 @@ interface Props {
  * once and in the console's type; the button's name carries the same words
  * for a screen reader, and the tooltip is hidden from it.
  */
-export function ThemeToggle({ className, variant = "chrome" }: Props) {
+export function ThemeToggle({ className, variant = "chrome", tip = "below" }: Props) {
   const { theme, toggle } = useTheme();
   const isDark = theme === "dark";
   const still = useReducedMotion();
@@ -37,7 +40,7 @@ export function ThemeToggle({ className, variant = "chrome" }: Props) {
         )}
       >
         <AnimatePresence initial={false} mode="wait">
-          <motion.span
+          <m.span
             key={theme}
             initial={still ? false : { y: 14, opacity: 0, rotate: -30 }}
             animate={{ y: 0, opacity: 1, rotate: 0 }}
@@ -46,12 +49,15 @@ export function ThemeToggle({ className, variant = "chrome" }: Props) {
             className="absolute"
           >
             <Icon aria-hidden className="size-4" />
-          </motion.span>
+          </m.span>
         </AnimatePresence>
       </button>
       <span
         aria-hidden
-        className="pointer-events-none absolute right-0 top-full z-40 mt-2 whitespace-nowrap rounded-soft bg-raised px-2 py-1 font-ui text-caption text-ink opacity-0 ring-1 ring-line-strong transition-opacity delay-150 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100"
+        className={cx(
+          "pointer-events-none absolute z-40 whitespace-nowrap rounded-soft bg-raised px-2 py-1 font-ui text-caption text-ink opacity-0 ring-1 ring-line-strong transition-opacity delay-150 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100",
+          tip === "above" ? "bottom-full left-0 mb-2" : "right-0 top-full mt-2",
+        )}
       >
         {label}
       </span>

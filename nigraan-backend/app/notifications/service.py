@@ -61,6 +61,9 @@ def payload_for(incident: Incident, trigger: str) -> dict[str, Any]:
         "incident_id": str(incident.incident_id),
         "crime_class": incident.crime_class.value,
         "priority": incident.priority.value,
+        # A guard's panic has no class to name; the phone says "Panic button"
+        # from this, where it said "Alert".
+        "source": incident.source.value,
         "status": incident.status.value,
         "camera_id": str(incident.camera_id),
         "detection_time": incident.detection_time.isoformat(),

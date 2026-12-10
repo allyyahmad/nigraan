@@ -362,6 +362,7 @@ class LearnedPath:
         on_outcome: Callable[[Verdict, Tier2Outcome, datetime], None] | None = None,
         on_verifying: Callable[[uuid.UUID, bool], Awaitable[None]] | None = None,
         cooldown_s: float | None = None,
+        clip_wait_s: float | None = None,
         clock: StageClock | None = None,
     ) -> None:
         self.camera_id = camera_id
@@ -380,6 +381,8 @@ class LearnedPath:
         self._cooldown_s = (
             settings.TIER2_CAMERA_COOLDOWN_SECONDS if cooldown_s is None else cooldown_s
         )
+        #: How long an escalation waits for the clip; see `TIER2_CLIP_WAIT_SECONDS`.
+        self._clip_wait_s = settings.TIER2_CLIP_WAIT_SECONDS if clip_wait_s is None else clip_wait_s
         self._tier2_done_at: float | None = None
         #: The last answer named something, so the shorter cooldown applies.
         self._hot = False
@@ -539,6 +542,25 @@ class LearnedPath:
             name=f"tier2-{self.camera_id}",
         )
 
+    async def _wait_for_clip(self):
+        """The clip, once it has filled, or `None` after `_clip_wait_s`.
+
+        **An escalation before the clip is full waits for it** rather than
+        being raised `clip-not-full` at once. The frames keep coming while this
+        task waits (it is not the frame loop), and whatever made Tier-1
+        escalate is still in view a few seconds later: classifying it then
+        names it, where raising it now names nothing. A camera that stays
+        stalled past the wait is still raised, unclassified, as before.
+        """
+        deadline = time.monotonic() + self._clip_wait_s
+        while time.monotonic() < deadline:
+            await asyncio.sleep(0.1)
+            clip = self._clip.snapshot()
+            if clip is not None:
+                log.info("camera %s: Tier-2's clip filled; classifying", self.camera_id)
+                return clip
+        return None
+
     def _current_cooldown(self) -> float:
         if self._hot:
             return min(self._cooldown_s, settings.TIER2_HOT_COOLDOWN_SECONDS)
@@ -573,6 +595,8 @@ class LearnedPath:
             return
         await self._announce_verifying(True)
         try:
+            if clip is None:
+                clip = await self._wait_for_clip()
             with correlation_scope() as correlation_id:
                 try:
                     outcome = await self._tier2.classify(

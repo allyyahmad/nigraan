@@ -1,4 +1,4 @@
-import { CLASS_LABEL } from "@/design-system";
+import { incidentName } from "@/design-system";
 import type { Incident } from "@/types";
 
 const PKT: Intl.DateTimeFormatOptions = {
@@ -26,7 +26,7 @@ export function examples(items: Incident[] | undefined, cameras: Map<string, str
   }
   const named = [...groups.values()].slice(0, 3).map((group) => {
     const first = group[0];
-    const what = `${CLASS_LABEL[first.crime_class]} at ${cameras.get(first.camera_id) ?? "an unknown camera"}`;
+    const what = `${incidentName(first)} at ${cameras.get(first.camera_id) ?? "an unknown camera"}`;
     if (group.length === 1) return `${what}, ${time(first.detection_time)}`;
     const earliest = group.reduce((a, b) => (a.detection_time < b.detection_time ? a : b));
     return `${what}, ${group.length} since ${time(earliest.detection_time)}`;

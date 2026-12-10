@@ -1,7 +1,7 @@
 import type { KeyboardEvent } from "react";
 
 import { cx } from "../cx";
-import { CLASS_LABEL, INCIDENT_FLAGS, elapsed, sourceLabel, type Incident } from "../incident-format";
+import { INCIDENT_FLAGS, elapsed, incidentName, sourceLabel, type Incident } from "../incident-format";
 import { SeverityBadge } from "./SeverityBadge";
 
 const STATUS_LABEL: Partial<Record<Incident["status"], string>> = {
@@ -59,16 +59,16 @@ export function IncidentRow({
         "grid cursor-default grid-cols-[5.75rem_1fr_auto] items-center gap-x-3 px-3 py-2",
         "border-b border-line transition-colors duration-150 ease-out",
         "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus",
-        selected ? "bg-raised shadow-[inset_2px_0_0_rgb(var(--n-focus))]" : "hover:bg-raised/60",
+        selected ? "bg-action/10 shadow-[inset_3px_0_0_rgb(var(--n-action))]" : "hover:bg-raised/60",
       )}
     >
       <SeverityBadge priority={incident.priority} />
 
       <div className="min-w-0">
         <div className="flex items-baseline gap-2">
-          <span className="truncate text-body font-medium text-ink">{CLASS_LABEL[incident.crime_class]}</span>
+          <span className="truncate text-body font-medium text-ink">{incidentName(incident)}</span>
           {status && (
-            <span className="text-caption text-ink-muted">
+            <span className="shrink-0 whitespace-nowrap text-caption text-ink-muted">
               {incident.auto_verified && incident.status === "DISPATCHED" ? "Auto-dispatched" : status}
             </span>
           )}

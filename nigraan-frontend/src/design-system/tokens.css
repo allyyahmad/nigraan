@@ -1,9 +1,10 @@
 /*
  * Nigraan design tokens — F0 of the frontend restructure (docs/FRONTEND_PLAN.md §3).
  *
- * Colour means something or it is not there. The chrome is neutral graphite;
- * hue is reserved for severity, camera health and selection. Red belongs to
- * CRITICAL alone. Every value below was measured before it was written —
+ * Colour means something or it is not there. The chrome is cool graphite;
+ * hue is reserved for severity, camera health and one action colour, steel
+ * blue (the palette proposal's option B, chosen 8 Dec 2026): the main button,
+ * the selected row and screen, links and focus. Red belongs to CRITICAL alone. Every value below was measured before it was written —
  * `tokens.contrast.test.ts` re-measures them in CI, so a token cannot be
  * changed into an unreadable one without the build saying so.
  *
@@ -17,31 +18,36 @@
 
 :root,
 [data-theme="dark"] {
-  /* Surfaces — warm graphite, not navy. Separated by 1px lines, not shadows. */
-  --n-canvas: 14 15 14; /* #0E0F0E */
-  --n-panel: 21 23 21; /* #151715 */
-  --n-raised: 28 31 28; /* #1C1F1C */
-  --n-line: 42 46 42; /* #2A2E2A  decorative dividers (exempt from 1.4.11) */
-  --n-line-strong: 103 108 103; /* #676C67  control borders, ≥ 3.1:1 */
+  /* Surfaces — cool graphite, three clear steps apart so a panel and a card
+     read as different things without shadows. */
+  --n-canvas: 21 24 26; /* #15181A */
+  --n-panel: 27 31 34; /* #1B1F22 */
+  --n-raised: 35 40 44; /* #23282C */
+  --n-line: 48 55 60; /* #30373C  decorative dividers (exempt from 1.4.11) */
+  --n-line-strong: 108 117 124; /* #6C757C  control borders, ≥ 3:1 */
 
-  /* Text — bone, not white: ~14:1 rather than the 21:1 that glares over a shift. */
-  --n-ink: 230 227 218; /* #E6E3DA */
-  --n-ink-muted: 138 143 136; /* #8A8F88 */
+  /* Text — soft white, not 21:1 glare over a shift. */
+  --n-ink: 226 229 231; /* #E2E5E7 */
+  --n-ink-muted: 161 169 175; /* #A1A9AF */
 
-  /* Selection and focus only — a low-chroma steel-cyan outside every state hue. */
-  --n-focus: 141 184 200; /* #8DB8C8 */
+  /* The action colour: main buttons, the selected row and screen, links. Steel
+     blue sits furthest in hue from every severity colour and the camera green. */
+  --n-action: 127 176 218; /* #7FB0DA */
+  --n-on-action: 15 18 20; /* #0F1214 */
+  /* Focus rings follow the action colour. */
+  --n-focus: 127 176 218; /* #7FB0DA */
 
-  /* Severity. CRITICAL was #E5484D (4.25:1 on raised); lightened to clear 4.6. */
-  --n-sev-critical: 231 85 90; /* #E7555A */
-  --n-on-critical: 14 15 14; /* dark ink on the red fill: 5.35:1 */
+  /* Severity. CRITICAL lightened one step for the lighter cards. */
+  --n-sev-critical: 240 106 110; /* #F06A6E */
+  --n-on-critical: 15 18 20; /* dark ink on the red fill */
   --n-sev-high: 239 138 43; /* #EF8A2B */
   --n-sev-medium: 207 174 62; /* #CFAE3E */
-  --n-sev-low: 138 143 136; /* = ink-muted. LOW has not earned attention. */
+  --n-sev-low: 161 169 175; /* = ink-muted. LOW has not earned attention. */
 
   /* Camera health. Never red — offline cameras arrive as incidents already. */
-  --n-cam-healthy: 74 158 115; /* #4A9E73 */
+  --n-cam-healthy: 85 170 126; /* #55AA7E */
   --n-cam-degraded: 207 174 62; /* = sev-medium: a concern, not an alarm */
-  --n-cam-offline: 138 143 136; /* = ink-muted, plus a struck-through icon */
+  --n-cam-offline: 161 169 175; /* = ink-muted, plus a struck-through icon */
 
   /* Footage, and text laid over it. The same in both themes: night video is
      black whatever the page around it is, and a timestamp burned over it has
@@ -53,16 +59,18 @@
 }
 
 [data-theme="light"] {
-  --n-canvas: 244 242 236; /* #F4F2EC paper */
-  --n-panel: 236 233 225; /* #ECE9E1 */
+  --n-canvas: 237 240 243; /* #EDF0F3 cool off-white */
+  --n-panel: 246 248 249; /* #F6F8F9 */
   --n-raised: 255 255 255; /* #FFFFFF */
-  --n-line: 214 210 200; /* #D6D2C8 */
-  --n-line-strong: 127 132 127; /* #7F847F */
+  --n-line: 216 222 227; /* #D8DEE3 */
+  --n-line-strong: 120 129 138; /* #78818A */
 
-  --n-ink: 20 21 19; /* #141513 */
-  --n-ink-muted: 100 104 98; /* #646862 */
+  --n-ink: 28 34 38; /* #1C2226 */
+  --n-ink-muted: 84 93 101; /* #545D65 */
 
-  --n-focus: 62 110 129; /* #3E6E81 */
+  --n-action: 45 107 163; /* #2D6BA3 */
+  --n-on-action: 255 255 255;
+  --n-focus: 45 107 163; /* #2D6BA3 */
 
   /* The same hues, darkened until each clears 4.6:1 on paper, panel and raised —
      and HIGH / MEDIUM further, because their badges put the text on its own
@@ -72,11 +80,11 @@
   --n-on-critical: 255 255 255;
   --n-sev-high: 145 76 11; /* #914C0B */
   --n-sev-medium: 111 93 28; /* #6F5D1C */
-  --n-sev-low: 100 104 98;
+  --n-sev-low: 84 93 101;
 
   --n-cam-healthy: 54 115 83; /* #367353 */
   --n-cam-degraded: 111 93 28;
-  --n-cam-offline: 100 104 98;
+  --n-cam-offline: 84 93 101;
 
   /* Footage, and text laid over it. The same in both themes: night video is
      black whatever the page around it is, and a timestamp burned over it has

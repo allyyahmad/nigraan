@@ -1691,6 +1691,7 @@ added by §7 are entered here as they land — the CI check fails until they are
 | `GET /analytics/heatmap` | F6 | The review's map and the command map's heatmap (B6) | done |
 | `GET /analytics/model-review` | F6 | The AI's record (B9, in part) | done |
 | `GET /analytics/patrol` | F6 | Patrol planning (B6) | done |
+| `GET /analytics/summary` | F6 | Analytics' headline figures against the window before, response times by week, incidents by class | done |
 | `GET /analytics/trends` | F6 | Trends and the printed summary (B6) | done |
 | `GET /analytics/gatekeeper-funnel` | F6 | Model performance: funnel | done |
 | `GET /assistant/usage` | F5 | The hour's questions left (FR-M12-08) | done |

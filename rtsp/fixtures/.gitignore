@@ -1,4 +1,6 @@
 *.mp4
 *.mkv
 *.avi
+# Cuts fit the clips beside them, which are not committed either.
+*.cut
 !README.md

@@ -11,6 +11,8 @@ export function Bars({
   peak,
   flagged,
   format = (n) => n.toLocaleString("en-GB"),
+  showValues = false,
+  height = "h-40",
 }: {
   label: string;
   items: { key: string; label: string; value: number }[];
@@ -18,11 +20,15 @@ export function Bars({
   /** Keys drawn in HIGH's hue, with a word, such as a day over the dismissal flag. */
   flagged?: Set<string>;
   format?: (n: number) => string;
+  /** The value above each bar, for a short row where every number matters. */
+  showValues?: boolean;
+  height?: string;
 }) {
   const most = Math.max(1, ...items.map((i) => i.value));
   return (
     <figure>
-      <ul aria-label={label} className="flex h-40 items-end gap-[3px]">
+      <figcaption className="mb-3 text-label font-medium">{label}</figcaption>
+      <ul aria-label={label} className={cx("flex items-end gap-[3px]", height)}>
         {items.map((i) => (
           <li
             key={i.key}
@@ -34,11 +40,20 @@ export function Bars({
               {flagged?.has(i.key) ? ", flagged" : ""}
               {peak === i.key ? ", the peak" : ""}
             </span>
+            {showValues && (
+              <span aria-hidden className="mb-1 text-center text-caption tabular-nums text-ink-muted">
+                {i.value ? format(i.value) : ""}
+              </span>
+            )}
             <span
               aria-hidden
               className={cx(
-                "block w-full rounded-t-[2px]",
-                flagged?.has(i.key) ? "bg-sev-high" : peak === i.key ? "bg-ink" : "bg-ink-muted/50",
+                "block w-full rounded-t-[3px] transition-colors",
+                flagged?.has(i.key)
+                  ? "bg-sev-high"
+                  : peak === i.key
+                    ? "bg-action"
+                    : "bg-action/40 group-hover:bg-action/70",
               )}
               style={{ height: `${Math.max(i.value ? 3 : 0, (i.value / most) * 100)}%` }}
             />

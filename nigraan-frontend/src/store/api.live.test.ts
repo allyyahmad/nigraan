@@ -22,7 +22,8 @@ import type { Camera, Incident, PaginatedIncidents, TokenPair, User } from "@/ty
  * the thing being fixed here.
  */
 
-const API = import.meta.env.VITE_API_URL ?? "http://localhost:8000/api/v1";
+// 127.0.0.1 rather than localhost: see `API` in e2e/fixtures.ts.
+const API = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000/api/v1";
 const PASSWORD = "nigraan-dev-1234";
 
 /**

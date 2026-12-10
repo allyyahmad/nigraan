@@ -178,7 +178,7 @@ export function CameraDialog({ camera, onClose, onSaved }: Props) {
               checked={preferSub && hasSub}
               disabled={!hasSub}
               onChange={(e) => setPreferSub(e.target.checked)}
-              className="size-4 accent-ink"
+              className="size-4 accent-action"
             />
             Watch the sub-stream
           </label>
@@ -188,7 +188,7 @@ export function CameraDialog({ camera, onClose, onSaved }: Props) {
                 type="checkbox"
                 checked={removeSub}
                 onChange={(e) => setRemoveSub(e.target.checked)}
-                className="size-4 accent-ink"
+                className="size-4 accent-action"
               />
               Remove the saved sub-stream
             </label>

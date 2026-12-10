@@ -28,7 +28,8 @@ test("a setting changed on the page is applied by the running pipeline, and the 
 
   // Which settings act now, and which wait for their component.
   await expect(main.getByText("Least movement noticed").locator("..")).toContainText("Acts now");
-  await expect(main.getByText("Screener score").locator("..")).toContainText("Stored for later");
+  // The screener score acts now too, since the learned path (phase 5) applies it.
+  await expect(main.getByText("Same-person likeness").locator("..")).toContainText("Stored for later");
 
   const field = main.getByLabel(/Chaotic movement/);
   const original = await field.inputValue();

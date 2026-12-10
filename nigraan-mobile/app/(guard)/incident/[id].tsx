@@ -1,6 +1,7 @@
 /**
- * One assignment (FR-M11-04 to -06; F3, scene 5): what, where, since when, a
- * map of the place, and the next step, one large button at a time.
+ * One assignment (FR-M11-04 to -06; F3, scene 5): what, where, since when,
+ * how far the response has got, a map of the place with directions to it, and
+ * the next step, one large button pinned at the bottom of the screen.
  *
  * - **Assigned**: Accept, or Cannot go with a bounded reason, which returns it
  *   to the control room for someone else (FR-M06-17).
@@ -8,27 +9,45 @@
  * - **On scene**: Resolve, saying what was found (FR-M11-06), the only ground
  *   truth the system ever receives from the field.
  *
+ * The reason and the finding are chosen on a sheet from the bottom, with the
+ * confirmation on the same sheet: below the map they sat under the tab bar.
+ *
  * Which steps are offered comes from the server (`allowed_transitions`), so
- * the app keeps no copy of the state machine to drift. A step that does not
- * go through says so and stays, to be tried again; F4 adds the offline queue
- * that keeps it and sends it when the link returns (FR-M11-08, -09).
+ * the app keeps no copy of the state machine to drift. A step goes through the
+ * outbox (FR-M11-08, -09): the screen moves on at once, and the step's own
+ * line says whether the server has it yet.
  */
 
+import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 
 import { IncidentMap } from '../../../components/IncidentMap';
 import { StateLine } from '../../../components/OutboxCard';
-import { Button, Card, Choice, Label, PriorityTag, Screen, Txt } from '../../../components/ui';
+import {
+  BottomSheet,
+  Button,
+  Card,
+  Choice,
+  Label,
+  PriorityTag,
+  Screen,
+  ScreenHeader,
+  Stepper,
+  Txt,
+} from '../../../components/ui';
 import { useAssignmentsQuery } from '../../../lib/api';
 import { ago, useT, whatOf } from '../../../lib/i18n';
 import { shownStatus, submit, useOutbox } from '../../../lib/outbox';
-import { size, usePalette } from '../../../lib/theme';
+import { priorityColour, size, usePalette } from '../../../lib/theme';
 import type { GuardOutcome, IncidentStatus, RejectionReason } from '../../../types';
 
 const REASONS: RejectionReason[] = ['ALREADY_ENGAGED', 'TOO_FAR', 'NEEDS_BACKUP', 'OFF_DUTY', 'OTHER'];
 const OUTCOMES: GuardOutcome[] = ['REAL_INCIDENT', 'NOTHING_FOUND', 'ALREADY_RESOLVED'];
+
+/** The guard's half of the response, in order, for the progress line. */
+const STEPS: IncidentStatus[] = ['DISPATCHED', 'ACKNOWLEDGED', 'ON_SCENE', 'RESOLVED'];
 
 type Sheet = null | 'decline' | 'resolve';
 
@@ -50,9 +69,9 @@ export default function Assignment() {
   const [outcome, setOutcome] = useState<GuardOutcome | null>(null);
 
   const a = useMemo(() => all.data?.find((x) => x.incident_id === id), [all.data, id]);
+  // Opened from a push notification there is nothing behind it: go home.
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/(guard)/(tabs)'));
 
-  // Kept and sent by the outbox (FR-M11-08): the screen moves on at once, and
-  // the step's own line says whether the server has it yet.
   const move = (
     to: IncidentStatus,
     extra: { guard_outcome?: GuardOutcome; rejection_reason?: RejectionReason } = {},
@@ -60,13 +79,12 @@ export default function Assignment() {
     if (!a) return;
     submit({ kind: 'transition', incident_id: a.incident_id, to, ...extra });
     setSheet(null);
-    if (to === 'VERIFIED' || to === 'RESOLVED') router.replace('/(guard)');
+    if (to === 'VERIFIED' || to === 'RESOLVED') router.replace('/(guard)/(tabs)');
   };
 
   if (!a) {
     return (
-      <Screen>
-        <Button label={t('common.back')} variant="quiet" onPress={() => router.back()} />
+      <Screen header={<ScreenHeader title={t('incident.loading')} onBack={back} />}>
         <Txt tone="muted">{all.isLoading ? t('incident.loading') : t('incident.gone')}</Txt>
       </Screen>
     );
@@ -81,36 +99,101 @@ export default function Assignment() {
   const detected = new Date(a.detection_time);
   const clock = `${String(detected.getHours()).padStart(2, '0')}:${String(detected.getMinutes()).padStart(2, '0')}`;
   const what = whatOf(tx, a);
+  const step = STEPS.indexOf(status);
+  const hasPlace = a.lat != null && a.lng != null;
+
+  const canAccept = status === 'DISPATCHED' && allowed.has('ACKNOWLEDGED');
+  const canArrive = status === 'ACKNOWLEDGED' && allowed.has('ON_SCENE');
+  const canResolve = status === 'ON_SCENE' && allowed.has('RESOLVED');
+  const canDecline = allowed.has('VERIFIED');
+  // The next step, always in reach. None while a sheet is open: its
+  // confirmation is then the one button, as there is one "Resolve" at a time.
+  const actions =
+    sheet === null && (canAccept || canArrive || canResolve || canDecline) ? (
+      <>
+        {canAccept ? (
+          <Button
+            label={t('action.accept')}
+            variant="primary"
+            big
+            icon="checkmark-circle-outline"
+            onPress={() => move('ACKNOWLEDGED')}
+          />
+        ) : null}
+        {canArrive ? (
+          <Button
+            label={t('action.onScene')}
+            variant="primary"
+            big
+            icon="location-outline"
+            onPress={() => move('ON_SCENE')}
+          />
+        ) : null}
+        {canResolve ? (
+          <Button
+            label={t('action.resolve')}
+            variant="primary"
+            big
+            icon="flag-outline"
+            onPress={() => setSheet('resolve')}
+          />
+        ) : null}
+        {canDecline ? (
+          <Button
+            label={t('action.decline')}
+            icon="return-up-back-outline"
+            onPress={() => setSheet('decline')}
+          />
+        ) : null}
+      </>
+    ) : undefined;
 
   return (
-    <Screen>
-      <View style={styles.top}>
-        <Button label={`‹ ${t('common.back')}`} variant="quiet" onPress={() => router.back()} />
-      </View>
-
-      <View style={{ gap: 8 }}>
-        <Txt size={size.display} weight="700" role="header">
-          {what}
-        </Txt>
+    <Screen header={<ScreenHeader title={what} onBack={back} />} footer={actions}>
+      <Card accent={priorityColour(p, a.priority)}>
         <View style={styles.row}>
           <PriorityTag priority={a.priority} />
           <Txt size={size.label} tone="muted">
             {tx(`source.${a.source}`, a.source)}
           </Txt>
         </View>
-        <Txt weight="600">{tx(`status.${status}`, status)}</Txt>
-      </View>
+        <Txt size={22} weight="700" tone="action">
+          {tx(`status.${status}`, status)}
+        </Txt>
+      </Card>
+
+      {step >= 0 ? (
+        <Card>
+          <Label>{t('incident.progress')}</Label>
+          <Stepper
+            current={step}
+            steps={[t('step.assigned'), t('step.onTheWay'), t('step.onScene'), t('step.resolved')]}
+          />
+        </Card>
+      ) : null}
 
       <Card>
-        <Label>{t('incident.where')}</Label>
-        <Txt size={20} weight="600">
-          {a.camera_name ?? '—'}
-        </Txt>
-        {a.camera_area && a.camera_area !== a.camera_name ? <Txt tone="muted">{a.camera_area}</Txt> : null}
-        <Label>{t('incident.reported')}</Label>
-        <Txt>
-          {clock} · {ago(t, a.detection_time)}
-        </Txt>
+        <View style={styles.row}>
+          <Ionicons name="location-outline" size={20} color={p.inkMuted} />
+          <View style={{ flex: 1 }}>
+            <Label>{t('incident.where')}</Label>
+            <Txt size={19} weight="700">
+              {a.camera_name ?? ''}
+            </Txt>
+            {a.camera_area && a.camera_area !== a.camera_name ? (
+              <Txt tone="muted">{a.camera_area}</Txt>
+            ) : null}
+          </View>
+        </View>
+        <View style={[styles.row, { marginTop: 4 }]}>
+          <Ionicons name="time-outline" size={20} color={p.inkMuted} />
+          <View style={{ flex: 1 }}>
+            <Label>{t('incident.reported')}</Label>
+            <Txt>
+              {clock} · {ago(t, a.detection_time)}
+            </Txt>
+          </View>
+        </View>
       </Card>
 
       <View style={[styles.map, { borderColor: p.line }]} accessibilityLabel={t('incident.map')}>
@@ -121,77 +204,56 @@ export default function Assignment() {
           description={a.camera_name ?? undefined}
         />
       </View>
+      {hasPlace ? (
+        <Button
+          label={t('incident.directions')}
+          icon="navigate-outline"
+          onPress={() =>
+            void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${a.lat},${a.lng}`)
+          }
+        />
+      ) : null}
 
       {latest ? <StateLine entry={latest} /> : null}
 
-      {sheet === null ? (
-        <View style={{ gap: 10 }}>
-          {status === 'DISPATCHED' && allowed.has('ACKNOWLEDGED') ? (
-            <Button label={t('action.accept')} variant="primary" big onPress={() => move('ACKNOWLEDGED')} />
-          ) : null}
-          {status === 'ACKNOWLEDGED' && allowed.has('ON_SCENE') ? (
-            <Button label={t('action.onScene')} variant="primary" big onPress={() => move('ON_SCENE')} />
-          ) : null}
-          {status === 'ON_SCENE' && allowed.has('RESOLVED') ? (
-            <Button label={t('action.resolve')} variant="primary" big onPress={() => setSheet('resolve')} />
-          ) : null}
-          {allowed.has('VERIFIED') ? (
-            <Button label={t('action.decline')} onPress={() => setSheet('decline')} />
-          ) : null}
-        </View>
-      ) : null}
+      <BottomSheet open={sheet === 'decline'} title={t('decline.title')} onClose={() => setSheet(null)}>
+        <Choice
+          label={t('decline.title')}
+          options={REASONS.map((r) => ({ value: r, label: t(`decline.${r}`) }))}
+          value={reason}
+          onChange={(v) => setReason(v as RejectionReason)}
+        />
+        <Button
+          label={t('decline.confirm')}
+          variant="primary"
+          big
+          disabled={!reason}
+          onPress={() => reason && move('VERIFIED', { rejection_reason: reason })}
+        />
+        <Button label={t('common.cancel')} variant="quiet" onPress={() => setSheet(null)} />
+      </BottomSheet>
 
-      {sheet === 'decline' ? (
-        <Card>
-          <Txt size={18} weight="600" role="header">
-            {t('decline.title')}
-          </Txt>
-          <Choice
-            label={t('decline.title')}
-            options={REASONS.map((r) => ({ value: r, label: t(`decline.${r}`) }))}
-            value={reason}
-            onChange={(v) => setReason(v as RejectionReason)}
-          />
-          <Button
-            label={t('decline.confirm')}
-            variant="primary"
-            big
-            disabled={!reason}
-
-            onPress={() => reason && move('VERIFIED', { rejection_reason: reason })}
-          />
-          <Button label={t('common.cancel')} variant="quiet" onPress={() => setSheet(null)} />
-        </Card>
-      ) : null}
-
-      {sheet === 'resolve' ? (
-        <Card>
-          <Txt size={18} weight="600" role="header">
-            {t('outcome.title')}
-          </Txt>
-          <Choice
-            label={t('outcome.title')}
-            options={OUTCOMES.map((o) => ({ value: o, label: t(`outcome.${o}`) }))}
-            value={outcome}
-            onChange={(v) => setOutcome(v as GuardOutcome)}
-          />
-          <Button
-            label={t('outcome.confirm')}
-            variant="primary"
-            big
-            disabled={!outcome}
-
-            onPress={() => outcome && move('RESOLVED', { guard_outcome: outcome })}
-          />
-          <Button label={t('common.cancel')} variant="quiet" onPress={() => setSheet(null)} />
-        </Card>
-      ) : null}
+      <BottomSheet open={sheet === 'resolve'} title={t('outcome.title')} onClose={() => setSheet(null)}>
+        <Choice
+          label={t('outcome.title')}
+          options={OUTCOMES.map((o) => ({ value: o, label: t(`outcome.${o}`) }))}
+          value={outcome}
+          onChange={(v) => setOutcome(v as GuardOutcome)}
+        />
+        <Button
+          label={t('outcome.confirm')}
+          variant="primary"
+          big
+          disabled={!outcome}
+          onPress={() => outcome && move('RESOLVED', { guard_outcome: outcome })}
+        />
+        <Button label={t('common.cancel')} variant="quiet" onPress={() => setSheet(null)} />
+      </BottomSheet>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  top: { flexDirection: 'row' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  map: { height: 200, borderWidth: 1, borderRadius: size.radius, overflow: 'hidden' },
+  map: { height: 200, borderWidth: 1, borderRadius: size.card, overflow: 'hidden' },
 });

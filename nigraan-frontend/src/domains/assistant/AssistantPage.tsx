@@ -1,3 +1,4 @@
+import { Sunrise } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -47,7 +48,7 @@ function Cell({ column, value }: { column: string; value: unknown }) {
     );
   }
   if (typeof value === "number")
-    return <span className="font-data tabular-nums">{value.toLocaleString("en-GB")}</span>;
+    return <span className="font-semibold tabular-nums">{value.toLocaleString("en-GB")}</span>;
   return <>{value === null || value === undefined ? "" : String(value)}</>;
 }
 
@@ -169,7 +170,11 @@ export default function AssistantPage() {
       </form>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <UsageLine />
-        <Button size="sm" variant="quiet" onClick={() => setWantBriefing(true)}>
+        <Button
+          size="sm"
+          icon={<Sunrise aria-hidden className="size-4" />}
+          onClick={() => setWantBriefing(true)}
+        >
           The shift briefing
         </Button>
       </div>

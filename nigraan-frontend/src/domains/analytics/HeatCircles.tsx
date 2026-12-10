@@ -4,8 +4,8 @@ import type { Heatmap } from "./api";
 
 /**
  * Verified incidents as circles at each camera, area by count (FR-M09-01,
- * FR-M08-07). Neutral ink, not a hue: on this console colour means priority,
- * health or selection, and density is none of those.
+ * FR-M08-07). In the action colour, a translucent fill: density is not
+ * priority or health, so it takes neither of their hues.
  */
 export function HeatCircles({ points }: { points: Heatmap["points"] }) {
   const most = Math.max(1, ...points.map((p) => p.count));

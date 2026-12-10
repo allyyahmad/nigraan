@@ -39,7 +39,8 @@ const TOKENS = [
   { name: "line-strong", role: "control borders (≥ 3:1)", min: 3 },
   { name: "ink", role: "body text", min: 4.5 },
   { name: "ink-muted", role: "secondary text", min: 4.5 },
-  { name: "focus", role: "selection and focus only", min: 3 },
+  { name: "action", role: "the next step: main buttons, what is chosen", min: 4.5 },
+  { name: "focus", role: "focus ring (the action hue)", min: 3 },
   { name: "sev-critical", role: "CRITICAL only", min: 4.5 },
   { name: "sev-high", role: "HIGH", min: 4.5 },
   { name: "sev-medium", role: "MEDIUM", min: 4.5 },
@@ -232,7 +233,7 @@ export default function SpecimenPage() {
         <Section
           id="colour"
           title="Colour"
-          why="Colour is information. The chrome is neutral; hue is reserved for severity, camera health and selection. Red belongs to CRITICAL alone."
+          why="Colour is information. The chrome is neutral; hue is reserved for severity, camera health and the next step, in steel blue. Red belongs to CRITICAL alone."
         >
           <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
             {TOKENS.map((t) => {
@@ -590,7 +591,7 @@ export default function SpecimenPage() {
         <Section
           id="controls"
           title="Controls"
-          why="Three button weights and no colour: colour is reserved for meaning. Control borders clear 3:1; the focus ring is the one place the selection hue appears."
+          why="Three button weights. Primary is steel blue, the one colour for what to do next; the others carry none, because colour is reserved for meaning. Control borders clear 3:1."
         >
           <div className="grid gap-6 lg:grid-cols-2">
             <div className="space-y-3 rounded-soft bg-panel p-4 ring-1 ring-inset ring-line">

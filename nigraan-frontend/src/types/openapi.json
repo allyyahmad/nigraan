@@ -2951,6 +2951,59 @@
         }
       }
     },
+    "/api/v1/analytics/summary": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Summary",
+        "description": "The window's headline figures beside the window before it, response times by\nweek, and incidents by class (FR-M09-01, FR-M09-02, FR-M08-05).",
+        "operationId": "summary_api_v1_analytics_summary_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 365,
+              "minimum": 1,
+              "description": "The window, in days; the page offers 7, 30 and 90 (FR-M09-01)",
+              "default": 30,
+              "title": "Days"
+            },
+            "description": "The window, in days; the page offers 7, 30 and 90 (FR-M09-01)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Summary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/incidents/{incident_id}/evidence": {
       "get": {
         "tags": [
@@ -5625,6 +5678,29 @@
         ],
         "title": "CapabilitiesOut"
       },
+      "ClassCount": {
+        "properties": {
+          "crime_class": {
+            "type": "string",
+            "title": "Crime Class"
+          },
+          "raised": {
+            "type": "integer",
+            "title": "Raised"
+          },
+          "verified": {
+            "type": "integer",
+            "title": "Verified"
+          }
+        },
+        "type": "object",
+        "required": [
+          "crime_class",
+          "raised",
+          "verified"
+        ],
+        "title": "ClassCount"
+      },
       "ConnectionResult": {
         "properties": {
           "ok": {
@@ -8267,6 +8343,106 @@
         ],
         "title": "PatrolPlace"
       },
+      "Period": {
+        "properties": {
+          "raised": {
+            "type": "integer",
+            "title": "Raised"
+          },
+          "verified": {
+            "type": "integer",
+            "title": "Verified"
+          },
+          "dismissed": {
+            "type": "integer",
+            "title": "Dismissed"
+          },
+          "resolved": {
+            "type": "integer",
+            "title": "Resolved"
+          },
+          "dismissal_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dismissal Rate"
+          },
+          "real_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Real Share"
+          },
+          "decision_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Seconds"
+          },
+          "dispatch_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispatch Seconds"
+          },
+          "arrival_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival Seconds"
+          },
+          "response_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "raised",
+          "verified",
+          "dismissed",
+          "resolved",
+          "dismissal_rate",
+          "real_share",
+          "decision_seconds",
+          "dispatch_seconds",
+          "arrival_seconds",
+          "response_seconds"
+        ],
+        "title": "Period"
+      },
       "PositionUpdate": {
         "properties": {
           "lat": {
@@ -8767,6 +8943,43 @@
         ],
         "title": "SuggestedSubjectOut",
         "description": "A person the system proposes to follow, with why.\n\nA person of interest in the incident: someone involved at the moment it was\nraised. It is not a finding of guilt, and the model cannot tell an aggressor\nfrom a victim. **A suggestion, not a choice (FR-M04-04a)**: the operator picks\nwhom to follow, from these or anyone else in frame."
+      },
+      "Summary": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "current": {
+            "$ref": "#/components/schemas/Period"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/Period"
+          },
+          "weekly": {
+            "items": {
+              "$ref": "#/components/schemas/Week"
+            },
+            "type": "array",
+            "title": "Weekly"
+          },
+          "by_class": {
+            "items": {
+              "$ref": "#/components/schemas/ClassCount"
+            },
+            "type": "array",
+            "title": "By Class"
+          }
+        },
+        "type": "object",
+        "required": [
+          "days",
+          "current",
+          "previous",
+          "weekly",
+          "by_class"
+        ],
+        "title": "Summary"
       },
       "SystemStatus": {
         "properties": {
@@ -9429,6 +9642,36 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "Week": {
+        "properties": {
+          "week": {
+            "type": "string",
+            "title": "Week"
+          },
+          "raised": {
+            "type": "integer",
+            "title": "Raised"
+          },
+          "response_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "week",
+          "raised",
+          "response_seconds"
+        ],
+        "title": "Week"
       },
       "ZoneCreate": {
         "properties": {

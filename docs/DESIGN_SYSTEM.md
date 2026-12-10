@@ -1,7 +1,7 @@
 # Nigraan Design System
 
-> **Version:** 1.5 (F0, task 6.0a; updated through F1)
-> **Date:** 2026-10-21
+> **Version:** 1.6 (F0, task 6.0a; updated through F1, and the December redesign, §15)
+> **Date:** 2026-12-10
 > **Status:** **signed off 2026-10-16.** F0 is done; F1 onwards builds on this.
 > **Values live in:** `nigraan-frontend/src/design-system/tokens.css`. This
 > document records *why* they are what they are.
@@ -41,9 +41,10 @@ exists for the manager's office and for print (FR-M08-06, FR-M09-04).
 
 ## 2. Principles
 
-- **Colour is information.** The chrome is neutral graphite. Hue appears only
-  for severity, camera health and selection, so a hue on screen always means
-  something. Red belongs to CRITICAL alone.
+- **Colour is information.** The chrome is neutral cool graphite. Hue appears
+  only for severity, camera health and the next step, so a hue on screen always
+  means something. Steel blue is the next step: the main button, what is chosen,
+  the active screen. Red belongs to CRITICAL alone.
 - **Salience is proportional to severity.** CRITICAL is the only filled badge,
   the only blocking dialog and the only sound that runs until acknowledged. LOW
   is drawn in neutral grey because it has not earned attention.
@@ -58,9 +59,14 @@ exists for the manager's office and for print (FR-M08-06, FR-M09-04).
 
 ## 3. Colour
 
-Tokens are CSS variables holding RGB triplets (`--n-ink: 230 227 218`), exposed
+Tokens are CSS variables holding RGB triplets (`--n-ink: 226 229 231`), exposed
 to Tailwind as `rgb(var(--n-ink) / <alpha-value>)` so opacity modifiers work.
-Dark is set on `:root`; light on `[data-theme="light"]`.
+Dark is set on `:root`; light on `[data-theme="light"]`. The guard app holds the
+same values as hex in `nigraan-mobile/lib/theme.ts`, so a CRITICAL is the same
+red on the phone as on the console.
+
+**Palette B since 2026-12-08** (§15): the October palette's warm graphite read
+as dull on the redesigned screens, and the console had no colour for "do this".
 
 ### 3.1 Dark (primary)
 
@@ -69,36 +75,40 @@ borders and focus indicators.
 
 | Token | Value | Contrast | Use |
 |---|---|---|---|
-| `canvas` | `#0E0F0E` | n/a | page background |
-| `panel` | `#151715` | n/a | panels |
-| `raised` | `#1C1F1C` | n/a | raised surfaces, hover |
-| `line` | `#2A2E2A` | 1.4 / 1.3 / 1.2 | decorative dividers only |
-| `line-strong` | `#676C67` | 3.58 / 3.36 / 3.10 | control borders |
-| `ink` | `#E6E3DA` | 14.97 / 14.04 / 12.97 | body text |
-| `ink-muted` | `#8A8F88` | 5.82 / 5.46 / 5.04 | secondary text |
-| `focus` | `#8DB8C8` | 8.98 / 8.43 / 7.78 | selection and focus only |
-| `sev-critical` | `#E7555A` | 5.35 / 5.02 / 4.63 | CRITICAL only |
-| `on-critical` | `#0E0F0E` | 5.35 on the red | text on the CRITICAL fill |
-| `sev-high` | `#EF8A2B` | 7.63 / 7.16 / 6.61 | HIGH |
-| `sev-medium` | `#CFAE3E` | 8.94 / 8.39 / 7.75 | MEDIUM |
-| `sev-low` | = `ink-muted` | 5.82 / 5.46 / 5.04 | LOW |
-| `cam-healthy` | `#4A9E73` | 5.88 / 5.52 / 5.09 | camera health only |
-| `cam-degraded` | = `sev-medium` | 8.94 / 8.39 / 7.75 | degraded camera |
-| `cam-offline` | = `ink-muted` | 5.82 / 5.46 / 5.04 | offline camera |
+| `canvas` | `#15181A` | n/a | page background |
+| `panel` | `#1B1F22` | n/a | panels |
+| `raised` | `#23282C` | n/a | raised surfaces, hover |
+| `line` | `#30373C` | 1.48 / 1.37 / 1.23 | decorative dividers only |
+| `line-strong` | `#6C757C` | 3.80 / 3.53 / 3.17 | control borders |
+| `ink` | `#E2E5E7` | 14.09 / 13.11 / 11.76 | body text |
+| `ink-muted` | `#A1A9AF` | 7.48 / 6.96 / 6.24 | secondary text |
+| `action` | `#7FB0DA` | 7.75 / 7.21 / 6.47 | the next step: main buttons, what is chosen, the active screen |
+| `on-action` | `#0F1214` | 8.17 on the blue | text on the action fill |
+| `focus` | = `action` | 7.75 / 7.21 / 6.47 | the focus ring |
+| `sev-critical` | `#F06A6E` | 5.94 / 5.52 / 4.95 | CRITICAL only |
+| `on-critical` | `#0F1214` | 6.26 on the red | text on the CRITICAL fill |
+| `sev-high` | `#EF8A2B` | 7.08 / 6.59 / 5.91 | HIGH |
+| `sev-medium` | `#CFAE3E` | 8.30 / 7.72 / 6.93 | MEDIUM |
+| `sev-low` | = `ink-muted` | 7.48 / 6.96 / 6.24 | LOW |
+| `cam-healthy` | `#55AA7E` | 6.32 / 5.88 / 5.27 | camera health only |
+| `cam-degraded` | = `sev-medium` | 8.30 / 7.72 / 6.93 | degraded camera |
+| `cam-offline` | = `ink-muted` | 7.48 / 6.96 / 6.24 | offline camera |
 
 Why these values:
 
-- **Warm graphite instead of navy.** A blue-black base is the default look of
-  dark dashboards. A warm neutral looks different and leaves blue free, so the
-  steel-cyan focus colour is the only cool hue on the screen.
-- **Bone text instead of white.** About 15:1 rather than 21:1. Pure white on
-  near-black glares over a long shift; 15:1 is still three times the AA bar.
-- **The focus colour is low-chroma steel-cyan**, outside every state hue, so a
-  selected row never reads as an alert.
-- **CRITICAL was lightened.** The plan's `#E5484D` measured 4.25:1 on `raised`,
-  under the 4.5 bar. `#E7555A` measures 4.63 there and stays clearly red.
-- **Dark text on the CRITICAL fill.** White on `#E7555A` measures 3.6:1, which
-  fails, so the filled badge uses canvas-dark text at 5.35:1.
+- **Cool graphite, with steel blue as the one action colour.** The October
+  palette was warm graphite with a low-chroma steel-cyan used only for focus,
+  chosen so no hue meant "act". On the redesigned screens it read as dull, and
+  the main button was inverted ink, a slab of near-white that shouted louder
+  than the alerts. A cool base lets a desaturated steel blue sit in it quietly;
+  steel blue is far from every state hue, so a chosen row never reads as an
+  alert, and the focus ring is the same colour.
+- **Soft white text instead of pure white.** About 14:1 rather than 21:1. Pure
+  white on near-black glares over a long shift; 14:1 is still three times the AA
+  bar.
+- **CRITICAL lightened again on the cooler base**, to `#F06A6E`: 4.95:1 on
+  `raised`, still unmistakably red. Its fill carries dark text (6.26:1); white on
+  it fails.
 - **`line` is decorative and exempt** from WCAG 1.4.11; it separates panels.
   Anything a user must find to operate, such as a button edge or an input
   border, uses `line-strong`, which clears 3:1 on every surface.
@@ -107,18 +117,19 @@ Why these values:
 
 | Token | Value | Contrast | Note |
 |---|---|---|---|
-| `canvas` | `#F4F2EC` | n/a | paper, slightly warm |
-| `panel` | `#ECE9E1` | n/a | |
+| `canvas` | `#EDF0F3` | n/a | cool off-white |
+| `panel` | `#F6F8F9` | n/a | |
 | `raised` | `#FFFFFF` | n/a | |
-| `line` | `#D6D2C8` | n/a | decorative |
-| `line-strong` | `#7F847F` | 3.40 / 3.14 / 3.81 | |
-| `ink` | `#141513` | 16.36 / 15.10 / 18.32 | |
-| `ink-muted` | `#646862` | 5.07 / 4.68 / 5.68 | |
-| `focus` | `#3E6E81` | 5.00 / 4.61 / 5.60 | |
-| `sev-critical` | `#CB1D22` | 5.02 / 4.63 / 5.62 | white text on the fill: 5.62 |
-| `sev-high` | `#914C0B` | 5.79 / 5.34 / 6.48 | darkened twice, see below |
-| `sev-medium` | `#6F5D1C` | 5.76 / 5.31 / 6.44 | darkened twice |
-| `cam-healthy` | `#367353` | 5.02 / 4.64 / 5.62 | |
+| `line` | `#D8DEE3` | n/a | decorative |
+| `line-strong` | `#78818A` | 3.46 / 3.72 / 3.96 | |
+| `ink` | `#1C2226` | 14.06 / 15.09 / 16.08 | |
+| `ink-muted` | `#545D65` | 5.86 / 6.30 / 6.71 | |
+| `action` | `#2D6BA3` | 4.90 / 5.27 / 5.61 | white text on the fill: 5.61 |
+| `focus` | = `action` | 4.90 / 5.27 / 5.61 | |
+| `sev-critical` | `#CB1D22` | 4.91 / 5.27 / 5.62 | white text on the fill: 5.62 |
+| `sev-high` | `#914C0B` | 5.66 / 6.08 / 6.48 | darkened twice, see below |
+| `sev-medium` | `#6F5D1C` | 5.63 / 6.05 / 6.44 | darkened twice |
+| `cam-healthy` | `#367353` | 4.92 / 5.28 / 5.62 | |
 
 `sev-low`, `cam-degraded` and `cam-offline` alias the same tokens as in dark.
 
@@ -166,7 +177,8 @@ and `text-white` when Tailwind's default palette was removed.
 
 The screens built before F0 say `bg-background`, `text-muted-foreground`,
 `bg-primary`. Since F1 each is an alias of a semantic token in
-`tailwind.config.js` (`background` is `canvas`, `primary` is `ink`,
+`tailwind.config.js` (`background` is `canvas`, `primary` is `action` since
+palette B,
 `destructive` is `sev-critical`, and so on), so every old screen draws from the
 measured palette in both themes without being rewritten first. A rebuilt screen
 uses the token names; the aliases go with the last screen that needs them.
@@ -404,7 +416,7 @@ these rather than restyling the old primitives.
 | `CameraTile` | 16:9 dark well, solid caption, 2px alert outline drawn above the caption, in-frame degraded detail |
 | `CriticalAlertDialog` | the one blocking surface: Radix `AlertDialog`, focus trapped, Escape and outside clicks ignored, Acknowledge focused (key A), Recall (key R) |
 | `Banner` | partition (announced politely); unassignable, notification failed and HIGH (announced at once); a 3px leading bar in the state colour |
-| `Button` | three weights, no colour; Verify and Dismiss share a weight (FR-M07-05) |
+| `Button` | three weights; primary is steel blue (`action`), the one coloured button, the others carry no colour; Verify and Dismiss each take two steps (FR-M07-05) |
 | `Kbd` | shortcut hints on the buttons that have them, as 18px key caps; Windows key names (Ctrl), since guard-room PCs run Windows |
 | `StateBlock` | empty, loading, error, stale, offline, built once |
 | `Field`, `FIELD` | a label above its control, a hint or an announced error below; the one control look for every form (F2) |
@@ -422,7 +434,8 @@ a camera going offline, a stale unclassified event, and a LOW.
 
 | Piece | What it settles |
 |---|---|
-| `StatusBar` | the one status header: the connection read from the socket itself, the pending count asked of the server, a 24-hour clock in Pakistan time, who is signed in, the theme and sign-out; navigation lists only the screens the role may open |
+| `StatusBar` | the one status header: the screen's name, the connection read from the socket itself (Connecting before it ever has, Live, then Reconnecting after a drop), the pending count asked of the server, a 24-hour clock in Pakistan time |
+| `Sidebar` | since the redesign (§15): the screens the role may open, with icons and the active one marked in steel blue; who is signed in, the theme and sign-out at its foot; folds to icons |
 | `SystemBanners` | three `Banner`s with no dismiss control, shown while their condition holds: internet link down, notifications failed, no guard to dispatch. Each names up to three incidents by class, camera and time |
 | `ErrorBoundary` | a screen that throws shows `StateBlock`'s error with a reload, and recovers on navigation; the header and banners stay up |
 | `QueryState` | every query's loading, empty, error (with a retry) and offline states through `StateBlock`, plus a stale notice while the socket is down; the partitioned state is the banner, so it is not repeated per screen |
@@ -493,9 +506,8 @@ its meaning centred in the panel and the form centred in the page.
 - ~~**F1: theme on `<html>`**~~ done in F1 part 3a: `data-theme="light"` on
   `<html>`, or no attribute for dark (`src/app/theme/theme.ts`), so portals
   inherit it. The legacy `.light` class and its HSL variables are gone.
-- **F3: one header.** Until the console is rebuilt, the legacy console draws
-  its own header under the shell's, with its own pending count and clock; F3
-  removes it, so the status header is the only one.
+- ~~**F3: one header.**~~ done: the status header is the only one, and since
+  the redesign the account, theme and sign-out live in the sidebar (§15).
 - **F3: sound.** Arm audio after a reload, and the volume setting with its
   floor. **F4:** the escalation repeat and the NFR-PART-4 reading decided in §9.
 - **F3: new-alert arrival motion**, within the 150ms rule.
@@ -524,3 +536,32 @@ its meaning centred in the panel and the form centred in the page.
 | No dashes in interface text (1.1) | the user's review: dashes read as generated copy; enforced by `copy.test.ts` |
 | Atkinson Hyperlegible replaces Archivo and IBM Plex Mono (1.2) | the user's review: the first pair read as generic; Atkinson won a side-by-side test on lookalike characters (§6) |
 | Sounds softened (1.2) | the user's review: right pattern, too loud; harshness down 10 to 13 dB, CRITICAL starts 6 dB down (§9) |
+| Palette B: cool graphite, steel-blue `action` and `on-action` (1.6) | the user's choice on 2026-12-08 from the palette proposal: the warm palette read as dull, and there was no colour for the next step (§3, §15) |
+| Dark `sev-low` and `cam-offline` follow `ink-muted` again (1.6) | they kept the October grey when `ink-muted` moved to palette B |
+
+## 15. The December redesign (2026-12-08 to 12-10)
+
+The screens were rebuilt on palette B ahead of the final demo, judged on the
+real console rather than on mockups, then swept at 1280, 1366, 1600 and 1920
+wide (phone: 360, 390, 430) in both themes, with axe, overflow and console-error
+checks on every screen.
+
+- **Shell.** A sidebar for the screens and the account; the header keeps status
+  only. Nothing scrolls the page itself: a screen scrolls inside `main`, which
+  is positioned so screen-reader-only labels cannot stretch the document.
+- **Console.** The camera wall fits its tiles to the space (the most columns
+  within 12 % of the largest tile); a tile's label chip follows its own words,
+  so an outline for an older HIGH never colours a "Normal". The decision's
+  actions are pinned under the evidence. The HIGH card sits at the camera
+  area's bottom right, clear of the queue and the banners' buttons.
+- **Records and review.** The incident record leads with a progress summary
+  and response times; analytics with headline figures against the window
+  before; the audit log in words ("Signed in", not `LOGIN`). A guard's panic is
+  named "Panic button" everywhere (`incidentName`), not "Unclassified anomaly".
+- **Admin.** Steel-blue selections throughout; zones drawn solid in steel blue
+  over footage.
+- **Guard app.** The same tokens (`lib/theme.ts`); tabs with an assignment
+  opening as its own page; a progress line, directions, and the decline and
+  resolve choices on a sheet from the bottom; text aligned with the screen's
+  direction, so English names sit with their Urdu labels.
+

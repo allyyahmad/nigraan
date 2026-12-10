@@ -123,7 +123,7 @@ export default function AuditLogPage() {
             <option value="">Any action</option>
             {(actions.data ?? []).map((a) => (
               <option key={a} value={a}>
-                {a}
+                {actionWords(a)}
               </option>
             ))}
           </Select>
@@ -207,20 +207,82 @@ export default function AuditLogPage() {
   );
 }
 
+/** The actions in words. Anything not listed is spelled out from its code. */
+const ACTION_WORDS: Record<string, string> = {
+  LOGIN: "Signed in",
+  LOGIN_FAILED: "Sign-in refused",
+  LOGIN_LOCKED: "Account locked after failed sign-ins",
+  LOGOUT: "Signed out",
+  SIGN_IN_SECOND_FACTOR: "Second sign-in step passed",
+  TOTP_ENROLLED: "Authenticator set up",
+  TOTP_FAILED: "Authenticator code refused",
+  TOTP_RECOVERY_CODE_USED: "Recovery code used",
+  TOTP_RESET_VIA_CONSOLE: "Authenticator reset by an administrator",
+  TOKEN_REFRESHED: "Session renewed",
+  REFRESH_TOKEN_REUSE: "Old session token reused (session ended)",
+  SESSION_ENDED: "Session ended",
+  SESSION_REVOKED: "Session revoked",
+  PASSWORD_CHANGED: "Password changed",
+  PASSWORD_CHANGE_REFUSED: "Password change refused",
+  PASSWORD_LINK_REFUSED: "Password link refused",
+  PASSWORD_RESET_REQUESTED: "Password reset requested",
+  PASSWORD_RESET_BY_EMAIL: "Password reset by email",
+  PASSWORD_RESET_VIA_CONSOLE: "Password reset by an administrator",
+  ACCOUNT_UNLOCKED_VIA_CONSOLE: "Account unlocked by an administrator",
+  INVITATION_ACCEPTED: "Invitation accepted",
+  PERMISSION_DENIED: "Refused: not allowed for this role",
+  CSRF_REJECTED: "Refused: request from another site",
+  INCIDENT_CREATED: "Incident raised",
+  INCIDENT_TRANSITION: "Incident moved on",
+  INCIDENT_TRANSITION_DENIED: "Incident change refused",
+  INCIDENT_TRANSITION_REPLAYED: "Incident change repeated (ignored)",
+  EVIDENCE_PRESERVED: "Evidence preserved",
+  EVIDENCE_CASE_RELEASED: "Evidence released",
+  AUDIT_LOG_EXPORTED: "Audit log downloaded",
+  EMAIL_TEST_SENT: "Test email sent",
+  AUTHORISED_GUARD: "Guard authorised",
+  DEMO_RESET: "Estate reset for a demonstration",
+};
+
+function actionWords(code: string): string {
+  if (ACTION_WORDS[code]) return ACTION_WORDS[code];
+  const words = code.toLowerCase().replaceAll("_", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** `{"step":"code","client":"web"}` as "step: code · client: web". */
+function detailWords(details: Record<string, unknown> | null | undefined): string {
+  if (!details) return "";
+  return Object.entries(details)
+    .map(([key, value]) => {
+      const shown =
+        value === null || value === undefined
+          ? "none"
+          : typeof value === "object"
+            ? JSON.stringify(value)
+            : String(value);
+      return `${key.replaceAll("_", " ")}: ${shown}`;
+    })
+    .join(" · ");
+}
+
 function Entry({ entry: e }: { entry: AuditEntry }) {
-  const details = e.details ? JSON.stringify(e.details) : "";
+  const raw = e.details ? JSON.stringify(e.details) : "";
+  const details = detailWords(e.details as Record<string, unknown> | null);
   return (
     <tr className="align-top">
       <td className="whitespace-nowrap px-4 py-2.5 text-label tabular-nums">
         {pakistanDateTime(new Date(e.ts))}
       </td>
-      <td className="px-4 py-2.5 font-data text-caption">{e.action}</td>
+      <td className="px-4 py-2.5 text-label" title={e.action}>
+        {actionWords(e.action)}
+      </td>
       <td className="px-4 py-2.5 text-label">
         {e.actor_name ?? <span className="text-ink-muted">System</span>}
       </td>
       <td className="px-4 py-2.5 font-data text-caption text-ink-muted">{e.ip_address ?? ""}</td>
-      <td className="max-w-[360px] px-4 py-2.5 font-data text-caption text-ink-muted">
-        <span className="line-clamp-2 break-all" title={details}>
+      <td className="max-w-[420px] px-4 py-2.5 text-caption text-ink-muted">
+        <span className="line-clamp-2 break-words" title={raw}>
           {details}
         </span>
       </td>
