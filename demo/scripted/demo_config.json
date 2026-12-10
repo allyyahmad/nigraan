@@ -69,7 +69,11 @@
       "v4": [[13.8, 482, 180]]
     },
     "_seeds": "anchor points on him: [seconds into the video, x, y] in the 640x360 frame; he is followed from each by overlap only",
-    "_in_crime": "the frame of the fight where the person crops are taken, and a point on the black-jacket man in it (640x360)"
+    "_in_crime": "the frame of the fight where the person crops are taken, and a point on the black-jacket man in it (640x360)",
+    "out_of_frame": {
+      "v7": [[13.6, 17.9]]
+    },
+    "_out_of_frame": "seconds of a video where he is not in the picture: no box is drawn there, whatever the tracker found"
   },
   "playlist": [
     {
