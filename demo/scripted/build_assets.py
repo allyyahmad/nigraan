@@ -154,7 +154,7 @@ for video, (a, b) in s["windows"].items():
 manifest = {"crimes": {}, "suspect": {}}
 for crime in CFG["crimes"]:
     v = crime["video"]
-    at = s["in_crime"]["at"] if v == s["in_crime"]["video"] else crime["starts_at"]
+    at = s["in_crime"]["at"] if v == s["in_crime"]["video"] else crime.get("people_at", crime["starts_at"])
     frame = frame_at(clip_path(v), at)
     for extra in (0.5, 1.0, -0.5, 1.5, 2.0):   # a frame where the detector finds them
         if people(frame):
