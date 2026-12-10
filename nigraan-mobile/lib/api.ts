@@ -39,10 +39,32 @@ const baseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> =
   return result;
 };
 
+export type LookoutPlace = {
+  camera_name: string;
+  area: string | null;
+  last_seen: string;
+  confirmed: boolean;
+  snapshot_url: string | null;
+};
+export type Lookout = {
+  incident_id: string;
+  crime_class: string;
+  camera_name: string;
+  area: string | null;
+  detection_time: string;
+  shared_at: string;
+  people: {
+    subject_sighting_id: string;
+    snapshot_url: string | null;
+    last_seen: LookoutPlace | null;
+    places: LookoutPlace[];
+  }[];
+};
+
 export const nigraanApi = createApi({
   reducerPath: 'nigraanApi',
   baseQuery,
-  tagTypes: ['Assignment', 'Duty', 'System'],
+  tagTypes: ['Assignment', 'Duty', 'System', 'Lookout'],
   endpoints: (builder) => ({
     assignments: builder.query<Assignment[], { activeOnly: boolean; limit?: number }>({
       query: ({ activeOnly, limit }) => ({
@@ -62,6 +84,12 @@ export const nigraanApi = createApi({
     >({
       query: () => '/system/status',
       providesTags: ['System'],
+    }),
+
+    /** People the control room shared with every guard on duty: picture (face blurred), last seen. */
+    lookouts: builder.query<Lookout[], void>({
+      query: () => '/guards/me/lookouts',
+      providesTags: ['Lookout'],
     }),
 
     duty: builder.query<DutyState, void>({
@@ -105,6 +133,7 @@ export const {
   useSystemStatusQuery,
   useAssignmentsQuery,
   useDutyQuery,
+  useLookoutsQuery,
   useSetDutyMutation,
   useReportPositionMutation,
   useTransitionMutation,

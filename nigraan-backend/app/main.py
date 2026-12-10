@@ -109,6 +109,8 @@ from app.guards.incidents import router as guard_incidents_router  # noqa: E402
 from app.guards.router import router as guards_router  # noqa: E402
 from app.incidents.router import router as incidents_router  # noqa: E402
 from app.missed.router import router as missed_router  # noqa: E402
+from app.reid.lookout import guards_router as lookout_guards_router  # noqa: E402
+from app.reid.lookout import incidents_router as lookout_incidents_router  # noqa: E402
 from app.reid.router import router as reid_router  # noqa: E402
 from app.system.router import router as system_router  # noqa: E402
 from app.zones.router import router as zones_router  # noqa: E402
@@ -147,6 +149,8 @@ app.include_router(assistant_router, prefix=API_PREFIX)
 # because linking an incident to a person is an assertion that belongs behind a
 # deliberate, audited action rather than a dashboard's page load.
 app.include_router(reid_router, prefix=API_PREFIX)
+app.include_router(lookout_incidents_router, prefix=API_PREFIX)
+app.include_router(lookout_guards_router, prefix=API_PREFIX)
 
 # ── Real-time ──────────────────────────────────────────────────────────────────
 # Mounted rather than wrapped. `socketio.ASGIApp(sio, other_asgi_app=app)` is the
