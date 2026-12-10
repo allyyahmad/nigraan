@@ -123,6 +123,11 @@ async def record_status(
     # does (a minute at most), a camera is not marked degraded or offline.
     if (settings.DEMO_MODE or settings.RECORDING_MODE) and observed is not CameraStatus.HEALTHY and await redis.exists("demo:restarting"):
         return False
+    # DEMO ONLY: during a recording one laptop runs the cameras, the models and every console, and a
+    # brief frame-rate dip there is the laptop, not the camera. It is not recorded as DEGRADED (a
+    # camera that stops is still OFFLINE, with its alert).
+    if (settings.DEMO_MODE or settings.RECORDING_MODE) and observed is CameraStatus.DEGRADED:
+        observed = CameraStatus.HEALTHY
     moment = at or datetime.now(timezone.utc)
     camera = (
         await db.execute(select(Camera).where(Camera.camera_id == camera_id))
