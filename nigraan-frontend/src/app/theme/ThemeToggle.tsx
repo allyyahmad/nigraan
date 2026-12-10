@@ -1,4 +1,4 @@
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { m, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Moon, Sun } from "lucide-react";
 
 import { cx } from "@/design-system";
@@ -40,7 +40,7 @@ export function ThemeToggle({ className, variant = "chrome", tip = "below" }: Pr
         )}
       >
         <AnimatePresence initial={false} mode="wait">
-          <motion.span
+          <m.span
             key={theme}
             initial={still ? false : { y: 14, opacity: 0, rotate: -30 }}
             animate={{ y: 0, opacity: 1, rotate: 0 }}
@@ -49,7 +49,7 @@ export function ThemeToggle({ className, variant = "chrome", tip = "below" }: Pr
             className="absolute"
           >
             <Icon aria-hidden className="size-4" />
-          </motion.span>
+          </m.span>
         </AnimatePresence>
       </button>
       <span

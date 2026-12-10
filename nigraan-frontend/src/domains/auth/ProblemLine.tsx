@@ -1,4 +1,4 @@
-import { motion, useReducedMotion } from "framer-motion";
+import { m, useReducedMotion } from "framer-motion";
 import { CircleAlert, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -24,7 +24,7 @@ export function ProblemLine({
 }) {
   const still = useReducedMotion();
   return (
-    <motion.div
+    <m.div
       key={attempt}
       role="alert"
       id={id}
@@ -40,6 +40,6 @@ export function ProblemLine({
         <p className="text-label font-medium text-ink">{children}</p>
         {detail && <p className="mt-0.5 text-caption font-medium text-ink">{detail}</p>}
       </div>
-    </motion.div>
+    </m.div>
   );
 }

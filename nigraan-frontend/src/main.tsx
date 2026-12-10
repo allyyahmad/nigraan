@@ -1,3 +1,4 @@
+import { domAnimation, LazyMotion } from "framer-motion";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Provider } from "react-redux";
@@ -20,7 +21,13 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <Provider store={store}>
       <PreferencesProvider>
-        <App />
+        {/* The small `m` components with only the features they use (fades, slides,
+            exits): the full `motion` set put ~13 KB more into the first download.
+            `strict` turns a stray `motion.` into an error rather than a silent
+            return of the weight. */}
+        <LazyMotion features={domAnimation} strict>
+          <App />
+        </LazyMotion>
         <Toaster position="top-right" richColors closeButton />
       </PreferencesProvider>
     </Provider>
