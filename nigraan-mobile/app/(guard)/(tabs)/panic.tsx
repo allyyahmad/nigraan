@@ -19,12 +19,12 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { StateLine } from '../../components/OutboxCard';
-import { Screen, Txt } from '../../components/ui';
-import { useT } from '../../lib/i18n';
-import { currentFix } from '../../lib/location';
-import { submit, useOutbox } from '../../lib/outbox';
-import { size, usePalette } from '../../lib/theme';
+import { StateLine } from '../../../components/OutboxCard';
+import { Card, Screen, ScreenHeader, Txt } from '../../../components/ui';
+import { useT } from '../../../lib/i18n';
+import { currentFix } from '../../../lib/location';
+import { submit, useOutbox } from '../../../lib/outbox';
+import { size, tint, usePalette } from '../../../lib/theme';
 
 /** FR-M11-07's confirm-or-cancel window, in seconds. */
 const CONFIRM_SECONDS = 5;
@@ -58,42 +58,51 @@ export default function Panic() {
   }, [countdown]);
 
   return (
-    <Screen>
-      <Txt size={size.title} weight="600" role="header">
-        {t('panic.title')}
-      </Txt>
-      <Txt tone="muted">{t('panic.body')}</Txt>
+    <Screen header={<ScreenHeader title={t('panic.title')} />}>
+      <Card style={styles.note}>
+        <Ionicons name="time-outline" size={22} color={p.inkMuted} />
+        <Txt tone="muted" style={{ flex: 1 }}>
+          {t('panic.body')}
+        </Txt>
+      </Card>
+      {/* Two soft rings round the button: the one thing on this screen. */}
       <View style={styles.centre}>
-        <Pressable
-          onPress={() => {
-            setPressed(null);
-            setCountdown(armed ? null : CONFIRM_SECONDS);
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={
-            armed ? `${t('panic.cancel')}. ${t('panic.counting', { n: countdown ?? 0 })}` : t('panic.press')
-          }
-          style={({ pressed }) => [
-            styles.button,
-            {
-              backgroundColor: armed ? p.raised : p.critical,
-              borderColor: p.critical,
-              opacity: pressed ? 0.85 : 1,
-            },
-          ]}
-        >
-          {armed ? (
-            <>
-              <Text style={[styles.count, { color: p.critical }]}>{countdown}</Text>
-              <Text style={[styles.word, { color: p.ink }]}>{t('panic.cancel')}</Text>
-            </>
-          ) : (
-            <>
-              <Ionicons name="alert" size={56} color={p.onCritical} />
-              <Text style={[styles.word, { color: p.onCritical }]}>{t('panic.press')}</Text>
-            </>
-          )}
-        </Pressable>
+        <View style={[styles.halo, { backgroundColor: tint(p.critical, armed ? 0.06 : 0.1) }]}>
+          <View style={[styles.ring, { backgroundColor: tint(p.critical, armed ? 0.1 : 0.16) }]}>
+            <Pressable
+              onPress={() => {
+                setPressed(null);
+                setCountdown(armed ? null : CONFIRM_SECONDS);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={
+                armed
+                  ? `${t('panic.cancel')}. ${t('panic.counting', { n: countdown ?? 0 })}`
+                  : t('panic.press')
+              }
+              style={({ pressed }) => [
+                styles.button,
+                {
+                  backgroundColor: armed ? p.raised : p.critical,
+                  borderColor: p.critical,
+                  opacity: pressed ? 0.85 : 1,
+                },
+              ]}
+            >
+              {armed ? (
+                <>
+                  <Text style={[styles.count, { color: p.critical }]}>{countdown}</Text>
+                  <Text style={[styles.word, { color: p.ink }]}>{t('panic.cancel')}</Text>
+                </>
+              ) : (
+                <>
+                  <Ionicons name="alert" size={56} color={p.onCritical} />
+                  <Text style={[styles.word, { color: p.onCritical }]}>{t('panic.press')}</Text>
+                </>
+              )}
+            </Pressable>
+          </View>
+        </View>
       </View>
       <View accessibilityLiveRegion="assertive">
         {armed ? <Txt weight="600">{t('panic.counting', { n: countdown ?? 0 })}</Txt> : null}
@@ -110,7 +119,10 @@ export default function Panic() {
 }
 
 const styles = StyleSheet.create({
-  centre: { alignItems: 'center', paddingVertical: 24 },
+  centre: { alignItems: 'center', paddingVertical: 20 },
+  note: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  halo: { width: 300, height: 300, borderRadius: 150, alignItems: 'center', justifyContent: 'center' },
+  ring: { width: 264, height: 264, borderRadius: 132, alignItems: 'center', justifyContent: 'center' },
   button: {
     width: 240,
     height: 240,

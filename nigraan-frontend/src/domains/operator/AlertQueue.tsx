@@ -2,7 +2,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { useState } from "react";
 
 import { useNow } from "@/app/time";
-import { IncidentRow, StateBlock } from "@/design-system";
+import { IncidentRow, StateBlock, cx } from "@/design-system";
 import { useIncidentsQuery } from "@/domains/incidents/api";
 import type { Camera, Incident, Zone } from "@/types";
 
@@ -51,7 +51,7 @@ export function AlertQueue({
   );
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <List title="Needs a decision" total={needsDecisionTotal} shown={needsDecision.length} grow="flex-[3]">
+      <List title="Needs a decision" total={needsDecisionTotal} shown={needsDecision.length}>
         {loading && needsDecision.length === 0 ? (
           <StateBlock state="loading" title="Loading the queue" />
         ) : needsDecision.length === 0 ? (
@@ -60,7 +60,7 @@ export function AlertQueue({
           needsDecision.map(row)
         )}
       </List>
-      <List title="In progress" total={inProgressTotal} shown={inProgress.length} grow="flex-[2]">
+      <List title="In progress" total={inProgressTotal} shown={inProgress.length} grow={false}>
         {inProgress.length === 0 ? (
           <p className="px-3 py-6 text-center text-label text-ink-muted">Nothing is in progress.</p>
         ) : (
@@ -121,31 +121,47 @@ function List({
   title,
   total,
   shown,
-  grow = "flex-1",
   children,
+  grow = true,
 }: {
   title: string;
   total: number;
   shown: number;
-  grow?: string;
   children: React.ReactNode;
+  /** `false`: as tall as its rows, up to two fifths of the column. An empty
+   *  "In progress" took half the column and squeezed the alerts waiting. */
+  grow?: boolean;
 }) {
   const id = title.toLowerCase().replaceAll(" ", "-");
   return (
     <section
       aria-labelledby={id}
-      className={`flex min-h-0 ${grow} flex-col border-b border-line last:border-b-0`}
+      className={cx(
+        "flex min-h-0 flex-col border-b border-line last:border-b-0",
+        grow ? "flex-1" : "max-h-[40%] shrink-0",
+      )}
     >
       <h2
         id={id}
-        className="flex items-baseline justify-between bg-panel px-3 py-2 text-caption uppercase tracking-[0.08em] text-ink-muted"
+        className="flex items-center justify-between bg-panel px-3 py-2 text-caption font-semibold uppercase tracking-[0.08em] text-ink-muted"
       >
         {title}
-        <span className="font-data tabular-nums normal-case tracking-normal">
+        <span
+          className={cx(
+            "rounded-full px-2 py-0.5 tabular-nums normal-case tracking-normal",
+            total > 0 ? "bg-action/15 text-ink" : "text-ink-muted",
+          )}
+        >
           {total > shown ? `${shown} of ${total.toLocaleString("en-GB")}` : total}
         </span>
       </h2>
-      <div role="listbox" aria-labelledby={id} className="min-h-0 flex-1 overflow-y-auto">
+      {/* An empty list is no listbox: ARIA requires one to hold options, and
+          the empty state inside it is a sentence, not a choice. */}
+      <div
+        role={shown > 0 ? "listbox" : undefined}
+        aria-labelledby={shown > 0 ? id : undefined}
+        className="min-h-0 flex-1 overflow-y-auto"
+      >
         {children}
       </div>
     </section>

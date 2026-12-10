@@ -34,8 +34,9 @@ export function AssistantText({ text, generation }: { text: string; generation?:
       </blockquote>
       {generation && (
         <figcaption className="text-caption text-ink-muted">
-          {WRITER[generation.generated_by] ?? generation.generated_by}. {generation.reason}{" "}
-          {generation.limitation}
+          {/* Not `generation.reason`: it names packages and file paths, which
+              is for whoever runs the server, not for the person reading. */}
+          {WRITER[generation.generated_by] ?? generation.generated_by}. {generation.limitation}
         </figcaption>
       )}
     </figure>

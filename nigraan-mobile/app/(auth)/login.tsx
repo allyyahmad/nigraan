@@ -7,17 +7,18 @@
  * guard's email and password already typed in.
  */
 
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { Button, LanguageSwitch, Screen, Txt } from '../../components/ui';
+import { Button, Card, LanguageSwitch, Screen, Txt } from '../../components/ui';
 import { signedIn } from '../../lib/authSlice';
 import { biometricAvailable, biometricChosen, chooseBiometric } from '../../lib/biometric';
 import { useT } from '../../lib/i18n';
 import { SignInRefused, Unreachable, signIn } from '../../lib/session';
 import { useAppDispatch, useAppSelector } from '../../lib/store';
-import { size, usePalette } from '../../lib/theme';
+import { size, tint, usePalette } from '../../lib/theme';
 import type { User } from '../../types';
 
 export default function SignIn() {
@@ -36,7 +37,7 @@ export default function SignIn() {
 
   const finish = (user: User) => {
     dispatch(signedIn(user));
-    router.replace('/(guard)');
+    router.replace('/(guard)/(tabs)');
   };
 
   const submit = async () => {
@@ -94,67 +95,82 @@ export default function SignIn() {
       <Screen>
         <View style={styles.column}>
           <LanguageSwitch />
-          <View style={{ gap: 2, marginTop: 24 }}>
-            <Txt size={size.display} weight="700">
+          {/* The console's mark: a watching eye in a steel-blue tile. */}
+          <View style={styles.brand}>
+            <View
+              style={[
+                styles.mark,
+                { backgroundColor: tint(p.action, 0.16), borderColor: tint(p.action, 0.4) },
+              ]}
+            >
+              <Ionicons name="scan-outline" size={34} color={p.action} />
+              <View style={[StyleSheet.absoluteFill, styles.centred]}>
+                <Ionicons name="eye" size={16} color={p.action} />
+              </View>
+            </View>
+            <Txt size={30} weight="700">
               {t('appName')}
             </Txt>
             <Txt tone="muted">{t('appRole')}</Txt>
           </View>
           {notice === 'ended' ? <Txt role="alert">{t('signIn.ended')}</Txt> : null}
-          <View style={{ gap: 8 }}>
-            <Txt size={size.label} weight="600">
-              {t('signIn.email')}
-            </Txt>
-            <TextInput
-              value={email}
-              onChangeText={setEmail}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="email-address"
-              autoComplete="email"
-              textContentType="username"
-              accessibilityLabel={t('signIn.email')}
-              style={field}
-            />
-          </View>
-          <View style={{ gap: 8 }}>
-            <Txt size={size.label} weight="600">
-              {t('signIn.password')}
-            </Txt>
-            <View style={styles.row}>
+          <Card style={{ gap: 16, padding: 18 }}>
+            <View style={{ gap: 8 }}>
+              <Txt size={size.label} weight="600">
+                {t('signIn.email')}
+              </Txt>
               <TextInput
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry={!visible}
-                autoComplete="password"
-                textContentType="password"
-                onSubmitEditing={submit}
-                accessibilityLabel={t('signIn.password')}
-                style={[field, { flex: 1 }]}
+                value={email}
+                onChangeText={setEmail}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="email-address"
+                autoComplete="email"
+                textContentType="username"
+                accessibilityLabel={t('signIn.email')}
+                style={field}
               />
-              <Pressable
-                onPress={() => setVisible((v) => !v)}
-                accessibilityRole="button"
-                style={[styles.show, { borderColor: p.lineStrong }]}
-              >
-                <Text style={{ color: p.ink, fontSize: size.label, fontWeight: '600' }}>
-                  {visible ? t('signIn.hide') : t('signIn.show')}
-                </Text>
-              </Pressable>
             </View>
-          </View>
-          {error ? (
-            <Txt tone="critical" role="alert">
-              {error}
-            </Txt>
-          ) : null}
-          <Button
-            label={busy ? t('signIn.busy') : t('signIn.submit')}
-            variant="primary"
-            big
-            busy={busy}
-            onPress={submit}
-          />
+            <View style={{ gap: 8 }}>
+              <Txt size={size.label} weight="600">
+                {t('signIn.password')}
+              </Txt>
+              <View style={styles.row}>
+                <TextInput
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry={!visible}
+                  autoComplete="current-password"
+                  textContentType="password"
+                  onSubmitEditing={submit}
+                  accessibilityLabel={t('signIn.password')}
+                  style={[field, { flex: 1 }]}
+                />
+                <Pressable
+                  onPress={() => setVisible((v) => !v)}
+                  accessibilityRole="button"
+                  style={[styles.show, { borderColor: p.lineStrong }]}
+                >
+                  <Text style={{ color: p.ink, fontSize: size.label, fontWeight: '600' }}>
+                    {visible ? t('signIn.hide') : t('signIn.show')}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+            {error ? (
+              <Txt tone="critical" role="alert">
+                {error}
+              </Txt>
+            ) : null}
+            <Button
+              label={busy ? t('signIn.busy') : t('signIn.submit')}
+              variant="primary"
+              big
+              busy={busy}
+              onPress={submit}
+              icon="log-in-outline"
+            />
+          </Card>
         </View>
       </Screen>
     </KeyboardAvoidingView>
@@ -162,7 +178,18 @@ export default function SignIn() {
 }
 
 const styles = StyleSheet.create({
-  column: { gap: 16, maxWidth: 480, width: '100%', alignSelf: 'center' },
+  column: { gap: 18, maxWidth: 480, width: '100%', alignSelf: 'center' },
+  brand: { alignItems: 'center', gap: 6, marginTop: 28, marginBottom: 6 },
+  centred: { alignItems: 'center', justifyContent: 'center' },
+  mark: {
+    width: 72,
+    height: 72,
+    borderRadius: 20,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
   row: { flexDirection: 'row', gap: 8 },
   input: {
     minHeight: size.touch,

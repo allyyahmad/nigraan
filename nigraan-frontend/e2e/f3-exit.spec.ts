@@ -140,8 +140,9 @@ test("a detection is verified and dispatched by keyboard, and resolved on the gu
     .poll(
       async () => {
         const heading = await alerts.getByRole("heading", { name: /^In progress/ }).textContent();
-        // "In progress 50 of 1,703": the total is the number after "of".
-        const total = heading?.match(/of ([\d,]+)/)?.[1]?.replace(/,/g, "");
+        // "In progress 50 of 1,703" when there are more than one page shows,
+        // "In progress 3" when they all fit: the total is the last number.
+        const total = heading?.match(/([\d,]+)\s*$/)?.[1]?.replace(/,/g, "");
         return total === String(await inProgress());
       },
       { timeout: 30_000 },

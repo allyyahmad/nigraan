@@ -97,6 +97,7 @@ from app.admin.email import router as email_admin_router  # noqa: E402
 from app.admin.exports import router as exports_router  # noqa: E402
 from app.admin.health import router as health_router  # noqa: E402
 from app.analytics import review as _analytics_review  # noqa: E402, F401  (B6, B9: its routes)
+from app.analytics import summary as _analytics_summary  # noqa: E402, F401  (headline figures)
 from app.analytics.router import router as analytics_router  # noqa: E402
 from app.assistant.router import router as assistant_router  # noqa: E402
 from app.auth.links_router import router as auth_links_router  # noqa: E402

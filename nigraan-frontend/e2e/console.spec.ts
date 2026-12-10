@@ -81,7 +81,7 @@ test("a HIGH arrives within a second of the broadcast, and is verified by mouse 
   expect(shown - arrival.at!, "row on screen after the broadcast, ms").toBeLessThan(1000);
   await expect(
     // A HIGH is announced assertively: an alert, not a status.
-    page.getByRole("alert").filter({ hasText: /High: Robbery at Main gate exit/ }),
+    page.getByRole("alert", { name: "High alert: Robbery at Main gate exit" }),
   ).toBeVisible();
 
   await row.click();
@@ -108,21 +108,22 @@ test("a HIGH arrives within a second of the broadcast, and is verified by mouse 
 
 test("dismissing by keyboard alone: J to select, D, a reason by number, Enter", async ({ page }) => {
   test.setTimeout(240_000);
-  const camera = await cameraId(page, "Community hall");
+  // In both estates, `make demo`'s and `make demo-reset`'s.
+  const camera = await cameraId(page, "Children's park");
   await page.goto("/operator");
   await expect(page.getByRole("banner", { name: "System status" }).getByRole("status")).toHaveText("Live", {
     timeout: 30_000,
   });
   publishDetection(camera, "ROBBERY");
   const alerts = page.getByRole("complementary", { name: "Alerts" });
-  await expect(alerts.getByRole("option").filter({ hasText: "Community hall" }).first()).toBeVisible({
+  await expect(alerts.getByRole("option").filter({ hasText: "Children's park" }).first()).toBeVisible({
     timeout: 15_000,
   });
   // Out of any field, so the console hears the keys.
   await page.locator("body").press("Escape");
   await page.keyboard.press("j");
   const decision = page.getByRole("region", { name: "Decision" });
-  await expect(decision.getByRole("heading", { name: "Robbery at Community hall" })).toBeVisible();
+  await expect(decision.getByRole("heading", { name: "Robbery at Children's park" })).toBeVisible();
   await page.keyboard.press("d");
   await page.keyboard.press("2");
   await expect(decision.getByRole("radio", { name: /Camera artefact/ })).toHaveAttribute(
@@ -131,7 +132,7 @@ test("dismissing by keyboard alone: J to select, D, a reason by number, Enter", 
   );
   await page.keyboard.press("Enter");
   await expect(
-    page.getByRole("status").filter({ hasText: "Dismissed: Robbery at Community hall." }),
+    page.getByRole("status").filter({ hasText: "Dismissed: Robbery at Children's park." }),
   ).toBeVisible();
 });
 

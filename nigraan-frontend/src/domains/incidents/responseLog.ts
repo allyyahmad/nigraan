@@ -48,7 +48,7 @@ export function humanDuration(seconds: number): string {
  * within 24 hours (FR-M06-13), so a status can be entered twice; measuring from
  * the later one would report a response that looks minutes faster than it was.
  */
-function firstEntry(events: IncidentEvent[]): Map<string, number> {
+export function firstEntry(events: IncidentEvent[]): Map<string, number> {
   const when = new Map<string, number>();
   // Sorted rather than trusted: the log is returned newest-first by some
   // callers and oldest-first by others, and interval arithmetic over a
@@ -88,4 +88,45 @@ export function totalElapsed(events: IncidentEvent[]): Phase | null {
   const times = events.map((e) => new Date(e.ts).getTime()).sort((a, b) => a - b);
   const seconds = (times[times.length - 1] - times[0]) / 1000;
   return { label: "Total", seconds, human: humanDuration(seconds) };
+}
+
+/** What each recorded step was, in words (the response log and the summary). */
+const STEP_WORDS: Record<string, string> = {
+  QUEUED: "Raised for a decision",
+  AUTO_PENDING: "Raised for a decision",
+  AUTO_VERIFIED: "Verified automatically, as a critical",
+  VERIFIED: "Verified",
+  DISPATCHED: "Guard dispatched",
+  AUTO_DISPATCHED: "Nearest guard dispatched automatically",
+  AUTO_DISPATCH_FAILED: "No guard free to dispatch automatically",
+  ACKNOWLEDGED: "Guard accepted and is on the way",
+  ON_SCENE: "Guard arrived on scene",
+  RESOLVED: "Resolved",
+  DISMISSED: "Dismissed",
+  TIMEOUT_ESCALATED: "Unattended for over a minute; security command told",
+  DISPATCH_TIMEOUT_ESCALATED: "No answer from the guard; escalated",
+  ASSIGNMENT_REJECTED: "Guard could not go",
+  INCIDENT_REOPENED: "Reopened",
+  CORROBORATED: "Another source saw it too",
+  WEAPON_SIGNAL: "A weapon was seen",
+};
+
+const ACTOR_WORDS: Record<string, string> = {
+  SYSTEM: "the system",
+  OPERATOR: "the operator",
+  SECURITY_COMMAND: "security command",
+  FIELD_GUARD: "the guard",
+  ADMIN: "an administrator",
+  SOCIETY_MANAGER: "the society manager",
+};
+
+export function stepWords(event: IncidentEvent): string {
+  const known = STEP_WORDS[event.event_type];
+  if (known) return known;
+  const to = event.new_status.replaceAll("_", " ").toLowerCase();
+  return event.prev_status ? `${event.prev_status.replaceAll("_", " ").toLowerCase()} to ${to}` : to;
+}
+
+export function actorWords(event: IncidentEvent): string {
+  return ACTOR_WORDS[event.actor_role] ?? event.actor_role.replaceAll("_", " ").toLowerCase();
 }

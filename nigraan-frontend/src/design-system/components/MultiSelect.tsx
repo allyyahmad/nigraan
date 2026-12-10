@@ -75,7 +75,9 @@ export function MultiSelect<V extends string>({
                 aria-hidden
                 className={cx(
                   "grid size-4 shrink-0 place-items-center rounded-tight ring-1 ring-inset",
-                  selected.includes(o.value) ? "bg-ink text-canvas ring-ink" : "ring-line-strong",
+                  selected.includes(o.value)
+                    ? "bg-action/15 font-medium text-ink ring-action"
+                    : "ring-line-strong",
                 )}
               >
                 <Menu.ItemIndicator>

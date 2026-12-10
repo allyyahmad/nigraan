@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 
+import { Kbd } from "@/design-system";
 import { useCamerasQuery } from "@/domains/cameras/api";
 import { useGuardsOnDutyQuery } from "@/domains/guards/api";
 import { useIncidentsQuery, useLazyIncidentsQuery, useOpenByCameraQuery } from "@/domains/incidents/api";
@@ -130,10 +131,11 @@ export default function CommandConsole() {
         )}
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line px-4 py-2">
           <p className="text-label">
-            <span className="font-data">{pendingTotal.toLocaleString("en-GB")}</span> awaiting a decision ·{" "}
-            <span className="font-data">{activeTotal.toLocaleString("en-GB")}</span> in progress ·{" "}
-            <span className="font-data">{onDuty.length}</span> {onDuty.length === 1 ? "guard" : "guards"} on
-            duty
+            <span className="font-semibold tabular-nums">{pendingTotal.toLocaleString("en-GB")}</span>{" "}
+            awaiting a decision ·{" "}
+            <span className="font-semibold tabular-nums">{activeTotal.toLocaleString("en-GB")}</span> in
+            progress · <span className="font-semibold tabular-nums">{onDuty.length}</span>{" "}
+            {onDuty.length === 1 ? "guard" : "guards"} on duty
           </p>
           <div className="flex items-center gap-2">
             <IncidentSearch cameras={cameraMap} />
@@ -141,7 +143,7 @@ export default function CommandConsole() {
               type="button"
               aria-pressed={showHeat}
               onClick={() => setShowHeat((on) => !on)}
-              className={`rounded-soft px-2.5 py-1.5 text-label ring-1 ring-inset focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus ${showHeat ? "bg-ink text-canvas ring-ink" : "ring-line-strong hover:bg-line/40"}`}
+              className={`rounded-soft px-2.5 py-1.5 text-label ring-1 ring-inset focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus ${showHeat ? "bg-action/15 font-medium text-ink ring-action" : "ring-line-strong hover:bg-line/40"}`}
             >
               Heatmap, 30 days
             </button>
@@ -219,7 +221,10 @@ export default function CommandConsole() {
         {/* At 1280 px the hint and the two buttons do not fit one line: each keeps
             its words together and the buttons move under the hint. */}
         <div className="flex flex-wrap items-center justify-between gap-x-2 border-t border-line px-3 py-1.5 text-caption text-ink-muted">
-          <span className="whitespace-nowrap">J K move · V verify · D dismiss · Esc back</span>
+          <span className="flex items-center gap-1.5 whitespace-nowrap">
+            <Kbd>J</Kbd>
+            <Kbd>K</Kbd> move <Kbd>V</Kbd> verify <Kbd>D</Kbd> dismiss <Kbd>Esc</Kbd> back
+          </span>
           <span className="ml-auto flex items-center gap-1 whitespace-nowrap">
             <button
               type="button"

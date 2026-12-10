@@ -1065,6 +1065,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Summary
+         * @description The window's headline figures beside the window before it, response times by
+         *     week, and incidents by class (FR-M09-01, FR-M09-02, FR-M08-05).
+         */
+        get: operations["summary_api_v1_analytics_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/incidents/{incident_id}/evidence": {
         parameters: {
             query?: never;
@@ -2240,6 +2261,15 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        /** ClassCount */
+        ClassCount: {
+            /** Crime Class */
+            crime_class: string;
+            /** Raised */
+            raised: number;
+            /** Verified */
+            verified: number;
+        };
         /**
          * ConnectionResult
          * @description Test Connection's answer: the picture and its size, or what went wrong.
@@ -3357,6 +3387,29 @@ export interface components {
              */
             last_seen: string;
         };
+        /** Period */
+        Period: {
+            /** Raised */
+            raised: number;
+            /** Verified */
+            verified: number;
+            /** Dismissed */
+            dismissed: number;
+            /** Resolved */
+            resolved: number;
+            /** Dismissal Rate */
+            dismissal_rate: number | null;
+            /** Real Share */
+            real_share: number | null;
+            /** Decision Seconds */
+            decision_seconds: number | null;
+            /** Dispatch Seconds */
+            dispatch_seconds: number | null;
+            /** Arrival Seconds */
+            arrival_seconds: number | null;
+            /** Response Seconds */
+            response_seconds: number | null;
+        };
         /**
          * PositionUpdate
          * @description A GPS ping. FR-M08-02 expects one every 30 seconds while on duty.
@@ -3596,6 +3649,17 @@ export interface components {
             /** Reason */
             reason: string;
             route?: components["schemas"]["RoutePreviewOut"] | null;
+        };
+        /** Summary */
+        Summary: {
+            /** Days */
+            days: number;
+            current: components["schemas"]["Period"];
+            previous: components["schemas"]["Period"];
+            /** Weekly */
+            weekly: components["schemas"]["Week"][];
+            /** By Class */
+            by_class: components["schemas"]["ClassCount"][];
         };
         /** SystemStatus */
         SystemStatus: {
@@ -3888,6 +3952,15 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** Week */
+        Week: {
+            /** Week */
+            week: string;
+            /** Raised */
+            raised: number;
+            /** Response Seconds */
+            response_seconds: number | null;
         };
         /** ZoneCreate */
         ZoneCreate: {
@@ -5761,6 +5834,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelReview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    summary_api_v1_analytics_summary_get: {
+        parameters: {
+            query?: {
+                /** @description The window, in days; the page offers 7, 30 and 90 (FR-M09-01) */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Summary"];
                 };
             };
             /** @description Validation Error */

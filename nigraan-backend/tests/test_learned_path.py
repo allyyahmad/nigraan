@@ -520,6 +520,9 @@ def a_path(screener, *, redis=None, mode=None, classifier=None, **kw):
     # No Tier-2 cooldown unless a test asks for one: these drive escalations
     # milliseconds apart, and the cooldown is wall-clock time (D66).
     kw.setdefault("cooldown_s", 0)
+    # Nor a wait for the clip: a test that stops driving before the clip fills
+    # would otherwise sit out the whole wait to see `clip-not-full`.
+    kw.setdefault("clip_wait_s", 0)
     return LearnedPath(
         uuid.uuid4(),
         redis=redis,
@@ -860,6 +863,39 @@ async def test_a_cold_clip_is_published_unclassified(redis_client):
     assert [e["crime_class"] for e in events] == [CrimeClass.UNCLASSIFIED.value]
     assert "unavailable=clip-not-full" in events[0]["modality"]
     assert events[0]["confidence"] == pytest.approx(1.0)  # 3 of 3 anomalous
+
+
+async def test_an_early_escalation_waits_for_the_clip_and_is_classified(redis_client):
+    """The same cold start, with frames still arriving: the escalation waits
+    for the clip to fill and is raised with the model's class, not as
+    `clip-not-full` (TIER2_CLIP_WAIT_SECONDS)."""
+    config = dataclasses.replace(AIConfigSnapshot.defaults(), tier1_confidence=0.5)
+    path = a_path(FixedScreener(), redis=redis_client, config=config, clip_wait_s=5)
+    rng = np.random.default_rng(7)
+    for i in range(24):
+        await path.observe(
+            rng.integers(0, 255, (48, 64, 3), dtype=np.uint8),
+            CascadeResult(stopped_at=None, people=[a_person()]),
+            at=NOW + timedelta(milliseconds=125 * i),
+        )
+        await asyncio.sleep(0.02)  # real time passes between frames, as on a camera
+    assert path._inflight is not None
+    await path._inflight
+
+    events = await events_for(redis_client, path.camera_id)
+    assert [e["crime_class"] for e in events] == [CrimeClass.ASSAULT.value]
+    assert "clip-not-full" not in events[0]["modality"]
+
+
+async def test_a_clip_that_never_fills_is_still_raised_unclassified(redis_client):
+    """The wait is bounded: a camera that stops sending is not a lost alert."""
+    config = dataclasses.replace(AIConfigSnapshot.defaults(), tier1_confidence=0.5)
+    path = a_path(FixedScreener(), redis=redis_client, config=config, clip_wait_s=0.3)
+    await drive(path, 13)
+
+    events = await events_for(redis_client, path.camera_id)
+    assert [e["crime_class"] for e in events] == [CrimeClass.UNCLASSIFIED.value]
+    assert "unavailable=clip-not-full" in events[0]["modality"]
 
 
 # ── the trained-model path, end to end ───────────────────────────────────────

@@ -30,7 +30,7 @@ COMPOSE := docker compose
 .DEFAULT_GOAL := help
 
 .PHONY: help lock openapi openapi-schema demo up down stop restart ps logs migrate downgrade revision \
-        keys seed reseed unlock locked reset-password reset-totp empty-estate test test-changed lint shell psql redis ping urls clean nuke
+        keys seed reseed demo-reset unlock locked reset-password reset-totp empty-estate test test-changed lint shell psql redis ping urls clean nuke
 
 # ── Everyday ──────────────────────────────────────────────────────────────────
 
@@ -51,6 +51,7 @@ help:
 	@echo seed      load demo data - no-op if the database already has any
 	@echo reseed    wipe the seeded data and load it again
 	@echo empty-estate  wipe everything but the administrator - the F2 demo's start
+	@echo demo-reset  a clean estate with 90 days of history, for a demo or rehearsal
 	@echo downgrade alembic downgrade by one revision
 	@echo revision  autogenerate a migration - make revision M=describe_it
 	@echo psql      open a psql prompt
@@ -187,6 +188,13 @@ reseed:
 # everything, as reseed does; `make reseed` brings the full demo data back.
 empty-estate:
 	$(COMPOSE) run --rm api python -m app.seed --empty
+
+# The final demo's start: six cameras, eight people, 90 days of closed
+# incidents and an empty queue the live pipeline fills (app/demo_reset.py).
+# The consumers restart, because their streams and groups were removed.
+demo-reset:
+	$(COMPOSE) run --rm api python -m app.demo_reset --yes
+	$(COMPOSE) restart api worker beat triage pipeline
 
 # FR-M01-05: recovery must not depend on the thing that is broken. If the
 # control room is locked out the administrator is too, so the unlock path is

@@ -42,6 +42,10 @@ export interface Arrival {
   incident_id: string;
   crime_class: string;
   priority: string;
+  /** The camera's name as the message carried it, before the list has the assignment. */
+  camera_name: string | null;
+  /** Where it came from: a guard's panic is named as one, not by its empty class. */
+  source: string | null;
   at: number;
 }
 
@@ -146,6 +150,7 @@ export async function connect(dispatch: AppDispatch): Promise<void> {
       priority?: string;
       raised_by?: string;
       camera_name?: string;
+      source?: string;
     }) => {
       if (!payload?.incident_id) return;
       s.emit('notification:ack', { incident_id: payload.incident_id });
@@ -165,6 +170,10 @@ export async function connect(dispatch: AppDispatch): Promise<void> {
           incident_id: payload.incident_id,
           crime_class: payload.crime_class ?? 'UNCLASSIFIED',
           priority: payload.priority ?? 'HIGH',
+          // Where, from the message itself: the assignment list catches up a
+          // moment later, and until then the sheet said what but not where.
+          camera_name: payload.camera_name ?? null,
+          source: payload.source ?? null,
           at: Date.now(),
         };
         Vibration.vibrate(DISPATCH_PATTERN);

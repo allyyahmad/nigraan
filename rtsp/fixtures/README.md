@@ -15,3 +15,9 @@ if you need to share one with a teammate, share it out of band.
 
 Without a clip, `publish.sh` generates a scene from `lavfi` filters, so
 `git clone && make demo` needs no assets at all.
+
+**Playing part of a clip.** A `<camera>.cut` file beside the clip holds the
+seconds to play: `50 112` plays from 50 s to 112 s, and `50` alone plays from
+50 s to the end. Use it when several clips were cut from the same footage, so
+the same scene does not loop on two cameras at once. Cuts are not committed
+either: they only make sense next to the clips they describe.

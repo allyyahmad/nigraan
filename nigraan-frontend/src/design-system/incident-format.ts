@@ -20,6 +20,17 @@ export const CLASS_LABEL: Record<Incident["crime_class"], string> = {
 };
 
 /**
+ * What an incident is, in words: its class, or "Panic button" for a guard's
+ * panic, which names no crime. As "Unclassified anomaly" the console called a
+ * guard pressing for help a vague movement the model could not place, while
+ * the guard's phone and the source line both said "Panic button".
+ */
+export function incidentName(i: Pick<Incident, "crime_class" | "source">): string {
+  if (i.source === "PANIC" && i.crime_class === "UNCLASSIFIED") return "Panic button";
+  return CLASS_LABEL[i.crime_class];
+}
+
+/**
  * What produced the incident, in words — and the confidence only when a model
  * produced it. Zone rules, panic presses and camera-loss events all carry
  * `confidence = 0.0` because no model ran; printing "0 %" beside them would

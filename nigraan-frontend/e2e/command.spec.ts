@@ -26,8 +26,8 @@ async function cameraId(page: Page, name: string): Promise<string> {
   return cameras.find((c) => c.name === name)!.camera_id;
 }
 
-async function total(page: Page, statuses: string[]): Promise<number> {
-  const query = statuses.map((s) => `status=${s}`).join("&");
+async function total(page: Page, statuses: string[], priorities: string[] = []): Promise<number> {
+  const query = [...statuses.map((s) => `status=${s}`), ...priorities.map((p) => `priority=${p}`)].join("&");
   const body = (await (await page.request.get(`/api/v1/incidents?${query}&page_size=1`)).json()) as {
     total: number;
   };
@@ -54,7 +54,8 @@ test("the map draws from its own tiles, counts from the server, and a pin dispat
   await expect.poll(() => tiles.length, { message: "the estate's own tiles load" }).toBeGreaterThan(0);
   await expect(page.getByRole("list", { name: "Map key" })).toContainText("Guard dispatched");
 
-  const pending = await total(page, ["PENDING_VERIFICATION"]);
+  // As the console counts it: LOW is logged, never shown (D66).
+  const pending = await total(page, ["PENDING_VERIFICATION"], ["CRITICAL", "HIGH", "MEDIUM"]);
   await expect(page.getByText(/awaiting a decision/)).toContainText(pending.toLocaleString());
   await expect(page.getByRole("banner", { name: "System status" }).getByRole("status")).toHaveText("Live", {
     timeout: 30_000,
@@ -63,21 +64,21 @@ test("the map draws from its own tiles, counts from the server, and a pin dispat
   await page.screenshot({ path: "test-results/command-map.png" });
 
   // A detection on a camera, then its pin.
-  const camera = await cameraId(page, "Community hall");
+  const camera = await cameraId(page, "Children's park");
   publishDetection(camera, "ROBBERY");
   const alerts = page.getByRole("complementary", { name: "Alerts" });
   await expect(
-    alerts.getByRole("option").filter({ hasText: "Robbery" }).filter({ hasText: "Community hall" }).first(),
+    alerts.getByRole("option").filter({ hasText: "Robbery" }).filter({ hasText: "Children's park" }).first(),
   ).toBeVisible({ timeout: 15_000 });
-  const banner = page.getByRole("alert").filter({ hasText: "High: Robbery at Community hall" });
+  const banner = page.getByRole("alert", { name: "High alert: Robbery at Children's park" });
   await expect(banner).toBeVisible();
   await banner.getByRole("button", { name: "Later" }).click();
 
-  const pin = map.getByRole("button", { name: /^Community hall: \d+ open/ });
+  const pin = map.getByRole("button", { name: /^Children's park: \d+ open/ });
   await pin.click();
   const decision = page.getByRole("region", { name: "Decision" });
   await expect(decision).toBeVisible();
-  await expect(decision).toContainText("Community hall");
+  await expect(decision).toContainText("Children's park");
 
   // The pin opens the camera's most urgent incident, which may be an older
   // one; the new robbery is chosen from the queue to be sure of the row.
@@ -85,13 +86,13 @@ test("the map draws from its own tiles, counts from the server, and a pin dispat
   await alerts
     .getByRole("option")
     .filter({ hasText: "Robbery" })
-    .filter({ hasText: "Community hall" })
+    .filter({ hasText: "Children's park" })
     .first()
     .click();
   await decision.getByRole("button", { name: /^Verify/ }).click();
   await decision.getByRole("button", { name: "Confirm verify" }).click();
   await expect(
-    page.getByRole("status").filter({ hasText: "Verified: Robbery at Community hall." }),
+    page.getByRole("status").filter({ hasText: "Verified: Robbery at Children's park." }),
   ).toBeVisible();
 
   const guards = decision.getByRole("radiogroup", { name: "Guards on duty" });
@@ -103,7 +104,7 @@ test("the map draws from its own tiles, counts from the server, and a pin dispat
     // it has taken longer than the default wait.
     timeout: 60_000,
   });
-  await expect(map.getByRole("button", { name: /^Community hall: .*guard dispatched/ })).toBeVisible({
+  await expect(map.getByRole("button", { name: /^Children's park: .*guard dispatched/ })).toBeVisible({
     timeout: 15_000,
   });
 

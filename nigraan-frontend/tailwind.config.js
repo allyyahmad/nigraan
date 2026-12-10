@@ -32,6 +32,8 @@ export default {
         muted: "rgb(var(--n-ink-muted) / <alpha-value>)",
       },
       focus: "rgb(var(--n-focus) / <alpha-value>)",
+      action: "rgb(var(--n-action) / <alpha-value>)",
+      "on-action": "rgb(var(--n-on-action) / <alpha-value>)",
       sev: {
         critical: "rgb(var(--n-sev-critical) / <alpha-value>)",
         "on-critical": "rgb(var(--n-on-critical) / <alpha-value>)",
@@ -67,11 +69,10 @@ export default {
         DEFAULT: "rgb(var(--n-raised) / <alpha-value>)",
         foreground: "rgb(var(--n-ink) / <alpha-value>)",
       },
-      // The old blue brand colour. The design system has none: its primary
-      // action is ink on canvas, reversed.
+      // The primary action is the action colour (steel blue).
       primary: {
-        DEFAULT: "rgb(var(--n-ink) / <alpha-value>)",
-        foreground: "rgb(var(--n-canvas) / <alpha-value>)",
+        DEFAULT: "rgb(var(--n-action) / <alpha-value>)",
+        foreground: "rgb(var(--n-on-action) / <alpha-value>)",
         glow: "rgb(var(--n-ink-muted) / <alpha-value>)",
       },
       secondary: {

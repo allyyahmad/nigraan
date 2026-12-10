@@ -28,22 +28,28 @@ test("a zone drawn over a camera's frame reaches the running pipeline, and is ed
   try {
     await main
       .getByRole("navigation", { name: "Cameras" })
-      .getByRole("button", { name: /Community hall/ })
+      .getByRole("button", { name: /Main gate exit/ })
       .click();
-    const section = main.getByRole("region", { name: "Community hall's zones" });
-    await expect(section.getByRole("img", { name: "Community hall's frame with its zones" })).toBeVisible();
+    const section = main.getByRole("region", { name: "Main gate exit's zones" });
+    await expect(section.getByRole("img", { name: "Main gate exit's frame with its zones" })).toBeVisible();
     await section.getByRole("button", { name: "New zone" }).click();
 
     // Four clicks over the frame make a closed shape.
     const canvas = section.getByRole("application");
-    const box = (await canvas.boundingBox())!;
+    // Into view first: the screen scrolls inside the shell, and a click below
+    // the window's edge lands nowhere (the lower two points went missing).
+    await canvas.scrollIntoViewIfNeeded();
+    // Measured again for every click, relative to the area itself: the frame
+    // can finish loading between clicks and move or resize the area under them.
+    let box = (await canvas.boundingBox())!;
     for (const [x, y] of [
       [0.2, 0.3],
       [0.8, 0.3],
       [0.8, 0.8],
       [0.2, 0.8],
     ]) {
-      await page.mouse.click(box.x + x * box.width, box.y + y * box.height);
+      box = (await canvas.boundingBox())!;
+      await canvas.click({ position: { x: x * box.width, y: y * box.height } });
     }
     await expect(canvas).toHaveAccessibleName(/4 points/);
 
