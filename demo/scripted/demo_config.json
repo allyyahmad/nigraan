@@ -32,7 +32,8 @@
       "label": "ROBBERY",
       "starts_at": 32,
       "confidence": 0.92,
-      "bbox": [0.56, 0.162, 0.841, 0.749]
+      "bbox": [0.56, 0.162, 0.841, 0.749],
+      "people_at": 33.0
     }
   ],
   "suspect": {
@@ -123,5 +124,6 @@
   ],
   "auto_follow": true,
   "_auto_follow": "true: the director follows the playing video by itself (no Start needed); each crime alerts every loop unless its previous alert is still open",
-  "_timeline": "fight 24 s; suspect walks 45-88 s; quiet; robbery 212 s; loop 300 s"
+  "_timeline": "fight 24 s; suspect walks 45-88 s; quiet; robbery 212 s; loop 300 s",
+  "_people_at": "second of the crime video where the people in the frame are cut for 'Choose who to follow' (default: starts_at)"
 }
