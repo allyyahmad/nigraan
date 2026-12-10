@@ -1702,6 +1702,9 @@ added by §7 are entered here as they land — the CI check fails until they are
 | `GET /assistant/briefing` | F6 | Shift briefing | done |
 | `GET /assistant/capabilities` | F5 | Assistant panel | done |
 | `GET /assistant/narrate/{incident_id}` | F5 | Narration on incident detail | done |
+| `GET /assistant/reports/day` | F6 | Reports: the day report | done |
+| `GET /assistant/reports/camera` | F6 | Reports: the camera report | done |
+| `GET /assistant/reports/incident/{incident_id}` | F6 | Reports: the incident report | done |
 | `POST /auth/login` | F3 | Guard app sign-in (bearer; the web signs in through `/auth/session`) | done |
 | `POST /auth/logout` | F3 | Guard app sign-out | done |
 | `GET /auth/me` | F3 | Guard app current user after sign-in; the web gets the user from `/auth/session` | done |

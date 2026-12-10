@@ -102,3 +102,37 @@ class BriefingOut(BaseModel):
     #: the shared document. `False` means it was computed for this reader just
     #: now, so another reader may see different numbers a minute later.
     scheduled: bool
+
+
+class ReportFigure(BaseModel):
+    """One headline number, already worded: "4 min 10 s", not 250."""
+
+    label: str
+    value: str
+    note: str | None = None
+
+
+class ReportSection(BaseModel):
+    """A table, with its words for when there is nothing to show."""
+
+    title: str
+    columns: list[str]
+    rows: list[list[str]]
+    empty: str = "None."
+
+
+class ReportOut(BaseModel):
+    """A fixed report (the Reports tab): a day, a camera, or one incident.
+
+    Worked out from the record with fixed queries and fixed sentences, like
+    every other answer here; no model writes any of it (FR-M12-05).
+    """
+
+    kind: str
+    title: str
+    period: str
+    summary: str
+    figures: list[ReportFigure]
+    sections: list[ReportSection]
+    generated_at: datetime
+    incident_id: uuid.UUID | None = None

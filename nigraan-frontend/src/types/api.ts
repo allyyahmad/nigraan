@@ -1657,6 +1657,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assistant/reports/day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report Day
+         * @description One day, midnight to midnight: what was raised, decided and answered, and by whom.
+         */
+        get: operations["report_day_api_v1_assistant_reports_day_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/reports/camera": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report Camera
+         * @description One camera over a span of days (at most a month).
+         */
+        get: operations["report_camera_api_v1_assistant_reports_camera_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/reports/incident/{incident_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report Incident
+         * @description One incident: the narration, the figures, and every step with who took it.
+         */
+        get: operations["report_incident_api_v1_assistant_reports_incident__incident_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/incidents/{incident_id}/trail/candidates": {
         parameters: {
             query?: never;
@@ -3608,6 +3668,63 @@ export interface components {
          * @enum {string}
          */
         RejectionReason: "ALREADY_ENGAGED" | "TOO_FAR" | "OFF_DUTY" | "NEEDS_BACKUP" | "OTHER";
+        /**
+         * ReportFigure
+         * @description One headline number, already worded: "4 min 10 s", not 250.
+         */
+        ReportFigure: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+            /** Note */
+            note?: string | null;
+        };
+        /**
+         * ReportOut
+         * @description A fixed report (the Reports tab): a day, a camera, or one incident.
+         *
+         *     Worked out from the record with fixed queries and fixed sentences, like
+         *     every other answer here; no model writes any of it (FR-M12-05).
+         */
+        ReportOut: {
+            /** Kind */
+            kind: string;
+            /** Title */
+            title: string;
+            /** Period */
+            period: string;
+            /** Summary */
+            summary: string;
+            /** Figures */
+            figures: components["schemas"]["ReportFigure"][];
+            /** Sections */
+            sections: components["schemas"]["ReportSection"][];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Incident Id */
+            incident_id?: string | null;
+        };
+        /**
+         * ReportSection
+         * @description A table, with its words for when there is nothing to show.
+         */
+        ReportSection: {
+            /** Title */
+            title: string;
+            /** Columns */
+            columns: string[];
+            /** Rows */
+            rows: string[][];
+            /**
+             * Empty
+             * @default None.
+             */
+            empty: string;
+        };
         /**
          * RoutePreviewOut
          * @description Where a suggested person's route has got to, before anyone opens it.
@@ -6745,6 +6862,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BriefingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_day_api_v1_assistant_reports_day_get: {
+        parameters: {
+            query: {
+                /** @description The day, on the estate's clock (Pakistan time). */
+                day: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_camera_api_v1_assistant_reports_camera_get: {
+        parameters: {
+            query: {
+                camera_id: string;
+                start: string;
+                end: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_incident_api_v1_assistant_reports_incident__incident_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportOut"];
                 };
             };
             /** @description Validation Error */

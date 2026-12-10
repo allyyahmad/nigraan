@@ -4164,6 +4164,175 @@
         }
       }
     },
+    "/api/v1/assistant/reports/day": {
+      "get": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Report Day",
+        "description": "One day, midnight to midnight: what was raised, decided and answered, and by whom.",
+        "operationId": "report_day_api_v1_assistant_reports_day_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "day",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "The day, on the estate's clock (Pakistan time).",
+              "title": "Day"
+            },
+            "description": "The day, on the estate's clock (Pakistan time)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assistant/reports/camera": {
+      "get": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Report Camera",
+        "description": "One camera over a span of days (at most a month).",
+        "operationId": "report_camera_api_v1_assistant_reports_camera_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "camera_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Camera Id"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assistant/reports/incident/{incident_id}": {
+      "get": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Report Incident",
+        "description": "One incident: the narration, the figures, and every step with who took it.",
+        "operationId": "report_incident_api_v1_assistant_reports_incident__incident_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/incidents/{incident_id}/trail/candidates": {
       "get": {
         "tags": [
@@ -8971,6 +9140,137 @@
         ],
         "title": "RejectionReason",
         "description": "Why a guard declined an assignment (FR-M06-17, FR-M11-05).\n\n**These values are a proposal, not a transcription.** Both requirements say\nthe reason must be \"bounded\", and no document in the chain enumerates the\nset \u2014 so this is the one enum here invented rather than copied, and it wants\nteam confirmation before the guard app builds a picker on it.\n\nIt is stored on the `incident_events` row rather than on the incident: the\nERD has no column for it, and FR-M06-17 asks only that the rejection be\n\"recorded in `incident_events`\". If analytics later needs to group by\nreason, that is the point to add a column and a migration."
+      },
+      "ReportFigure": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "value"
+        ],
+        "title": "ReportFigure",
+        "description": "One headline number, already worded: \"4 min 10 s\", not 250."
+      },
+      "ReportOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "period": {
+            "type": "string",
+            "title": "Period"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "figures": {
+            "items": {
+              "$ref": "#/components/schemas/ReportFigure"
+            },
+            "type": "array",
+            "title": "Figures"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/ReportSection"
+            },
+            "type": "array",
+            "title": "Sections"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          },
+          "incident_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incident Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "title",
+          "period",
+          "summary",
+          "figures",
+          "sections",
+          "generated_at"
+        ],
+        "title": "ReportOut",
+        "description": "A fixed report (the Reports tab): a day, a camera, or one incident.\n\nWorked out from the record with fixed queries and fixed sentences, like\nevery other answer here; no model writes any of it (FR-M12-05)."
+      },
+      "ReportSection": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Columns"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "empty": {
+            "type": "string",
+            "title": "Empty",
+            "default": "None."
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "columns",
+          "rows"
+        ],
+        "title": "ReportSection",
+        "description": "A table, with its words for when there is nothing to show."
       },
       "RoutePreviewOut": {
         "properties": {
