@@ -1,6 +1,8 @@
 # DEMO ONLY (demo/README.md). Stops the demo's services. Add -Docker to stop the containers too.
 #   powershell -ExecutionPolicy Bypass -File demo\scripted\stop_demo.ps1
 param([switch]$Docker)
+# "Process not found" for something already gone is not an error worth stopping a start for.
+$ErrorActionPreference = "Continue"
 $S = $PSScriptRoot
 $W = "$S\work"
 if (Test-Path "$W\pids.json") {

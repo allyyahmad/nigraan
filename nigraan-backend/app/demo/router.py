@@ -14,6 +14,14 @@ from app.demo import scripted
 from app.models.user import User, UserRole
 
 router = APIRouter(prefix="/demo", tags=["demo"])
+#: Mounted for either demo (DEMO_MODE or RECORDING_MODE): the guard app asks it whether a recording is on.
+recording_router = APIRouter(prefix="/demo", tags=["demo"])
+
+
+@recording_router.get("/recording")
+async def recording() -> dict:
+    """A recording is running: the guard app keeps its screen unlocked. No sign-in needed; it says nothing else."""
+    return {"recording": True}
 
 Viewer = Annotated[
     User,
