@@ -167,6 +167,14 @@ async def get_evidence(
         if record.clip_url:
             clip_url = _store.presign(record.clip_url, expires=ttl)
         keyframe_urls = [_store.presign(key, expires=ttl) for key in record.keyframe_urls or []]
+    # DEMO ONLY: a scripted incident's evidence is its whole crime video (faces blurred).
+    full_video = None
+    if settings.DEMO_MODE:
+        from app.demo.scripted import scripted_clip
+
+        full_video = await scripted_clip(incident_id)
+        if full_video is not None:
+            clip_url = _store.presign(full_video[0], expires=timedelta(seconds=settings.EVIDENCE_URL_TTL))
 
     return EvidenceOut(
         evidence_id=record.evidence_id,
@@ -177,7 +185,7 @@ async def get_evidence(
         is_partial=record.is_partial,
         # A preview is written without an original; the full clip always has one,
         # and once the sweep has removed it `original_deleted_at` says so.
-        clip_is_preview=bool(
+        clip_is_preview=full_video is None and bool(
             record.clip_url
             and record.original_clip_url is None
             and record.original_deleted_at is None

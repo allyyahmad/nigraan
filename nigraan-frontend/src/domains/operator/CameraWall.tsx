@@ -1,11 +1,13 @@
-import { ChevronLeft, ChevronRight, Minimize2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Minimize2, Siren } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { pakistanTime } from "@/app/time";
 import { Button, incidentName, CameraTile, SEVERITY, StateBlock, cx } from "@/design-system";
 import type { Camera, Incident } from "@/types";
 
+import { useDemoState } from "./demo";
 import { GridFrame } from "./GridFrame";
+import { SoundToggle } from "./SoundToggle";
 import { LiveVideo } from "./LiveVideo";
 import { useVerifyingCameras } from "./useVerifyingCameras";
 import { useWatchCameras } from "./useWatchCameras";
@@ -145,6 +147,21 @@ export function CameraWall({ cameras, open, layout, onLayout, focused, onFocus, 
   const shown = cameras.slice(current * perPage, current * perPage + perPage);
   const focus = cameras.find((c) => c.camera_id === focused) ?? null;
   const verifying = useVerifyingCameras();
+  // DEMO ONLY: while a scripted crime is on screen its tile is red and named (FIGHTING / ROBBERY).
+  const demo = useDemoState();
+  const crimeOn = (cameraId: string) => demo?.tiles.find((t) => t.camera_id === cameraId) ?? null;
+  const tileProps = (cameraId: string) => {
+    const crime = crimeOn(cameraId);
+    const a = alertFor(cameraId, open, now);
+    return crime
+      ? {
+          alert: "CRITICAL" as const,
+          alertTone: "CRITICAL" as const,
+          alertLabel: crime.label,
+          alertIcon: <Siren aria-hidden className="size-3.5" />,
+        }
+      : { alert: a.priority, alertTone: a.tone, alertLabel: tileLabel(a.label, verifying.has(cameraId)) };
+  };
   const { ref: wall, fit } = useFit(shown.length, layout);
   const offline = cameras.filter((c) => c.status === "OFFLINE").length;
   const degraded = cameras.filter((c) => c.status === "DEGRADED").length;
@@ -176,12 +193,7 @@ export function CameraWall({ cameras, open, layout, onLayout, focused, onFocus, 
               name={focus.name}
               status={focus.status}
               verifying={verifying.has(focus.camera_id)}
-              alert={alertFor(focus.camera_id, open, now).priority}
-              alertTone={alertFor(focus.camera_id, open, now).tone}
-              alertLabel={tileLabel(
-                alertFor(focus.camera_id, open, now).label,
-                verifying.has(focus.camera_id),
-              )}
+              {...tileProps(focus.camera_id)}
               timestamp={heard(focus)}
             >
               <GridFrame cameraId={focus.camera_id} name={focus.name} />
@@ -206,6 +218,8 @@ export function CameraWall({ cameras, open, layout, onLayout, focused, onFocus, 
           </span>
         </p>
         <div className="flex items-center gap-3">
+          {/* Sound on/off always in reach above the cameras (the bottom one scrolls out of mind). */}
+          <SoundToggle prominent />
           {pages > 1 && (
             <div className="flex items-center gap-1 text-label text-ink-muted">
               <Button
@@ -284,9 +298,7 @@ export function CameraWall({ cameras, open, layout, onLayout, focused, onFocus, 
                   name={c.name}
                   status={c.status}
                   verifying={verifying.has(c.camera_id)}
-                  alert={alertFor(c.camera_id, open, now).priority}
-                  alertTone={alertFor(c.camera_id, open, now).tone}
-                  alertLabel={tileLabel(alertFor(c.camera_id, open, now).label, verifying.has(c.camera_id))}
+                  {...tileProps(c.camera_id)}
                   timestamp={heard(c)}
                 >
                   <GridFrame cameraId={c.camera_id} name={c.name} />

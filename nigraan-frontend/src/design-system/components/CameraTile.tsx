@@ -20,6 +20,8 @@ interface CameraTileProps {
    *  outlined for an older open HIGH whose scene is quiet now says "Normal",
    *  and an amber "Normal" contradicted itself. Defaults to `alert`. */
   alertTone?: Extract<Priority, "CRITICAL" | "HIGH" | "MEDIUM"> | null;
+  /** DEMO ONLY: an icon before the label (the scripted demo's crime tag). */
+  alertIcon?: ReactNode;
   /** The frame — a live `<video>` or a snapshot `<img>` in the console. */
   children?: ReactNode;
   /** Shown over the frame: wall-clock time of the last frame, 24-hour PKT. */
@@ -48,6 +50,7 @@ export function CameraTile({
   alert = null,
   alertLabel,
   alertTone,
+  alertIcon,
   children,
   timestamp,
   detail,
@@ -76,7 +79,8 @@ export function CameraTile({
           <span className="absolute left-2 top-1.5 rounded-tight bg-canvas">
             <span
               className={cx(
-                "block rounded-tight px-1.5 py-0.5 text-caption",
+                "flex items-center gap-1 rounded-tight px-1.5 py-0.5 text-caption",
+                alertIcon && "font-bold tracking-wide",
                 tone
                   ? SEVERITY[tone].badge
                   : // Neutral, not green: green on a tile means the camera is
@@ -84,6 +88,7 @@ export function CameraTile({
                     "font-medium text-ink-muted ring-1 ring-inset ring-line",
               )}
             >
+              {alertIcon}
               {alertLabel}
             </span>
           </span>

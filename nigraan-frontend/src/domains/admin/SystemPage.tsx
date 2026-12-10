@@ -1,8 +1,9 @@
-import { Send } from "lucide-react";
+import { Play, RotateCcw, Send } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { PAGE } from "@/app/shell/screens";
 import { Button, StateBlock, cx } from "@/design-system";
+import { useDemoCommandMutation, useDemoState } from "@/domains/operator/demo";
 import { bytes, percent } from "@/domains/system/format";
 
 import { AdminNav } from "./AdminNav";
@@ -129,6 +130,7 @@ export default function SystemPage() {
       </Section>
 
       <EmailSection />
+      <DemoSection />
     </div>
   );
 }
@@ -187,6 +189,43 @@ function EmailSection() {
           )}
         </div>
       )}
+    </Section>
+  );
+}
+
+/** DEMO ONLY (local): Start / Reset the scripted demo. Shown only when the backend runs in DEMO_MODE. */
+function DemoSection() {
+  const demo = useDemoState();
+  const [command, sent] = useDemoCommandMutation();
+  if (!demo) return null;
+  const where =
+    demo.status === "running" && demo.loop_position !== null
+      ? `Running: ${Math.floor(demo.loop_position)} s of ${demo.loop_seconds} s.`
+      : demo.status === "finished"
+        ? "Finished. The cameras keep playing; Start again for another run."
+        : "Idle. Reset, then Start.";
+  return (
+    <Section id="demo" title="Scripted demo">
+      <p className="text-label text-ink-muted">
+        Fixed detections on the acted clips, marked scripted (never counted as model results). {where}
+      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          variant="primary"
+          icon={<Play aria-hidden className="size-4" />}
+          disabled={sent.isLoading}
+          onClick={() => void command("start")}
+        >
+          Start demo
+        </Button>
+        <Button
+          icon={<RotateCcw aria-hidden className="size-4" />}
+          disabled={sent.isLoading}
+          onClick={() => void command("reset")}
+        >
+          Reset demo
+        </Button>
+      </div>
     </Section>
   );
 }

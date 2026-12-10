@@ -1,0 +1,123 @@
+{
+  "_about": "Scripted demo (DEMO ONLY). Times are seconds. 'at' = seconds into the loop when a video starts on a camera; starts_at / windows / seeds are seconds into that video. After editing: build_demo.ps1, then demo.ps1 go.",
+  "loop_seconds": 300,
+  "fire_once_per_start": false,
+  "cameras": {
+    "cam-01": "Phase 4 – Street 1",
+    "cam-02": "Phase 5 – Street 10",
+    "cam-03": "Phase 6 – Main Boulevard",
+    "cam-08": "Phase 7 – Commercial Market"
+  },
+  "videos": {
+    "v1": "Acted_vedios_1(fighting).mp4",
+    "v2": "Acted_vedios_2.mp4",
+    "v3": "Acted_vedios_3(robbery).mp4",
+    "v4": "Acted_vedios_4.mp4",
+    "v5": "Acted_vedios_5.mp4",
+    "v6": "Acted_vedios_6.mp4",
+    "v7": "Acted_vedios_7.mp4"
+  },
+  "crimes": [
+    {
+      "video": "v1",
+      "crime_class": "FIGHTING",
+      "label": "FIGHTING",
+      "starts_at": 14,
+      "confidence": 0.94,
+      "bbox": [0.434, 0.0, 0.857, 0.918]
+    },
+    {
+      "video": "v3",
+      "crime_class": "ROBBERY",
+      "label": "ROBBERY",
+      "starts_at": 32,
+      "confidence": 0.92,
+      "bbox": [0.56, 0.162, 0.841, 0.749]
+    }
+  ],
+  "suspect": {
+    "description": "man in the black jacket and white shirt",
+    "reference": {
+      "video": "v2",
+      "at": 10
+    },
+    "in_crime": {
+      "video": "v1",
+      "at": 17,
+      "point": [498, 160]
+    },
+    "windows": {
+      "v6": [0, 10],
+      "v2": [7, 11],
+      "v7": [9, 23],
+      "v4": [11, 16]
+    },
+    "trail_order": ["v6", "v2", "v7", "v4"],
+    "seeds": {
+      "v6": [
+        [5.1, 425, 235],
+        [6.6, 372, 280]
+      ],
+      "v2": [[9.1, 415, 180]],
+      "v7": [
+        [9.0, 160, 150],
+        [11.0, 215, 245],
+        [13.0, 360, 300],
+        [21.0, 481, 96],
+        [23.0, 590, 280]
+      ],
+      "v4": [[13.8, 482, 180]]
+    },
+    "_seeds": "anchor points on him: [seconds into the video, x, y] in the 640x360 frame; he is followed from each by overlap only",
+    "_in_crime": "the frame of the fight where the person crops are taken, and a point on the black-jacket man in it (640x360)"
+  },
+  "playlist": [
+    {
+      "camera": "cam-01",
+      "video": "v1",
+      "at": 10
+    },
+    {
+      "camera": "cam-02",
+      "video": "v6",
+      "at": 45
+    },
+    {
+      "camera": "cam-03",
+      "video": "v2",
+      "at": 52
+    },
+    {
+      "camera": "cam-08",
+      "video": "v7",
+      "at": 58
+    },
+    {
+      "camera": "cam-02",
+      "video": "v4",
+      "at": 72
+    },
+    {
+      "camera": "cam-01",
+      "video": "v5",
+      "at": 120
+    },
+    {
+      "camera": "cam-08",
+      "video": "v3",
+      "at": 180
+    }
+  ],
+  "filler": [
+    "normal.mp4",
+    "normal 2.mp4",
+    "normal 3.mp4",
+    "normal 4.mp4",
+    "normal 5.mp4",
+    "normal 6.mp4",
+    "normal 7.mp4"
+  ],
+  "auto_follow": true,
+  "_auto_follow": "true: the director follows the playing video by itself (no Start needed); each crime alerts every loop unless its previous alert is still open",
+  "_timeline": "fight 24 s; suspect walks 45-88 s; quiet; robbery 212 s; loop 300 s"
+}

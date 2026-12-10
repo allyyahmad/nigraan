@@ -20,7 +20,7 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 
 import { IncidentMap } from '../../../components/IncidentMap';
@@ -69,6 +69,16 @@ export default function Assignment() {
   const [outcome, setOutcome] = useState<GuardOutcome | null>(null);
 
   const a = useMemo(() => all.data?.find((x) => x.incident_id === id), [all.data, id]);
+  // A dispatch opened the moment it arrives is not in the cached list yet: ask for the list again,
+  // and say "no longer yours" only if it is still missing from a fresh answer.
+  const [askedAgain, setAskedAgain] = useState<string | null>(null);
+  useEffect(() => {
+    if (!a && id && askedAgain !== id && !all.isFetching) {
+      setAskedAgain(id);
+      void all.refetch();
+    }
+  }, [a, id, askedAgain, all]);
+  const confirmedGone = askedAgain === id && !all.isFetching && !all.isLoading;
   // Opened from a push notification there is nothing behind it: go home.
   const back = () => (router.canGoBack() ? router.back() : router.replace('/(guard)/(tabs)'));
 
@@ -85,7 +95,7 @@ export default function Assignment() {
   if (!a) {
     return (
       <Screen header={<ScreenHeader title={t('incident.loading')} onBack={back} />}>
-        <Txt tone="muted">{all.isLoading ? t('incident.loading') : t('incident.gone')}</Txt>
+        <Txt tone="muted">{confirmedGone ? t('incident.gone') : t('incident.loading')}</Txt>
       </Screen>
     );
   }

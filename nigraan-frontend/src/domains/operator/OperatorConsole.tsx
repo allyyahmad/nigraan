@@ -12,6 +12,7 @@ import { AlertQueue } from "./AlertQueue";
 import { ArrivalDialog, ArrivalStrips } from "./ArrivalAlerts";
 import { useArrivals, useQueueKeys } from "./useArrivals";
 import { useHeldDismissal } from "./useHeldDismissal";
+import { useDemoState } from "./demo";
 import { CameraWall, type Layout } from "./CameraWall";
 import { DecisionPanel, type Step } from "./DecisionPanel";
 import { HeldDismissalStrip } from "./HeldDismissalStrip";
@@ -59,7 +60,12 @@ export default function OperatorConsole() {
   // operator is looking at the crime, not at a list. Back to the wall is Esc.
   // Only from the wall: when the operator already watches one camera full size,
   // the next HIGH waits in the bar above it instead of switching the picture.
-  const arrivals = useArrivals({ onHigh: (incident) => setFocused((now) => now ?? incident.camera_id) });
+  // DEMO ONLY (scripted demo, DEMO_MODE): the wall stays as it is, so a recording keeps
+  // every camera in view; the bar above it says where, and "Open" shows the camera.
+  const demo = useDemoState();
+  const arrivals = useArrivals(
+    demo ? undefined : { onHigh: (incident) => setFocused((now) => now ?? incident.camera_id) },
+  );
   const [selected, setSelected] = useState<string | null>(null);
   const [step, setStep] = useState<Step>("idle");
   const [reason, setReason] = useState<DismissalReason | null>(null);
