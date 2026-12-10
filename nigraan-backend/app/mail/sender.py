@@ -18,7 +18,7 @@ import asyncio
 import logging
 import smtplib
 import ssl
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from email.message import EmailMessage
 from email.utils import formataddr, formatdate, make_msgid
 
@@ -33,6 +33,39 @@ TIMEOUT_SECONDS = 15
 
 class MailError(Exception):
     """The relay refused the message or could not be reached."""
+
+
+#: Domains that never have a mailbox (RFC 2606, RFC 6761).
+_PLACEHOLDER_SUFFIXES = (".example", ".test", ".invalid", ".localhost")
+_PLACEHOLDER_DOMAINS = {"example.com", "example.net", "example.org"}
+
+
+def _redirects() -> dict[str, str]:
+    pairs = (item.split("=", 1) for item in settings.MAIL_REDIRECTS.split(",") if "=" in item)
+    return {a.strip().lower(): b.strip() for a, b in pairs if a.strip() and b.strip()}
+
+
+def _placeholder(address: str) -> bool:
+    domain = address.rpartition("@")[2].strip().lower()
+    return domain in _PLACEHOLDER_DOMAINS or domain.endswith(_PLACEHOLDER_SUFFIXES)
+
+
+def _local_catcher() -> bool:
+    """Mailpit catches every address, placeholders included: that is what the tests read."""
+    return settings.SMTP_HOST.strip().lower() in {"mailpit", "localhost", "127.0.0.1"}
+
+
+def deliver_to(address: str) -> str:
+    """Where this address's email really goes: a redirect, or the address itself.
+
+    **A placeholder address is refused, not sent,** when the relay is a real one:
+    a real relay bounces it back to the team's inbox, and a sender that keeps
+    mailing dead domains is the kind Gmail restricts.
+    """
+    target = _redirects().get(address.strip().lower(), address.strip())
+    if _placeholder(target) and not _local_catcher():
+        raise MailError(f"{address} is a placeholder address with no mailbox, so nothing was sent.")
+    return target
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +115,7 @@ def send_now(email: Email) -> None:
     """Send, blocking. Raises `MailError` with a short reason."""
     if not configured():
         raise MailError("Email is not set up on this server.")
+    email = replace(email, to=deliver_to(email.to))
     message = build(email)
     security = settings.SMTP_SECURITY.strip().lower()
     try:

@@ -195,6 +195,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-nigraan@nigraan.local}
       MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Nigraan}
+      MAIL_REDIRECTS: ${MAIL_REDIRECTS:-}
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
       MINIO_BUCKET: ${MINIO_BUCKET:-nigraan}
@@ -281,6 +282,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-nigraan@nigraan.local}
       MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Nigraan}
+      MAIL_REDIRECTS: ${MAIL_REDIRECTS:-}
     volumes:
       - ./nigraan-backend/app:/srv/app
       - jwtkeys:/run/secrets:ro

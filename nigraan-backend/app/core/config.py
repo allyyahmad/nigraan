@@ -48,6 +48,12 @@ class Settings(BaseSettings):
     #: The sender address. A provider sends only from a domain it has verified.
     MAIL_FROM: str = ""
     MAIL_FROM_NAME: str = "Nigraan"
+    # Where a login address's email really goes: `a@x=b@y,c@x=d@y`. The seeded
+    # accounts sign in as `…@nigraan.example`, a domain that by definition has no
+    # mailbox (RFC 2606), and the tests sign in with those same addresses; this
+    # sends their alerts and briefings to a real inbox without changing a login.
+    # Kept in `.env`, so nobody's personal address is committed.
+    MAIL_REDIRECTS: str = ""
     #: How long a password reset link works. Short, since it is a way in to
     #: the account for whoever holds the mailbox.
     PASSWORD_RESET_MINUTES: int = 30
