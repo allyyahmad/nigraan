@@ -106,7 +106,7 @@ def backoff_delay(attempt: int, config: StreamConfig) -> float:
     from app.core.config import settings  # noqa: PLC0415
 
     # DEMO ONLY: the scripted demo restarts its video player; come back within a second, not 30.
-    if settings.DEMO_MODE:
+    if settings.DEMO_MODE or settings.RECORDING_MODE:
         return config.initial_backoff
     if attempt <= 0:
         return config.initial_backoff

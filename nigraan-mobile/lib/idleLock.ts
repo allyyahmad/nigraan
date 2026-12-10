@@ -18,16 +18,16 @@ import { useAppDispatch, useAppSelector } from './store';
 export const IDLE_LOCK_MS = 5 * 60_000;
 
 /**
- * DEMO ONLY (scripted demo, demo/README.md): a server running the scripted demo (DEMO_MODE) has a
- * `/demo/state` route; anywhere else it is a 404. Against a demo server the phone does not lock itself
- * after five idle minutes, so a recording is not interrupted. Asked once; a network error keeps the lock.
+ * DEMO ONLY (demo/README.md): a server recording either demo (DEMO_MODE or RECORDING_MODE) answers
+ * `/demo/recording`; anywhere else it is a 404. Against it the phone does not lock itself after five
+ * idle minutes, so a recording is not interrupted. Asked once; a network error keeps the lock.
  */
 let demoServer: boolean | null = null;
 async function isDemoServer(): Promise<boolean> {
   if (demoServer !== null) return demoServer;
   try {
-    const answer = await fetch(`${await getServerUrl()}/demo/state`);
-    demoServer = answer.status !== 404;
+    const answer = await fetch(`${await getServerUrl()}/demo/recording`);
+    demoServer = answer.ok;
     return demoServer;
   } catch {
     return false;

@@ -121,7 +121,7 @@ async def record_status(
     """
     # DEMO ONLY: the scripted demo restarting its video player is not a camera failure; while it
     # does (a minute at most), a camera is not marked degraded or offline.
-    if settings.DEMO_MODE and observed is not CameraStatus.HEALTHY and await redis.exists("demo:restarting"):
+    if (settings.DEMO_MODE or settings.RECORDING_MODE) and observed is not CameraStatus.HEALTHY and await redis.exists("demo:restarting"):
         return False
     moment = at or datetime.now(timezone.utc)
     camera = (
@@ -169,7 +169,7 @@ async def _raise_camera_offline(redis: aioredis.Redis, camera: Camera, at: datet
     already watch rather than in a status panel they do not.
     """
     # DEMO ONLY: the scripted demo restarting its own video is not a camera failure.
-    if settings.DEMO_MODE and await redis.exists("demo:restarting"):
+    if (settings.DEMO_MODE or settings.RECORDING_MODE) and await redis.exists("demo:restarting"):
         log.info("camera %s blinked while the demo restarted its video; no alert", camera.name)
         return
     event = DetectionEvent(

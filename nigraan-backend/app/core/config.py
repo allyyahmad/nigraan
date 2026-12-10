@@ -390,6 +390,9 @@ class Settings(BaseSettings):
     # crime models and records no Re-ID; detections come from the demo director
     # (demo/scripted/director.py) at fixed times, every one marked scripted.
     DEMO_MODE: bool = False
+    # DEMO ONLY: a recording (either demo in demo/). The guard app then does not
+    # lock itself after five idle minutes. True whenever DEMO_MODE is.
+    RECORDING_MODE: bool = False
     # FR-M03-17 treats "no loaded model" as Tier-2 unavailable, and
     # `ScriptedClassifier` is not a model — so by default its class is replaced
     # with `UNCLASSIFIED` before publishing. True only for a rehearsed demo

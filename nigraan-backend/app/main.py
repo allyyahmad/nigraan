@@ -156,6 +156,10 @@ if settings.DEMO_MODE:
     from app.demo.router import router as demo_router  # noqa: E402
 
     app.include_router(demo_router, prefix=API_PREFIX)
+if settings.DEMO_MODE or settings.RECORDING_MODE:
+    from app.demo.router import recording_router  # noqa: E402
+
+    app.include_router(recording_router, prefix=API_PREFIX)
 
 # ── Real-time ──────────────────────────────────────────────────────────────────
 # Mounted rather than wrapped. `socketio.ASGIApp(sio, other_asgi_app=app)` is the
