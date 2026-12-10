@@ -147,7 +147,7 @@ function HighAlertPopup({
   return (
     <div
       role="alert"
-      aria-label={`High alert: ${incidentName(incident)} at ${where}`}
+      aria-label={`${incident.priority === "MEDIUM" ? "Medium" : "High"} alert: ${incidentName(incident)} at ${where}`}
       // The camera area's bottom right, clear of everything that takes a
       // click: at the window's top corner it covered the queue's first rows,
       // and at the camera area's top it covered the banners' Open buttons.
@@ -155,7 +155,9 @@ function HighAlertPopup({
     >
       <div className="flex items-center gap-2 bg-sev-high/10 px-3 py-2">
         <TriangleAlert aria-hidden className="size-5 shrink-0 text-sev-high" />
-        <p className="text-body font-semibold text-sev-high">High: {incidentName(incident)}</p>
+        <p className="text-body font-semibold text-sev-high">
+          {incident.priority === "MEDIUM" ? "Medium" : "High"}: {incidentName(incident)}
+        </p>
         <span className="ml-auto font-data text-caption tabular-nums text-ink-muted">
           {pakistanTime(new Date(incident.detection_time)).slice(0, 8)}
         </span>

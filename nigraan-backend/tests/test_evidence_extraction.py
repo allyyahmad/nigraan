@@ -27,7 +27,13 @@ import pytest
 from app.evidence import clip as clipper
 from app.evidence import storage
 from app.evidence.consumer import evidence_id_for
-from app.evidence.extractor import KEYFRAME_OFFSETS, ExtractionResult, extract, persist
+from app.evidence.extractor import (
+    KEYFRAME_OFFSETS,
+    ExtractionResult,
+    add_preview,
+    extract,
+    persist,
+)
 from app.evidence.requests import ExtractionRequest
 from app.evidence.storage import ObjectStore
 from app.pipeline.evidence_buffer import BufferedFrame, EvidenceBuffer
@@ -613,3 +619,56 @@ async def test_a_clip_that_comes_out_short_is_marked_partial_even_when_covered()
     assert buffer.covers(at(40.0), at(80.0)), "the buffer does span the window"
     assert result.clip_frames < 201
     assert result.is_partial, "but the clip is short, and that has to be said"
+
+
+class _PassThroughBlurrer:
+    """Stands in for the face blurrer: nothing to blur, but it is a blurrer."""
+
+    def apply(self, image):
+        return image, 0
+
+
+@pytest.mark.asyncio
+async def test_add_preview_cuts_an_instant_clip_from_what_the_buffer_holds():
+    """**The response-time fix.** The full clip lands a minute after the alert; the
+    preview is cut from what the buffer already holds, so the operator has video at once."""
+    pytest.importorskip("av")
+    now = datetime.now(timezone.utc)
+    buffer = EvidenceBuffer(max_seconds=600.0, sample_fps=5.0)
+    ok, encoded = cv2.imencode(".jpg", np.full((180, 320, 3), 120, dtype=np.uint8))
+    assert ok
+    for index in range(150):  # 30 s of footage, ending now
+        buffer.add(now - timedelta(seconds=30 - index / 5), encoded.tobytes())
+    request = a_request(stills_only=True, onset=now - timedelta(seconds=12))
+    store = FakeStore()
+    result = await extract(request, buffer, store, pre_seconds=20.0, post_seconds=20.0)
+
+    stored = await add_preview(request, buffer, store, _PassThroughBlurrer(), result)
+
+    assert stored
+    assert result.public_clip_key == storage.clip_key(request.incident_id)
+    assert store.content_types[result.public_clip_key] == "video/mp4"
+    # Preview only: no unblurred original, so nothing here needs an expiry or a hold.
+    assert result.clip_key is None
+    assert storage.original_clip_key(request.incident_id) not in store.objects
+    # 3 s before the onset up to now is about 15 s, at 2.5 fps: not the 30 s the buffer holds.
+    assert 25 <= result.clip_frames <= 45
+    assert result.is_partial and result.is_blurred
+
+
+@pytest.mark.asyncio
+async def test_no_blurrer_means_no_preview():
+    """A clip nobody blurred must never reach the operator."""
+    now = datetime.now(timezone.utc)
+    buffer = EvidenceBuffer(max_seconds=600.0, sample_fps=5.0)
+    ok, encoded = cv2.imencode(".jpg", np.full((180, 320, 3), 120, dtype=np.uint8))
+    assert ok
+    for index in range(50):
+        buffer.add(now - timedelta(seconds=10 - index / 5), encoded.tobytes())
+    request = a_request(stills_only=True, onset=now - timedelta(seconds=8))
+    store = FakeStore()
+    result = await extract(request, buffer, store, pre_seconds=20.0, post_seconds=20.0)
+
+    assert not await add_preview(request, buffer, store, None, result)
+    assert result.public_clip_key is None
+    assert not any(key.endswith(".mp4") for key in store.objects)

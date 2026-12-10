@@ -439,6 +439,14 @@ class Settings(BaseSettings):
     # buffer contains the event and not only its approach. Incident creation,
     # alerting and dispatch never wait on this.
     EVIDENCE_EXTRACT_DELAY_SECONDS: float = 20.0
+    # The instant preview: a short blurred clip cut from what the buffer already
+    # holds, ready seconds after the alert instead of after the post-roll. It
+    # opens this long before the onset and ends at the newest buffered frame.
+    # The full clip replaces it once the post-roll has happened. Short and at a lower
+    # frame rate on purpose: blurring faces costs about the same per frame whatever the
+    # clip is for, and a preview that takes as long as the full clip is not a preview.
+    EVIDENCE_PREVIEW_PRE_SECONDS: float = 3.0
+    EVIDENCE_PREVIEW_FPS: float = 2.5
     # FR-M05-06's budget, on the edge box it was written for. A slower host sets
     # more: past it a clip is cut to keyframes only (FR-M05-07).
     EVIDENCE_EXTRACTION_BUDGET_SECONDS: float = 10.0

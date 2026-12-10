@@ -57,7 +57,9 @@ export default function OperatorConsole() {
   const [focused, setFocused] = useState<string | null>(null);
   // D65: a HIGH alert puts its camera full size the moment it arrives, so the
   // operator is looking at the crime, not at a list. Back to the wall is Esc.
-  const arrivals = useArrivals({ onHigh: (incident) => setFocused(incident.camera_id) });
+  // Only from the wall: when the operator already watches one camera full size,
+  // the next HIGH waits in the bar above it instead of switching the picture.
+  const arrivals = useArrivals({ onHigh: (incident) => setFocused((now) => now ?? incident.camera_id) });
   const [selected, setSelected] = useState<string | null>(null);
   const [step, setStep] = useState<Step>("idle");
   const [reason, setReason] = useState<DismissalReason | null>(null);

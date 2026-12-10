@@ -265,6 +265,92 @@ def _blurred(images, blurrer: FaceBlurrer, tally: _ClipOutcome):
         yield output
 
 
+async def add_preview(
+    request: ExtractionRequest,
+    buffer: EvidenceBuffer,
+    store: ObjectStore,
+    blurrer: FaceBlurrer | None,
+    result: ExtractionResult,
+) -> bool:
+    """Give a stills-only result its instant preview clip. True if one was stored.
+
+    **A second step, after the stills row is written.** Blurring a few dozen frames
+    takes seconds on a busy host; the stills take well under one. Doing both before
+    writing the row would hold the stills back for the preview, so the consumer
+    records the stills first and calls this afterwards.
+
+    Reads the buffer again, up to now: a few seconds have passed since the stills.
+    """
+    if blurrer is None:
+        return False
+    start = request.onset - timedelta(seconds=settings.EVIDENCE_PREVIEW_PRE_SECONDS)
+    frames = buffer.window(start, datetime.now(timezone.utc), lead=True)
+    if not frames:
+        return False
+    await _preview_clip(request, frames, store, blurrer, result)
+    return result.public_clip_key is not None
+
+
+async def _preview_clip(
+    request: ExtractionRequest,
+    frames: list[BufferedFrame],
+    store: ObjectStore,
+    blurrer: FaceBlurrer,
+    result: ExtractionResult,
+) -> None:
+    """The instant video: the seconds around the onset that are already buffered.
+
+    **Why it exists.** The full clip waits for the post-roll and then runs two
+    encodes, so it lands a minute after the alert. An operator decides in ten
+    seconds; the point of the system is the response time. This cuts a short clip
+    from what the buffer holds *now*: `EVIDENCE_PREVIEW_PRE_SECONDS` before the
+    onset up to the newest frame, at `EVIDENCE_PREVIEW_FPS`.
+
+    **Blurred copy only.** No original is written here (the full clip writes it),
+    so a preview never exists without its blur: with no blurrer this is not called.
+    The row then has a clip and no original, which is how the API tells a preview
+    from the full clip (`clip_is_preview`).
+
+    **Same key as the full clip.** The full clip overwrites this object, so the
+    storage holds one clip per incident and nothing is left to clean up.
+
+    **Failure costs only the preview.** The stills are already stored.
+    """
+    start = request.onset - timedelta(seconds=settings.EVIDENCE_PREVIEW_PRE_SECONDS)
+    end = frames[-1].captured_at
+
+    def work() -> tuple[bytes, int, int] | None:
+        fps = settings.EVIDENCE_PREVIEW_FPS
+        grid = clipper.resample(frames, start, end, fps)
+        tally = _ClipOutcome(original_key="", size=0, frames=0)
+        try:
+            payload, written = clipper.encode_h264(
+                _blurred(clipper.decoded(grid), blurrer, tally), fps
+            )
+        except ValueError:
+            return None
+        return payload, written, tally.faces
+
+    try:
+        outcome = await run_in_background(work)
+    except Exception:
+        log.exception("incident %s: preview clip failed; the stills stand", request.incident_id)
+        return
+    if outcome is None:
+        return
+    payload, written, faces = outcome
+    key = storage.clip_key(request.incident_id)
+    try:
+        await run_in_background(lambda: store.put(key, payload, storage.CLIP_CONTENT_TYPE))
+    except Exception:
+        log.exception("incident %s: preview clip could not be stored", request.incident_id)
+        return
+    result.public_clip_key = key
+    result.clip_frames = written
+    result.clip_bytes = len(payload)
+    result.faces_blurred += faces
+
+
 async def _encode_and_store(
     request: ExtractionRequest,
     frames: list[BufferedFrame],

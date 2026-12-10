@@ -57,6 +57,7 @@ describe("IncidentRow", () => {
     expect(elapsed("2026-10-15T22:14:00Z", NOW)).toBe("30s");
     expect(elapsed("2026-10-15T22:10:18Z", NOW)).toBe("4m 12s");
     expect(elapsed("2026-10-15T20:09:30Z", NOW)).toBe("2h 05m");
+    expect(elapsed("2026-10-13T20:09:30Z", NOW)).toBe("2d 02h");
   });
 
   it("names camera-loss events in words, not the enum", () => {

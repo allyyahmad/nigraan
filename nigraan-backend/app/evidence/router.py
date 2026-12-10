@@ -175,6 +175,13 @@ async def get_evidence(
         keyframe_urls=keyframe_urls,
         is_blurred=record.is_blurred,
         is_partial=record.is_partial,
+        # A preview is written without an original; the full clip always has one,
+        # and once the sweep has removed it `original_deleted_at` says so.
+        clip_is_preview=bool(
+            record.clip_url
+            and record.original_clip_url is None
+            and record.original_deleted_at is None
+        ),
         event_onset_time=record.event_onset_time,
         uploaded_at=record.uploaded_at,
         original_expires_at=record.original_expires_at,

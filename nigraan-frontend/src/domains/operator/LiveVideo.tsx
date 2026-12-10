@@ -1,5 +1,3 @@
-import { LoaderCircle } from "lucide-react";
-
 import { useHls } from "@/domains/cameras/useHls";
 
 /**
@@ -21,16 +19,13 @@ export function LiveVideo({ cameraId, name }: { cameraId: string; name: string }
         aria-label={`${name}, live`}
         className="absolute inset-0 h-full w-full object-cover"
       />
-      {state !== "playing" && state !== "paused" && (
-        <span className="absolute inset-0 grid place-items-center text-caption text-ink-muted">
-          {state === "error" ? (
-            "Video unavailable"
-          ) : (
-            <LoaderCircle
-              aria-label="Connecting to the camera"
-              className="size-5 animate-spin [animation-duration:1.6s]"
-            />
-          )}
+      {/* No spinner while it connects: the pipeline's frames (GridFrame, under
+          this element) already show the camera, and a spinner turning over a
+          moving picture read as a stuck screen. If the smooth stream fails, a
+          small note says the picture is the frame feed. */}
+      {state === "error" && (
+        <span className="absolute bottom-8 right-2 rounded-tight bg-video/70 px-1.5 py-0.5 text-caption text-on-video">
+          Frame feed (smooth video unavailable)
         </span>
       )}
     </>
