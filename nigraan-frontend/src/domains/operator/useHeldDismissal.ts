@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { CLASS_LABEL } from "@/design-system";
+import { incidentName } from "@/design-system";
 import { useTransitionMutation } from "@/domains/incidents/api";
 import { refusal } from "@/store/refusal";
 import type { DismissalReason, Incident } from "@/types";
@@ -40,7 +40,7 @@ export function useHeldDismissal(onSent: (message: string) => void, onFailed: (m
           id: h.incident.incident_id,
           body: { to: "DISMISSED", reason: h.reason, client_action_id: crypto.randomUUID() },
         }).unwrap();
-        onSent(`Dismissed: ${CLASS_LABEL[h.incident.crime_class]} at ${h.where}.`);
+        onSent(`Dismissed: ${incidentName(h.incident)} at ${h.where}.`);
       } catch (err) {
         onFailed(refusal(err, "The dismissal did not go through; the incident still awaits a decision."));
       }

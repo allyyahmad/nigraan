@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { pakistanDateTime } from "@/app/time";
-import { CLASS_LABEL, cx } from "@/design-system";
+import { incidentName, cx } from "@/design-system";
 import type { Camera } from "@/types";
 
 import { useIncidentsQuery } from "./api";
@@ -83,7 +83,7 @@ export function IncidentSearch({ cameras }: { cameras: Map<string, Camera> }) {
                 }}
                 className={cx("cursor-pointer px-3 py-2 text-label", n === active && "bg-line/50")}
               >
-                <span className="font-medium">{CLASS_LABEL[i.crime_class]}</span> at{" "}
+                <span className="font-medium">{incidentName(i)}</span> at{" "}
                 {cameras.get(i.camera_id)?.name ?? "an unknown camera"}
                 <span className="block text-caption text-ink-muted">
                   {pakistanDateTime(new Date(i.detection_time))} ·{" "}

@@ -67,6 +67,22 @@ const baseQueryWithCsrf: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQuery
 };
 
 /**
+ * Whether the server answered and said no (4xx), as against not answering at
+ * all: a dropped connection, a timeout, or the proxy's 502/503/504 while the
+ * API restarts.
+ *
+ * **Only a refusal ends a session.** Treating "no answer" as "no session"
+ * signed an operator out of the console every time the API restarted, though
+ * their session, kept in Redis, was intact; command then had to type a
+ * password and an authenticator code to see the estate again.
+ */
+export function isRefusal(error: FetchBaseQueryError | undefined): boolean {
+  return typeof error?.status === "number" && error.status >= 400 && error.status < 500;
+}
+
+type RefreshOutcome = "renewed" | "refused" | "unreachable";
+
+/**
  * A single in-flight refresh, shared by every request that hits a 401 at once.
  *
  * Without this, a dashboard that fires six queries on mount sends six refreshes
@@ -75,18 +91,22 @@ const baseQueryWithCsrf: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQuery
  * window has passed, so concurrent refreshes from one tab are worse than
  * wasteful.
  */
-let refreshInFlight: Promise<boolean> | null = null;
+let refreshInFlight: Promise<RefreshOutcome> | null = null;
 
-async function refreshSession(api: Parameters<BaseQueryFn>[1], extraOptions: object): Promise<boolean> {
+async function refreshSession(
+  api: Parameters<BaseQueryFn>[1],
+  extraOptions: object,
+): Promise<RefreshOutcome> {
   // Without a CSRF token there is no session to refresh, and the request would
   // only spend the per-IP auth budget (FR-M01-04) on a certain 403.
-  if (!(api.getState() as RootState).auth.csrfToken && !csrfFromCookie()) return false;
+  if (!(api.getState() as RootState).auth.csrfToken && !csrfFromCookie()) return "refused";
 
   const result = await baseQueryWithCsrf({ url: "/auth/session/refresh", method: "POST" }, api, extraOptions);
   if (!result.error) {
     api.dispatch(sessionStarted(result.data as Session));
-    return true;
+    return "renewed";
   }
+  if (!isRefusal(result.error)) return "unreachable";
   // "Already used" means another tab refreshed with the same cookie a moment
   // earlier and won: the browser already holds the successor. Ask before
   // giving up; any other refusal is final. A session past one of its limits
@@ -94,11 +114,11 @@ async function refreshSession(api: Parameters<BaseQueryFn>[1], extraOptions: obj
   const detail = (result.error.data as { detail?: unknown } | undefined)?.detail;
   const ended = typeof detail === "string" ? SESSION_END_DETAIL[detail] : undefined;
   if (ended) api.dispatch(sessionEnded(ended));
-  if (detail !== "Refresh token already used") return false;
+  if (detail !== "Refresh token already used") return "refused";
   const current = await rawBaseQuery("/auth/session", api, extraOptions);
-  if (current.error) return false;
+  if (current.error) return isRefusal(current.error) ? "refused" : "unreachable";
   api.dispatch(sessionStarted(current.data as Session));
-  return true;
+  return "renewed";
 }
 
 /** Calls that must never trigger a refresh themselves: signing in, refreshing, signing out. */
@@ -134,7 +154,10 @@ export const baseQueryWithReauth: BaseQueryFn<string | FetchArgs, unknown, Fetch
     });
   }
 
-  if (!(await refreshInFlight)) {
+  const outcome = await refreshInFlight;
+  // Not answered: the session may well be fine; the request fails, the page stays.
+  if (outcome === "unreachable") return result;
+  if (outcome === "refused") {
     api.dispatch(signedOut({ epoch }));
     return result;
   }

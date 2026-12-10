@@ -184,7 +184,8 @@ class PlainNarrator:
                         f" That is {ratio:.1f}x the trailing 7-day average of "
                         f"{average:.1f} a night, {direction} normal."
                     )
-            lines.append(f"{payload.total} incidents were raised.{comparison}")
+            raised = "1 incident was" if payload.total == 1 else f"{payload.total} incidents were"
+            lines.append(f"{raised} raised.{comparison}")
 
             if payload.by_priority:
                 ordered = sorted(payload.by_priority.items(), key=lambda kv: -kv[1])
@@ -197,7 +198,8 @@ class PlainNarrator:
                     "By type: " + ", ".join(f"{count} {name}" for name, count in ordered) + "."
                 )
             lines.append(
-                f"{payload.dismissed} were dismissed and {payload.resolved} resolved "
+                f"{payload.dismissed} {'was' if payload.dismissed == 1 else 'were'} dismissed "
+                f"and {payload.resolved} resolved "
                 f"(a dismissal rate of {payload.dismissal_rate:.0%})."
             )
 

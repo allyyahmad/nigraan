@@ -76,7 +76,14 @@ test("a camera added with Test Connection goes live without a restart, and is ed
     await page.getByRole("menuitem", { name: "Return to service" }).click();
     await expect(main.getByRole("status")).toContainText("back in service");
   } finally {
-    sql(`DELETE FROM cameras WHERE name LIKE '${name}%';`);
+    // Out of service first: an incident raised on it while it was live keeps
+    // the row, and a refused delete left a seventh camera on the wall.
+    sql(`UPDATE cameras SET is_active = false WHERE name LIKE '${name}%';`);
+    try {
+      sql(`DELETE FROM cameras WHERE name LIKE '${name}%';`);
+    } catch {
+      // Kept, out of service, for the incidents that name it.
+    }
     // As the API does after any camera change, so the pipeline lets it go.
     redis("PUBLISH", "config:pipeline", "cameras");
   }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { Button, CLASS_LABEL, Kbd } from "@/design-system";
+import { Button, incidentName, Kbd } from "@/design-system";
 
 import type { Held } from "./useHeldDismissal";
 
@@ -18,7 +18,7 @@ export function HeldDismissalStrip({ held, onUndo }: { held: Held; onUndo: () =>
       className="flex items-center gap-3 border-b border-line bg-raised px-4 py-2 text-label"
     >
       <span className="min-w-0 flex-1">
-        Dismissing {CLASS_LABEL[held.incident.crime_class]} at {held.where}.{" "}
+        Dismissing {incidentName(held.incident)} at {held.where}.{" "}
         <span className="text-ink-muted">
           Sent in <span className="font-data tabular-nums">{left}</span> s.
         </span>

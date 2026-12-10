@@ -1,5 +1,5 @@
 import { pakistanDateTime, pakistanTime } from "@/app/time";
-import { CLASS_LABEL, SEVERITY } from "@/design-system";
+import { incidentName, SEVERITY } from "@/design-system";
 import { useEvidenceQuery } from "@/domains/evidence/api";
 import { useAppSelector } from "@/store";
 import type { Camera, IncidentDetail } from "@/types";
@@ -49,7 +49,7 @@ export function IncidentReport({ incident: i, camera }: { incident: IncidentDeta
   const stills = (evidence.data?.is_blurred ? (evidence.data.keyframe_urls ?? []) : []).slice(0, 3);
 
   const facts: [string, string][] = [
-    ["What", CLASS_LABEL[i.crime_class]],
+    ["What", incidentName(i)],
     ["Where", [camera?.name, camera?.area].filter(Boolean).join(", ") || "An unknown camera"],
     ["When", pakistanDateTime(new Date(i.detection_time))],
     ["Priority", SEVERITY[i.priority].label],

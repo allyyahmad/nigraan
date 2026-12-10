@@ -55,7 +55,7 @@ export const SCREENS = [
 ] as const satisfies readonly Screen[];
 
 /** The column a `page` screen sits in, and its banners with it. */
-export const PAGE = "mx-auto w-full max-w-[1120px] px-6";
+export const PAGE = "mx-auto w-full max-w-[1280px] px-8";
 
 /** The screen a path belongs to, if any: `/admin/accounts` belongs to `/admin`. */
 export function screenAt(pathname: string): Screen | undefined {

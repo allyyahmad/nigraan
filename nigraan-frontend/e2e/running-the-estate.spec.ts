@@ -49,19 +49,17 @@ test.describe("as the administrator", () => {
     await expect(main.getByRole("heading", { name: "Audit log" })).toBeVisible();
     await main.getByLabel("Action").selectOption("LOGIN");
     const rows = main.getByRole("row");
-    await expect(rows.nth(1)).toContainText("LOGIN");
+    // The log says what happened in words; the filter still takes the code.
+    await expect(rows.nth(1)).toContainText("Signed in");
     await expectAccessible(page, [], ["main"]);
 
     // Today's, by the administrator: enough to prove the file, small enough on a loaded machine.
     const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" });
     await main.getByLabel("From").fill(today);
-    await main
-      .getByLabel("Person")
-      .selectOption({ label: "Sana Malik (NG-0004)" })
-      .catch(async () => {
-        const option = main.getByLabel("Person").locator("option", { hasText: "Sana Malik" });
-        await main.getByLabel("Person").selectOption((await option.getAttribute("value"))!);
-      });
+    // By name: her badge number differs between `make demo` and `make demo-reset`,
+    // and waiting for one estate's label stalled the test in the other.
+    const sana = main.getByLabel("Person").locator("option", { hasText: "Sana Malik" });
+    await main.getByLabel("Person").selectOption((await sana.getAttribute("value"))!);
     await expect(rows.nth(1)).toContainText("Sana Malik");
     const downloaded = page.waitForEvent("download");
     await main.getByRole("button", { name: "Download CSV" }).click();
@@ -69,7 +67,7 @@ test.describe("as the administrator", () => {
     expect(file.suggestedFilename()).toBe("nigraan-audit-log.csv");
 
     await main.getByLabel("Action").selectOption("AUDIT_LOG_EXPORTED");
-    await expect(rows.nth(1)).toContainText("AUDIT_LOG_EXPORTED");
+    await expect(rows.nth(1)).toContainText("Audit log downloaded");
     await expect(rows.nth(1)).toContainText("Sana Malik");
   });
 });

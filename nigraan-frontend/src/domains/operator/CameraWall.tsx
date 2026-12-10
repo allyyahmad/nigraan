@@ -1,8 +1,8 @@
 import { ChevronLeft, ChevronRight, Minimize2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { pakistanTime } from "@/app/time";
-import { Button, CLASS_LABEL, CameraTile, SEVERITY, cx } from "@/design-system";
+import { Button, incidentName, CameraTile, SEVERITY, StateBlock, cx } from "@/design-system";
 import type { Camera, Incident } from "@/types";
 
 import { GridFrame } from "./GridFrame";
@@ -33,15 +33,22 @@ interface Props {
   onLayout: (layout: Layout) => void;
   focused: string | null;
   onFocus: (cameraId: string | null) => void;
+  /** The camera list has not arrived yet: say so rather than show an empty wall. */
+  loading?: boolean;
 }
 
-type TileAlert = { priority: "CRITICAL" | "HIGH" | "MEDIUM" | null; label: string };
+type TileAlert = {
+  priority: "CRITICAL" | "HIGH" | "MEDIUM" | null;
+  label: string;
+  /** The label's own priority: `null` when it says "Normal", however outlined. */
+  tone: "CRITICAL" | "HIGH" | "MEDIUM" | null;
+};
 
 /** How recent a detection must be for the tile to report it as happening. */
 const NOW_WINDOW_MS = 60_000;
 
 /** The same words as the queue and the panel, unclassified included. */
-const tileClass = (i: Incident) => CLASS_LABEL[i.crime_class];
+const tileClass = (i: Incident) => incidentName(i);
 
 const urgent = (a: Incident, b: Incident | null) =>
   !b ||
@@ -71,6 +78,7 @@ function alertFor(cameraId: string, open: Incident[], now: number): TileAlert {
   return {
     priority: (outline?.priority as TileAlert["priority"]) ?? null,
     label: recent ? `${tileClass(recent)} · ${SEVERITY[recent.priority].label}` : "Normal",
+    tone: (recent?.priority as TileAlert["tone"]) ?? null,
   };
 }
 
@@ -79,19 +87,67 @@ function tileLabel(label: string, checking: boolean): string {
   return checking && label === "Normal" ? "Checking…" : label;
 }
 
+/** The caption bar under each frame: `py-1.5`, a 20 px line and its border. */
+const CAPTION_PX = 34;
+const GAP_PX = 8;
+
+/**
+ * The columns that make the tiles largest in the space the wall has.
+ *
+ * A fixed N across left a third of the wall empty: six cameras at 3 across
+ * filled two short rows on a 1600x900 screen. Up to `max` across, this picks
+ * whichever count gives the widest 16:9 tile that still fits the height, so
+ * the same six fill the wall at 2 across, each a quarter larger. Before the
+ * wall has been measured it is `null`, and the grid falls back to `max`.
+ */
+function useFit(count: number, max: number) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      setSize((s) => (s && s.w === width && s.h === height ? s : { w: width, h: height }));
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  let fit: { cols: number; width: number } | null = null;
+  if (size && size.w > 0 && size.h > 0 && count > 0) {
+    const options = [];
+    for (let cols = 1; cols <= Math.min(max, count); cols++) {
+      const rows = Math.ceil(count / cols);
+      const byWidth = (size.w - (cols - 1) * GAP_PX) / cols;
+      const byHeight = (((size.h - (rows - 1) * GAP_PX) / rows - CAPTION_PX) * 16) / 9;
+      options.push({ cols, width: Math.floor(Math.min(byWidth, byHeight)) });
+    }
+    // The most columns whose tiles are within 12 % of the largest possible:
+    // at 1920x1080 two across were 11 % wider than three but left a broad
+    // empty margin either side; at 1600x900 they were 26 % wider, worth it.
+    const best = Math.max(...options.map((o) => o.width));
+    fit = options.filter((o) => o.width * 1.12 >= best).at(-1) ?? null;
+    // Too small to fit anything sensibly: let the grid scroll instead.
+    if (fit && fit.width < 160) fit = null;
+  }
+  return { ref, fit };
+}
+
 function heard(camera: Camera): string | undefined {
   return camera.last_heartbeat ? pakistanTime(new Date(camera.last_heartbeat)).slice(0, 5) : undefined;
 }
 
-export function CameraWall({ cameras, open, layout, onLayout, focused, onFocus }: Props) {
+export function CameraWall({ cameras, open, layout, onLayout, focused, onFocus, loading = false }: Props) {
   const [page, setPage] = useState(0);
   const perPage = layout * layout;
   const pages = Math.max(1, Math.ceil(cameras.length / perPage));
   const current = Math.min(page, pages - 1);
   const shown = cameras.slice(current * perPage, current * perPage + perPage);
   const focus = cameras.find((c) => c.camera_id === focused) ?? null;
-  const columns = Math.min(layout, Math.max(1, Math.ceil(Math.sqrt(shown.length))));
   const verifying = useVerifyingCameras();
+  const { ref: wall, fit } = useFit(shown.length, layout);
+  const offline = cameras.filter((c) => c.status === "OFFLINE").length;
+  const degraded = cameras.filter((c) => c.status === "DEGRADED").length;
   // Ticks so a tile returns to "Normal" when its last detection ages out.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -115,18 +171,13 @@ export function CameraWall({ cameras, open, layout, onLayout, focused, onFocus }
           </Button>
         </div>
         <div className="min-h-0 flex-1">
-          {/* The picture is 16:9 and the name bar sits under it, so the picture gets
-              the height less the bar: at full height the bar fell off the screen
-              whenever an alert strip was showing above. */}
-          <div
-            className="mx-auto"
-            style={{ aspectRatio: "16 / 9", maxWidth: "100%", height: "calc(100% - 2.25rem)" }}
-          >
+          <div className="mx-auto h-full max-h-full" style={{ aspectRatio: "16 / 9", maxWidth: "100%" }}>
             <CameraTile
               name={focus.name}
               status={focus.status}
               verifying={verifying.has(focus.camera_id)}
               alert={alertFor(focus.camera_id, open, now).priority}
+              alertTone={alertFor(focus.camera_id, open, now).tone}
               alertLabel={tileLabel(
                 alertFor(focus.camera_id, open, now).label,
                 verifying.has(focus.camera_id),
@@ -143,84 +194,108 @@ export function CameraWall({ cameras, open, layout, onLayout, focused, onFocus }
   }
 
   return (
-    <section aria-label="Cameras" className="flex h-full min-h-0 flex-col gap-2 p-3">
+    <section aria-label="Cameras" className="flex h-full min-h-0 flex-col gap-3 p-3">
       <div className="flex items-center justify-between gap-3">
-        <div role="radiogroup" aria-label="Grid size" className="flex gap-1">
-          {([2, 3, 4] as const).map((n) => (
-            <button
-              key={n}
-              type="button"
-              role="radio"
-              aria-checked={layout === n}
-              onClick={() => {
-                onLayout(n);
-                setPage(0);
-              }}
-              className={cx(
-                "h-7 rounded-tight px-2 font-data text-caption ring-1 ring-inset focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus",
-                layout === n
-                  ? "bg-ink text-canvas ring-ink"
-                  : "text-ink-muted ring-line-strong hover:text-ink",
-              )}
-            >
-              {n}×{n}
-            </button>
-          ))}
-        </div>
-        {pages > 1 && (
-          <div className="flex items-center gap-1 text-label text-ink-muted">
-            <Button
-              size="sm"
-              variant="quiet"
-              aria-label="Previous cameras"
-              icon={<ChevronLeft aria-hidden className="size-4" />}
-              disabled={current === 0}
-              onClick={() => setPage(current - 1)}
-            />
-            <span className="tabular-nums">
-              {current + 1} of {pages}
-            </span>
-            <Button
-              size="sm"
-              variant="quiet"
-              aria-label="Next cameras"
-              icon={<ChevronRight aria-hidden className="size-4" />}
-              disabled={current === pages - 1}
-              onClick={() => setPage(current + 1)}
-            />
-          </div>
-        )}
-      </div>
-      <ul
-        // A grid no wider than the cameras need: two cameras in a 3×3 grid sat
-        // as two small tiles in an empty wall. The chosen size is the most per
-        // row; fewer cameras get bigger tiles, centred in the wall.
-        className="grid min-h-0 flex-1 content-center gap-2 overflow-auto"
-        style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
-      >
-        {shown.map((c) => (
-          <li key={c.camera_id}>
-            <button
-              type="button"
-              aria-label={`${c.name}: open full size`}
-              onDoubleClick={() => onFocus(c.camera_id)}
-              onClick={() => onFocus(c.camera_id)}
-              className="block w-full rounded-soft text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-            >
-              <CameraTile
-                name={c.name}
-                status={c.status}
-                verifying={verifying.has(c.camera_id)}
-                alert={alertFor(c.camera_id, open, now).priority}
-                alertLabel={tileLabel(alertFor(c.camera_id, open, now).label, verifying.has(c.camera_id))}
-                timestamp={heard(c)}
+        <p className="flex items-baseline gap-2">
+          <span className="text-title">Cameras</span>
+          <span className="text-label text-ink-muted">
+            {loading && cameras.length === 0 ? "Loading" : `${cameras.length} on the wall`}
+            {offline > 0 && ` · ${offline} offline`}
+            {degraded > 0 && ` · ${degraded} degraded`}
+            {cameras.length > 0 && offline === 0 && degraded === 0 && " · all healthy"}
+          </span>
+        </p>
+        <div className="flex items-center gap-3">
+          {pages > 1 && (
+            <div className="flex items-center gap-1 text-label text-ink-muted">
+              <Button
+                size="sm"
+                variant="quiet"
+                aria-label="Previous cameras"
+                icon={<ChevronLeft aria-hidden className="size-4" />}
+                disabled={current === 0}
+                onClick={() => setPage(current - 1)}
+              />
+              <span className="tabular-nums">
+                {current + 1} of {pages}
+              </span>
+              <Button
+                size="sm"
+                variant="quiet"
+                aria-label="Next cameras"
+                icon={<ChevronRight aria-hidden className="size-4" />}
+                disabled={current === pages - 1}
+                onClick={() => setPage(current + 1)}
+              />
+            </div>
+          )}
+          <div
+            role="radiogroup"
+            aria-label="Grid size"
+            className="inline-flex gap-1 rounded-soft bg-panel p-1 ring-1 ring-inset ring-line"
+          >
+            {([2, 3, 4] as const).map((n) => (
+              <button
+                key={n}
+                type="button"
+                role="radio"
+                aria-checked={layout === n}
+                onClick={() => {
+                  onLayout(n);
+                  setPage(0);
+                }}
+                title={`Up to ${n * n} cameras at once (G)`}
+                className={cx(
+                  "h-7 rounded-tight px-2.5 font-data text-caption transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus",
+                  layout === n
+                    ? "bg-raised font-semibold text-ink shadow-sm ring-1 ring-inset ring-line"
+                    : "text-ink-muted hover:bg-raised/60 hover:text-ink",
+                )}
               >
-                <GridFrame cameraId={c.camera_id} name={c.name} />
-              </CameraTile>
-            </button>
-          </li>
-        ))}
-      </ul>
+                {n}×{n}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div ref={wall} className="min-h-0 flex-1">
+        {loading && cameras.length === 0 && <StateBlock state="loading" title="Loading the cameras" />}
+        <ul
+          className={cx(
+            "grid h-full gap-2 overflow-auto",
+            fit ? "content-start justify-center" : "content-start",
+          )}
+          style={{
+            gridTemplateColumns: fit
+              ? `repeat(${fit.cols}, ${fit.width}px)`
+              : `repeat(${layout}, minmax(0, 1fr))`,
+          }}
+        >
+          {shown.map((c) => (
+            <li key={c.camera_id}>
+              <button
+                type="button"
+                aria-label={`${c.name}: open full size`}
+                onDoubleClick={() => onFocus(c.camera_id)}
+                onClick={() => onFocus(c.camera_id)}
+                className="block w-full rounded-soft text-left transition-shadow hover:shadow-[0_0_0_2px_rgb(var(--n-action)/0.55)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              >
+                <CameraTile
+                  name={c.name}
+                  status={c.status}
+                  verifying={verifying.has(c.camera_id)}
+                  alert={alertFor(c.camera_id, open, now).priority}
+                  alertTone={alertFor(c.camera_id, open, now).tone}
+                  alertLabel={tileLabel(alertFor(c.camera_id, open, now).label, verifying.has(c.camera_id))}
+                  timestamp={heard(c)}
+                >
+                  <GridFrame cameraId={c.camera_id} name={c.name} />
+                </CameraTile>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   );
 }

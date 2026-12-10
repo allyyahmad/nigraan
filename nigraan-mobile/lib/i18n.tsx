@@ -48,6 +48,7 @@ const en = {
 
   'lock.title': 'Locked',
   'lock.body': 'Locked after five minutes without use.',
+  'lock.launch': 'Locked to keep this phone safe. Unlock to carry on.',
   'lock.password': 'Use password instead',
 
   'duty.title': 'Duty',
@@ -63,6 +64,8 @@ const en = {
   'home.assignment': 'Your assignment',
   'home.none': 'Nothing assigned. It appears here, with a sound, the moment it is.',
   'home.recent': 'Earlier today',
+  'home.alsoOpen': 'Also assigned to you',
+  'home.quiet': 'All quiet',
   'home.open': 'Open',
 
   'link.live': 'Connected',
@@ -78,7 +81,7 @@ const en = {
   'status.PENDING_VERIFICATION': 'Being checked',
   'status.DETECTED': 'Detected',
 
-  'class.Fighting': 'Fight',
+  'class.Fighting': 'Fighting',
   'class.Assault': 'Assault',
   'class.Robbery': 'Robbery',
   'class.Shooting': 'Shooting',
@@ -99,6 +102,13 @@ const en = {
   'incident.where': 'Where',
   'incident.reported': 'Reported',
   'incident.map': 'Map of the place',
+  'incident.directions': 'Directions',
+  'incident.progress': 'Progress',
+
+  'step.assigned': 'Assigned',
+  'step.onTheWay': 'On the way',
+  'step.onScene': 'On scene',
+  'step.resolved': 'Resolved',
   'incident.gone': 'This assignment is no longer yours.',
   'incident.loading': 'Loading…',
 
@@ -145,6 +155,8 @@ const en = {
   'settings.server': 'Server',
   'settings.serverSave': 'Save',
   'settings.signedInAs': 'Signed in as',
+  'settings.account': 'Account',
+  'settings.phone': 'This phone',
   'settings.signOut': 'Sign out',
   'settings.push': 'Notifications',
   'push.checking': 'Checking…',
@@ -172,6 +184,8 @@ const en = {
   'ago.now': 'just now',
   'ago.min': '{n} min ago',
   'ago.hour': '{n} h ago',
+  'ago.yesterday': 'yesterday',
+  'ago.day': '{n} days ago',
 
   'queue.title': 'Not yet sent',
   'queue.waiting': 'Waiting for the connection',
@@ -224,6 +238,7 @@ const ur: Record<Key, string> = {
 
   'lock.title': 'لاک',
   'lock.body': 'پانچ منٹ استعمال نہ ہونے پر لاک ہو گئی۔',
+  'lock.launch': 'فون کی حفاظت کے لیے لاک ہے۔ جاری رکھنے کے لیے کھولیں۔',
   'lock.password': 'پاس ورڈ سے سائن اِن کریں',
 
   'duty.title': 'ڈیوٹی',
@@ -239,6 +254,8 @@ const ur: Record<Key, string> = {
   'home.assignment': 'آپ کی اسائنمنٹ',
   'home.none': 'کوئی اسائنمنٹ نہیں۔ جیسے ہی ملے گی، یہاں آواز کے ساتھ آئے گی۔',
   'home.recent': 'آج پہلے',
+  'home.alsoOpen': 'آپ کو یہ بھی سونپی گئیں',
+  'home.quiet': 'سب پُرسکون ہے',
   'home.open': 'کھولیں',
 
   'link.live': 'منسلک',
@@ -275,6 +292,13 @@ const ur: Record<Key, string> = {
   'incident.where': 'کہاں',
   'incident.reported': 'اطلاع کا وقت',
   'incident.map': 'جگہ کا نقشہ',
+  'incident.directions': 'راستہ',
+  'incident.progress': 'پیش رفت',
+
+  'step.assigned': 'سونپی گئی',
+  'step.onTheWay': 'راستے میں',
+  'step.onScene': 'موقع پر',
+  'step.resolved': 'حل ہو گئی',
   'incident.gone': 'یہ اسائنمنٹ اب آپ کی نہیں۔',
   'incident.loading': 'لوڈ ہو رہا ہے…',
 
@@ -321,6 +345,8 @@ const ur: Record<Key, string> = {
   'settings.server': 'سرور',
   'settings.serverSave': 'محفوظ کریں',
   'settings.signedInAs': 'سائن اِن',
+  'settings.account': 'اکاؤنٹ',
+  'settings.phone': 'یہ فون',
   'settings.signOut': 'سائن آؤٹ',
   'settings.push': 'نوٹیفکیشنز',
   'push.checking': 'چیک ہو رہا ہے…',
@@ -347,6 +373,8 @@ const ur: Record<Key, string> = {
   'ago.now': 'ابھی',
   'ago.min': '{n} منٹ پہلے',
   'ago.hour': '{n} گھنٹے پہلے',
+  'ago.yesterday': 'کل',
+  'ago.day': '{n} دن پہلے',
 
   'queue.title': 'ابھی نہیں بھیجا گیا',
   'queue.waiting': 'رابطے کا انتظار',
@@ -425,7 +453,11 @@ export function ago(t: I18n['t'], iso: string, now = Date.now()): string {
   const minutes = Math.floor((now - new Date(iso).getTime()) / 60_000);
   if (minutes < 1) return t('ago.now');
   if (minutes < 60) return t('ago.min', { n: minutes });
-  return t('ago.hour', { n: Math.floor(minutes / 60) });
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return t('ago.hour', { n: hours });
+  // Days after the first: "231 h ago" read as a sum to work out.
+  const days = Math.floor(hours / 24);
+  return days === 1 ? t('ago.yesterday') : t('ago.day', { n: days });
 }
 
 /** "Camera · Area", without saying the same name twice. */

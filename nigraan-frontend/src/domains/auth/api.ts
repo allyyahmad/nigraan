@@ -1,6 +1,6 @@
-import type { FetchBaseQueryMeta } from "@reduxjs/toolkit/query";
+import type { FetchBaseQueryError, FetchBaseQueryMeta } from "@reduxjs/toolkit/query";
 
-import { baseApi } from "@/store/baseApi";
+import { baseApi, isRefusal } from "@/store/baseApi";
 import { activityReported, sessionStarted, signedOut } from "./authSlice";
 import type { RootState } from "@/store";
 import type {
@@ -44,6 +44,9 @@ async function storeSession(
     // A failed sign-in leaves the page signed out; the form shows the error.
   }
 }
+
+/** How often a page restoring its session asks again while the server does not answer. */
+const RETRY_RESTORE_MS = 5_000;
 
 export const authApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
@@ -112,8 +115,18 @@ export const authApi = baseApi.injectEndpoints({
         try {
           const { data } = await queryFulfilled;
           dispatch(sessionStarted(data));
-        } catch {
-          dispatch(signedOut({ epoch }));
+        } catch (err) {
+          // Signed out only when the server says so. Not answered (restarting,
+          // or the network down) leaves the page as it is: the socket keeps
+          // retrying, and a page still restoring asks again shortly.
+          if (isRefusal((err as { error?: FetchBaseQueryError }).error)) {
+            dispatch(signedOut({ epoch }));
+          } else if ((getState() as RootState).auth.status === "checking") {
+            window.setTimeout(
+              () => dispatch(authApi.endpoints.currentSession.initiate(undefined, { forceRefetch: true })),
+              RETRY_RESTORE_MS,
+            );
+          }
         }
       },
     }),

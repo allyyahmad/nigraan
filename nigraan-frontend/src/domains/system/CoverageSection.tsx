@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { pakistanDateTime } from "@/app/time";
+import { pakistanDateTime, useNow } from "@/app/time";
 import { Select, StateBlock } from "@/design-system";
 import { useCamerasQuery } from "@/domains/cameras/api";
 
@@ -46,6 +46,7 @@ export function CoverageSection() {
   const [range, setRange] = useState(() => ({ hours: "24", since: startOf(24) }));
   const [camera, setCamera] = useState("");
   const cameras = useCamerasQuery();
+  const now = useNow();
   const since = range.since;
   const answer = useCoverageGapsQuery(
     { since, ...(camera ? { camera_id: camera } : {}) },
@@ -108,6 +109,7 @@ export function CoverageSection() {
                   <th className="py-2 pr-4 font-medium">Camera</th>
                   <th className="py-2 pr-4 font-medium">From</th>
                   <th className="py-2 pr-4 font-medium">Until</th>
+                  <th className="py-2 pr-4 text-right font-medium">How long</th>
                   <th className="py-2 pr-4 font-medium">Why</th>
                 </tr>
               </thead>
@@ -115,14 +117,20 @@ export function CoverageSection() {
                 {a.gaps.map((g) => (
                   <tr key={g.gap_id}>
                     <td className="py-2 pr-4">{names.get(g.camera_id) ?? "A removed camera"}</td>
-                    <td className="py-2 pr-4 font-data tabular-nums">
-                      {pakistanDateTime(new Date(g.gap_start))}
-                    </td>
-                    <td className="py-2 pr-4 font-data tabular-nums">
+                    <td className="py-2 pr-4 tabular-nums">{pakistanDateTime(new Date(g.gap_start))}</td>
+                    <td className="py-2 pr-4 tabular-nums">
                       {g.gap_end ? (
                         pakistanDateTime(new Date(g.gap_end))
                       ) : (
-                        <span className="font-ui font-medium text-sev-high">Still not watching</span>
+                        <span className="font-medium text-sev-high">Still not watching</span>
+                      )}
+                    </td>
+                    {/* A gap that opens and closes in the same minute read as
+                        nothing at all, from 15:50 until 15:50. */}
+                    <td className="py-2 pr-4 text-right tabular-nums">
+                      {duration(
+                        ((g.gap_end ? Date.parse(g.gap_end) : now.getTime()) - Date.parse(g.gap_start)) /
+                          1000,
                       )}
                     </td>
                     <td className="py-2 pr-4">{CAUSE[g.cause] ?? g.cause}</td>

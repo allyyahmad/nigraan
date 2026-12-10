@@ -20,7 +20,7 @@ import { expect, needsStack, test } from "./fixtures";
 needsStack();
 test.use({ account: "operator" });
 
-test("the header shows the connection, the pending count, the time and who is signed in", async ({
+test("the header shows the connection, the pending count and the time; the sidebar the screens and who is signed in", async ({
   page,
 }) => {
   await page.goto("/operator");
@@ -30,8 +30,10 @@ test("the header shows the connection, the pending count, the time and who is si
   await expect(header.getByRole("status")).toHaveText("Live");
   await expect(header).toContainText(/Pending \d+/);
   await expect(header.locator("time")).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
-  await expect(header).toContainText("Ayesha Khan · Operator");
-  await expect(header.getByRole("link", { name: "Console" })).toHaveAttribute("aria-current", "page");
+  const screens = page.getByRole("navigation", { name: "Screens" });
+  await expect(screens.getByRole("link", { name: "Console" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("complementary", { name: "Sidebar" })).toContainText("Ayesha Khan");
+  await expect(page.getByRole("complementary", { name: "Sidebar" })).toContainText("Operator");
 
   // Live uplink on this stack: no partition banner.
   await expect(page.getByText("Internet link down")).toHaveCount(0);

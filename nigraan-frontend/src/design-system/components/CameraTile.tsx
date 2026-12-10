@@ -16,6 +16,10 @@ interface CameraTileProps {
    *  priority by text as well as colour), or "Normal". Shown over the frame,
    *  in the severity's style with `alert` and in a neutral style without. */
   alertLabel?: string;
+  /** The label chip's style, when it differs from the outline's: a tile
+   *  outlined for an older open HIGH whose scene is quiet now says "Normal",
+   *  and an amber "Normal" contradicted itself. Defaults to `alert`. */
+  alertTone?: Extract<Priority, "CRITICAL" | "HIGH" | "MEDIUM"> | null;
   /** The frame — a live `<video>` or a snapshot `<img>` in the console. */
   children?: ReactNode;
   /** Shown over the frame: wall-clock time of the last frame, 24-hour PKT. */
@@ -43,11 +47,13 @@ export function CameraTile({
   verifying = false,
   alert = null,
   alertLabel,
+  alertTone,
   children,
   timestamp,
   detail,
 }: CameraTileProps) {
   const offline = status === "OFFLINE";
+  const tone = alertTone === undefined ? alert : alertTone;
   return (
     <figure data-status={status} className="relative overflow-hidden rounded-soft">
       <div data-theme="dark" className="relative aspect-video bg-canvas">
@@ -71,8 +77,8 @@ export function CameraTile({
             <span
               className={cx(
                 "block rounded-tight px-1.5 py-0.5 text-caption",
-                alert
-                  ? SEVERITY[alert].badge
+                tone
+                  ? SEVERITY[tone].badge
                   : // Neutral, not green: green on a tile means the camera is
                     // healthy, and "Normal" is a finding about the scene.
                     "font-medium text-ink-muted ring-1 ring-inset ring-line",

@@ -365,7 +365,7 @@ function ZoneForm({
           type="checkbox"
           checked={draft.guard}
           onChange={(e) => setDraft({ ...draft, guard: e.target.checked })}
-          className="mt-0.5 size-4 accent-ink"
+          className="mt-0.5 size-4 accent-action"
         />
         <span>
           Guard zone

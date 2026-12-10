@@ -121,12 +121,12 @@ test("a missed event is reported from the console", async ({ page }) => {
   await openConsole(page);
   await page.getByRole("button", { name: "Report a missed event" }).click();
   const dialog = page.getByRole("dialog", { name: "Report a missed event" });
-  await dialog.getByLabel("Camera").selectOption({ label: "Community hall" });
+  await dialog.getByLabel("Camera").selectOption({ label: "Children's park" });
   await dialog.getByLabel("When").selectOption({ label: "2 minutes ago" });
   await dialog.getByRole("radio", { name: "Assault" }).click();
   await dialog.getByRole("button", { name: "Report" }).click();
   await expect(
-    page.getByRole("status").filter({ hasText: /^Missed assault at Community hall recorded/ }),
+    page.getByRole("status").filter({ hasText: /^Missed assault at Children's park recorded/ }),
   ).toBeVisible({
     timeout: 30_000,
   });
@@ -142,10 +142,18 @@ test("coverage says when cameras were not watching", async ({ page }) => {
     },
   );
   await coverage.getByLabel("When").selectOption({ label: "The last 30 days" });
-  await coverage.getByLabel("Camera").selectOption({ label: "Rear service lane" });
-  // The seeded estate has this camera offline.
-  await expect(coverage.getByRole("status")).toContainText("still open now");
-  await expect(coverage.getByRole("cell", { name: "Still not watching" }).first()).toBeVisible();
+  const camera = coverage.getByLabel("Camera");
+  if (await camera.locator("option", { hasText: "Rear service lane" }).count()) {
+    // `make demo`'s estate has this camera offline: its gap is still open.
+    await camera.selectOption({ label: "Rear service lane" });
+    await expect(coverage.getByRole("status")).toContainText("still open now");
+    await expect(coverage.getByRole("cell", { name: "Still not watching" }).first()).toBeVisible();
+  } else {
+    // `make demo-reset`'s estate is all healthy now; Street 4 dropped out on
+    // three nights this month, each gap closed.
+    await camera.selectOption({ label: "Street 4 junction" });
+    await expect(coverage.getByRole("status")).toHaveText(/^Not watching for .+/);
+  }
 });
 
 test("a camera that drops is raised as an incident within a minute of the cut", async ({ request }) => {

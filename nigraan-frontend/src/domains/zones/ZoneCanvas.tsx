@@ -99,9 +99,9 @@ export function ZoneCanvas({ imageUrl, cameraName, points, onChange, others = []
             <polygon
               key={zone.zone_id}
               points={svgPoints(zone.polygon)}
-              className="fill-on-video/10 stroke-on-video/70"
-              strokeWidth={1.5}
-              strokeDasharray="5 4"
+              // Steel blue, solid: a faint white dash vanished on a bright road.
+              className="fill-action/15 stroke-action"
+              strokeWidth={2}
               vectorEffect="non-scaling-stroke"
             />
           ))}

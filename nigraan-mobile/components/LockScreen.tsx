@@ -14,14 +14,15 @@ import { useT } from '../lib/i18n';
 import { useArrival } from '../lib/realtime';
 import { SignInRefused, Unreachable, renew, signIn, signOut } from '../lib/session';
 import { useAppDispatch, useAppSelector } from '../lib/store';
-import { size, usePalette } from '../lib/theme';
-import { Button, Card, Heading, Txt } from './ui';
+import { priorityColour, size, usePalette } from '../lib/theme';
+import { Avatar, Button, Card, Heading, IconTile, Txt } from './ui';
 
 export function LockScreen() {
-  const { t, tx } = useT();
+  const { t, tx, rtl } = useT();
   const p = usePalette();
   const dispatch = useAppDispatch();
   const user = useAppSelector((s) => s.auth.user);
+  const lockedBy = useAppSelector((s) => s.auth.lockedBy);
   const arrival = useArrival();
   const [bio, setBio] = useState(false);
   const [password, setPassword] = useState('');
@@ -78,15 +79,20 @@ export function LockScreen() {
       testID="lock-screen"
     >
       <View style={styles.body}>
+        <IconTile name="lock-closed" />
         <Heading>{t('lock.title')}</Heading>
-        <Txt tone="muted">{t('lock.body')}</Txt>
+        <Txt tone="muted">{t(lockedBy === 'idle' ? 'lock.body' : 'lock.launch')}</Txt>
         {user ? (
-          <Txt size={size.title} weight="600">
-            {user.full_name}
-          </Txt>
+          <View style={styles.who}>
+            <Avatar name={user.full_name} />
+            {/* A Latin name in an Urdu screen still sits on the Urdu side. */}
+            <Txt size={20} weight="700" style={{ flex: 1, textAlign: rtl ? 'right' : 'left' }}>
+              {user.full_name}
+            </Txt>
+          </View>
         ) : null}
         {arrival ? (
-          <Card style={{ borderColor: p.critical }}>
+          <Card accent={priorityColour(p, arrival.priority)}>
             <Txt weight="600" role="alert">
               {t('assigned.title')}: {tx(`class.${arrival.crime_class}`, arrival.crime_class)}
             </Txt>
@@ -135,6 +141,7 @@ export function LockScreen() {
 
 const styles = StyleSheet.create({
   frame: { zIndex: 20, justifyContent: 'center' },
+  who: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   body: { padding: size.gutter, gap: 16, maxWidth: 480, width: '100%', alignSelf: 'center' },
   input: {
     minHeight: size.touch,

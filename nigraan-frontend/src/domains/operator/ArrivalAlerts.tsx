@@ -1,7 +1,7 @@
 import { TriangleAlert, VolumeX } from "lucide-react";
 
 import { pakistanTime } from "@/app/time";
-import { Banner, Button, CLASS_LABEL, CriticalAlertDialog, SEVERITY, sourceLabel } from "@/design-system";
+import { Banner, Button, incidentName, CriticalAlertDialog, sourceLabel } from "@/design-system";
 import type { Incident } from "@/types";
 
 import type { Arrivals } from "./useArrivals";
@@ -28,7 +28,9 @@ export function ArrivalStrips({
           <VolumeX aria-hidden className="size-4 shrink-0" />
           Alert sounds are off until you click anywhere on this screen, as the browser requires after a
           reload.
-          <span className="ml-auto font-medium underline underline-offset-2">Turn sound on</span>
+          <span className="ml-auto shrink-0 whitespace-nowrap font-medium underline underline-offset-2">
+            Turn sound on
+          </span>
         </button>
       )}
       {high && (
@@ -49,8 +51,8 @@ export function ArrivalStrips({
             kind={escalation.kind}
             title={
               escalation.kind === "unattended"
-                ? `Unattended for over a minute: ${CLASS_LABEL[escalation.incident.crime_class]} at ${where(escalation.incident)}`
-                : `Nobody dispatched ${CLASS_LABEL[escalation.incident.crime_class]} at ${where(escalation.incident)} in 90 seconds`
+                ? `Unattended for over a minute: ${incidentName(escalation.incident)} at ${where(escalation.incident)}`
+                : `Nobody dispatched ${incidentName(escalation.incident)} at ${where(escalation.incident)} in 90 seconds`
             }
             action={
               <div className="flex gap-1">
@@ -96,7 +98,7 @@ export function ArrivalDialog({
   return (
     <CriticalAlertDialog
       open
-      title={`Critical: ${CLASS_LABEL[critical.crime_class]} at ${where(critical)}`}
+      title={`Critical: ${incidentName(critical)} at ${where(critical)}`}
       summary={
         critical.auto_verified
           ? "Verified and dispatched already; a critical incident does not wait for a decision. Recall it if it is not real."
@@ -145,33 +147,39 @@ function HighAlertPopup({
   return (
     <div
       role="alert"
-      aria-label={`${SEVERITY[incident.priority].label} alert: ${CLASS_LABEL[incident.crime_class]} at ${where}`}
-      // In the flow above the wall, not floating: floating at the top right it
-      // covered the first rows of the queue. Loud enough not to be missed: the
-      // severity colour across the full width, a thick edge and the chime.
-      className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b-2 border-sev-high bg-sev-high/15 px-4 py-2"
+      aria-label={`${incident.priority === "MEDIUM" ? "Medium" : "High"} alert: ${incidentName(incident)} at ${where}`}
+      // The camera area's bottom right, clear of everything that takes a
+      // click: at the window's top corner it covered the queue's first rows,
+      // and at the camera area's top it covered the banners' Open buttons.
+      className="fixed bottom-6 right-[416px] z-40 w-[340px] overflow-hidden rounded-soft bg-canvas shadow-lg ring-2 ring-sev-high"
     >
-      <TriangleAlert aria-hidden className="size-5 shrink-0 text-sev-high" />
-      <p className="text-body font-semibold text-sev-high">
-        {SEVERITY[incident.priority].label}: {CLASS_LABEL[incident.crime_class]}
-      </p>
-      <p className="min-w-0 truncate text-label">
-        <span className="font-medium">{where}</span>
-        <span className="text-ink-muted"> · {sourceLabel(incident)} · </span>
-        <span className="font-data tabular-nums text-ink-muted">
+      <div className="flex items-center gap-2 bg-sev-high/10 px-3 py-2">
+        <TriangleAlert aria-hidden className="size-5 shrink-0 text-sev-high" />
+        <p className="text-body font-semibold text-sev-high">
+          {incident.priority === "MEDIUM" ? "Medium" : "High"}: {incidentName(incident)}
+        </p>
+        <span className="ml-auto font-data text-caption tabular-nums text-ink-muted">
           {pakistanTime(new Date(incident.detection_time)).slice(0, 8)}
         </span>
-      </p>
-      <div className="ml-auto flex items-center gap-2">
-        {waiting > 0 && (
-          <span className="text-caption font-medium text-sev-high">{waiting} more waiting</span>
-        )}
-        <Button size="sm" variant="primary" onClick={onOpen}>
-          Open
-        </Button>
-        <Button size="sm" variant="quiet" onClick={onLater}>
-          Later
-        </Button>
+      </div>
+      <div className="space-y-2 px-3 py-2">
+        <p className="text-label">
+          <span className="font-medium">{where}</span>
+          <span className="text-ink-muted"> · {sourceLabel(incident)}</span>
+        </p>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="primary" onClick={onOpen}>
+            Open
+          </Button>
+          <Button size="sm" variant="quiet" onClick={onLater}>
+            Later
+          </Button>
+          {waiting > 0 && (
+            <span className="ml-auto text-caption font-medium text-sev-high">
+              {waiting} more HIGH waiting
+            </span>
+          )}
+        </div>
       </div>
     </div>
   );

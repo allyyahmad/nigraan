@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 
+import { Kbd } from "@/design-system";
 import { useCamerasQuery } from "@/domains/cameras/api";
 import { useIncidentsQuery } from "@/domains/incidents/api";
 import { MissedReportDialog } from "@/domains/missed/MissedReportDialog";
@@ -141,6 +142,7 @@ export default function OperatorConsole() {
             onLayout={chooseLayout}
             focused={focused}
             onFocus={setFocused}
+            loading={cameras.isLoading}
           />
         </div>
       </div>
@@ -182,7 +184,10 @@ export default function OperatorConsole() {
         {/* At 1280 px the hint and the two buttons do not fit one line: each keeps
             its words together and the buttons move under the hint. */}
         <div className="flex flex-wrap items-center justify-between gap-x-2 border-t border-line px-3 py-1.5 text-caption text-ink-muted">
-          <span className="whitespace-nowrap">J K move · V verify · D dismiss · G grid</span>
+          <span className="flex items-center gap-1.5 whitespace-nowrap">
+            <Kbd>J</Kbd>
+            <Kbd>K</Kbd> move <Kbd>V</Kbd> verify <Kbd>D</Kbd> dismiss <Kbd>G</Kbd> grid
+          </span>
           <span className="ml-auto flex items-center gap-1 whitespace-nowrap">
             <button
               type="button"

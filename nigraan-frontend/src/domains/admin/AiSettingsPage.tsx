@@ -236,7 +236,8 @@ function Settings({ config }: { config: AIConfig }) {
                       <span
                         className={cx(
                           "rounded-tight px-1.5 py-0.5 text-caption font-normal ring-1 ring-inset",
-                          isLive ? "text-cam-healthy ring-cam-healthy/40" : "text-ink-muted ring-line-strong",
+                          // Not green: green on this console means a healthy camera.
+                          isLive ? "text-action ring-action/50" : "text-ink-muted ring-line-strong",
                         )}
                       >
                         {isLive ? "Acts now" : "Stored for later"}
@@ -279,7 +280,7 @@ function Settings({ config }: { config: AIConfig }) {
             type="checkbox"
             checked={lowLight}
             onChange={(e) => setLowLight(e.target.checked)}
-            className="mt-1 size-4 accent-ink"
+            className="mt-1 size-4 accent-action"
           />
           <span>
             <span className="flex items-center gap-2 font-medium">
@@ -309,7 +310,7 @@ function Settings({ config }: { config: AIConfig }) {
               type="checkbox"
               checked={cloud}
               onChange={(e) => setCloud(e.target.checked)}
-              className="mt-1 size-4 accent-ink"
+              className="mt-1 size-4 accent-action"
             />
             <span>
               <span className="font-medium">Allow a cloud model to write summaries</span>
@@ -331,7 +332,7 @@ function Settings({ config }: { config: AIConfig }) {
           {error}
         </p>
       )}
-      <div className="sticky bottom-0 -mx-1 flex items-center justify-end gap-3 bg-canvas/95 px-1 py-3">
+      <div className="sticky bottom-0 flex items-center justify-end gap-3 bg-canvas/95 py-3">
         {invalid && <span className="text-label text-sev-high">Every setting needs a number.</span>}
         {dirty && !invalid && <span className="text-label text-ink-muted">Unsaved changes</span>}
         <Button type="submit" variant="primary" disabled={!dirty || invalid || saving.isLoading}>

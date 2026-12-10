@@ -212,7 +212,17 @@ def test_a_busy_camera_is_separable_from_a_quiet_one():
 
     A fixture set where every camera reads the same is a fixture set that
     exercises nothing, and it looks exactly like a working one.
+
+    **Skipped, saying so, when the quiet camera plays real footage.** The
+    comparison is between synthetic scenes; a real clip there is busy or quiet
+    by whichever scene it is on when sampled, so the test passed or failed by
+    the minute (seen 2026-12-09, with every camera serving a clip).
     """
+    if (RTSP_DIR / "fixtures" / f"{QUIET_CAMERA}.mp4").exists():
+        pytest.skip(
+            f"rtsp/fixtures/{QUIET_CAMERA}.mp4 replaces the synthetic quiet scene; "
+            "this compares synthetic scenes only"
+        )
     busy, _ = _motion("cam-01")
     quiet, _ = _motion(QUIET_CAMERA)
     assert busy > quiet * 2, (
