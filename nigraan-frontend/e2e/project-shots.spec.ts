@@ -23,9 +23,12 @@ test.describe("the operator console", () => {
     });
     await expect(page.getByRole("img", { name: /, live$/ }).first()).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(3000);
-    // Without the first column: the simulator's "Main gate exit" feed is a
-    // stock photograph of a person, which has no place on a public page.
-    await page.screenshot({ path: `${OUT}/console.png`, clip: { x: 296, y: 0, width: 984, height: 720 } });
+    // The camera pictures blurred, for this picture only: the simulator plays
+    // real CCTV footage of people who never agreed to be on a public page.
+    // The wall still reads as live cameras; nobody in it can be recognised.
+    await page.addStyleTag({ content: "figure img, figure video { filter: blur(9px) saturate(0.85); }" });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${OUT}/console.png` });
   });
 });
 

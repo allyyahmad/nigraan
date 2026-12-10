@@ -19,7 +19,9 @@ for (const theme of ["dark", "light"] as const) {
   test(`the design specimen, ${theme}`, async ({ page }) => {
     await page.goto("/design");
     await page.getByRole("heading", { level: 1 }).waitFor();
-    await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+    // By the page's own switch: it sets the theme itself, and an attribute set
+    // from outside was overridden, so both baselines were the dark one.
+    await page.getByRole("button", { name: theme, exact: true }).click();
     await page.evaluate(() => document.fonts.ready);
     await expect(page).toHaveScreenshot(`specimen-${theme}.png`, {
       fullPage: true,

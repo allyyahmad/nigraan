@@ -42,12 +42,12 @@
   --n-on-critical: 15 18 20; /* dark ink on the red fill */
   --n-sev-high: 239 138 43; /* #EF8A2B */
   --n-sev-medium: 207 174 62; /* #CFAE3E */
-  --n-sev-low: 138 143 136; /* = ink-muted. LOW has not earned attention. */
+  --n-sev-low: 161 169 175; /* = ink-muted. LOW has not earned attention. */
 
   /* Camera health. Never red — offline cameras arrive as incidents already. */
   --n-cam-healthy: 85 170 126; /* #55AA7E */
   --n-cam-degraded: 207 174 62; /* = sev-medium: a concern, not an alarm */
-  --n-cam-offline: 138 143 136; /* = ink-muted, plus a struck-through icon */
+  --n-cam-offline: 161 169 175; /* = ink-muted, plus a struck-through icon */
 
   /* Footage, and text laid over it. The same in both themes: night video is
      black whatever the page around it is, and a timestamp burned over it has
