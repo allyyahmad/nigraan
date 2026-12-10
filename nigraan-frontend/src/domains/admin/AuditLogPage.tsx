@@ -242,6 +242,8 @@ const ACTION_WORDS: Record<string, string> = {
   EMAIL_TEST_SENT: "Test email sent",
   AUTHORISED_GUARD: "Guard authorised",
   DEMO_RESET: "Estate reset for a demonstration",
+  LOOKOUT_SHARED: "Suspects shared with the guards on duty",
+  LOOKOUT_STOPPED: "Stopped sharing suspects with the guards",
 };
 
 function actionWords(code: string): string {

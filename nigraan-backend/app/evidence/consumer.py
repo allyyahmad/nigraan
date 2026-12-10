@@ -315,7 +315,7 @@ class EvidenceConsumer:
                 + ("" if not result.degraded else " [DEGRADED]"),
             )
 
-            if request.stills_only:
+            if request.stills_only and settings.EVIDENCE_PREVIEW_ENABLED:
                 # The stills are recorded; now the instant preview clip, as the
                 # incident's next row. It must not hold the stills back, so it
                 # comes after them. A failure here costs the preview only.

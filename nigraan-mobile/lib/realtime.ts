@@ -186,9 +186,10 @@ export async function connect(dispatch: AppDispatch): Promise<void> {
     refresh();
     dispatch(nigraanApi.util.invalidateTags(['Lookout']));
   });
-  // The control room shared (or stopped sharing) people to look out for: fetch them, with a short buzz.
-  s.on('lookout:updated', () => {
-    Vibration.vibrate(400);
+  // The control room shared (or stopped sharing) people to look out for: fetch them. A short buzz
+  // only for a share; a lookout ending is not something to look at the phone for.
+  s.on('lookout:updated', (payload: { shared?: boolean } = {}) => {
+    if (payload.shared !== false) Vibration.vibrate(400);
     dispatch(nigraanApi.util.invalidateTags(['Lookout']));
   });
   s.on('system:uplink', () => dispatch(nigraanApi.util.invalidateTags(['System'])));

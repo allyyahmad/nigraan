@@ -107,7 +107,9 @@ export function EvidenceView({
       <p className="text-caption text-ink-muted">
         {e.is_blurred ? "Faces are blurred." : "Faces are not blurred."}
         {shown?.preview &&
-          " Preview: the seconds around the alert. The full clip replaces it in about a minute."}
+          (stillWaiting
+            ? " Preview: the seconds around the alert. The full clip replaces it in about a minute."
+            : " Preview: the seconds around the alert. The full clip has not arrived; reopen the incident to check again.")}
         {e.is_partial &&
           e.clip_url &&
           !e.clip_is_preview &&

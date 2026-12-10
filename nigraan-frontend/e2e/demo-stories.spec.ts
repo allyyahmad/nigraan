@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
-import { expect, needsStack, PASSWORD, publishDetection, sql, test, type Account } from "./fixtures";
+import { cardFor, expect, needsStack, PASSWORD, publishDetection, sql, test, type Account } from "./fixtures";
 
 /**
  * The demo's stories, end to end, with every screen involved open at once:
@@ -190,8 +190,7 @@ test("1. a HIGH robbery is verified, dispatched, and resolved on the guard's pho
   publishDetection(await cameraId(operator, "Main gate exit"), "ROBBERY");
 
   // The operator: the HIGH card, then the decision.
-  const card = operator.getByRole("alert", { name: /^High alert: Robbery at Main gate exit/ });
-  await expect(card).toBeVisible({ timeout: 20_000 });
+  const card = await cardFor(operator, /^High alert: Robbery at Main gate exit/);
   await shot(operator, "1-01-operator-high-card");
   await card.getByRole("button", { name: "Open" }).click();
   const decision = operator.getByRole("region", { name: "Decision" });
@@ -404,8 +403,7 @@ test("4. a guard who cannot go returns it to the control room, and command sends
   await onlyArrivalsAt(usman, "North wall west");
 
   publishDetection(await cameraId(operator, "North wall west"), "ROBBERY");
-  const card = operator.getByRole("alert", { name: /^High alert: Robbery at North wall west/ });
-  await expect(card).toBeVisible({ timeout: 20_000 });
+  const card = await cardFor(operator, /^High alert: Robbery at North wall west/);
   await card.getByRole("button", { name: "Open" }).click();
   const id = await openIncidentId(operator);
   const decision = operator.getByRole("region", { name: "Decision" });

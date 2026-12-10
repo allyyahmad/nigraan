@@ -445,6 +445,11 @@ class Settings(BaseSettings):
     # The full clip replaces it once the post-roll has happened. Short and at a lower
     # frame rate on purpose: blurring faces costs about the same per frame whatever the
     # clip is for, and a preview that takes as long as the full clip is not a preview.
+    # Off on a host that cannot spare it: the preview is blurred and encoded in
+    # the pipeline's own process, beside Tier-2, so it competes with the very
+    # check that names the crime. Off, the operator sees the stills until the
+    # full clip lands.
+    EVIDENCE_PREVIEW_ENABLED: bool = True
     EVIDENCE_PREVIEW_PRE_SECONDS: float = 3.0
     EVIDENCE_PREVIEW_FPS: float = 2.5
     # FR-M05-06's budget, on the edge box it was written for. A slower host sets

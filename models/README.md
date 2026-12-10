@@ -14,7 +14,7 @@ and a checkout has none of them.
 | `osnet_x0_25_msmt17.onnx` | Re-ID trail (`REID_MODEL_PATH`) | **present** — OSNet x0_25 trained on MSMT17, threshold 0.76 (D69); `scripts/export_reid_trained.py` writes it |
 | `osnet_ain_x1_0_msmt17.onnx` | Re-ID second check (`REID_VERIFY_MODEL_PATH`) | **present** — re-checks "possibly seen" candidates only, at 0.75 (D70) |
 | `osnet_x0_25.onnx` | — | superseded by the MSMT17 weights (D69); ImageNet only |
-| `tier1/tier1_v3.onnx` + `preprocessing.json` | Tier-1 (`TIER1_MODEL_PATH`, `TIER1_IMPL=onnx`) | **present** — Tier-1 v3, see below |
+| `tier1/tier1_v3.onnx` + `preprocessing.json` | Tier-1 (`TIER1_MODEL_PATH`, `TIER1_IMPL=onnx`) | **present** — Tier-1 v4 (the file keeps v3's name), see below |
 | `tier2/tier2_videomae_fp32.onnx` (+ `_int8`) + `tier2_config.json` | Tier-2 (`TIER2_MODEL_PATH`, `TIER2_IMPL=videomae`) | **present** — Tier-2 v5 (four classes, with `Normal`); v4 kept in `tier2_v4/`, see below |
 | `weapon/weapon.onnx` + `weapon_classes.json` | Weapon branch (`WEAPON_MODEL_PATH`) | **absent — task 5.9b**; the COCO `yolov8n.onnx` stands in with class 43 `knife` only. See below |
 
@@ -42,8 +42,9 @@ the pipeline reads its recipe from it and will not load a model without it.
 
 | File | What it is | Measured |
 | --- | --- | --- |
-| `tier1/tier1_v3.onnx` | EfficientNet-B0, motion-only stack, one logit | md5 `1ad9bbf85cf3…`, 16 MB, **17 ms** per stack on 1 thread |
-| `tier1/preprocessing.json` | 10 fps, offsets 2/5/10, gain 4, blur 3; threshold **0.10** (recall ≥ 0.95 on validation) | — |
+| `tier1/tier1_v3.onnx` | **Tier-1 v4** since 2026-12-10 under v3's file name, so `TIER1_MODEL_PATH` is unchanged: EfficientNet-B0, motion-only stack, one logit | md5 `2bd7b887eef0…`, 16 MB |
+| `tier1/preprocessing.json` | 10 fps, offsets 2/5/10, gain 4, blur 3 (v3's recipe); threshold **0.23** (95 % of reachable CCTV-validation events with K=3 of N=5); migration 029 sets it in `ai_config` | — |
+| `tier1_v3_before_v4/` | Tier-1 v3 and its config, threshold 0.10, kept to go back to | md5 `1ad9bbf85cf3…` |
 | `tier2/tier2_videomae_fp32.onnx` | VideoMAE-base v4-merged, 16 frames, **3 outputs** | md5 `97317aa77ca2…`, 350 MB, **2.4–3.1 s** per window, 4 threads |
 | `tier2/tier2_videomae_int8.onnx` | The same, int8-quantised | md5 `a2bfcd22ab08…`, 96 MB, 1.8–2.2 s; top-1 agrees with fp32 on 92 % of check windows |
 | `tier2/tier2_config.json` | 8 fps, stride 2, short side 256, person crop, `uncertain_below` 0.431 | — |
@@ -53,6 +54,14 @@ plan rather than hidden: **D61** — Tier-2 has three outputs, `Fight/Assault`
 merged, stored as `Fighting`; **D62** — Tier-2 takes 2–3 s on this CPU against
 a 1.5 s budget, so `TIER2_TIMEOUT_SECONDS` is 4; **D63** — Tier-1's stack is
 three motion channels with no raw frame, at time-based offsets.
+
+**Why v4.** Measured back to back on the demo laptop, 20 minutes each on the
+same cameras (2026-12-10): v3 at 0.10 passed 99 % of the stacks it scored, so
+Tier-1 filtered nothing and Tier-2 did all the work; v4 at 0.23 passed 69 %.
+Crimes named by Tier-2 were the same (31 and 32), its "normal" checks fell from
+50 to 39, escalations folded into a running check from 111 to 51, and neither
+run timed out. To go back: copy `tier1_v3_before_v4/*` into `tier1/` and set
+the threshold to 0.10 on the AI settings page.
 
 **Replacing a model** — a retrain, or the int8 Tier-2:
 

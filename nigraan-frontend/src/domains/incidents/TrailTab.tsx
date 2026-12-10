@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { pakistanTime, useNow } from "@/app/time";
 import { Button, StateBlock, cx } from "@/design-system";
+import { refusal } from "@/store/refusal";
 import type { Camera } from "@/types";
 
 import {
@@ -135,7 +136,7 @@ export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras:
                 )}
               >
                 {on && (
-                  <span className="absolute right-1 top-1 rounded-tight bg-action px-1.5 text-caption font-semibold text-canvas">
+                  <span className="absolute right-1 top-1 rounded-tight bg-action px-1.5 text-caption font-semibold text-on-action">
                     {subjects.indexOf(p.sighting_id) + 1}
                   </span>
                 )}
@@ -217,6 +218,14 @@ export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras:
             >
               Stop sharing
             </Button>
+          )}
+          {(sharing.isError || stopping.isError) && (
+            // A refusal said, not swallowed: a closed incident, or a person not on this camera.
+            <p role="alert" className="basis-full text-label text-sev-high">
+              {sharing.isError
+                ? refusal(sharing.error, "The guards could not be sent these people. Try again.")
+                : refusal(stopping.error, "Sharing could not be stopped. Try again.")}
+            </p>
           )}
         </div>
       )}

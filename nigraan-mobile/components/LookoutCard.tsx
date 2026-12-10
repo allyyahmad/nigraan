@@ -18,7 +18,9 @@ export function LookoutCard({ lookout }: { lookout: Lookout }) {
   const { t, tx } = useT();
   const p = usePalette();
   return (
-    <Card style={{ borderColor: p.high, borderWidth: 2 }}>
+    // The action edge, like the assignment the guard acts on: amber is a HIGH alert's colour,
+    // and a lookout is a request to watch for someone, not an alert's priority.
+    <Card accent={p.action}>
       <Label>{t('lookout.title')}</Label>
       <Txt size={18} weight="600">
         {tx(`class.${lookout.crime_class}`, lookout.crime_class)} ·{' '}

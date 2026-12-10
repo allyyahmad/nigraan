@@ -1,7 +1,7 @@
 import { TriangleAlert, VolumeX } from "lucide-react";
 
 import { pakistanTime } from "@/app/time";
-import { Banner, Button, incidentName, CriticalAlertDialog, sourceLabel } from "@/design-system";
+import { Banner, Button, cx, incidentName, CriticalAlertDialog, sourceLabel } from "@/design-system";
 import type { Incident } from "@/types";
 
 import type { Arrivals } from "./useArrivals";
@@ -144,19 +144,28 @@ function HighAlertPopup({
   onOpen: () => void;
   onLater: () => void;
 }) {
+  // A named MEDIUM shares the card (one chime, no full-size switch), in its own
+  // colour: amber is HIGH's, and a MEDIUM dressed as one would overstate it.
+  const medium = incident.priority === "MEDIUM";
+  const tone = medium
+    ? { ring: "ring-sev-medium", head: "bg-sev-medium/10", text: "text-sev-medium", word: "Medium" }
+    : { ring: "ring-sev-high", head: "bg-sev-high/10", text: "text-sev-high", word: "High" };
   return (
     <div
       role="alert"
-      aria-label={`${incident.priority === "MEDIUM" ? "Medium" : "High"} alert: ${incidentName(incident)} at ${where}`}
+      aria-label={`${tone.word} alert: ${incidentName(incident)} at ${where}`}
       // The camera area's bottom right, clear of everything that takes a
       // click: at the window's top corner it covered the queue's first rows,
       // and at the camera area's top it covered the banners' Open buttons.
-      className="fixed bottom-6 right-[416px] z-40 w-[340px] overflow-hidden rounded-soft bg-canvas shadow-lg ring-2 ring-sev-high"
+      className={cx(
+        "fixed bottom-6 right-[416px] z-40 w-[340px] overflow-hidden rounded-soft bg-canvas shadow-lg ring-2",
+        tone.ring,
+      )}
     >
-      <div className="flex items-center gap-2 bg-sev-high/10 px-3 py-2">
-        <TriangleAlert aria-hidden className="size-5 shrink-0 text-sev-high" />
-        <p className="text-body font-semibold text-sev-high">
-          {incident.priority === "MEDIUM" ? "Medium" : "High"}: {incidentName(incident)}
+      <div className={cx("flex items-center gap-2 px-3 py-2", tone.head)}>
+        <TriangleAlert aria-hidden className={cx("size-5 shrink-0", tone.text)} />
+        <p className={cx("text-body font-semibold", tone.text)}>
+          {tone.word}: {incidentName(incident)}
         </p>
         <span className="ml-auto font-data text-caption tabular-nums text-ink-muted">
           {pakistanTime(new Date(incident.detection_time)).slice(0, 8)}
@@ -175,9 +184,7 @@ function HighAlertPopup({
             Later
           </Button>
           {waiting > 0 && (
-            <span className="ml-auto text-caption font-medium text-sev-high">
-              {waiting} more HIGH waiting
-            </span>
+            <span className="ml-auto text-caption font-medium text-ink-muted">{waiting} more waiting</span>
           )}
         </div>
       </div>

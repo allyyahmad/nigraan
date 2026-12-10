@@ -1,4 +1,4 @@
-import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
+import { test as base, expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -103,6 +103,28 @@ export function publishDetection(
 }
 
 /** A service's log lines since a moment, for journeys that check what the pipeline did. */
+/**
+ * The alert card a test raised, brought to the front as an operator would: "Later" on
+ * any other card in front of it. The live estate raises its own alerts while a test runs
+ * (a fight on a perimeter camera, an intrusion after the zone schedule starts), and the
+ * card shows the oldest first, so a test's own HIGH can arrive behind one.
+ */
+export async function cardFor(page: Page, name: string | RegExp, timeout = 30_000): Promise<Locator> {
+  const wanted = page.getByRole("alert", { name });
+  const front = page.getByRole("alert", { name: /^(High|Medium) alert: / });
+  const until = Date.now() + timeout;
+  while (Date.now() < until) {
+    if (await wanted.isVisible()) return wanted;
+    if (await front.isVisible()) {
+      await front.getByRole("button", { name: "Later" }).click();
+      continue;
+    }
+    await page.waitForTimeout(250);
+  }
+  await expect(wanted).toBeVisible({ timeout: 1_000 });
+  return wanted;
+}
+
 export function logsSince(service: string, since: Date): string {
   const root = fileURLToPath(new URL("../..", import.meta.url));
   return execFileSync("docker", ["compose", "logs", service, "--since", since.toISOString(), "--no-color"], {

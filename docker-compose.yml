@@ -510,6 +510,12 @@ services:
       TIER2_TIMEOUT_SECONDS: ${TIER2_TIMEOUT_SECONDS:-25}
       # Frames processed per camera per second, at most (decoding is not capped).
       PIPELINE_MAX_FPS: ${PIPELINE_MAX_FPS:-15}
+      # The instant evidence preview, cut and blurred in this process beside
+      # Tier-2. **Off here, measured:** on the demo laptop (4 cores), 20 minutes
+      # each with Tier-1 v4 (2026-12-10), preview on gave 4 Tier-2 timeouts, 5
+      # MEDIUM "could not classify" alerts and 30 crimes named; off gave 0, 0
+      # and 38. `true` on a host with cores to spare.
+      EVIDENCE_PREVIEW_ENABLED: ${EVIDENCE_PREVIEW_ENABLED:-false}
       TIER2_INTRA_OP_THREADS: ${TIER2_INTRA_OP_THREADS:-3}
       LEARNED_PATH_PUBLISH: ${LEARNED_PATH_PUBLISH:-auto}
       # FR-M04: the suspect trail's appearance model (D69). A missing file turns

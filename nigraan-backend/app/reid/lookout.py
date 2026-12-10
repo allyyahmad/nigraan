@@ -110,15 +110,18 @@ async def _on_duty_guards(db: AsyncSession) -> list[uuid.UUID]:
     return [r for (r,) in rows.all()]
 
 
-async def _tell_guards(db: AsyncSession, incident_id: uuid.UUID) -> None:
-    """One small event per on-duty guard, in their own room; the app then asks for the details."""
+async def _tell_guards(db: AsyncSession, incident_id: uuid.UUID, *, shared: bool) -> None:
+    """One small event per on-duty guard, in their own room; the app then asks for the details.
+
+    `shared` says which way it changed: the phone buzzes for a share, not for an ending.
+    """
     from app.incidents.socketio_emitter import RealtimeEmitter
 
     emitter = RealtimeEmitter()
     for guard_id in await _on_duty_guards(db):
         try:
             await emitter.emit_to_guard(
-                guard_id, "lookout:updated", {"incident_id": str(incident_id)}
+                guard_id, "lookout:updated", {"incident_id": str(incident_id), "shared": shared}
             )
         except Exception:  # a guard's socket being away must not undo the sharing
             log.warning("lookout for %s: could not notify guard %s", incident_id, guard_id)
@@ -148,9 +151,12 @@ async def share_lookout(
     """Share these people with every guard on duty (replaces an earlier share for this incident)."""
     incident = await db.get(Incident, incident_id)
     if incident is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "incident not found")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "This incident no longer exists.")
     if incident.status in CLOSED:
-        raise HTTPException(status.HTTP_409_CONFLICT, "the incident is closed")
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "This incident is closed, so its people can no longer be shared.",
+        )
     subjects = list(dict.fromkeys(body.subject_sighting_ids))
     found = (
         (await db.execute(select(PersonSighting).where(PersonSighting.sighting_id.in_(subjects))))
@@ -159,7 +165,7 @@ async def share_lookout(
     )
     if len(found) != len(subjects) or any(s.camera_id != incident.camera_id for s in found):
         raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, "every person must be seen on this incident's camera"
+            status.HTTP_400_BAD_REQUEST, "Choose people seen on this incident's camera."
         )
 
     now = datetime.now(timezone.utc)
@@ -180,7 +186,7 @@ async def share_lookout(
         details={"incident_id": str(incident_id), "subjects": data["subjects"]},
     )
     await db.commit()
-    await _tell_guards(db, incident_id)
+    await _tell_guards(db, incident_id, shared=True)
     return LookoutState(
         incident_id=incident_id,
         shared=True,
@@ -204,7 +210,7 @@ async def stop_lookout(
         details={"incident_id": str(incident_id)},
     )
     await db.commit()
-    await _tell_guards(db, incident_id)
+    await _tell_guards(db, incident_id, shared=False)
     return LookoutState(incident_id=incident_id, shared=False)
 
 
