@@ -115,6 +115,7 @@ export function Txt({
   numberOfLines?: number;
 }) {
   const p = usePalette();
+  const { rtl } = useT();
   const colour = { ink: p.ink, muted: p.inkMuted, critical: p.critical, high: p.high, action: p.action }[
     tone
   ];
@@ -122,7 +123,18 @@ export function Txt({
     <Text
       numberOfLines={numberOfLines}
       accessibilityRole={role === 'header' ? 'header' : role === 'alert' ? 'alert' : undefined}
-      style={[{ color: colour, fontSize: s, fontWeight: weight, lineHeight: Math.round(s * 1.4) }, style]}
+      // Aligned with the screen, not its own script: a camera's English name on
+      // an Urdu screen sat on the left while the Urdu label above it sat right.
+      style={[
+        {
+          color: colour,
+          fontSize: s,
+          fontWeight: weight,
+          lineHeight: Math.round(s * 1.4),
+          textAlign: rtl ? 'right' : 'left',
+        },
+        style,
+      ]}
     >
       {children}
     </Text>
@@ -300,7 +312,8 @@ export function Avatar({ name, big = false }: { name: string; big?: boolean }) {
         justifyContent: 'center',
       }}
     >
-      <Text style={{ color: p.action, fontSize: big ? 18 : 16, fontWeight: '700' }}>{initials}</Text>
+      {/* Ink, not steel blue: blue on the pale blue circle was 4:1 in daylight. */}
+      <Text style={{ color: p.ink, fontSize: big ? 18 : 16, fontWeight: '700' }}>{initials}</Text>
     </View>
   );
 }
@@ -349,6 +362,9 @@ export function Segmented<T extends string>({
             onPress={() => onChange(o.value)}
             accessibilityRole={role}
             accessibilityState={role === 'tab' ? { selected: on } : { checked: on }}
+            // Also as ARIA: the browser build left a radio without aria-checked.
+            aria-checked={role === 'radio' ? on : undefined}
+            aria-selected={role === 'tab' ? on : undefined}
             accessibilityLabel={o.label}
             style={[
               styles.segment,
@@ -413,6 +429,7 @@ export function Choice({
             onPress={() => onChange(o.value)}
             accessibilityRole="radio"
             accessibilityState={{ checked: on }}
+            aria-checked={on}
             accessibilityLabel={o.label}
             style={[
               styles.choice,
@@ -496,13 +513,14 @@ export function Row({
 export function Stepper({ steps, current }: { steps: string[]; current: number }) {
   const p = usePalette();
   return (
-    <View accessibilityRole="list" style={styles.stepper}>
+    <View role="list" style={styles.stepper}>
       {steps.map((label, i) => {
         const done = i < current;
         const now = i === current;
         return (
           <View
             key={label}
+            role="listitem"
             accessibilityLabel={label}
             accessibilityState={{ selected: now }}
             style={{ flex: 1, alignItems: 'center', gap: 6 }}

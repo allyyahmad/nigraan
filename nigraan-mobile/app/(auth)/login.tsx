@@ -140,7 +140,7 @@ export default function SignIn() {
                   value={password}
                   onChangeText={setPassword}
                   secureTextEntry={!visible}
-                  autoComplete="password"
+                  autoComplete="current-password"
                   textContentType="password"
                   onSubmitEditing={submit}
                   accessibilityLabel={t('signIn.password')}

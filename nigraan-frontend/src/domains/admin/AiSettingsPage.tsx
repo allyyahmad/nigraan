@@ -332,7 +332,7 @@ function Settings({ config }: { config: AIConfig }) {
           {error}
         </p>
       )}
-      <div className="sticky bottom-0 -mx-1 flex items-center justify-end gap-3 bg-canvas/95 px-1 py-3">
+      <div className="sticky bottom-0 flex items-center justify-end gap-3 bg-canvas/95 py-3">
         {invalid && <span className="text-label text-sev-high">Every setting needs a number.</span>}
         {dirty && !invalid && <span className="text-label text-ink-muted">Unsaved changes</span>}
         <Button type="submit" variant="primary" disabled={!dirty || invalid || saving.isLoading}>
