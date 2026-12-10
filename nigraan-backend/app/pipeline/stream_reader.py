@@ -103,6 +103,11 @@ def backoff_delay(attempt: int, config: StreamConfig) -> float:
     what makes this safe to run forever: without it, attempt 20 sleeps for
     twelve days and the camera never comes back after an outage.
     """
+    from app.core.config import settings  # noqa: PLC0415
+
+    # DEMO ONLY: the scripted demo restarts its video player; come back within a second, not 30.
+    if settings.DEMO_MODE:
+        return config.initial_backoff
     if attempt <= 0:
         return config.initial_backoff
     return min(config.initial_backoff * (2**attempt), config.max_backoff)

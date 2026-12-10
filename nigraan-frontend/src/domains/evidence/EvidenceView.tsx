@@ -1,8 +1,12 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { pakistanDate, useNow } from "@/app/time";
 
+import { useDemoState } from "@/domains/operator/demo";
+
 import { evidenceApi, useEvidenceQuery } from "./api";
+
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /** How long to keep asking for the clip after the panel opens. Past this, what is there is what there is. */
 const WAIT_FOR_CLIP_MS = 3 * 60 * 1000;
@@ -36,6 +40,10 @@ export function EvidenceView({
   detectedAt?: string;
 }) {
   const [openedAt] = useState(() => new Date().getTime());
+  // DEMO ONLY: where the crime starts in a scripted incident's full video.
+  const onset = useDemoState()?.markers[incidentId];
+  const player = useRef<HTMLVideoElement | null>(null);
+  const [length, setLength] = useState<number | null>(null);
   const now = useNow().getTime();
   // Read what is already cached to decide how often to ask, since the interval is an
   // option of the very query that fills it.
@@ -74,14 +82,56 @@ export function EvidenceView({
   return (
     <div className="space-y-2">
       {shown ? (
-        <video
-          controls
-          muted
-          playsInline
-          src={shown.url}
-          aria-label="The incident's clip"
-          className="aspect-video w-full rounded-soft bg-video"
-        />
+        <>
+          <video
+            ref={player}
+            controls
+            muted
+            playsInline
+            src={shown.url}
+            aria-label="The incident's clip"
+            onLoadedMetadata={(event) => setLength(event.currentTarget.duration || null)}
+            className="aspect-video w-full rounded-soft bg-video"
+          />
+          {onset !== undefined && (
+            <div className="space-y-1" aria-label="Timeline of the full video">
+              <div className="relative h-2 rounded-full bg-line">
+                {length && (
+                  <span
+                    aria-hidden
+                    className="absolute inset-y-0 right-0 rounded-r-full bg-sev-critical/35"
+                    style={{ left: `${(onset / length) * 100}%` }}
+                  />
+                )}
+                {length && (
+                  <span
+                    aria-hidden
+                    className="absolute -top-1 h-4 w-1 rounded-full bg-sev-critical"
+                    style={{ left: `calc(${(onset / length) * 100}% - 2px)` }}
+                  />
+                )}
+              </div>
+              <div className="flex items-center justify-between text-caption">
+                <span className="text-ink-muted">
+                  Full video{length ? ` · ${mmss(length)}` : ""} · the crime starts at{" "}
+                  <span className="font-semibold text-ink">{mmss(onset)}</span>
+                </span>
+                <button
+                  type="button"
+                  className="rounded-tight px-1.5 py-0.5 font-medium text-action underline-offset-2 hover:underline"
+                  onClick={() => {
+                    if (player.current) {
+                      player.current.currentTime = Math.max(0, onset - 1);
+                      void player.current.play();
+                    }
+                  }}
+                >
+                  Jump to {mmss(onset)}
+                </button>
+              </div>
+            </div>
+          )}
+        </>
       ) : (
         <div className="grid aspect-video place-items-center rounded-soft bg-video px-4 text-center text-label text-on-video/80">
           {nothing

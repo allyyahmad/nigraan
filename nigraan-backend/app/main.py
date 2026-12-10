@@ -151,6 +151,11 @@ app.include_router(assistant_router, prefix=API_PREFIX)
 app.include_router(reid_router, prefix=API_PREFIX)
 app.include_router(lookout_incidents_router, prefix=API_PREFIX)
 app.include_router(lookout_guards_router, prefix=API_PREFIX)
+# DEMO ONLY (local): the scripted demo's state and Start / Reset, only when DEMO_MODE is on.
+if settings.DEMO_MODE:
+    from app.demo.router import router as demo_router  # noqa: E402
+
+    app.include_router(demo_router, prefix=API_PREFIX)
 
 # ── Real-time ──────────────────────────────────────────────────────────────────
 # Mounted rather than wrapped. `socketio.ASGIApp(sio, other_asgi_app=app)` is the

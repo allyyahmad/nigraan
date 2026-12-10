@@ -1,0 +1,6 @@
+# DEMO ONLY: the demo's standalone scripts. Only real errors (undefined names, unused imports), not the
+# application's style rules: these are recording tools, run by hand, never imported by the app.
+line-length = 140
+[lint]
+select = ["F"]
+ignore = ["E402"]

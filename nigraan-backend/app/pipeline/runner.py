@@ -621,7 +621,8 @@ class PipelineRunner:
         # per-camera copies would multiply that by eight for nothing. `None`
         # when no weights are installed, which is the normal state today — the
         # recorder then runs its tracker and records nothing.
-        self._embedder = build_embedder()
+        # DEMO ONLY: the scripted demo records its own fixed sightings, none from here.
+        self._embedder = None if settings.DEMO_MODE else build_embedder()
         # One index for every camera, so its vector cache is shared: a sighting
         # on one camera is searched against all of them (FR-M04-04).
         self._reid_index = EmbeddingIndex(self._redis)
@@ -633,10 +634,15 @@ class PipelineRunner:
         # Tier-1 and Tier-2, once each for the process — plan §3.1's factory,
         # which logs what it chose and falls back to the stubs when a weights
         # file is absent or will not load.
-        self._screener = build_screener()
-        self._tier2 = Tier2Budget(build_classifier(), clock=self._tier2_stages)
-        # FR-M03-09. Once per process, like the person detector.
-        self._weapon_detector = build_weapon_detector()
+        # DEMO ONLY: the scripted demo raises its detections at fixed times, so
+        # no crime model is loaded or run at all (and none can raise an alert).
+        if settings.DEMO_MODE:
+            log.warning("DEMO_MODE: Tier-1, Tier-2, weapon and Re-ID models are not loaded; detections are scripted")
+        else:
+            self._screener = build_screener()
+            self._tier2 = Tier2Budget(build_classifier(), clock=self._tier2_stages)
+            # FR-M03-09. Once per process, like the person detector.
+            self._weapon_detector = build_weapon_detector()
 
         async with self._session_factory() as session:
             self._binding = await load_zones(session)
@@ -661,9 +667,9 @@ class PipelineRunner:
             len(self._pipelines),
             len(self._binding.engine),
             getattr(self._detector, "impl_name", "?"),
-            self._screener.impl_name,
-            self._tier2.impl_name,
-            self._weapon_detector.impl_name,
+            getattr(self._screener, "impl_name", "off (demo)"),
+            getattr(self._tier2, "impl_name", "off (demo)"),
+            getattr(self._weapon_detector, "impl_name", "off (demo)"),
             "on" if self._ai_config.low_light_enabled else "off",
             " [SHADOW MODE — nothing will be published]" if self._shadow else "",
         )
