@@ -26,6 +26,11 @@ services:
       DEBUG: "false"
       WATCHFILES_FORCE_POLLING: "false"
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
+      # The recorded demo's real cameras (make demo-reset-real, make demo-cameras).
+      DEMO_CAMERA_1_URL: ${DEMO_CAMERA_1_URL:-}
+      DEMO_CAMERA_1_NAME: ${DEMO_CAMERA_1_NAME:-}
+      DEMO_CAMERA_2_URL: ${DEMO_CAMERA_2_URL:-}
+      DEMO_CAMERA_2_NAME: ${DEMO_CAMERA_2_NAME:-}
   worker:
     environment:
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}

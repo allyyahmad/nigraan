@@ -122,6 +122,37 @@ make demo-up
 The first line switches the email redirects off for the run, or every panic in
 the journeys emails a real inbox; `make demo-up` puts them back.
 
+### The recorded demo's estate: real cameras
+
+```
+make demo-reset-real   # the real cameras, 90 days of closed history, an empty queue
+make demo-cameras      # a phone's address changed: update the cameras, nothing else
+```
+
+Instead of the simulator's six looping clips, the estate has the real cameras
+named in `.env.demo` and one **Recorded footage** camera, switched off, that
+plays the simulator's staged clip when an administrator switches it on (Admin >
+Cameras) for the chapter that shows crimes being detected:
+
+```
+DEMO_CAMERA_1_NAME=Main gate
+DEMO_CAMERA_1_URL=rtsp://<phone address>:8080/h264_ulaw.sdp
+DEMO_CAMERA_2_NAME=Children's park
+DEMO_CAMERA_2_URL=rtsp://<second phone>:8080/h264_ulaw.sdp
+```
+
+The second camera is optional. The same ninety days of history are moved onto
+these cameras, so analytics and reports have content, and the scheduled zones go
+on the switched-off camera, so none fires on a real camera at night. With two
+real streams instead of six, the pipeline's CPU falls from about 350% to a few
+percent.
+
+A phone as a camera (IP Webcam on Android): 640×480, quality about 50%, at most
+15 frames a second, the app open with the screen on; settings apply only after
+**Stop server** and **Start server**. At 1080p (about 18 Mbit/s) the wall updated
+twice a second and full size took 30 s to start. The pipeline reports healthy
+only while a camera streams.
+
 ## Email while developing: Mailpit
 
 Every email the system sends lands in a web inbox at <http://localhost:8025>,

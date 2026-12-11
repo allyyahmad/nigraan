@@ -33,7 +33,7 @@ DEMO_COMPOSE := docker compose --env-file .env --env-file .env.demo -f docker-co
 .DEFAULT_GOAL := help
 
 .PHONY: help lock openapi openapi-schema demo up down stop restart ps logs migrate downgrade revision \
-        demo-up dev-up keys seed reseed demo-reset unlock locked reset-password reset-totp empty-estate test test-changed lint shell psql redis ping urls clean nuke
+        demo-up dev-up demo-reset-real demo-cameras keys seed reseed demo-reset unlock locked reset-password reset-totp empty-estate test test-changed lint shell psql redis ping urls clean nuke
 
 # ── Everyday ──────────────────────────────────────────────────────────────────
 
@@ -49,6 +49,8 @@ help:
 	@echo restart   restart just api and worker, after a config change
 	@echo demo-up   demo mode: built console on :8080, no reload, DEBUG off, real email from .env.demo
 	@echo dev-up    back to development: reload, DEBUG on, Mailpit
+	@echo demo-reset-real  the recorded demo's estate: the real cameras in .env.demo, history, an empty queue
+	@echo demo-cameras  only update the real cameras' addresses from .env.demo
 	@echo ------------------------------------------------------------------
 	@echo DATABASE
 	@echo migrate   alembic upgrade head
@@ -97,6 +99,22 @@ demo-up:
 	@echo ------------------------------------------------------------------
 	@echo Demo mode is up. Console: http://localhost:8080
 	@echo Then: make demo-reset for a clean estate.
+
+# The recorded demo's estate: the real cameras named in .env.demo
+# (DEMO_CAMERA_1_URL, DEMO_CAMERA_2_URL), a switched-off camera for recorded
+# footage, ninety days of closed history, and an empty queue.
+# The pipeline and triage stop first: running, they publish a last detection
+# for a camera the reset has just replaced, and it lands in the empty queue.
+demo-reset-real:
+	$(DEMO_COMPOSE) stop pipeline triage
+	$(DEMO_COMPOSE) run --rm api python -m app.demo_reset --yes --real
+	$(DEMO_COMPOSE) up -d
+	@echo The pipeline reports healthy once a real camera streams: start IP Webcam on the phones.
+
+# A phone's address changed: rewrite the real cameras' addresses, nothing else.
+demo-cameras:
+	$(DEMO_COMPOSE) up -d api
+	$(DEMO_COMPOSE) run --rm api python -m app.demo_reset --cameras
 
 dev-up:
 	$(COMPOSE) --profile public stop web

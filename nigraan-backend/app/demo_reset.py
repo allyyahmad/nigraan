@@ -1,6 +1,21 @@
 """Put the estate back to a clean, believable state for a demo.
 
     python -m app.demo_reset --yes        # or: make demo-reset
+    python -m app.demo_reset --yes --real # or: make demo-reset-real
+    python -m app.demo_reset --cameras    # or: make demo-cameras
+
+**`--real`: the recorded demo's estate.** Two real cameras (phones running an
+RTSP app, or real CCTV) instead of the simulator's six looping clips, plus one
+**Recorded footage** camera, switched off, that plays the simulator's staged
+clip when switched on for the chapter that shows crimes being detected. The
+same ninety days of history, moved onto these three cameras, so analytics and
+reports have content; the zones go on the switched-off camera, so a schedule
+cannot fire on a real camera at night. The addresses come from `.env.demo`:
+`DEMO_CAMERA_1_URL` (and its `_NAME`), `DEMO_CAMERA_2_URL` (optional). Without
+the simulator's six, the pipeline watches two streams, not six.
+
+**`--cameras`** only rewrites the real cameras' addresses from those settings,
+for when a phone's address changed; the running pipeline restarts that camera.
 
 **What it leaves.** The six cameras the RTSP simulator serves, under their seed
 names; the three zones; a roster of eight people (the five development
@@ -37,6 +52,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import math
+import os
 import random
 import sys
 from dataclasses import dataclass
@@ -75,6 +91,62 @@ PKT = timezone(timedelta(hours=5))
 # tiles show the same clip: the park reads `cam-06`, because the `cam-05` clip
 # is the same kind of traffic scene as the main gate's. Six keeps the
 # pipeline's load where it was.
+# The recorded demo's estate (`--real`): two real cameras on the gate's and
+# the park's map positions, and the switched-off camera that replays footage.
+# Every history camera folds onto one of these three.
+REAL_FOOTAGE = ("cam-04", "Recorded footage", "North wall perimeter", "cam-04")
+REAL_FOLD = {
+    "cam-01": "cam-01",
+    "cam-02": "cam-01",
+    "cam-03": "cam-04",
+    "cam-04": "cam-04",
+    "cam-05": "cam-05",
+    "cam-07": "cam-05",
+}
+
+
+@dataclass(frozen=True)
+class RealCamera:
+    key: str
+    name: str
+    url: str
+    area: str
+
+
+def real_cameras(env: dict[str, str]) -> list[RealCamera]:
+    """The real cameras from the environment: the first is required, the second optional."""
+    first = env.get("DEMO_CAMERA_1_URL", "").strip()
+    if not first:
+        sys.exit("Set DEMO_CAMERA_1_URL in .env.demo (the first camera's rtsp:// address).")
+    cameras = [
+        RealCamera(
+            "cam-01", env.get("DEMO_CAMERA_1_NAME", "").strip() or "Main gate", first, "Main gate"
+        )
+    ]
+    second = env.get("DEMO_CAMERA_2_URL", "").strip()
+    if second:
+        cameras.append(
+            RealCamera(
+                "cam-05",
+                env.get("DEMO_CAMERA_2_NAME", "").strip() or "Children's park",
+                second,
+                "Children's park",
+            )
+        )
+    for camera in cameras:
+        if not camera.url.lower().startswith(("rtsp://", "rtsps://")):
+            sys.exit(f"{camera.name}: the address must start rtsp:// or rtsps://.")
+    return cameras
+
+
+def fold(key: str, real: list[RealCamera]) -> str:
+    """Which camera of the recorded estate a history camera's incidents belong to."""
+    target = REAL_FOLD[key]
+    if target == "cam-05" and len(real) < 2:
+        return "cam-01"
+    return target
+
+
 # fmt: off
 CAMERAS = [
     # key       name                 lat       lng       area                     stream
@@ -447,36 +519,57 @@ WIPED = (
 )
 
 
-async def _reset_database() -> dict[str, int]:
+def _estate(real: list[RealCamera] | None) -> list[tuple]:
+    """The cameras to write, as `(key, name, lat, lng, area, url, active, substream)`."""
+    place = {key: (lat, lng) for key, _, lat, lng, _, _ in CAMERAS}
+    if real is None:
+        return [
+            (key, name, lat, lng, area, f"rtsp://{RTSP_HOST}/{stream}", True,
+             key in ("cam-03", "cam-04", "cam-07"))
+            for key, name, lat, lng, area, stream in CAMERAS
+        ]  # fmt: skip
+    key, name, area, stream = REAL_FOOTAGE
+    footage = (key, name, *place[key], area, f"rtsp://{RTSP_HOST}/{stream}", False, False)
+    return [(c.key, c.name, *place[c.key], c.area, c.url, True, False) for c in real] + [footage]
+
+
+async def _reset_database(real: list[RealCamera] | None = None) -> dict[str, int]:
     if not settings.OWNER_DATABASE_URL:
         sys.exit("OWNER_DATABASE_URL is not set: the reset needs the database owner.")
     engine = create_async_engine(settings.OWNER_DATABASE_URL)
-    camera_ids = {key: sid("camera", key) for key, *_ in CAMERAS}
+    estate = _estate(real)
+    camera_ids = {row[0]: sid("camera", row[0]) for row in estate}
     user_ids = {key: sid("user", key) for key, *_ in ROSTER}
     plans = plan_history()
+    # On the recorded estate, every history camera folds onto one of its three.
+    where = (lambda key: fold(key, real)) if real is not None else (lambda key: key)
+    for plan in plans:
+        # An intrusion stays with its zone, which the recorded estate keeps on
+        # the switched-off camera.
+        plan.camera = REAL_FOOTAGE[0] if real is not None and plan.zone else where(plan.camera)
     try:
         async with async_sessionmaker(engine, expire_on_commit=False)() as db:
             await db.execute(text(f"TRUNCATE {', '.join(WIPED)} RESTART IDENTITY CASCADE"))
             await db.execute(text("ALTER SEQUENCE staff_number_seq RESTART"))
-            # Cameras outside the six go, with their timings and gaps (CASCADE);
-            # the six keep their rows, so their measured stage timings stay.
+            # Cameras outside the estate go, with their timings and gaps (CASCADE);
+            # the estate's keep their rows, so their measured stage timings stay.
             await db.execute(
                 text("DELETE FROM cameras WHERE NOT (camera_id = ANY(:keep))"),
                 {"keep": list(camera_ids.values())},
             )
-            for key, name, lat, lng, area, stream in CAMERAS:
+            for key, name, lat, lng, area, url, active, substream in estate:
                 await db.merge(
                     Camera(
                         camera_id=camera_ids[key],
                         name=name,
-                        rtsp_url_encrypted=encrypt_url(f"rtsp://{RTSP_HOST}/{stream}"),
+                        rtsp_url_encrypted=encrypt_url(url),
                         rtsp_substream_url_encrypted=None,
                         gps_lat=lat,
                         gps_lng=lng,
                         area=area,
-                        status=CameraStatus.HEALTHY,
-                        is_active=True,
-                        prefer_substream=key in ("cam-03", "cam-04", "cam-07"),
+                        status=CameraStatus.HEALTHY if active else CameraStatus.OFFLINE,
+                        is_active=active,
+                        prefer_substream=substream,
                         last_heartbeat=NOW,
                         created_at=NOW - timedelta(days=DAYS + 14),
                     )
@@ -484,6 +577,9 @@ async def _reset_database() -> dict[str, int]:
             await db.flush()
 
             for key, name, camera, polygon, (start, end), priority, is_guard in ZONES:
+                # On the recorded estate the zones sit on the switched-off
+                # camera: their schedules would fire on a real camera at night.
+                camera = REAL_FOOTAGE[0] if real is not None else camera
                 if camera not in camera_ids:
                     continue
                 db.add(
@@ -564,7 +660,7 @@ async def _reset_database() -> dict[str, int]:
                         )
                     )
                 if plan.panic_by:
-                    lat, lng = next((c[2], c[3]) for c in CAMERAS if c[0] == plan.camera)
+                    lat, lng = next((c[2], c[3]) for c in estate if c[0] == plan.camera)
                     db.add(
                         PanicAlert(
                             panic_id=sid("demo-panic", plan.key),
@@ -585,7 +681,7 @@ async def _reset_database() -> dict[str, int]:
                 db.add(
                     CoverageGap(
                         gap_id=sid("demo-gap", str(i)),
-                        camera_id=camera_ids["cam-07"],
+                        camera_id=camera_ids[where("cam-07")],
                         gap_start=start,
                         gap_end=start + timedelta(minutes=minutes),
                         cause=GapCause.DEGRADED,
@@ -598,7 +694,7 @@ async def _reset_database() -> dict[str, int]:
                     MissedDetection(
                         missed_id=sid("demo-missed", str(i)),
                         user_id=user_ids[reporter],
-                        camera_id=camera_ids[camera],
+                        camera_id=camera_ids[where(camera)],
                         event_ts=at,
                         crime_class=klass,
                         reported_at=at + timedelta(minutes=later),
@@ -609,7 +705,12 @@ async def _reset_database() -> dict[str, int]:
                 AuditLog(
                     user_id=None,
                     action="DEMO_RESET",
-                    details={"incidents": len(plans), "days": DAYS, "accounts": len(ROSTER)},
+                    details={
+                        "incidents": len(plans),
+                        "days": DAYS,
+                        "accounts": len(ROSTER),
+                        "estate": "real" if real is not None else "simulator",
+                    },
                 )
             )
             await db.commit()
@@ -649,11 +750,36 @@ async def _reset_redis() -> int:
     return removed
 
 
-async def reset() -> None:
-    by_status = await _reset_database()
+async def update_cameras(real: list[RealCamera]) -> None:
+    """Rewrite the real cameras' addresses only (`--cameras`): nothing else changes."""
+    engine = create_async_engine(settings.OWNER_DATABASE_URL)
+    try:
+        async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+            for camera in real:
+                row = await db.get(Camera, sid("camera", camera.key))
+                if row is None:
+                    sys.exit(
+                        f"{camera.name} is not on this estate: run make demo-reset-real first."
+                    )
+                row.rtsp_url_encrypted = encrypt_url(camera.url)
+                row.name = camera.name
+            await db.commit()
+    finally:
+        await engine.dispose()
+    for camera in real:
+        print(f"{camera.name}: address updated; the pipeline restarts it within a minute")
+
+
+async def reset(real: list[RealCamera] | None = None) -> None:
+    by_status = await _reset_database(real)
     removed = await _reset_redis()
     total = sum(by_status.values())
-    print(f"Estate reset: {len(CAMERAS)} cameras, {len(ROSTER)} accounts, {total} past incidents")
+    cameras = len(real) + 1 if real is not None else len(CAMERAS)
+    print(f"Estate reset: {cameras} cameras, {len(ROSTER)} accounts, {total} past incidents")
+    if real is not None:
+        for camera in real:
+            print(f"  live: {camera.name}")
+        print(f"  switched off until the footage chapter: {REAL_FOOTAGE[1]}")
     print("  " + ", ".join(f"{k.lower()} {v}" for k, v in sorted(by_status.items())))
     print(f"  {removed} Redis keys removed; everyone signs in again")
     print(f"  password for every account: {DEV_PASSWORD}")
@@ -663,10 +789,19 @@ async def reset() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--yes", action="store_true", help="confirm: this deletes data")
+    parser.add_argument(
+        "--real", action="store_true", help="the recorded demo's estate: real cameras from the env"
+    )
+    parser.add_argument(
+        "--cameras", action="store_true", help="only rewrite the real cameras' addresses"
+    )
     args = parser.parse_args()
+    if args.cameras:
+        asyncio.run(update_cameras(real_cameras(dict(os.environ))))
+        return
     if not args.yes:
         sys.exit("This deletes every incident, account and audit row. Run with --yes.")
-    asyncio.run(reset())
+    asyncio.run(reset(real_cameras(dict(os.environ)) if args.real else None))
 
 
 if __name__ == "__main__":
