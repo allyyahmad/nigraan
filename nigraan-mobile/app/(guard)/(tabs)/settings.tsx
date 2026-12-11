@@ -28,7 +28,7 @@ import { biometricAvailable, biometricChosen, chooseBiometric } from '../../../l
 import { useT } from '../../../lib/i18n';
 import { clearOutbox } from '../../../lib/outbox';
 import { usePushState } from '../../../lib/push';
-import { getServerUrl, setServerUrl } from '../../../lib/serverUrl';
+import { getServerUrl, normaliseServerUrl, setServerUrl } from '../../../lib/serverUrl';
 import { signOut } from '../../../lib/session';
 import { useAppDispatch, useAppSelector } from '../../../lib/store';
 import { size, usePalette } from '../../../lib/theme';
@@ -111,7 +111,10 @@ export default function Settings() {
           <Button
             label={t('settings.serverSave')}
             icon="save-outline"
-            onPress={() => setServerUrl(server.trim())}
+            onPress={async () => {
+              await setServerUrl(server);
+              setServer(normaliseServerUrl(server));
+            }}
           />
         </Row>
       </Group>

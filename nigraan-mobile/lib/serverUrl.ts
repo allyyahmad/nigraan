@@ -58,9 +58,23 @@ export async function getServerUrl(): Promise<string> {
   return resolved;
 }
 
+/**
+ * What a person typed, as the address the app calls: `10.0.0.5:8080` becomes
+ * `http://10.0.0.5:8080/api/v1`. A guard or installer types the laptop's
+ * address, not a URL, and should not have to know the rest.
+ */
+export function normaliseServerUrl(typed: string): string {
+  let url = typed.trim().replace(/\/+$/, '');
+  if (!url) return '';
+  if (!/^https?:\/\//i.test(url)) url = `http://${url}`;
+  if (!/\/api\/v1$/i.test(url)) url = `${url}/api/v1`;
+  return url;
+}
+
 export async function setServerUrl(url: string): Promise<void> {
-  cached = url;
-  await setItem(CONFIGURED_KEY, url);
+  const normal = normaliseServerUrl(url);
+  cached = normal || null;
+  await setItem(CONFIGURED_KEY, normal);
 }
 
 /** For a settings screen: which of the three answered. */

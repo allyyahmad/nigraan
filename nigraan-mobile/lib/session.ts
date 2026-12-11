@@ -43,18 +43,34 @@ export function whenSessionEnds(handler: () => void): void {
   onEnded = handler;
 }
 
+/**
+ * How long sign-in waits for the server. A wrong address does not fail on a
+ * phone, it hangs: the request waits for an answer that never comes, and the
+ * button spun with no end. After this, the guard is told which address failed.
+ */
+const SIGN_IN_TIMEOUT_MS = 15_000;
+
+function withTimeout(init: RequestInit = {}): RequestInit {
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), SIGN_IN_TIMEOUT_MS);
+  return { ...init, signal: controller.signal };
+}
+
 async function post<T>(path: string, body: unknown, token?: string): Promise<T> {
   const base = await getServerUrl();
   let response: Response;
   try {
-    response = await fetch(`${base}${path}`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify(body),
-    });
+    response = await fetch(
+      `${base}${path}`,
+      withTimeout({
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(body),
+      }),
+    );
   } catch {
     throw new Unreachable('server unreachable');
   }
@@ -75,7 +91,7 @@ export async function fetchMe(token: string): Promise<User> {
   const base = await getServerUrl();
   let response: Response;
   try {
-    response = await fetch(`${base}/auth/me`, { headers: { authorization: `Bearer ${token}` } });
+    response = await fetch(`${base}/auth/me`, withTimeout({ headers: { authorization: `Bearer ${token}` } }));
   } catch {
     throw new Unreachable('server unreachable');
   }
