@@ -91,7 +91,7 @@ definition of the system. In demo mode:
 |---|---|---|
 | API | reloads on every edit, polling the source tree | no reload |
 | `DEBUG` | on: every SQL statement logged, `/docs` open | off |
-| Console | the development server, :5173 | the built console, :8080 |
+| Console | the development server, :5173 | the built console, http://localhost:8080 |
 | Email | Mailpit, whatever `.env` says | real, from `.env.demo` |
 
 `.env.demo` holds what only the demo uses: the real SMTP settings and
@@ -101,6 +101,26 @@ cannot email a real inbox.
 **Don't mix the two.** A plain `docker compose up` while in demo mode puts the
 containers it touches back into development settings. Use `make demo-up` again,
 or `make dev-up` on purpose.
+
+**Open the console at `http://localhost:8080`, not `127.0.0.1`.** The session
+cookies are Secure, and over plain http only `localhost` is treated as a secure
+origin everywhere; it is also the origin the live socket accepts (`PUBLIC_URL`).
+
+**After `make demo-reset`, wait about two minutes before recording.** The reset
+restarts the pipeline, which loads its models and seven cameras; until it
+settles, everything else is slow (a dispatch took 11.6 s to reach a phone, against
+47 ms once settled).
+
+**Testing demo mode** runs the browser journeys against the built console:
+
+```
+MAIL_REDIRECTS= docker compose --env-file .env --env-file .env.demo -f docker-compose.yml -f docker-compose.demo.yml --profile public up -d worker
+NIGRAAN_CONSOLE_URL=http://localhost:8080 pnpm -C nigraan-frontend exec playwright test e2e/demo-stories.spec.ts --workers=1
+make demo-up
+```
+
+The first line switches the email redirects off for the run, or every panic in
+the journeys emails a real inbox; `make demo-up` puts them back.
 
 ## Email while developing: Mailpit
 

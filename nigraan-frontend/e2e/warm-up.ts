@@ -14,6 +14,9 @@ const SCREENS = [
   "/src/domains/analytics/AnalyticsPage.tsx",
 ];
 export default async function warmUp(config: FullConfig): Promise<void> {
+  // A built console (demo mode, NIGRAAN_CONSOLE_URL) is compiled already, and
+  // has no `/src` to import from: nothing to warm.
+  if (process.env.NIGRAAN_CONSOLE_URL) return;
   const baseURL = config.projects[0].use.baseURL;
   // The project's browser: in CI that is the runner's own Chrome, and nothing
   // else is installed there (playwright.config.ts).

@@ -95,7 +95,7 @@ demo-up:
 	pnpm -C nigraan-frontend build
 	$(DEMO_COMPOSE) up -d --wait
 	@echo ------------------------------------------------------------------
-	@echo Demo mode is up. Console: http://127.0.0.1:8080
+	@echo Demo mode is up. Console: http://localhost:8080
 	@echo Then: make demo-reset for a clean estate.
 
 dev-up:
