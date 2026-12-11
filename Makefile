@@ -26,11 +26,14 @@
 #     bar; do not try to align these with quotes.
 
 COMPOSE := docker compose
+# Demo mode (docker-compose.demo.yml): the same stack as deployed. `.env.demo`
+# holds what only the demo uses, real email first; development never reads it.
+DEMO_COMPOSE := docker compose --env-file .env --env-file .env.demo -f docker-compose.yml -f docker-compose.demo.yml --profile public
 
 .DEFAULT_GOAL := help
 
 .PHONY: help lock openapi openapi-schema demo up down stop restart ps logs migrate downgrade revision \
-        keys seed reseed demo-reset unlock locked reset-password reset-totp empty-estate test test-changed lint shell psql redis ping urls clean nuke
+        demo-up dev-up keys seed reseed demo-reset unlock locked reset-password reset-totp empty-estate test test-changed lint shell psql redis ping urls clean nuke
 
 # ── Everyday ──────────────────────────────────────────────────────────────────
 
@@ -44,6 +47,8 @@ help:
 	@echo ps        show service status and health
 	@echo logs      follow logs from all services
 	@echo restart   restart just api and worker, after a config change
+	@echo demo-up   demo mode: built console on :8080, no reload, DEBUG off, real email from .env.demo
+	@echo dev-up    back to development: reload, DEBUG on, Mailpit
 	@echo ------------------------------------------------------------------
 	@echo DATABASE
 	@echo migrate   alembic upgrade head
@@ -82,6 +87,21 @@ up:
 
 down:
 	$(COMPOSE) down
+
+# Demo mode, for recording and presenting. Builds the console, then lays
+# docker-compose.demo.yml over the stack: no reload, DEBUG off, the built console
+# served on :8080, and real email from .env.demo. `make dev-up` undoes it.
+demo-up:
+	pnpm -C nigraan-frontend build
+	$(DEMO_COMPOSE) up -d --wait
+	@echo ------------------------------------------------------------------
+	@echo Demo mode is up. Console: http://127.0.0.1:8080
+	@echo Then: make demo-reset for a clean estate.
+
+dev-up:
+	$(COMPOSE) --profile public stop web
+	$(COMPOSE) up -d --wait
+	@echo Development mode is up. Console: http://127.0.0.1:5173 with pnpm -C nigraan-frontend dev
 
 stop:
 	$(COMPOSE) stop

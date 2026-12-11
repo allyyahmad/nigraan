@@ -76,6 +76,32 @@ The web server listens on `127.0.0.1:8080` only. From outside, people come
 through the tunnel. If it listened on every interface, someone on the LAN could
 send `CF-Connecting-IP` themselves.
 
+## Demo mode: recording and presenting
+
+```
+make demo-up        # build the console, start the stack as deployed
+make demo-reset     # a clean estate with 90 days of history
+make dev-up         # back to development
+```
+
+`docker-compose.demo.yml` is laid over the normal stack, so there is one
+definition of the system. In demo mode:
+
+| | Development | Demo mode |
+|---|---|---|
+| API | reloads on every edit, polling the source tree | no reload |
+| `DEBUG` | on: every SQL statement logged, `/docs` open | off |
+| Console | the development server, :5173 | the built console, :8080 |
+| Email | Mailpit, whatever `.env` says | real, from `.env.demo` |
+
+`.env.demo` holds what only the demo uses: the real SMTP settings and
+`MAIL_REDIRECTS`. Git ignores it. Development never reads it, so the tests
+cannot email a real inbox.
+
+**Don't mix the two.** A plain `docker compose up` while in demo mode puts the
+containers it touches back into development settings. Use `make demo-up` again,
+or `make dev-up` on purpose.
+
 ## Email while developing: Mailpit
 
 Every email the system sends lands in a web inbox at <http://localhost:8025>,

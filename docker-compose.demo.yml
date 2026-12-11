@@ -1,0 +1,21 @@
+# Demo mode: the same stack, run as it would be deployed (`make demo-up`).
+#
+# Laid over docker-compose.yml, never instead of it, so there is one definition
+# of the system. What changes, and why:
+#
+# - The API runs without `--reload`. Development reloads on every edit, and to
+#   notice edits through the Windows bind mount it polls the source tree
+#   constantly (WATCHFILES_FORCE_POLLING), CPU the pipeline needs on a laptop
+#   already at its limit.
+# - DEBUG is off: no SQL statement logged per query (hundreds of thousands of
+#   lines in a day), and no /docs or /openapi.json for anyone on the network.
+# - The console is the built bundle, served by `web` (make demo-up builds it and
+#   starts the `public` profile), not the development server compiling on the fly.
+# - Real email: the SMTP settings live in `.env.demo`, which only demo mode reads,
+#   so development and the tests stay on Mailpit and never mail a real inbox.
+services:
+  api:
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    environment:
+      DEBUG: "false"
+      WATCHFILES_FORCE_POLLING: "false"
