@@ -63,7 +63,18 @@ if (!reachable) {
 `);
 }
 
-const live = () => (reachable ? it : it.skip);
+/**
+ * A live test gets a minute, not the unit tests' 15 s. It asks the real server,
+ * and the pre-push hook runs every test file at once beside the pipeline on the
+ * demo laptop: eight small queries that answer in 2 s in all took over 15 s
+ * there and blocked a push (2026-12-21). A wrong answer still fails at once.
+ */
+const LIVE_TIMEOUT_MS = 60_000;
+type Body = () => Promise<void> | void;
+const live = () =>
+  reachable
+    ? (name: string, fn: Body) => it(name, fn, LIVE_TIMEOUT_MS)
+    : (name: string, fn: Body) => it.skip(name, fn);
 const auth = () => ({ Authorization: `Bearer ${token}` });
 
 // ── The contract, as it actually answers ──────────────────────────────────

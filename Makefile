@@ -93,9 +93,13 @@ down:
 # Demo mode, for recording and presenting. Builds the console, then lays
 # docker-compose.demo.yml over the stack: no reload, DEBUG off, the built console
 # served on :8080, and real email from .env.demo. `make dev-up` undoes it.
+# Waits for the services the consoles need, not for the pipeline: it reports
+# healthy only while a camera streams, and a phone camera not yet started would
+# make every start look like a failure.
 demo-up:
 	pnpm -C nigraan-frontend build
-	$(DEMO_COMPOSE) up -d --wait
+	$(DEMO_COMPOSE) up -d
+	$(DEMO_COMPOSE) up -d --wait api worker triage web
 	@echo ------------------------------------------------------------------
 	@echo Demo mode is up. Console: http://localhost:8080
 	@echo Then: make demo-reset for a clean estate.
@@ -118,7 +122,8 @@ demo-cameras:
 
 dev-up:
 	$(COMPOSE) --profile public stop web
-	$(COMPOSE) up -d --wait
+	$(COMPOSE) up -d
+	$(COMPOSE) up -d --wait api worker triage
 	@echo Development mode is up. Console: http://127.0.0.1:5173 with pnpm -C nigraan-frontend dev
 
 stop:
