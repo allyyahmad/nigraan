@@ -16,6 +16,9 @@ import {
   type SuggestedSubject,
   type TrailStop,
 } from "./api";
+import { useDemoState } from "@/domains/operator/demo";
+
+import { TrailMap } from "./TrailMap";
 
 function clock(ts: string): string {
   return pakistanTime(new Date(ts)).slice(0, 8);
@@ -238,6 +241,7 @@ export function TrailTab({ incidentId, cameras }: { incidentId: string; cameras:
           label={subjects.length > 1 ? `Person ${n + 1} of ${subjects.length}` : null}
           name={name}
           now={now}
+          cameras={cameras}
         />
       ))}
     </div>
@@ -251,14 +255,18 @@ function SubjectTrail({
   label,
   name,
   now,
+  cameras,
 }: {
   incidentId: string;
   subject: string;
   label: string | null;
   name: (id: string) => string;
   now: number;
+  cameras: Camera[];
 }) {
-  const trail = useTrailQuery({ incidentId, subject }, { pollingInterval: TRAIL_REFRESH_MS });
+  // DEMO ONLY: the scripted trail is cheap to read, so it follows the suspect every 5 s, not every minute.
+  const demo = useDemoState();
+  const trail = useTrailQuery({ incidentId, subject }, { pollingInterval: demo ? 5_000 : TRAIL_REFRESH_MS });
   if (!trail.data) return <StateBlock state="loading" title="Working out where they went" />;
 
   const stops = trail.data.stops ?? [];
@@ -319,9 +327,18 @@ function SubjectTrail({
         </ol>
       </div>
 
+      <TrailMap stops={visited} cameras={cameras} />
+
       <ol aria-label="Stops on the route" className="space-y-2">
         {stops.map((stop, n) => (
           <li key={`${stop.camera_id}-${stop.first_seen}`}>
+            {subjectStop && !stop.has_subject && (n === 0 || stops[n - 1].has_subject) && (
+              <p className="pb-1 text-caption font-semibold uppercase tracking-[0.08em] text-ink-muted">
+                {new Date(stop.first_seen) < new Date(subjectStop.first_seen)
+                  ? "Where they came from"
+                  : "Where they went"}
+              </p>
+            )}
             {n > 0 && (
               <p className="py-1 pl-3 text-caption text-ink-muted">
                 {duration(stops[n - 1].last_seen, stop.first_seen)} with no sighting

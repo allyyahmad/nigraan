@@ -1,0 +1,98 @@
+# DEMO ONLY (demo/README.md): the repository's rtsp/mediamtx.yml plus the scripted demo's four cameras,
+# all played by ONE player (/quad_publish.sh, mounted from demo/scripted) so they share one clock.
+# MediaMTX — the RTSP simulator (plan task 2.6, SW-10, NFR-MAI-7).
+#
+# **A development fixture, not a demo-day fallback.** TECH_STACK_REVIEW §14.1
+# calls promoting it to a first-class fixture "the single largest" change of its
+# kind, and the reason is R7: if the pilot site is unavailable on defence day,
+# the backup path is one the team has been using every day rather than one
+# nobody has run.
+#
+# Seven paths, one per healthy or degraded seeded camera. **`cam-08` is absent
+# on purpose** — the seed marks it OFFLINE, and a simulator that served it
+# anyway would make "offline" a database flag rather than a fact the system can
+# observe.
+
+logLevel: info
+# Demo (2026-12-09): 30 s, not 10 s. A busy laptop stalled the four-camera player past 10 s and the
+# server dropped three of its streams.
+readTimeout: 30s
+writeTimeout: 30s
+logDestinations: [stdout]
+
+# RTSP only. The HLS, WebRTC and SRT servers MediaMTX enables by default are
+# ports and attack surface this project has no use for; M02 speaks RTSP.
+rtsp: yes
+rtspAddress: :8554
+rtspTransports: [tcp]
+
+# **HLS is on, and only HLS.** Browsers cannot play RTSP, and M07-R1's
+# mitigation for the stream-grid connection limit is *"HLS upgrade for the
+# focused view"* — so the operator's focused camera needs exactly this.
+# `TECH_STACK_REVIEW` §6.9 says the same. The grid does not stream.
+#
+# WebRTC, SRT and RTMP stay off: nothing in the system speaks them, and each is
+# a listening port for no benefit.
+hls: yes
+hlsAddress: :8888
+hlsAlwaysRemux: no
+# The dashboard is served from another origin in development.
+hlsAllowOrigin: "*"
+
+webrtc: no
+srt: no
+rtmp: no
+
+# The API is what makes `docker compose ps` able to say something true about
+# this container — see the healthcheck in docker-compose.yml.
+api: yes
+apiAddress: :9997
+
+# Who may do what. Reading and publishing stay open, as before; the control
+# API is for the Nigraan API alone (B14), which registers each camera as a path
+# named by its id whose source is the camera's own address, so the browser's
+# live video never carries a credential. Allowed from the compose network,
+# where only Nigraan's services run; a deployment gives the API a user and
+# password here instead.
+authMethod: internal
+authInternalUsers:
+  - user: any
+    pass:
+    ips: []
+    permissions:
+      - action: publish
+      - action: read
+      - action: playback
+  - user: any
+    pass:
+    ips: ["127.0.0.1", "::1", "172.16.0.0/12"]
+    permissions:
+      - action: api
+
+pathDefaults:
+  # `runOnDemand`, not `runOnInit`: ffmpeg starts when a client actually reads
+  # the path and stops ten seconds after the last one leaves. Seven idle x264
+  # encoders would be a strange standing cost for a fixture, and the edge box
+  # has a 4-8 vCPU budget that SC-2 measures.
+  runOnDemand: /publish.sh $MTX_PATH
+  runOnDemandRestart: yes
+  runOnDemandStartTimeout: 20s
+  runOnDemandCloseAfter: 10s
+
+paths:
+  # Demo (2026-12-09): cam-01's start-up command runs the ONE player (/quad/quad_publish.sh) that
+  # publishes cam-01, cam-02, cam-03 and cam-08 together from a 2x2 mosaic, so they share one clock.
+  cam-01:
+    runOnDemand: ""
+    runOnInit: sh /quad_publish.sh
+    runOnInitRestart: yes
+  cam-02:
+    runOnDemand: ""
+  cam-03:
+    runOnDemand: ""
+  cam-04:
+  cam-05:
+  cam-06:
+  cam-07:
+  cam-08:
+    runOnDemand: ""

@@ -392,6 +392,13 @@ class Settings(BaseSettings):
     # operator queue filled from it would be the stub output plan §9.1 forbids
     # presenting as detection. `always` / `never` override for demos and soaks.
     LEARNED_PATH_PUBLISH: str = "auto"
+    # DEMO ONLY (scripted demo, demo/README.md). When true the pipeline loads no
+    # crime models and records no Re-ID; detections come from the demo director
+    # (demo/scripted/director.py) at fixed times, every one marked scripted.
+    DEMO_MODE: bool = False
+    # DEMO ONLY: a recording (either demo in demo/). The guard app then does not
+    # lock itself after five idle minutes. True whenever DEMO_MODE is.
+    RECORDING_MODE: bool = False
     # FR-M03-17 treats "no loaded model" as Tier-2 unavailable, and
     # `ScriptedClassifier` is not a model — so by default its class is replaced
     # with `UNCLASSIFIED` before publishing. True only for a rehearsed demo

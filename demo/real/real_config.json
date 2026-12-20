@@ -1,0 +1,48 @@
+{
+  "_about": "REAL-model demo (demo/real): dataset clips played on the four Bahria cameras; the deployed Tier-1/Tier-2 models decide. 'at' = seconds into the loop when a clip starts on a camera.",
+  "loop_seconds": 300,
+  "cameras": {
+    "cam-01": "Phase 4 – Street 1",
+    "cam-02": "Phase 5 – Street 10",
+    "cam-03": "Phase 6 – Main Boulevard",
+    "cam-08": "Phase 7 – Commercial Market"
+  },
+  "playlist": [
+    {
+      "camera": "cam-03",
+      "clip": "Shooting029_x264.mp4",
+      "at": 70,
+      "fit": "crop"
+    },
+    {
+      "camera": "cam-08",
+      "clip": "Shooting004_x264.mp4",
+      "at": 125,
+      "fit": "bars"
+    },
+    {
+      "camera": "cam-01",
+      "clip": "Fighting018_x264.mp4",
+      "at": 195,
+      "fit": "crop"
+    },
+    {
+      "camera": "cam-02",
+      "clip": "Robbery089_x264.mp4",
+      "at": 260,
+      "fit": "crop"
+    }
+  ],
+  "filler": [
+    "normal.mp4",
+    "normal 2.mp4",
+    "normal 3.mp4",
+    "normal 4.mp4",
+    "normal 5.mp4",
+    "normal 6.mp4",
+    "normal 7.mp4"
+  ],
+  "_measured": "deployed models on these tiles (replay): Shooting029 Shooting 0.97 (crop), Shooting004 Shooting 0.97 (bars), Fighting018 Fight 0.93 (crop), Robbery089 Robbery 0.91 (crop); normal footage: no alerts",
+  "_fit": "how a 4:3 clip fills the 16:9 tile, whichever the models scored best on it: crop (trim top/bottom) or bars (black sides)",
+  "_warmup": "nothing happens in the first ~70 s: after the reel restarts, each camera's motion detector relearns its background (about 50 s) before the models see anything"
+}
