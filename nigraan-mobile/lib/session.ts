@@ -47,8 +47,13 @@ export function whenSessionEnds(handler: () => void): void {
  * How long sign-in waits for the server. A wrong address does not fail on a
  * phone, it hangs: the request waits for an answer that never comes, and the
  * button spun with no end. After this, the guard is told which address failed.
+ *
+ * **30 s, not 15.** Checking a password is slow on purpose (bcrypt), and on a
+ * busy server a real sign-in took longer than 15 s (measured 15.06 s, cut off,
+ * with two consoles, two phones and the pipeline on one laptop; 3.5 s when
+ * quieter). A wrong address still answers within half a minute.
  */
-const SIGN_IN_TIMEOUT_MS = 15_000;
+const SIGN_IN_TIMEOUT_MS = 30_000;
 
 function withTimeout(init: RequestInit = {}): RequestInit {
   const controller = new AbortController();
