@@ -24,6 +24,11 @@ export function pakistanDate(at: Date): string {
   });
 }
 
+/** The date in Pakistan as `2026-10-21`, for a date field and the server. */
+export function pakistanIsoDate(at: Date): string {
+  return at.toLocaleDateString("en-CA", { timeZone: ZONE });
+}
+
 /** Date and time in Pakistan, as `21 Oct 2026, 23:57`, for a record of when something happened. */
 export function pakistanDateTime(at: Date): string {
   return at.toLocaleString("en-GB", {

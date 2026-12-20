@@ -48,6 +48,12 @@ class Settings(BaseSettings):
     #: The sender address. A provider sends only from a domain it has verified.
     MAIL_FROM: str = ""
     MAIL_FROM_NAME: str = "Nigraan"
+    # Where a login address's email really goes: `a@x=b@y,c@x=d@y`. The seeded
+    # accounts sign in as `…@nigraan.example`, a domain that by definition has no
+    # mailbox (RFC 2606), and the tests sign in with those same addresses; this
+    # sends their alerts and briefings to a real inbox without changing a login.
+    # Kept in `.env`, so nobody's personal address is committed.
+    MAIL_REDIRECTS: str = ""
     #: How long a password reset link works. Short, since it is a way in to
     #: the account for whoever holds the mailbox.
     PASSWORD_RESET_MINUTES: int = 30
@@ -386,6 +392,13 @@ class Settings(BaseSettings):
     # operator queue filled from it would be the stub output plan §9.1 forbids
     # presenting as detection. `always` / `never` override for demos and soaks.
     LEARNED_PATH_PUBLISH: str = "auto"
+    # DEMO ONLY (scripted demo, demo/README.md). When true the pipeline loads no
+    # crime models and records no Re-ID; detections come from the demo director
+    # (demo/scripted/director.py) at fixed times, every one marked scripted.
+    DEMO_MODE: bool = False
+    # DEMO ONLY: a recording (either demo in demo/). The guard app then does not
+    # lock itself after five idle minutes. True whenever DEMO_MODE is.
+    RECORDING_MODE: bool = False
     # FR-M03-17 treats "no loaded model" as Tier-2 unavailable, and
     # `ScriptedClassifier` is not a model — so by default its class is replaced
     # with `UNCLASSIFIED` before publishing. True only for a rehearsed demo
@@ -439,6 +452,19 @@ class Settings(BaseSettings):
     # buffer contains the event and not only its approach. Incident creation,
     # alerting and dispatch never wait on this.
     EVIDENCE_EXTRACT_DELAY_SECONDS: float = 20.0
+    # The instant preview: a short blurred clip cut from what the buffer already
+    # holds, ready seconds after the alert instead of after the post-roll. It
+    # opens this long before the onset and ends at the newest buffered frame.
+    # The full clip replaces it once the post-roll has happened. Short and at a lower
+    # frame rate on purpose: blurring faces costs about the same per frame whatever the
+    # clip is for, and a preview that takes as long as the full clip is not a preview.
+    # Off on a host that cannot spare it: the preview is blurred and encoded in
+    # the pipeline's own process, beside Tier-2, so it competes with the very
+    # check that names the crime. Off, the operator sees the stills until the
+    # full clip lands.
+    EVIDENCE_PREVIEW_ENABLED: bool = True
+    EVIDENCE_PREVIEW_PRE_SECONDS: float = 3.0
+    EVIDENCE_PREVIEW_FPS: float = 2.5
     # FR-M05-06's budget, on the edge box it was written for. A slower host sets
     # more: past it a clip is cut to keyframes only (FR-M05-07).
     EVIDENCE_EXTRACTION_BUDGET_SECONDS: float = 10.0

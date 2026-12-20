@@ -28,8 +28,10 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Protocol, runtime_checkable
+from zoneinfo import ZoneInfo
 
 from app.assistant.payloads import BriefingPayload, NarrationPayload
+from app.core.config import settings
 
 #: Statuses rendered as a phrase rather than a token, so an operator reads a
 #: sentence instead of an enum.
@@ -68,7 +70,28 @@ class Narrator(Protocol):
 
 
 def _when(moment: datetime) -> str:
+    """On the estate's clock, as every screen shows it: a UTC hour read as local was 5 h out."""
+    if moment.tzinfo is not None:
+        moment = moment.astimezone(ZoneInfo(settings.SITE_TIMEZONE))
     return moment.strftime("%d %b at %H:%M")
+
+
+#: What the incident is, as a noun the sentence can carry ("a high-priority robbery").
+_NOUN = {
+    "Fighting": "fight",
+    "Assault": "assault",
+    "Robbery": "robbery",
+    "Shooting": "shooting",
+    "Intrusion": "intrusion",
+    "UNCLASSIFIED": "alert the model could not name",
+    "CAMERA_OFFLINE": "camera loss",
+}
+
+
+def _noun(crime_class: str, source: str) -> str:
+    if source == "PANIC" and crime_class == "UNCLASSIFIED":
+        return "panic button alarm"
+    return _NOUN.get(crime_class, crime_class.replace("_", " ").lower())
 
 
 class PlainNarrator:
@@ -100,8 +123,8 @@ class PlainNarrator:
             basis = f"detected by the model at {payload.confidence:.0%} confidence"
 
         parts.append(
-            f"A {payload.priority} {payload.crime_class} incident {where}, "
-            f"{basis} on {_when(payload.detected_at)}."
+            f"A {payload.priority.lower()}-priority {_noun(payload.crime_class, payload.source)} "
+            f"{where}, {basis} on {_when(payload.detected_at)}."
         )
 
         if payload.onset_at and payload.onset_at < payload.detected_at:
@@ -138,10 +161,17 @@ class PlainNarrator:
         if payload.timeline:
             first, last = payload.timeline[0], payload.timeline[-1]
             span = (last[0] - first[0]).total_seconds()
-            parts.append(
-                f"{len(payload.timeline)} events are recorded against it, "
-                f"spanning {span / 60:.0f} minutes."
-            )
+            count = len(payload.timeline)
+            events = "1 event is" if count == 1 else f"{count} events are"
+            if count == 1:
+                parts.append(f"{events} recorded against it.")
+            elif span < 60:
+                parts.append(f"{events} recorded against it, within a minute.")
+            else:
+                minutes = round(span / 60)
+                parts.append(
+                    f"{events} recorded against it, over {minutes} minute{'' if minutes == 1 else 's'}."
+                )
 
         if payload.trail_summary:
             parts.append(payload.trail_summary)

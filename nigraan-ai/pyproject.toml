@@ -45,7 +45,18 @@ target-version = "py310"
 # pipeline to prove the two feed the models identically — so they must stay
 # exactly what training used, and a lint-driven rewrite is the one edit that
 # would quietly weaken that proof.
-extend-exclude = ["notebooks", "tier1_backend", "tier2_backend", "tier2_backend_v5"]
+#
+# **`weapon_v2_run/` and `Weapon_v3/` likewise** (added 2026-12-21): a training
+# run's results as Kaggle wrote them, including the notebook that produced them.
+# A record of what ran, like `notebooks/`, so not linted into a different shape.
+extend-exclude = [
+  "notebooks",
+  "tier1_backend",
+  "tier2_backend",
+  "tier2_backend_v5",
+  "weapon_v2_run",
+  "Weapon_v3",
+]
 
 [tool.ruff.lint]
 select = [

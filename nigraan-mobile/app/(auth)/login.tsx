@@ -9,13 +9,14 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button, Card, LanguageSwitch, Screen, Txt } from '../../components/ui';
 import { signedIn } from '../../lib/authSlice';
 import { biometricAvailable, biometricChosen, chooseBiometric } from '../../lib/biometric';
 import { useT } from '../../lib/i18n';
+import { getServerUrl, normaliseServerUrl, setServerUrl } from '../../lib/serverUrl';
 import { SignInRefused, Unreachable, signIn } from '../../lib/session';
 import { useAppDispatch, useAppSelector } from '../../lib/store';
 import { size, tint, usePalette } from '../../lib/theme';
@@ -34,6 +35,13 @@ export default function SignIn() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [offer, setOffer] = useState<User | null>(null);
+  // Where sign-in goes, changeable here: before sign-in is the only time a guard
+  // on a fresh install can set it, and Settings is behind sign-in.
+  const [server, setServer] = useState('');
+  const [editingServer, setEditingServer] = useState(false);
+  useEffect(() => {
+    getServerUrl().then(setServer);
+  }, []);
 
   const finish = (user: User) => {
     dispatch(signedIn(user));
@@ -52,8 +60,10 @@ export default function SignIn() {
       if ((await biometricAvailable()) && !(await biometricChosen())) setOffer(user);
       else finish(user);
     } catch (e) {
-      if (e instanceof Unreachable) setError(t('signIn.unreachable'));
-      else if (e instanceof SignInRefused) {
+      if (e instanceof Unreachable) {
+        setError(t('signIn.unreachable', { url: await getServerUrl() }));
+        setEditingServer(true);
+      } else if (e instanceof SignInRefused) {
         if (e.status === 429) setError(t('signIn.tooMany'));
         else if (/locked/i.test(e.detail)) setError(t('signIn.locked'));
         else if (e.detail === 'not a field guard') setError(t('signIn.notGuard'));
@@ -171,6 +181,52 @@ export default function SignIn() {
               icon="log-in-outline"
             />
           </Card>
+          <Card style={{ gap: 10, padding: 14 }}>
+            <View style={styles.serverRow}>
+              <View style={{ flex: 1 }}>
+                <Txt size={size.label} weight="600">
+                  {t('signIn.server')}
+                </Txt>
+                <Txt size={size.label} tone="muted">
+                  {server}
+                </Txt>
+              </View>
+              {!editingServer ? (
+                <Button
+                  label={t('signIn.serverChange')}
+                  icon="create-outline"
+                  onPress={() => setEditingServer(true)}
+                />
+              ) : null}
+            </View>
+            {editingServer ? (
+              <>
+                <TextInput
+                  value={server}
+                  onChangeText={setServer}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="url"
+                  accessibilityLabel={t('signIn.server')}
+                  style={field}
+                />
+                <Txt size={size.label} tone="muted">
+                  {t('signIn.serverHint')}
+                </Txt>
+                <Button
+                  label={t('signIn.serverSave')}
+                  icon="checkmark-outline"
+                  variant="primary"
+                  onPress={async () => {
+                    await setServerUrl(server);
+                    setServer(normaliseServerUrl(server));
+                    setEditingServer(false);
+                    setError(null);
+                  }}
+                />
+              </>
+            ) : null}
+          </Card>
         </View>
       </Screen>
     </KeyboardAvoidingView>
@@ -191,6 +247,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   row: { flexDirection: 'row', gap: 8 },
+  serverRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   input: {
     minHeight: size.touch,
     borderWidth: 1,

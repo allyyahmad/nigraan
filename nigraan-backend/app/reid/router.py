@@ -202,6 +202,13 @@ async def _route(subject: PersonSighting) -> tuple[Trail, list[Candidate]]:
     window, so it is shared: the suggestions' previews and the full trail of
     whoever the operator then picks are one search, not two.
     """
+    if settings.DEMO_MODE:
+        # DEMO ONLY: the scripted suspect's fixed sightings, in time order.
+        from app.demo.scripted import scripted_route
+
+        scripted = await scripted_route(subject.sighting_id, subject.camera_id, subject.ts)
+        if scripted is not None:
+            return scripted, []
     kept = _routes.get(subject.sighting_id)
     if kept is not None and time.monotonic() - kept[0] < ROUTE_FRESH_SECONDS:
         return kept[1]

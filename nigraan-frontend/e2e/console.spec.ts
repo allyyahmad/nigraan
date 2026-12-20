@@ -1,5 +1,5 @@
 import { expectAccessible } from "./a11y";
-import { expect, needsStack, publishDetection, test } from "./fixtures";
+import { cardFor, expect, needsStack, publishDetection, test } from "./fixtures";
 
 /**
  * The operator console (F3; FR-M07-01 to -07).
@@ -79,10 +79,8 @@ test("a HIGH arrives within a second of the broadcast, and is verified by mouse 
   ))!;
   expect(arrival.at, "the socket announced it").not.toBeNull();
   expect(shown - arrival.at!, "row on screen after the broadcast, ms").toBeLessThan(1000);
-  await expect(
-    // A HIGH is announced assertively: an alert, not a status.
-    page.getByRole("alert", { name: "High alert: Robbery at Main gate exit" }),
-  ).toBeVisible();
+  // A HIGH is announced assertively: an alert, not a status.
+  await cardFor(page, "High alert: Robbery at Main gate exit");
 
   await row.click();
   const decision = page.getByRole("region", { name: "Decision" });

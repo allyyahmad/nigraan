@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 
+import { expectAccessible } from "./a11y";
 import { expect, needsStack, sql, test } from "./fixtures";
 
 /**
@@ -96,6 +97,8 @@ test("the assistant answers as a table with incidents cited, and in Urdu for an 
   test.setTimeout(180_000);
   await page.goto("/assistant");
   await expect(page.getByRole("heading", { name: "Assistant" })).toBeVisible();
+  // Reports open first; the questions are the second tab.
+  await page.getByRole("tab", { name: "Ask a question" }).click();
   await page.getByLabel("Your question").fill("show open incidents");
   await page.getByRole("button", { name: "Ask" }).click();
   const answers = page.getByRole("list", { name: "Answers" });
@@ -122,4 +125,48 @@ test("the assistant answers as a table with incidents cited, and in Urdu for an 
   } finally {
     sql(`UPDATE users SET language = 'EN' WHERE user_id = '${me.user_id}'`);
   }
+});
+
+test("reports: a day, a camera and an incident, each with a summary, figures and a printed copy", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.goto("/assistant");
+  await expect(page.getByRole("tab", { name: "Reports" })).toHaveAttribute("aria-selected", "true");
+  const report = page.getByRole("article", { name: /report:/ });
+
+  // A day: today by default.
+  await page.getByRole("radio", { name: /^A day/ }).click();
+  await page.getByRole("button", { name: "Make the report" }).click();
+  await expect(report.getByRole("heading", { name: /^Day report: / })).toBeVisible({ timeout: 30_000 });
+  await expect(report.getByRole("heading", { name: "By type and priority" })).toBeVisible();
+  await expect(report.getByText("Incidents raised")).toBeVisible();
+  await expectAccessible(page, [], ["main"]);
+
+  // The printed copy is the light one, and only it shows on paper.
+  await page.emulateMedia({ media: "print" });
+  await expect(
+    page.locator("article[data-theme=light]").getByRole("heading", { name: /^Day report: / }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Make the report" })).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
+
+  // A camera, over the last week.
+  await page.getByRole("radio", { name: /^A camera/ }).click();
+  await page.getByLabel("Camera").selectOption({ label: "Main gate exit" });
+  await page.getByRole("button", { name: "Make the report" }).click();
+  await expect(report.getByRole("heading", { name: "Camera report: Main gate exit" })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(report.getByRole("heading", { name: "The last ten incidents" })).toBeVisible();
+
+  // An incident, chosen from the latest.
+  await page.getByRole("radio", { name: /^An incident/ }).click();
+  const incident = page.getByLabel("Incident");
+  await expect(incident.locator("option")).not.toHaveCount(1, { timeout: 30_000 });
+  await incident.selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Make the report" }).click();
+  await expect(report.getByRole("heading", { name: /^Incident report: / })).toBeVisible({ timeout: 30_000 });
+  await expect(report.getByRole("heading", { name: "What happened, step by step" })).toBeVisible();
+  await page.screenshot({ path: "test-results/report-incident.png", fullPage: true });
 });

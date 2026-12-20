@@ -1,5 +1,5 @@
 import { expectAccessible } from "./a11y";
-import { expect, needsStack, publishDetection, test } from "./fixtures";
+import { cardFor, expect, needsStack, publishDetection, test } from "./fixtures";
 
 /**
  * The command console (F3, scene 4; FR-M08-01 to -04).
@@ -70,8 +70,7 @@ test("the map draws from its own tiles, counts from the server, and a pin dispat
   await expect(
     alerts.getByRole("option").filter({ hasText: "Robbery" }).filter({ hasText: "Children's park" }).first(),
   ).toBeVisible({ timeout: 15_000 });
-  const banner = page.getByRole("alert", { name: "High alert: Robbery at Children's park" });
-  await expect(banner).toBeVisible();
+  const banner = await cardFor(page, "High alert: Robbery at Children's park");
   await banner.getByRole("button", { name: "Later" }).click();
 
   const pin = map.getByRole("button", { name: /^Children's park: \d+ open/ });

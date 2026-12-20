@@ -251,3 +251,52 @@ async def test_an_elapsed_not_before_does_not_wait_at_all():
         patch.setattr("app.evidence.consumer.asyncio.sleep", lambda s: slept.append(s))
         await consumer._wait_for(a_request(not_before=NOW))
     assert slept == []
+
+
+class _PassThroughBlurrer:
+    def apply(self, image):
+        return image, 0
+
+
+@pytest.mark.asyncio
+async def test_a_stills_only_request_records_the_stills_first_then_the_instant_preview():
+    """**The stills must not wait for the preview.** Two rows, in that order: the stills
+    (no clip), then the same stills plus a blurred preview clip and no original."""
+    pytest.importorskip("av")
+    redis, db = FakeRedis(), FakeDb()
+    consumer = EvidenceConsumer(
+        redis,
+        lambda _camera_id: a_full_buffer(),
+        store=FakeStore(),
+        blurrer=_PassThroughBlurrer(),
+        consumer_name="test",
+        session_factory=lambda: db,
+    )
+
+    await consumer.handle("5-0", a_request(stills_only=True).to_fields())
+
+    assert redis.acked == ["5-0"]
+    first, second = db.added
+    assert first.clip_url is None and len(first.keyframe_urls) == 3
+    assert second.clip_url is not None and second.original_clip_url is None
+    assert second.keyframe_urls == first.keyframe_urls, "the preview row still shows the stills"
+    assert second.is_partial and second.is_blurred
+    assert first.evidence_id != second.evidence_id
+
+
+@pytest.mark.asyncio
+async def test_without_a_blurrer_a_stills_only_request_writes_no_preview():
+    pytest.importorskip("av")
+    redis, db = FakeRedis(), FakeDb()
+    consumer = EvidenceConsumer(
+        redis,
+        lambda _camera_id: a_full_buffer(),
+        store=FakeStore(),
+        blurrer=None,
+        consumer_name="test",
+        session_factory=lambda: db,
+    )
+
+    await consumer.handle("6-0", a_request(stills_only=True).to_fields())
+
+    assert len(db.added) == 1 and db.added[0].clip_url is None

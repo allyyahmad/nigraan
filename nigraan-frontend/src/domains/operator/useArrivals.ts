@@ -29,6 +29,11 @@ import { IN_PROGRESS, NEEDS_DECISION, REASONS, incidentFromEvent } from "./queue
 /** How long a HIGH alert's chime repeats unless answered first. */
 const HIGH_CHIME_MS = 10_000;
 
+/** The alert card's queue: every HIGH before every MEDIUM, arrival order kept within each. */
+export function byUrgency(queue: Incident[]): Incident[] {
+  return [...queue.filter((i) => i.priority !== "MEDIUM"), ...queue.filter((i) => i.priority === "MEDIUM")];
+}
+
 export type Escalation = { incident: Incident; kind: "unattended" | "auto-assigned" };
 export function useArrivals({ onHigh }: { onHigh?: (incident: Incident) => void } = {}) {
   const onHighRef = useRef(onHigh);
@@ -91,18 +96,33 @@ export function useArrivals({ onHigh }: { onHigh?: (incident: Incident) => void 
           stopSiren();
           siren.current = playCue("critical", { loop: true });
         }
-      } else if (incident.priority === "HIGH") {
+      } else if (
+        incident.priority === "HIGH" ||
+        // An unclassified MEDIUM (Tier-2 could not look in time) stays in the queue only: in the card
+        // it sat in front of the named crime that arrived after it.
+        (incident.priority === "MEDIUM" && incident.crime_class !== "UNCLASSIFIED")
+      ) {
+        // MEDIUM gets the card too (one chime, no full-size switch): most real and staged fights score
+        // 0.60-0.84 and arrive MEDIUM, and a row appearing silently in the queue went unnoticed.
+        // **A HIGH goes ahead of every MEDIUM**, in arrival order within each: in
+        // arrival order alone a HIGH waited behind a MEDIUM fight nobody had
+        // dismissed yet, its camera not put full size until the MEDIUM was. A
+        // MEDIUM raised to HIGH (D67) moves up the same way.
         setHighs((queue) =>
-          queue.some((i) => i.incident_id === incident.incident_id)
-            ? queue.map((i) => (i.incident_id === incident.incident_id ? incident : i))
-            : [...queue, incident],
+          byUrgency(
+            queue.some((i) => i.incident_id === incident.incident_id)
+              ? queue.map((i) => (i.incident_id === incident.incident_id ? incident : i))
+              : [...queue, incident],
+          ),
         );
         // **HIGH's own chime, repeated for at most ten seconds** (FR-M07-03).
         // A single chime went unheard (D65), and the fix had been CRITICAL's
         // siren, which made the two sound the same: the siren now means
         // CRITICAL and nothing else. Stopped by Open or Later, or by itself;
         // CRITICAL's runs until acknowledged.
-        if (sound) {
+        if (sound && incident.priority === "MEDIUM") {
+          playCue("high");
+        } else if (sound) {
           stopSiren();
           siren.current = playCue("high", { loop: true });
           const stop = siren.current;
@@ -119,7 +139,8 @@ export function useArrivals({ onHigh }: { onHigh?: (incident: Incident) => void 
   // The camera goes full size for whichever HIGH is in front, as each comes up.
   const front = high?.incident_id;
   useEffect(() => {
-    if (high) onHighRef.current?.(high);
+    // Full size only for a HIGH; a MEDIUM shows the card and leaves the wall as it is.
+    if (high && high.priority === "HIGH") onHighRef.current?.(high);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the front changes
   }, [front]);
 

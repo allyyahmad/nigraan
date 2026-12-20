@@ -1,0 +1,627 @@
+# %% [markdown]
+# Nigraan Tier-1 v4: trained on what the deployed screener sees, judged by what it costs Tier-2
+
+| Change from v3 | Review item |
+|---|---|
+| **UCF-eval (about 30 % of the annotated videos) is never trained on** and is the final test | 2.1 |
+| **Training and evaluation use only stacks that pass the backend's motion, person and chaos gates** | 3.1 |
+| **UCF-Crime Normal videos** are negatives; `Testing_Normal_Videos` is held out | 3.2 |
+| **Hard-negative mining**: the worst false alarms are weighted up and training continues | 3.3 |
+| **RLVS down-weighted** | 3.6 |
+| Person masking available as an experiment (off by default: the backend does not do it yet) | 3.4 |
+| Checkpoint and threshold chosen by **ordinary CCTV minutes escalated at 95 % event recall** | 2.3, 3.8 |
+
+**Attach:** the same inputs as v3, with the full UCF-Crime dataset (its `Training-Normal-Videos-*` and
+`Testing_Normal_Videos` folders). Optional: `ucf_split.csv` from an earlier run, and the deployed
+`tier1_v3.onnx` to score it on the same test set as a baseline. **GPU on, internet on.**
+
+Run `QUICK = True` first (minutes) to check the inputs, then set it back to `False` and **Save & Run All**.
+Download `tier1_backend.zip` from the last cells.
+
+# %%
+# Cell 1: settings
+import os, re, glob, json, time, math, random, shutil, subprocess, sys
+from collections import deque, defaultdict
+import numpy as np, pandas as pd, cv2
+
+# ---------- stack recipe (must be identical at deployment; saved to preprocessing.json) ----------
+TARGET_FPS = 10
+OFFSETS = (2, 5, 10)
+GAIN = 4.0
+BLUR = 3
+SIZE = 224
+PRE_SIZE = 160
+
+# ---------- data ----------
+STRIDE_S = {"default": 2.0, "rlvs": 1.0, "cctv_fights": 1.5}   # training: one stack every N seconds
+EVAL_STRIDE_S = 0.5              # evaluation: the backend scores every 0.5 s
+MAX_VIDEOS = {
+    ("ubi_fights", 1): None, ("ubi_fights", 0): 400,
+    ("rlvs", 1): 700, ("rlvs", 0): 700,
+    ("cctv_fights", 1): None,
+    ("shanghaitech", 0): 80,
+}
+UCF_NORMAL_TRAIN = 300           # UCF Training-Normal videos used as negatives
+UCF_NORMAL_VAL = 60              # more of them, for choosing the checkpoint and threshold
+UCF_NORMAL_TEST = 150            # Testing_Normal_Videos: never trained on, never used to choose anything
+MAX_SECONDS = 180                # read at most this much of each non-event video
+MAX_SECONDS_UCF = 600            # annotated videos: at least this, and always past the last event
+WORKERS = max(1, (os.cpu_count() or 2))
+UCF_MARGIN_S = 8.0
+CCTV_KEEP_TOP = 0.5
+UBI_FIGHT_FRACTION = 0.5
+
+# ---------- review experiments ----------
+USE_GATES = True                 # 3.1
+PERSON_MASK = False              # 3.4: True blanks motion outside people. The BACKEND MUST BE CHANGED to match.
+PERSON_MASK_MARGIN = 0.25
+SOURCE_WEIGHT = {"rlvs": 0.35}   # 3.6: relative sampling weight; sources not listed count 1.0
+LEAVE_OUT = None                 # 2.6: e.g. "rlvs" trains without it
+HARD_NEG_ROUNDS = 2              # 3.3
+HARD_NEG_TOP = 0.10              # the highest-scoring 10 % of ordinary training stacks
+HARD_NEG_BOOST = 3.0             # are drawn this many times as often
+HARD_NEG_EPOCHS = 3
+
+# ---------- training ----------
+SEED = 42                        # 2.5: repeat with 43, 44 before trusting a small gain
+BATCH = 64
+EPOCHS = 12
+PATIENCE = 4
+LR = 2e-4
+WEIGHT_DECAY = 0.01
+LABEL_SMOOTHING = 0.05
+EPOCH_SAMPLES = 24000
+VAL_FRACTION = 0.15
+QUICK = False                    # True = tiny run to check the pipeline end to end
+KEEP_STACKS = False              # the stacks are tens of thousands of files; deleted at the end
+
+INPUT_ROOT = os.environ.get("NIGRAAN_INPUT") or ("/kaggle/input" if os.path.isdir("/kaggle/input") else "./input")
+WORK = os.environ.get("NIGRAAN_WORK") or ("/kaggle/working" if os.path.isdir("/kaggle/working") else "./working")
+STACK_DIR = os.path.join(WORK, "t1v4_stacks"); OUT = os.path.join(WORK, "tier1_v4_output")
+os.makedirs(STACK_DIR, exist_ok=True); os.makedirs(OUT, exist_ok=True)
+VIDEO_EXT = (".mp4", ".avi", ".mkv", ".mov", ".mpg", ".mpeg", ".m4v", ".wmv")
+IMG_EXT = (".jpg", ".jpeg", ".png")
+random.seed(SEED); np.random.seed(SEED)
+if QUICK:
+    MAX_VIDEOS = {k: 4 for k in MAX_VIDEOS}; UCF_NORMAL_TRAIN = UCF_NORMAL_VAL = UCF_NORMAL_TEST = 2
+    EPOCHS = 2; EPOCH_SAMPLES = 256; MAX_SECONDS = 25; MAX_SECONDS_UCF = 30; HARD_NEG_ROUNDS = 1; HARD_NEG_EPOCHS = 1
+print("Input:", INPUT_ROOT, "| Work:", WORK, "| gates:", USE_GATES, "| person mask:", PERSON_MASK)
+
+# %%
+# Cell 2: discovery report (CHECK THIS before running the rest)
+ALL = [p for p in glob.glob(os.path.join(INPUT_ROOT, "**", "*"), recursive=True) if os.path.isfile(p)]
+low = lambda p: p.replace("\\", "/").lower()
+vids = [p for p in ALL if p.lower().endswith(VIDEO_EXT)]
+def under(p, *keys): return any(k in low(p) for k in keys)
+
+SRC = {}
+SRC[("ubi_fights", 1)] = sorted(p for p in vids if under(p, "ubi") and "/fight/" in low(p))
+SRC[("ubi_fights", 0)] = sorted(p for p in vids if under(p, "ubi") and "/normal/" in low(p))
+SRC[("rlvs", 1)] = sorted(p for p in vids if under(p, "violence") and re.search(r"/violence/", low(p)) and "nonviolence" not in low(p))
+SRC[("rlvs", 0)] = sorted(p for p in vids if "nonviolence" in low(p))
+SRC[("cctv_fights", 1)] = sorted(p for p in vids if under(p, "cctv-fights", "cctv_fights", "cctvfights") and not under(p, "ubi"))
+for key in [("rlvs", 1), ("rlvs", 0)]:
+    seen, keep = set(), []
+    for p in SRC[key]:
+        b = os.path.basename(p).lower()
+        if b not in seen: seen.add(b); keep.append(p)
+    SRC[key] = keep
+
+sh_dirs = defaultdict(list)
+for p in ALL:
+    if under(p, "shanghai") and p.lower().endswith(IMG_EXT):
+        sh_dirs[os.path.dirname(p)].append(p)
+SH_SCENES = sorted(d for d, f in sh_dirs.items() if len(f) > 30)
+UBI_ANN = {os.path.splitext(os.path.basename(p))[0]: p for p in ALL
+           if under(p, "ubi") and "annotation" in low(p) and p.lower().endswith(".csv")}
+
+# UCF-Crime: annotated event videos, plus the two Normal splits
+csvs = [p for p in ALL if re.search(r"ucf_crime_manual_annotations.*\.csv$", os.path.basename(p), re.I)]
+csvs.sort(key=lambda p: -len(pd.read_csv(p)))
+UCF_CSV = csvs[0] if csvs else None
+ucf_pat = re.compile(r"(Fighting|Assault|Robbery|Shooting)(\d{3})_x264", re.I)
+ucf_files = defaultdict(list)
+for p in vids:
+    m = ucf_pat.search(os.path.basename(p))
+    if m: ucf_files[m.group(1).capitalize() + m.group(2)].append(p)
+UCF_PATHS = {k: max(v, key=os.path.getsize) for k, v in ucf_files.items()}
+
+def in_folder(prefix):
+    return sorted(p for p in vids if any(part.replace("-", "_").startswith(prefix) for part in low(p).split("/")[:-1]))
+train_normal = in_folder("training_normal_videos")
+test_normal = in_folder("testing_normal_videos")
+reserved = {os.path.basename(p) for p in test_normal}
+for listing in [p for p in ALL if re.search(r"anomaly_test.*\.txt$", low(p))]:
+    with open(listing) as f:
+        reserved |= {os.path.basename(line.strip()) for line in f if line.strip()}
+train_normal = [p for p in train_normal if os.path.basename(p) not in reserved]
+
+frozen = [p for p in ALL if os.path.basename(p).lower() == "ucf_split.csv"]
+BASELINE_ONNX = next((p for p in ALL if os.path.basename(p) == "tier1_v3.onnx"), None)
+
+print("=== Discovery report ===")
+for k, v in SRC.items(): print(f"  {k[0]:<13} label={k[1]} videos: {len(v):>5}   e.g. {v[0] if v else '-'}")
+print(f"  shanghaitech  label=0 scenes: {len(SH_SCENES):>5}")
+print(f"  UBI frame annotations: {len(UBI_ANN)}")
+print(f"  UCF annotation CSV: {UCF_CSV} | annotated-class videos found: {len(UCF_PATHS)}")
+print(f"  UCF Normal: {len(train_normal)} usable training videos, {len(test_normal)} held-out testing videos")
+print(f"  frozen split: {frozen[0] if frozen else 'none'} | baseline v3 model: {BASELINE_ONNX}")
+missing = [k[0] for k, v in SRC.items() if not v] + ([] if SH_SCENES else ["shanghaitech"])
+if missing: print("  WARNING, sources with no files:", missing)
+assert UCF_CSV and UCF_PATHS, "UCF-Crime videos or the annotation CSV are missing: attach them"
+assert train_normal and test_normal, "UCF Training-Normal / Testing_Normal videos are missing: attach the full dataset"
+
+# %% include: training/ucf_split.py
+
+# %%
+# Cell 4: the UCF split and the Normal video lists
+SPLIT = load_or_make_split(UCF_CSV, frozen[0] if frozen else None, os.path.join(OUT, "ucf_split.csv"))
+
+ann = pd.read_csv(UCF_CSV); ann.columns = [c.strip().lower() for c in ann.columns]
+ann = ann[ann["status"].astype(str).str.strip().str.lower() == "annotated"].copy()
+for c in ["start_sec", "end_sec"]: ann[c] = pd.to_numeric(ann[c], errors="coerce")
+ann = ann.dropna(subset=["start_sec", "end_sec"])
+UCF_EVENTS = defaultdict(list)      # video -> [(event_id, class, start, end)]
+for i, r in ann.iterrows():
+    key = video_key(r["video_id"])
+    cls = str(r["class"]).strip().capitalize()
+    UCF_EVENTS[key].append((f"{cls}_{key}_{i}", cls, float(r["start_sec"]), float(r["end_sec"])))
+
+rng = random.Random(SPLIT_SEED)
+have = sorted(k for k in UCF_EVENTS if k in UCF_PATHS)
+ucf_eval = [k for k in have if SPLIT[k] == "eval"]
+ucf_train_all = [k for k in have if SPLIT[k] == "train"]
+rng.shuffle(ucf_train_all)
+by_cls = defaultdict(list)
+for k in ucf_train_all: by_cls[k[:-3]].append(k)
+ucf_val = sorted(k for v in by_cls.values() for k in v[:max(1, round(len(v) * VAL_FRACTION))])
+ucf_train = sorted(set(ucf_train_all) - set(ucf_val))
+tn = sorted(train_normal); rng.shuffle(tn)
+tn_train, tn_val = tn[:UCF_NORMAL_TRAIN], tn[UCF_NORMAL_TRAIN:UCF_NORMAL_TRAIN + UCF_NORMAL_VAL]
+te = sorted(test_normal); rng.shuffle(te); te = te[:UCF_NORMAL_TEST]
+if QUICK:
+    ucf_train, ucf_val, ucf_eval = ucf_train[:3], ucf_val[:2], ucf_eval[:2]
+print(f"UCF annotated videos: train {len(ucf_train)} | validation {len(ucf_val)} | EVAL (never trained) {len(ucf_eval)}")
+print(f"UCF Normal videos   : train {len(tn_train)} | validation {len(tn_val)} | test {len(te)}")
+assert not set(ucf_eval) & (set(ucf_train) | set(ucf_val))
+assert not {os.path.basename(p) for p in te} & {os.path.basename(p) for p in tn_train + tn_val}
+
+# %% include: training/cascade_gates.py
+
+# %%
+# Cell 6: one video -> motion stacks, each tagged with whether it passes the cheap gates (resumable)
+KERNEL = (BLUR, BLUR) if BLUR else None
+MAXOFF = max(OFFSETS)
+
+def prep(frame_bgr):
+    g = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2GRAY) if frame_bgr.ndim == 3 else frame_bgr
+    g = cv2.resize(g, (PRE_SIZE, PRE_SIZE), interpolation=cv2.INTER_AREA)
+    g = cv2.resize(g, (SIZE, SIZE), interpolation=cv2.INTER_LINEAR)
+    return cv2.GaussianBlur(g, KERNEL, 0) if KERNEL else g
+
+def make_stack(buf):
+    cur = buf[-1].astype(np.int16)
+    chans = [np.clip(np.abs(cur - buf[-1 - o].astype(np.int16)) * GAIN, 0, 255).astype(np.uint8) for o in OFFSETS]
+    return np.stack(chans, axis=-1)
+
+def frames_from_video(path, max_s=None):
+    """Yield (t_seconds, BGR frame) resampled to TARGET_FPS by timestamp."""
+    cap = cv2.VideoCapture(path)
+    if not cap.isOpened(): return
+    fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
+    if not (5 <= fps <= 120): fps = 25.0
+    i, next_k = 0, 0
+    while True:
+        if not cap.grab(): break
+        t = i / fps
+        if max_s and t > max_s: break
+        if t * TARGET_FPS >= next_k:
+            ok, fr = cap.retrieve()
+            if not ok: break
+            yield t, fr; next_k += 1
+        i += 1
+    cap.release()
+
+def frames_from_folder(img_paths, src_fps=24.0):
+    step = src_fps / TARGET_FPS; k = 0.0
+    while int(round(k)) < len(img_paths):
+        fr = cv2.imread(img_paths[int(round(k))])
+        if fr is not None: yield int(round(k)) / src_fps, fr
+        k += step
+
+def ubi_label_fn(video_path):
+    path = UBI_ANN.get(os.path.splitext(os.path.basename(video_path))[0])
+    if path is None: return None
+    vals = pd.read_csv(path, header=None).values.reshape(-1).astype(float)
+    cap = cv2.VideoCapture(video_path); fps = cap.get(cv2.CAP_PROP_FPS) or 30.0; cap.release()
+    def fn(t):
+        a, b = int(max(0, (t - MAXOFF / TARGET_FPS) * fps)), int(t * fps) + 1
+        seg = vals[a:min(b, len(vals))]
+        return int(seg.mean() >= UBI_FIGHT_FRACTION) if len(seg) else None
+    return fn
+
+def ucf_label(t, events):
+    for eid, cls, start, end in events:
+        if start <= t <= end: return 1, eid, cls
+    if min(min(abs(t - s), abs(t - e)) for _, _, s, e in events) >= UCF_MARGIN_S: return 0, None, None
+    return -1, None, None            # too close to an event to call either way
+
+def run_job(job):
+    """One video -> PNG stacks + manifest rows. `role`: pool / train (training), val / test (evaluation)."""
+    source, label, path, group, role = job
+    cv2.setNumThreads(1)
+    try:
+        evaluation = role in ("val", "test")
+        stride = EVAL_STRIDE_S if evaluation else STRIDE_S.get(source, STRIDE_S["default"])
+        if source == "shanghaitech":
+            it = frames_from_folder(sorted(sh_dirs[path]))
+        else:
+            limit = MAX_SECONDS
+            if source == "ucf_crime":
+                limit = max(MAX_SECONDS_UCF, max(e[3] for e in UCF_EVENTS[group.split("/")[1]]) + 30)
+            it = frames_from_video(path, limit)
+        lab_fn = ubi_label_fn(path) if (source == "ubi_fights" and label == 1) else None
+        d = os.path.join(STACK_DIR, source); os.makedirs(d, exist_ok=True)
+        gates, buf = CheapGates(), deque(maxlen=MAXOFF + 1)
+        last_t, next_gate, passed, rows = -1e9, 0.0, True, []
+        stem = group.split("/")[-1]
+        for t, frame in it:
+            small = shrink_to_fit(frame)
+            if t + 1e-9 >= next_gate:                  # the cascade looks at about 5 frames a second
+                passed = gates(small); next_gate += 1.0 / GATE_FPS
+            buf.append(prep(small))
+            if len(buf) <= MAXOFF or t - last_t < stride - 1e-6: continue
+            last_t = t
+            eid = cls = None
+            if source == "ucf_crime": lab, eid, cls = ucf_label(t, UCF_EVENTS[group.split("/")[1]])
+            elif lab_fn is not None: lab = lab_fn(t)
+            else: lab = label
+            if lab is None or (lab == -1 and not evaluation): continue
+            stack = make_stack(buf)
+            candidate = passed or not USE_GATES
+            p = jpg = ""
+            if candidate:
+                p = os.path.join(d, f"{stem}_{len(rows):05d}.png")
+                cv2.imwrite(p, stack)
+                if USE_GATES or PERSON_MASK:           # the person check runs later, on the GPU
+                    jpg = p[:-4] + "_f.jpg"
+                    h, w = small.shape[:2]; s = min(1.0, PERSON_IMGSZ / max(h, w))
+                    cv2.imwrite(jpg, cv2.resize(small, (int(w * s), int(h * s))), [cv2.IMWRITE_JPEG_QUALITY, 92])
+            rows.append({"path": p, "frame": jpg, "source": source, "label": int(lab), "group": group,
+                         "t": round(float(t), 2), "event_id": eid, "event_class": cls, "role": role,
+                         "candidate": int(candidate), "energy": round(float(stack.mean()), 3)})
+        if source == "cctv_fights" and rows:           # no temporal labels: keep the high-motion half
+            cut = np.quantile([r["energy"] for r in rows], CCTV_KEEP_TOP)
+            rows = [r for r in rows if r["energy"] >= cut]
+        return rows
+    except Exception as e:
+        print("  skipped", path, e); return []
+
+jobs = []
+for (source, label), paths in SRC.items():
+    cap_n = MAX_VIDEOS.get((source, label))
+    for p in (paths[:cap_n] if cap_n else paths):
+        jobs.append((source, label, p, f"{source}/{label}_{os.path.splitext(os.path.basename(p))[0]}", "pool"))
+by_cam = defaultdict(list)
+for d in SH_SCENES: by_cam[os.path.basename(d).split("_")[0]].append(d)
+cap_sh, sh_pick, k = MAX_VIDEOS.get(("shanghaitech", 0)), [], 0
+while (not cap_sh or len(sh_pick) < cap_sh) and any(by_cam.values()):
+    cam = sorted(by_cam)[k % len(by_cam)]; k += 1
+    if by_cam[cam]: sh_pick.append(by_cam[cam].pop(0))
+jobs += [("shanghaitech", 0, d, f"shanghaitech/{os.path.basename(d)}", "pool") for d in sh_pick]
+for keys, role in ((ucf_train, "train"), (ucf_val, "val"), (ucf_eval, "test")):
+    jobs += [("ucf_crime", None, UCF_PATHS[key], f"ucf_crime/{key}", role) for key in keys]
+for paths, role in ((tn_train, "train"), (tn_val, "val"), (te, "test")):
+    jobs += [("ucf_normal", 0, p, f"ucf_normal/{os.path.splitext(os.path.basename(p))[0]}", role) for p in paths]
+
+MANIFEST = os.path.join(STACK_DIR, "manifest.csv")
+rows = pd.read_csv(MANIFEST, keep_default_na=False).to_dict("records") if os.path.exists(MANIFEST) else []
+done = {r["group"] for r in rows}
+jobs = [j for j in jobs if j[3] not in done]
+print(f"Videos to process: {len(jobs)} with {WORKERS} workers (already done: {len(done)})")
+import multiprocessing as mp
+t0 = time.time()
+pool = mp.get_context("fork").Pool(WORKERS) if "fork" in mp.get_all_start_methods() and WORKERS > 1 else None
+results = pool.imap_unordered(run_job, jobs, chunksize=1) if pool else map(run_job, jobs)
+for k, res in enumerate(results):
+    rows.extend(res)
+    if (k + 1) % 50 == 0 or k + 1 == len(jobs):
+        print(f"  {k+1}/{len(jobs)} videos, {len(rows)} stacks, {time.time()-t0:.0f}s", flush=True)
+        pd.DataFrame(rows).to_csv(MANIFEST, index=False)
+if pool: pool.close(); pool.join()
+man = pd.DataFrame(rows); man.to_csv(MANIFEST, index=False)
+print(f"\nStacks: {len(man)} | passed motion+chaos: {man.candidate.mean():.1%}")
+
+# %%
+# Cell 7: the person gate (GPU, batched), and the optional person mask
+try:
+    import ultralytics
+except ImportError:
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "ultralytics"], check=True)
+import torch
+from ultralytics import YOLO
+
+man["person"] = 1
+need = man.index[(man.candidate == 1) & (man.frame.astype(str) != "")]
+if len(need) and (USE_GATES or PERSON_MASK):
+    yolo = YOLO(os.environ.get("NIGRAAN_YOLO", "yolov8n.pt"))
+    dev = 0 if torch.cuda.is_available() else "cpu"
+    t0 = time.time()
+    for i in range(0, len(need), 128):
+        idx = need[i:i + 128]
+        imgs = [cv2.imread(p) for p in man.loc[idx, "frame"]]
+        res = yolo.predict(imgs, classes=[0], conf=PERSON_CONF, imgsz=PERSON_IMGSZ, verbose=False, device=dev)
+        for row, img, r in zip(idx, imgs, res):
+            boxes = r.boxes.xyxy.cpu().numpy()
+            man.at[row, "person"] = int(len(boxes) > 0)
+            if PERSON_MASK and len(boxes):
+                h, w = img.shape[:2]
+                keep = np.zeros((SIZE, SIZE), np.uint8)
+                for x0, y0, x1, y1 in boxes:
+                    mx, my = (x1 - x0) * PERSON_MASK_MARGIN, (y1 - y0) * PERSON_MASK_MARGIN
+                    a, b = int(max(0, x0 - mx) / w * SIZE), int(max(0, y0 - my) / h * SIZE)
+                    c, d = int(math.ceil(min(w, x1 + mx) / w * SIZE)), int(math.ceil(min(h, y1 + my) / h * SIZE))
+                    keep[b:d, a:c] = 1
+                p = man.at[row, "path"]
+                cv2.imwrite(p, cv2.imread(p, cv2.IMREAD_UNCHANGED) * keep[..., None])
+        if (i // 128) % 100 == 0: print(f"  person check {i + len(idx)}/{len(need)} ({time.time() - t0:.0f}s)", flush=True)
+    for p in man.loc[need, "frame"]:
+        if os.path.exists(p): os.remove(p)
+    man.loc[need, "frame"] = ""
+man["scored"] = ((man.candidate == 1) & ((man.person == 1) | (not USE_GATES))).astype(int)
+man.to_csv(MANIFEST, index=False)
+print("\nShare of stacks that reach Tier-1, by source and label (the gates' effect):")
+print(man[man.label >= 0].groupby(["source", "label"]).scored.mean().unstack().round(3).to_string())
+print("\nStacks that reach Tier-1:")
+print(man[man.scored == 1].groupby(["role", "source", "label"]).size().to_string())
+
+# %%
+# Cell 8: model, data loading and prediction
+import torch.nn as nn, torch.nn.functional as F
+from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
+from torchvision import models
+from sklearn.model_selection import GroupShuffleSplit
+from sklearn.metrics import roc_auc_score
+
+DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+torch.manual_seed(SEED)
+LOADERS = min(4, os.cpu_count() or 2) if "fork" in mp.get_all_start_methods() else 0
+print("Device:", DEVICE)
+
+class StackSet(Dataset):
+    def __init__(self, df, train):
+        self.p, self.y, self.train = df.path.values, df.label.values.astype(np.float32), train
+    def __len__(self): return len(self.p)
+    def __getitem__(self, i):
+        x = torch.from_numpy(cv2.imread(self.p[i], cv2.IMREAD_UNCHANGED)).permute(2, 0, 1).float() / 255.0
+        if self.train:
+            if random.random() < 0.5: x = x.flip(-1)
+            s = random.uniform(0.7, 1.0); h = int(SIZE * s); w = int(SIZE * random.uniform(max(0.7, s * 0.85), min(1.0, s * 1.15)))
+            top, left = random.randint(0, SIZE - h), random.randint(0, SIZE - w)
+            x = F.interpolate(x[:, top:top + h, left:left + w][None], size=(SIZE, SIZE), mode="bilinear", align_corners=False)[0]
+            x = (x * random.uniform(0.6, 1.5)).clamp(0, 1)
+            x = (x + torch.randn_like(x) * random.uniform(0, 0.02)).clamp(0, 1)
+        return x, torch.tensor(self.y[i])
+
+class Tier1Net(nn.Module):
+    """Input: motion stack / 255, shape (N, 3, 224, 224). Output: one logit."""
+    def __init__(self):
+        super().__init__()
+        try:
+            self.net = models.efficientnet_b0(weights=models.EfficientNet_B0_Weights.IMAGENET1K_V1)
+        except Exception as e:
+            print("Could not download ImageNet weights, training from scratch:", e)
+            self.net = models.efficientnet_b0(weights=None)
+        self.net.classifier = nn.Sequential(nn.Dropout(0.3), nn.Linear(self.net.classifier[1].in_features, 1))
+        self.register_buffer("mean", torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1))
+        self.register_buffer("std", torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1))
+    def forward(self, x):
+        return self.net((x - self.mean) / self.std)
+
+@torch.no_grad()
+def predict_paths(model, paths, bs=256):
+    df = pd.DataFrame({"path": list(paths), "label": 0})
+    model.eval(); out = []
+    for x, _ in DataLoader(StackSet(df, False), batch_size=bs, shuffle=False, num_workers=LOADERS):
+        out.append(torch.sigmoid(model(x.to(DEVICE)).float()).squeeze(1).cpu().numpy())
+    return np.concatenate(out) if out else np.array([])
+
+# %% include: training/escalation.py
+
+# %%
+# Cell 10: what is trained on, and what judges it
+man = pd.read_csv(MANIFEST, keep_default_na=False)
+pool = man[(man.role == "pool") & (man.scored == 1) & (man.label >= 0)]
+if LEAVE_OUT: pool = pool[pool.source != LEAVE_OUT]
+gss = GroupShuffleSplit(n_splits=1, test_size=VAL_FRACTION, random_state=SEED)
+tr_i, va_i = next(gss.split(pool, groups=pool.group))
+mixed_val = pool.iloc[va_i].reset_index(drop=True)
+ucf_tr = man[(man.role == "train") & (man.scored == 1) & (man.label >= 0)]
+if LEAVE_OUT: ucf_tr = ucf_tr[ucf_tr.source != LEAVE_OUT]
+train_df = pd.concat([pool.iloc[tr_i], ucf_tr], ignore_index=True)
+cctv_val = man[man.role == "val"].reset_index(drop=True)
+cctv_test = man[man.role == "test"].reset_index(drop=True)
+eval_groups = {f"ucf_crime/{k}" for k in ucf_eval}
+assert not eval_groups & set(train_df.group), "a UCF-eval video is in training"
+assert not set(cctv_test.group) & (set(train_df.group) | set(cctv_val.group))
+EVENTS = {f"ucf_crime/{k}": v for k, v in UCF_EVENTS.items()}
+print(f"Training stacks {len(train_df)} | mixed validation {len(mixed_val)} | "
+      f"CCTV validation videos {cctv_val.group.nunique()} | CCTV test videos {cctv_test.group.nunique()}")
+print(train_df.groupby(["source", "label"]).size().unstack(fill_value=0).to_string())
+
+def cctv_frame(model, df):
+    out = df.assign(p=0.0)
+    mask = out.scored == 1
+    out.loc[mask, "p"] = predict_paths(model, out.loc[mask, "path"])
+    return out
+
+def judge(model):
+    return choose_threshold(prepare(cctv_frame(model, cctv_val)), EVENTS, EVAL_STRIDE_S)
+
+# %%
+# Cell 11: training, judged every epoch on CCTV validation (not on mixed AUC)
+def sampler_for(df, boost=None):
+    key = df.source.astype(str) + "_" + df.label.astype(str)
+    w = df.source.map(SOURCE_WEIGHT).fillna(1.0).values / key.map(key.value_counts()).values
+    if boost is not None: w = w * boost
+    return WeightedRandomSampler(torch.tensor(w, dtype=torch.double), num_samples=EPOCH_SAMPLES, replacement=True)
+
+def fit(model, epochs, tag, best, boost=None, lr=LR):
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=WEIGHT_DECAY)
+    steps = epochs * math.ceil(EPOCH_SAMPLES / BATCH)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=lr, total_steps=steps, pct_start=min(0.3, 1 / epochs))
+    scaler = torch.amp.GradScaler("cuda", enabled=DEVICE == "cuda")
+    dl = DataLoader(StackSet(train_df, True), batch_size=BATCH, sampler=sampler_for(train_df, boost),
+                    num_workers=LOADERS, drop_last=True)
+    bad, hist = 0, []
+    print(f"\n[{tag}] {epochs} epochs max")
+    print(f"{'ep':>3} {'loss':>8} {'thr':>6} {'recall':>7} {'minutes_escalated':>18} {'false/h':>8} {'mixed_auc':>10}")
+    for ep in range(1, epochs + 1):
+        model.train(); tot, n = 0.0, 0
+        for x, y in dl:
+            x, y = x.to(DEVICE, non_blocking=True), y.to(DEVICE)
+            y_s = y * (1 - LABEL_SMOOTHING) + 0.5 * LABEL_SMOOTHING
+            with torch.autocast(device_type="cuda", enabled=DEVICE == "cuda"):
+                loss = F.binary_cross_entropy_with_logits(model(x).squeeze(1).float(), y_s)
+            opt.zero_grad(set_to_none=True); scaler.scale(loss).backward(); scaler.step(opt); scaler.update(); sched.step()
+            tot += loss.item() * len(y); n += len(y)
+        r = judge(model)
+        pm = predict_paths(model, mixed_val.path)
+        auc = roc_auc_score(mixed_val.label, pm) if mixed_val.label.nunique() == 2 else float("nan")
+        mark = ""
+        if best is None or rank(r) < rank(best["result"]):
+            best = {"result": r, "state": {k: v.detach().cpu().clone() for k, v in model.state_dict().items()},
+                    "tag": f"{tag} epoch {ep}"}
+            bad, mark = 0, "  <- best"
+        else: bad += 1
+        hist.append({"stage": tag, "epoch": ep, "loss": tot / max(n, 1), "mixed_auc": auc, **{k: r[k] for k in
+                    ("threshold", "reachable_recall", "ordinary_minutes_escalated", "false_escalations_per_hour")}})
+        print(f"{ep:>3} {tot/max(n,1):>8.4f} {r['threshold']:>6.3f} {r['reachable_recall']:>7.1%} "
+              f"{r['ordinary_minutes_escalated']:>18.1%} {r['false_escalations_per_hour']:>8.1f} {auc:>10.3f}{mark}", flush=True)
+        if bad >= PATIENCE: print("  early stop"); break
+    return best, hist
+
+model = Tier1Net().to(DEVICE)
+best, history = fit(model, EPOCHS, "base", None)
+BASE_RESULT = best["result"]
+
+# %%
+# Cell 12: hard-negative mining (review 3.3)
+ordinary = np.where(train_df.label.values == 0)[0]
+boost = np.ones(len(train_df))
+for round_ in range(1, HARD_NEG_ROUNDS + 1):
+    model.load_state_dict(best["state"])
+    p = predict_paths(model, train_df.path.values[ordinary])
+    n_hard = max(1, int(len(ordinary) * HARD_NEG_TOP))
+    hard = ordinary[np.argsort(-p)[:n_hard]]
+    boost[hard] = HARD_NEG_BOOST
+    print(f"\nRound {round_}: {n_hard} hardest ordinary stacks (score >= {np.sort(p)[-n_hard]:.3f}) weighted x{HARD_NEG_BOOST}")
+    print(train_df.iloc[hard].source.value_counts().to_string())
+    best, hist = fit(model, HARD_NEG_EPOCHS, f"hard-negatives {round_}", best, boost=boost, lr=LR * 0.3)
+    history += hist
+model.load_state_dict(best["state"])
+THRESHOLD = best["result"]["threshold"]
+pd.DataFrame(history).to_csv(os.path.join(OUT, "history.csv"), index=False)
+torch.save(model.state_dict(), os.path.join(OUT, "tier1_v4_final.pt"))
+print(f"\nChosen: {best['tag']} | threshold {THRESHOLD:.3f} | target recall met: {best['result']['target_met']}")
+print(describe("CCTV validation, before hard negatives", BASE_RESULT))
+print(describe("CCTV validation, chosen model", best["result"]))
+
+# %%
+# Cell 13: THE TEST. UCF-eval and UCF Testing_Normal videos, at the threshold chosen on validation
+test_frame = cctv_frame(model, cctv_test)
+RESULTS = {"settings": {"use_gates": USE_GATES, "person_mask": PERSON_MASK, "source_weight": SOURCE_WEIGHT,
+                        "leave_out": LEAVE_OUT, "hard_neg_rounds": HARD_NEG_ROUNDS, "seed": SEED},
+           "split_fingerprint": fingerprint({v: s for v, s in SPLIT.items() if s == "eval"}),
+           "chosen": best["tag"], "validation": best["result"]}
+def report(name, frame, thr):
+    videos = prepare(frame)
+    r = evaluate(videos, EVENTS, thr, EVAL_STRIDE_S)
+    print(describe(name, r)); return r
+RESULTS["test"] = report("TEST: UCF-eval + Testing_Normal (never trained, never tuned)", test_frame, THRESHOLD)
+RESULTS["test_ucf_eval"] = report("  UCF-eval videos only", test_frame[test_frame.source == "ucf_crime"], THRESHOLD)
+RESULTS["test_normal"] = report("  Testing_Normal videos only", test_frame[test_frame.source == "ucf_normal"], THRESHOLD)
+y = test_frame[(test_frame.scored == 1) & (test_frame.label >= 0)]
+RESULTS["test_stack_auc"] = float(roc_auc_score(y.label, y.p)) if y.label.nunique() == 2 else None
+print("Stack-level AUC on the test set:", RESULTS["test_stack_auc"])
+
+if BASELINE_ONNX:
+    try:
+        import onnxruntime as ort
+    except ImportError:
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "onnxruntime"], check=True); import onnxruntime as ort
+    s = ort.InferenceSession(BASELINE_ONNX, providers=["CPUExecutionProvider"])
+    def v3_scores(frame):
+        out = frame.assign(p=0.0); m = out.scored == 1; paths = out.loc[m, "path"].tolist(); ps = []
+        for i in range(0, len(paths), 64):
+            x = np.stack([cv2.imread(p, cv2.IMREAD_UNCHANGED) for p in paths[i:i + 64]]).transpose(0, 3, 1, 2).astype(np.float32) / 255.0
+            ps.append(1 / (1 + np.exp(-s.run(None, {s.get_inputs()[0].name: x})[0].reshape(-1))))
+        if ps: out.loc[m, "p"] = np.concatenate(ps)
+        return out
+    v3_val = choose_threshold(prepare(v3_scores(cctv_val)), EVENTS, EVAL_STRIDE_S)
+    v3_test = v3_scores(cctv_test)
+    RESULTS["baseline_v3_deployed_threshold"] = report("BASELINE v3 at its deployed threshold 0.10", v3_test, 0.10)
+    RESULTS["baseline_v3_matched"] = report("BASELINE v3 at the same rule as v4", v3_test, v3_val["threshold"])
+    print("NOTE: v3 was trained on UCF videos that are in this test set, so its numbers here are optimistic.")
+json.dump(RESULTS, open(os.path.join(OUT, "results.json"), "w"), indent=1, default=float)
+
+# %%
+# Cell 14: export to ONNX, parity and CPU latency
+try:
+    import onnx, onnxruntime as ort
+except ImportError:
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "onnx", "onnxruntime", "onnxscript"], check=True)
+    import onnx, onnxruntime as ort
+final = model.cpu().eval()
+onnx_path = os.path.join(OUT, "tier1_v3.onnx")      # the file name the backend loads
+torch.onnx.export(final, torch.zeros(1, 3, SIZE, SIZE), onnx_path, input_names=["input_motion_stack"],
+                  output_names=["output_logit"], dynamic_axes={"input_motion_stack": {0: "batch"}, "output_logit": {0: "batch"}},
+                  opset_version=17, dynamo=False)
+sess = ort.InferenceSession(onnx_path, providers=["CPUExecutionProvider"])
+sample = train_df.sample(min(64, len(train_df)), random_state=0)
+xs = np.stack([cv2.imread(p, cv2.IMREAD_UNCHANGED) for p in sample.path]).transpose(0, 3, 1, 2).astype(np.float32) / 255.0
+with torch.no_grad(): pt = final(torch.from_numpy(xs)).squeeze(1).numpy()
+ox = sess.run(None, {"input_motion_stack": xs})[0].reshape(-1)
+parity = float(np.abs(pt - ox).max())
+ts = []
+for _ in range(50):
+    t1 = time.perf_counter(); sess.run(None, {"input_motion_stack": xs[:1]}); ts.append(time.perf_counter() - t1)
+latency = 1000 * float(np.median(ts))
+print(f"Parity: max |logit difference| {parity:.2e} | CPU {latency:.1f} ms per stack")
+recipe = {"target_fps": TARGET_FPS, "offsets": list(OFFSETS), "gain": GAIN, "blur": BLUR, "pre_size": PRE_SIZE, "size": SIZE}
+prep_json = {"model": "Tier-1 v4: EfficientNet-B0, motion-only input, binary", "input_name": "input_motion_stack",
+             "output_name": "output_logit", "output": "logit; P(anomalous) = sigmoid(logit)", "threshold": float(THRESHOLD),
+             "threshold_rule": "highest threshold keeping 95% of reachable CCTV-validation events with K=3 of N=5",
+             "resample_fps": TARGET_FPS, "channels": [f"|gray_t - gray_t-{o}| * {GAIN}, clipped to 255" for o in OFFSETS],
+             "gray": f"cv2 BGR2GRAY, resize to {PRE_SIZE}x{PRE_SIZE} INTER_AREA, then to 224x224 INTER_LINEAR, then Gaussian blur {BLUR}x{BLUR}",
+             "scaling": "uint8 stack / 255, NCHW float32; ImageNet normalisation is inside the model",
+             "recipe": recipe, "aggregator": {"k": K, "n": N},
+             "person_mask": {"enabled": PERSON_MASK, "margin": PERSON_MASK_MARGIN}}
+json.dump(prep_json, open(os.path.join(OUT, "preprocessing.json"), "w"), indent=1)
+RESULTS["export"] = {"parity_max_abs": parity, "cpu_ms_one_stack": latency, "onnx_mb": os.path.getsize(onnx_path) / 1e6}
+json.dump(RESULTS, open(os.path.join(OUT, "results.json"), "w"), indent=1, default=float)
+
+# %%
+# Cell 15: the bundle to download
+import hashlib, zipfile
+BUNDLE = os.path.join(WORK, "tier1_backend"); os.makedirs(BUNDLE, exist_ok=True)
+for f in ("tier1_v3.onnx", "preprocessing.json", "results.json", "ucf_split.csv", "history.csv"):
+    shutil.copy(os.path.join(OUT, f), BUNDLE)
+zip_path = os.path.join(WORK, "tier1_backend.zip")
+with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
+    for f in sorted(os.listdir(BUNDLE)): z.write(os.path.join(BUNDLE, f), arcname=f"tier1_backend/{f}")
+print("Bundle:", sorted(os.listdir(BUNDLE)))
+print("ONNX sha256:", hashlib.sha256(open(os.path.join(BUNDLE, "tier1_v3.onnx"), "rb").read()).hexdigest())
+print(f"Zip: {zip_path} ({os.path.getsize(zip_path)/1e6:.1f} MB)")
+if PERSON_MASK:
+    print("\n*** PERSON_MASK was on: do NOT deploy this model until the backend masks stacks the same way. ***")
+
+# %%
+# Cell 16: summary to copy into the report
+t = RESULTS["test"]; v = RESULTS["validation"]
+print("================ TIER-1 v4 SUMMARY ================")
+print(f"split fingerprint {RESULTS['split_fingerprint']} | chosen: {RESULTS['chosen']} | threshold {THRESHOLD:.3f}")
+for name, r in (("validation", v), ("TEST", t)):
+    print(f"{name:11s} recall {r['event_recall']:.1%} of {r['events']} events (gates allow {r['gate_ceiling']:.1%}) | "
+          f"ordinary minutes escalated {r['ordinary_minutes_escalated']:.1%} | false escalations/h {r['false_escalations_per_hour']:.1f}")
+print("Review target: under 30% of ordinary minutes escalated at 95% recall. It is a target, not a promise.")

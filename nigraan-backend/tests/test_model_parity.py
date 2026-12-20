@@ -196,8 +196,11 @@ def test_tier2_probabilities_match_the_reference(tier2_pair):
 RECIPE_COPIES = [
     (MODELS / "tier1" / "preprocessing.json", AI / "tier1_backend" / "preprocessing.json"),
     (MODELS / "tier2" / "tier2_config.json", AI / "tier2_backend_v5" / "tier2_config.json"),
-    (MODELS / "tier2_v4" / "tier2_config.json", AI / "tier2_backend" / "tier2_config.json"),
 ]
+# No pair for `models/tier2_v4`, the archived v4: since the Tier-2 v6 training run
+# (2026-11-30) `nigraan-ai/tier2_backend/` holds v6's bundle, which no pipeline runs,
+# so the two are different models and are meant to differ. v5, the one deployed, is
+# paired above.
 
 
 @pytest.mark.parametrize(("runtime", "reference"), RECIPE_COPIES, ids=lambda p: p.parent.name)

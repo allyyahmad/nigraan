@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
-import { expect, needsStack, PASSWORD, publishDetection, sql, test, type Account } from "./fixtures";
+import { cardFor, expect, needsStack, PASSWORD, publishDetection, sql, test, type Account } from "./fixtures";
 
 /**
  * The demo's stories, end to end, with every screen involved open at once:
@@ -190,8 +190,7 @@ test("1. a HIGH robbery is verified, dispatched, and resolved on the guard's pho
   publishDetection(await cameraId(operator, "Main gate exit"), "ROBBERY");
 
   // The operator: the HIGH card, then the decision.
-  const card = operator.getByRole("alert", { name: /^High alert: Robbery at Main gate exit/ });
-  await expect(card).toBeVisible({ timeout: 20_000 });
+  const card = await cardFor(operator, /^High alert: Robbery at Main gate exit/);
   await shot(operator, "1-01-operator-high-card");
   await card.getByRole("button", { name: "Open" }).click();
   const decision = operator.getByRole("region", { name: "Decision" });
@@ -354,7 +353,10 @@ test("3. a guard's panic is CRITICAL on both consoles, dispatched by the system,
   await imran.getByRole("button", { name: "Press to raise the alarm" }).click();
   await expect(imran.getByText(/^Sending in [1-5]$/)).toBeVisible();
   await shot(imran, "3-01-panic-counting");
-  await expect(imran.getByText(/Alarm raised/)).toBeVisible({ timeout: 30_000 });
+  // Five seconds' countdown, then the server's answer. A panic alone answers in
+  // 0.4 to 2.8 s on the demo laptop (measured 2026-12-11); under this story's own
+  // load (two consoles with live video, two phones, the pipeline) it took 36 s.
+  await expect(imran.getByText(/Alarm raised/)).toBeVisible({ timeout: 60_000 });
   await shot(imran, "3-02-panic-sent");
 
   // Both consoles: the blocking dialog, verified already.
@@ -404,8 +406,7 @@ test("4. a guard who cannot go returns it to the control room, and command sends
   await onlyArrivalsAt(usman, "North wall west");
 
   publishDetection(await cameraId(operator, "North wall west"), "ROBBERY");
-  const card = operator.getByRole("alert", { name: /^High alert: Robbery at North wall west/ });
-  await expect(card).toBeVisible({ timeout: 20_000 });
+  const card = await cardFor(operator, /^High alert: Robbery at North wall west/);
   await card.getByRole("button", { name: "Open" }).click();
   const id = await openIncidentId(operator);
   const decision = operator.getByRole("region", { name: "Decision" });

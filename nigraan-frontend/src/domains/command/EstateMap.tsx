@@ -2,7 +2,7 @@ import "leaflet/dist/leaflet.css";
 
 import L from "leaflet";
 import { leafletLayer } from "protomaps-leaflet";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, Marker, Tooltip, useMap } from "react-leaflet";
 
 import type { GuardOnDuty } from "@/domains/guards/api";
@@ -67,6 +67,24 @@ function FlyTo({ to }: { to: [number, number] | null }) {
   return null;
 }
 
+/**
+ * Centre on the estate once its cameras are known. `MapContainer` reads `center`
+ * only when it mounts, so a map drawn before the camera list arrived stayed on
+ * the default spot, kilometres from every pin.
+ */
+function CentreOnce({ points }: { points: [number, number][] }) {
+  const map = useMap();
+  const done = useRef(false);
+  useEffect(() => {
+    if (points.length === 0 || done.current) return;
+    // Every camera in view: the estate, not the average point between its cameras.
+    if (points.length === 1) map.setView(points[0], 17);
+    else map.fitBounds(L.latLngBounds(points), { padding: [40, 40], maxZoom: 17 });
+    done.current = true;
+  }, [map, points]);
+  return null;
+}
+
 interface Props {
   cameras: Camera[];
   counts: CameraOpenCount[];
@@ -111,6 +129,10 @@ export function EstateMap({ cameras, counts, guards, zones, selectedCamera, onCa
     return m;
   }, [zones]);
   const selected = cameras.find((c) => c.camera_id === selectedCamera);
+  const cameraPoints = useMemo(
+    () => cameras.map((c) => [c.gps_lat, c.gps_lng] as [number, number]),
+    [cameras],
+  );
 
   return (
     <div role="region" aria-label="Estate map" className="h-full w-full">
@@ -124,6 +146,7 @@ export function EstateMap({ cameras, counts, guards, zones, selectedCamera, onCa
       >
         <Basemap />
         {overlay}
+        <CentreOnce points={cameraPoints} />
         <FlyTo to={selected ? [selected.gps_lat, selected.gps_lng] : null} />
         {cameras.map((c) => {
           const here = byCamera.get(c.camera_id) ?? { statuses: [], total: 0 };

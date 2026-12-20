@@ -1657,6 +1657,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assistant/reports/day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report Day
+         * @description One day, midnight to midnight: what was raised, decided and answered, and by whom.
+         */
+        get: operations["report_day_api_v1_assistant_reports_day_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/reports/camera": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report Camera
+         * @description One camera over a span of days (at most a month).
+         */
+        get: operations["report_camera_api_v1_assistant_reports_camera_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/reports/incident/{incident_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report Incident
+         * @description One incident: the narration, the figures, and every step with who took it.
+         */
+        get: operations["report_incident_api_v1_assistant_reports_incident__incident_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/incidents/{incident_id}/trail/candidates": {
         parameters: {
             query?: never;
@@ -1727,6 +1787,54 @@ export interface paths {
          *     "pick one for me" path, by design; see the module note.
          */
         get: operations["incident_trail_api_v1_incidents__incident_id__trail_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents/{incident_id}/lookout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lookout State */
+        get: operations["lookout_state_api_v1_incidents__incident_id__lookout_get"];
+        /**
+         * Share Lookout
+         * @description Share these people with every guard on duty (replaces an earlier share for this incident).
+         */
+        put: operations["share_lookout_api_v1_incidents__incident_id__lookout_put"];
+        post?: never;
+        /** Stop Lookout */
+        delete: operations["stop_lookout_api_v1_incidents__incident_id__lookout_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/guards/me/lookouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Lookouts
+         * @description Every shared lookout of an open incident, for a guard on duty.
+         *
+         *     **Read as the system, after authorising in Python.** Row-level security lets a guard read only
+         *     the incidents assigned to them, so under their own identity every other incident looks absent
+         *     and the lookout would be taken for closed. Here the caller has already been checked (a guard,
+         *     on duty), and only what the control room chose to share is read: the incident's class and
+         *     camera, and the shared people's trail. Nothing else of the incident leaves this function.
+         */
+        get: operations["my_lookouts_api_v1_guards_me_lookouts_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2542,6 +2650,11 @@ export interface components {
             is_blurred: boolean;
             /** Is Partial */
             is_partial: boolean;
+            /**
+             * Clip Is Preview
+             * @default false
+             */
+            clip_is_preview: boolean;
             /** Event Onset Time */
             event_onset_time?: string | null;
             /**
@@ -3124,6 +3237,88 @@ export interface components {
             /** Totp Code */
             totp_code?: string | null;
         };
+        /** LookoutOut */
+        LookoutOut: {
+            /**
+             * Incident Id
+             * Format: uuid
+             */
+            incident_id: string;
+            /** Crime Class */
+            crime_class: string;
+            /** Camera Name */
+            camera_name: string;
+            /** Area */
+            area?: string | null;
+            /**
+             * Detection Time
+             * Format: date-time
+             */
+            detection_time: string;
+            /**
+             * Shared At
+             * Format: date-time
+             */
+            shared_at: string;
+            /** People */
+            people: components["schemas"]["LookoutPerson"][];
+        };
+        /** LookoutPerson */
+        LookoutPerson: {
+            /**
+             * Subject Sighting Id
+             * Format: uuid
+             */
+            subject_sighting_id: string;
+            /** Snapshot Url */
+            snapshot_url?: string | null;
+            last_seen?: components["schemas"]["LookoutPlace"] | null;
+            /**
+             * Places
+             * @default []
+             */
+            places: components["schemas"]["LookoutPlace"][];
+        };
+        /** LookoutPlace */
+        LookoutPlace: {
+            /** Camera Name */
+            camera_name: string;
+            /** Area */
+            area?: string | null;
+            /**
+             * Last Seen
+             * Format: date-time
+             */
+            last_seen: string;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Snapshot Url */
+            snapshot_url?: string | null;
+        };
+        /** LookoutShare */
+        LookoutShare: {
+            /** Subject Sighting Ids */
+            subject_sighting_ids: string[];
+        };
+        /** LookoutState */
+        LookoutState: {
+            /**
+             * Incident Id
+             * Format: uuid
+             */
+            incident_id: string;
+            /** Shared */
+            shared: boolean;
+            /**
+             * Subject Sighting Ids
+             * @default []
+             */
+            subject_sighting_ids: string[];
+            /** Shared At */
+            shared_at?: string | null;
+            /** Shared By */
+            shared_by?: string | null;
+        };
         /**
          * MissedDetectionCreate
          * @description FR-M07-08: camera, approximate time (defaulting to now), and class.
@@ -3473,6 +3668,63 @@ export interface components {
          * @enum {string}
          */
         RejectionReason: "ALREADY_ENGAGED" | "TOO_FAR" | "OFF_DUTY" | "NEEDS_BACKUP" | "OTHER";
+        /**
+         * ReportFigure
+         * @description One headline number, already worded: "4 min 10 s", not 250.
+         */
+        ReportFigure: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+            /** Note */
+            note?: string | null;
+        };
+        /**
+         * ReportOut
+         * @description A fixed report (the Reports tab): a day, a camera, or one incident.
+         *
+         *     Worked out from the record with fixed queries and fixed sentences, like
+         *     every other answer here; no model writes any of it (FR-M12-05).
+         */
+        ReportOut: {
+            /** Kind */
+            kind: string;
+            /** Title */
+            title: string;
+            /** Period */
+            period: string;
+            /** Summary */
+            summary: string;
+            /** Figures */
+            figures: components["schemas"]["ReportFigure"][];
+            /** Sections */
+            sections: components["schemas"]["ReportSection"][];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Incident Id */
+            incident_id?: string | null;
+        };
+        /**
+         * ReportSection
+         * @description A table, with its words for when there is nothing to show.
+         */
+        ReportSection: {
+            /** Title */
+            title: string;
+            /** Columns */
+            columns: string[];
+            /** Rows */
+            rows: string[][];
+            /**
+             * Empty
+             * @default None.
+             */
+            empty: string;
+        };
         /**
          * RoutePreviewOut
          * @description Where a suggested person's route has got to, before anyone opens it.
@@ -6623,6 +6875,102 @@ export interface operations {
             };
         };
     };
+    report_day_api_v1_assistant_reports_day_get: {
+        parameters: {
+            query: {
+                /** @description The day, on the estate's clock (Pakistan time). */
+                day: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_camera_api_v1_assistant_reports_camera_get: {
+        parameters: {
+            query: {
+                camera_id: string;
+                start: string;
+                end: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_incident_api_v1_assistant_reports_incident__incident_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     trail_candidates_api_v1_incidents__incident_id__trail_candidates_get: {
         parameters: {
             query?: never;
@@ -6715,6 +7063,123 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lookout_state_api_v1_incidents__incident_id__lookout_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LookoutState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    share_lookout_api_v1_incidents__incident_id__lookout_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LookoutShare"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LookoutState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_lookout_api_v1_incidents__incident_id__lookout_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LookoutState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_lookouts_api_v1_guards_me_lookouts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LookoutOut"][];
                 };
             };
         };

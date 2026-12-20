@@ -76,6 +76,83 @@ The web server listens on `127.0.0.1:8080` only. From outside, people come
 through the tunnel. If it listened on every interface, someone on the LAN could
 send `CF-Connecting-IP` themselves.
 
+## Demo mode: recording and presenting
+
+```
+make demo-up        # build the console, start the stack as deployed
+make demo-reset     # a clean estate with 90 days of history
+make dev-up         # back to development
+```
+
+`docker-compose.demo.yml` is laid over the normal stack, so there is one
+definition of the system. In demo mode:
+
+| | Development | Demo mode |
+|---|---|---|
+| API | reloads on every edit, polling the source tree | no reload |
+| `DEBUG` | on: every SQL statement logged, `/docs` open | off |
+| Console | the development server, :5173 | the built console, http://localhost:8080 |
+| Email | Mailpit, whatever `.env` says | real, from `.env.demo` |
+
+`.env.demo` holds what only the demo uses: the real SMTP settings and
+`MAIL_REDIRECTS`. Git ignores it. Development never reads it, so the tests
+cannot email a real inbox.
+
+**Don't mix the two.** A plain `docker compose up` while in demo mode puts the
+containers it touches back into development settings. Use `make demo-up` again,
+or `make dev-up` on purpose.
+
+**Open the console at `http://localhost:8080`, not `127.0.0.1`.** The session
+cookies are Secure, and over plain http only `localhost` is treated as a secure
+origin everywhere; it is also the origin the live socket accepts (`PUBLIC_URL`).
+
+**After `make demo-reset`, wait about two minutes before recording.** The reset
+restarts the pipeline, which loads its models and seven cameras; until it
+settles, everything else is slow (a dispatch took 11.6 s to reach a phone, against
+47 ms once settled).
+
+**Testing demo mode** runs the browser journeys against the built console:
+
+```
+MAIL_REDIRECTS= docker compose --env-file .env --env-file .env.demo -f docker-compose.yml -f docker-compose.demo.yml --profile public up -d worker
+NIGRAAN_CONSOLE_URL=http://localhost:8080 pnpm -C nigraan-frontend exec playwright test e2e/demo-stories.spec.ts --workers=1
+make demo-up
+```
+
+The first line switches the email redirects off for the run, or every panic in
+the journeys emails a real inbox; `make demo-up` puts them back.
+
+### The recorded demo's estate: real cameras
+
+```
+make demo-reset-real   # the real cameras, 90 days of closed history, an empty queue
+make demo-cameras      # a phone's address changed: update the cameras, nothing else
+```
+
+Instead of the simulator's six looping clips, the estate has the real cameras
+named in `.env.demo` and one **Recorded footage** camera, switched off, that
+plays the simulator's staged clip when an administrator switches it on (Admin >
+Cameras) for the chapter that shows crimes being detected:
+
+```
+DEMO_CAMERA_1_NAME=Main gate
+DEMO_CAMERA_1_URL=rtsp://<phone address>:8080/h264_ulaw.sdp
+DEMO_CAMERA_2_NAME=Children's park
+DEMO_CAMERA_2_URL=rtsp://<second phone>:8080/h264_ulaw.sdp
+```
+
+The second camera is optional. The same ninety days of history are moved onto
+these cameras, so analytics and reports have content, and the scheduled zones go
+on the switched-off camera, so none fires on a real camera at night. With two
+real streams instead of six, the pipeline's CPU falls from about 350% to a few
+percent.
+
+A phone as a camera (IP Webcam on Android): 640×480, quality about 50%, at most
+15 frames a second, the app open with the screen on; settings apply only after
+**Stop server** and **Start server**. At 1080p (about 18 Mbit/s) the wall updated
+twice a second and full size took 30 s to start. The pipeline reports healthy
+only while a camera streams.
+
 ## Email while developing: Mailpit
 
 Every email the system sends lands in a web inbox at <http://localhost:8025>,

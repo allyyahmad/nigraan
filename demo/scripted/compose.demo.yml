@@ -1,0 +1,33 @@
+# DEMO ONLY (demo/README.md). Used with the main file, from the repository root:
+#   docker compose -f docker-compose.yml -f demo/scripted/compose.demo.yml up -d postgres redis minio rtsp
+# 1. MinIO: Docker Hub no longer serves `minio/minio` or `minio/mc`; `bitnamilegacy/minio:2025.4.22`
+#    is the same MinIO release repackaged by Bitnami, with `mc` on PATH.
+# 2. RTSP: the demo's MediaMTX config (four cameras from one player), the player script, the built reel,
+#    and the control API's port published so the director can find the cameras.
+services:
+  minio:
+    image: bitnamilegacy/minio:2025.4.22
+    command: ["/opt/bitnami/scripts/minio/run.sh"]
+    environment:
+      MINIO_CONSOLE_PORT_NUMBER: "9001"
+    volumes: !override
+      - miniodata:/bitnami/minio/data
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  minio-init:
+    image: bitnamilegacy/minio:2025.4.22
+
+  rtsp:
+    ports:
+      - "9997:9997"
+    volumes: !override
+      - ./demo/scripted/mediamtx.demo.yml:/mediamtx.yml:ro
+      - ./demo/scripted/quad_publish.sh:/quad_publish.sh:ro
+      - ./demo/scripted/work/quad:/quad:ro
+      - ./rtsp/publish.sh:/publish.sh:ro
+      - ./rtsp/fixtures:/fixtures:ro

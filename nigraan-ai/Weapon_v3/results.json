@@ -1,0 +1,2440 @@
+{
+  "base_model": "yolov8s.pt",
+  "p2_head": false,
+  "image_size": 960,
+  "classes": ["pistol", "knife", "rifle"],
+  "seed": 2026,
+  "weights_used": "/kaggle/working/runs/weapon_hn/weights/best.pt",
+  "hard_negatives": "CCTV validation mAP50 0.597 before, 0.666 after: kept",
+  "gun_action_stage": "CCTV validation mAP50 0.666 before, 0.619 after the gun-action videos: not kept, the earlier model is used",
+  "gun_action_held_out": {
+    "held_out_groups": [
+      "dir_n10_c1_p1_v1_hb_1",
+      "dir_n11_c2_p3_v1_hb_2",
+      "dir_n11_c2_p5_v1_hb_2",
+      "dir_n11_c2_p5_v4_hb_1",
+      "dir_n12_c1_p1_v1_hb_1",
+      "dir_n12_c2_p3_v1_hb_2",
+      "dir_n12_c2_p5_v3_hb_1",
+      "dir_n12_c2_p5_v4_hb_2",
+      "dir_n1_c2_p5_v1_hb_1",
+      "dir_n3_c2_p5_v4_hb_1",
+      "dir_n5_c1_p4_v1_hb_2",
+      "dir_n5_c2_p5_v2_hb_1",
+      "dir_n6_c1_p1_v1_hb_3",
+      "dir_n6_c1_p2_v1_hb_4",
+      "dir_n6_c1_p4_v1_hb_1",
+      "dir_n6_c1_p4_v1_hb_4",
+      "dir_n6_c2_p5_v1_hb_2",
+      "dir_n6_c2_p5_v3_hb_1",
+      "dir_n6_c2_p5_v4_hb_1",
+      "dir_n7_c1_p1_v1_hb_1",
+      "dir_n7_c2_p5_v3_hb_2",
+      "dir_n8_c2_p5_v2_hb_4",
+      "dir_n9_c1_p2_v1_hb_1",
+      "dir_n9_c2_p3_v1_hb_2",
+      "dir_n9_c2_p5_v3_hb_1",
+      "dir_pah1_c2_p3_v2_hb_3",
+      "dir_pah2_c1_p2_v1_hb_4",
+      "dir_pah2_c2_p3_v1_hb_1",
+      "dir_pah2_c2_p3_v2_hb_4",
+      "dir_pah2_c2_p5_v1_hb_4",
+      "dir_pah3_c1_p1_v1_hb_4",
+      "dir_pah3_c1_p2_v1_hb_1",
+      "dir_pah3_c1_p4_v1_hb_2",
+      "dir_pah3_c2_p3_v1_hb_1",
+      "dir_pah3_c2_p5_v1_hb_4",
+      "dir_pah4_c1_p2_v1_hb_3",
+      "dir_pah4_c1_p4_v1_hb_1",
+      "dir_pah4_c2_p3_v1_hb_4",
+      "dir_pah4_c2_p3_v2_hb_3",
+      "dir_pah4_c2_p5_v1_hb_3",
+      "dir_pah4_c2_p5_v2_hb_2",
+      "dir_pah5_c2_p5_v1_hb_2",
+      "dir_pah6_c2_p5_v1_hb_1",
+      "dir_pah7_c2_p3_v1_hb_2",
+      "dir_pah8_c1_p2_v1_hb_2",
+      "dir_pah8_c1_p4_v1_hb_2",
+      "dir_pah9_c1_p4_v1_hb_1",
+      "dir_paw1_c1_p2_v1_hb_3",
+      "dir_paw1_c2_p5_v3_hb_1",
+      "dir_paw2_c1_p2_v1_hb_1",
+      "dir_paw2_c1_p2_v1_hb_3",
+      "dir_paw2_c2_p5_v3_hb_1",
+      "dir_paw2_c2_p5_v4_hb_1",
+      "dir_paw4_c2_p3_v2_hb_1",
+      "dir_paw4_c2_p5_v3_hb_1",
+      "dir_paw6_c1_p2_v1_hb_4",
+      "dir_paw6_c1_p4_v1_hb_2",
+      "dir_paw6_c2_p3_v2_hb_2",
+      "dir_paw6_c2_p5_v3_hb_2",
+      "dir_paw8_c2_p3_v1_hb_1",
+      "dir_paw8_c2_p3_v2_hb_1",
+      "dir_paw8_c2_p5_v4_hb_3",
+      "dir_pch1_c1_p2_v1_hb_4",
+      "dir_pch1_c2_p5_v1_hb_2",
+      "dir_pch2_c1_p1_v1_hb_1",
+      "dir_pch2_c1_p2_v1_hb_2",
+      "dir_pch2_c2_p3_v2_hb_1",
+      "dir_pch2_c2_p5_v1_hb_2",
+      "dir_pch3_c1_p2_v1_hb_1",
+      "dir_pch3_c1_p4_v1_hb_1",
+      "dir_pch3_c2_p5_v2_hb_1",
+      "dir_pch4_c1_p2_v1_hb_2",
+      "dir_pch4_c2_p3_v1_hb_1",
+      "dir_pch4_c2_p5_v1_hb_2",
+      "dir_pch4_c2_p5_v2_hb_2",
+      "dir_pch5_c2_p3_v1_hb_1",
+      "dir_pch5_c2_p5_v1_hb_2",
+      "dir_pch6_c1_p1_v1_hb_1",
+      "dir_pch6_c2_p3_v1_hb_2",
+      "dir_pch6_c2_p5_v2_hb_1",
+      "dir_pch7_c1_p2_v1_hb_1",
+      "dir_pcw1_c1_p2_v1_hb_3",
+      "dir_pcw1_c1_p4_v1_hb_1",
+      "dir_pcw1_c2_p3_v1_hb_4",
+      "dir_pcw1_c2_p5_v3_hb_1",
+      "dir_pcw1_c2_p5_v4_hb_2",
+      "dir_pcw2_c1_p1_v1_hb_1",
+      "dir_pcw4_c1_p2_v1_hb_2",
+      "dir_pcw4_c2_p3_v1_hb_1",
+      "dir_pcw5_c1_p2_v1_hb_3",
+      "dir_pcw5_c1_p4_v1_hb_1",
+      "dir_pcw8_c1_p1_v1_hb_3",
+      "dir_pcw8_c1_p2_v1_hb_2",
+      "dir_pcw8_c1_p2_v1_hb_3",
+      "dir_pcw8_c1_p2_v1_hb_4",
+      "dir_pcw8_c2_p3_v2_hb_1",
+      "dir_pcw9_c1_p1_v1_hb_1",
+      "dir_pcw9_c1_p2_v1_hb_3",
+      "dir_pcw9_c2_p3_v1_hb_4",
+      "dir_pcw9_c2_p3_v2_hb_2"
+    ],
+    "no_gun_frames_flagged": "7/200",
+    "handgun_frames_with_a_pistol": "28/328",
+    "machine_gun_frames_with_a_rifle": "0/272",
+    "note": "no boxes exist for these videos; the second and third numbers are agreement, not recall"
+  },
+  "settings": {
+    "scale": 0.5,
+    "mosaic": 0.5,
+    "close_mosaic": 15,
+    "select_on_cctv": true,
+    "cctv_repeat": 3,
+    "degrade_share": 0.6,
+    "extra_training_images": {
+      "degraded photo copies": 2749,
+      "crops around CCTV weapons": 592,
+      "pasted small weapons": 800
+    },
+    "train_hours": 6.0,
+    "epochs": 100
+  },
+  "test_camera": "Cam5",
+  "val_segments": [
+    "cctv_Cam1-From09-23-00To10-03-25_Segment_1_x264",
+    "cctv_Cam1-From09-23-00To10-03-25_Segment_2_x264",
+    "cctv_Cam1-From09-23-00To10-03-25_Segment_4_x264",
+    "cctv_Cam7-From09-05-50To10-09-24_Segment_13_x264",
+    "cctv_Cam7-From09-05-50To10-09-24_Segment_9_x264"
+  ],
+  "images": {
+    "train": 10477,
+    "val": 1186,
+    "cctv_val": 708,
+    "cctv_test": 1031,
+    "sohas_test": 857,
+    "ucf_val": 478,
+    "ucf_test": 1200
+  },
+  "chosen_mode": "letterbox",
+  "chosen_threshold": 0.5,
+  "threshold_per_mode": {
+    "letterbox": 0.5,
+    "crops": 0.65
+  },
+  "ultralytics_scores": {
+    "cctv_val": {
+      "all_mAP50": 0.666,
+      "per_class": {
+        "pistol": {
+          "precision": 0.93,
+          "recall": 0.411,
+          "mAP50": 0.513
+        },
+        "knife": {
+          "precision": 0.77,
+          "recall": 0.714,
+          "mAP50": 0.715
+        },
+        "rifle": {
+          "precision": 0.926,
+          "recall": 0.581,
+          "mAP50": 0.769
+        }
+      }
+    },
+    "cctv_test": {
+      "all_mAP50": 0.132,
+      "per_class": {
+        "pistol": {
+          "precision": 0.473,
+          "recall": 0.188,
+          "mAP50": 0.224
+        },
+        "knife": {
+          "precision": 0.021,
+          "recall": 0.046,
+          "mAP50": 0.005
+        },
+        "rifle": {
+          "precision": 0.378,
+          "recall": 0.147,
+          "mAP50": 0.166
+        }
+      }
+    },
+    "sohas_test": {
+      "all_mAP50": 0.844,
+      "per_class": {
+        "pistol": {
+          "precision": 0.783,
+          "recall": 0.741,
+          "mAP50": 0.783
+        },
+        "knife": {
+          "precision": 0.924,
+          "recall": 0.812,
+          "mAP50": 0.905
+        }
+      }
+    }
+  },
+  "backend_style": {
+    "letterbox": {
+      "cctv_val": [
+        {
+          "threshold": 0.05,
+          "weapon_images_found": "93/127",
+          "recall": 0.732,
+          "false_flags": "143/581",
+          "false_flag_rate": 0.2461,
+          "found_per_class": {
+            "pistol": "62/99",
+            "knife": "5/7",
+            "rifle": "36/43"
+          }
+        },
+        {
+          "threshold": 0.1,
+          "weapon_images_found": "89/127",
+          "recall": 0.701,
+          "false_flags": "84/581",
+          "false_flag_rate": 0.1446,
+          "found_per_class": {
+            "pistol": "59/99",
+            "knife": "5/7",
+            "rifle": "35/43"
+          }
+        },
+        {
+          "threshold": 0.15,
+          "weapon_images_found": "85/127",
+          "recall": 0.669,
+          "false_flags": "58/581",
+          "false_flag_rate": 0.0998,
+          "found_per_class": {
+            "pistol": "54/99",
+            "knife": "5/7",
+            "rifle": "35/43"
+          }
+        },
+        {
+          "threshold": 0.2,
+          "weapon_images_found": "84/127",
+          "recall": 0.661,
+          "false_flags": "44/581",
+          "false_flag_rate": 0.0757,
+          "found_per_class": {
+            "pistol": "52/99",
+            "knife": "5/7",
+            "rifle": "35/43"
+          }
+        },
+        {
+          "threshold": 0.25,
+          "weapon_images_found": "80/127",
+          "recall": 0.63,
+          "false_flags": "31/581",
+          "false_flag_rate": 0.0534,
+          "found_per_class": {
+            "pistol": "49/99",
+            "knife": "5/7",
+            "rifle": "34/43"
+          }
+        },
+        {
+          "threshold": 0.3,
+          "weapon_images_found": "77/127",
+          "recall": 0.606,
+          "false_flags": "24/581",
+          "false_flag_rate": 0.0413,
+          "found_per_class": {
+            "pistol": "47/99",
+            "knife": "5/7",
+            "rifle": "33/43"
+          }
+        },
+        {
+          "threshold": 0.35,
+          "weapon_images_found": "72/127",
+          "recall": 0.567,
+          "false_flags": "15/581",
+          "false_flag_rate": 0.0258,
+          "found_per_class": {
+            "pistol": "47/99",
+            "knife": "5/7",
+            "rifle": "28/43"
+          }
+        },
+        {
+          "threshold": 0.4,
+          "weapon_images_found": "71/127",
+          "recall": 0.559,
+          "false_flags": "8/581",
+          "false_flag_rate": 0.0138,
+          "found_per_class": {
+            "pistol": "45/99",
+            "knife": "5/7",
+            "rifle": "28/43"
+          }
+        },
+        {
+          "threshold": 0.45,
+          "weapon_images_found": "68/127",
+          "recall": 0.535,
+          "false_flags": "6/581",
+          "false_flag_rate": 0.0103,
+          "found_per_class": {
+            "pistol": "44/99",
+            "knife": "5/7",
+            "rifle": "26/43"
+          }
+        },
+        {
+          "threshold": 0.5,
+          "weapon_images_found": "67/127",
+          "recall": 0.528,
+          "false_flags": "5/581",
+          "false_flag_rate": 0.0086,
+          "found_per_class": {
+            "pistol": "43/99",
+            "knife": "5/7",
+            "rifle": "25/43"
+          }
+        },
+        {
+          "threshold": 0.55,
+          "weapon_images_found": "58/127",
+          "recall": 0.457,
+          "false_flags": "2/581",
+          "false_flag_rate": 0.0034,
+          "found_per_class": {
+            "pistol": "41/99",
+            "knife": "4/7",
+            "rifle": "18/43"
+          }
+        },
+        {
+          "threshold": 0.6,
+          "weapon_images_found": "48/127",
+          "recall": 0.378,
+          "false_flags": "2/581",
+          "false_flag_rate": 0.0034,
+          "found_per_class": {
+            "pistol": "34/99",
+            "knife": "3/7",
+            "rifle": "14/43"
+          }
+        },
+        {
+          "threshold": 0.65,
+          "weapon_images_found": "42/127",
+          "recall": 0.331,
+          "false_flags": "0/581",
+          "false_flag_rate": 0.0,
+          "found_per_class": {
+            "pistol": "32/99",
+            "knife": "1/7",
+            "rifle": "10/43"
+          }
+        },
+        {
+          "threshold": 0.7,
+          "weapon_images_found": "32/127",
+          "recall": 0.252,
+          "false_flags": "0/581",
+          "false_flag_rate": 0.0,
+          "found_per_class": {
+            "pistol": "26/99",
+            "knife": "0/7",
+            "rifle": "6/43"
+          }
+        },
+        {
+          "threshold": 0.75,
+          "weapon_images_found": "18/127",
+          "recall": 0.142,
+          "false_flags": "0/581",
+          "false_flag_rate": 0.0,
+          "found_per_class": {
+            "pistol": "15/99",
+            "knife": "0/7",
+            "rifle": "3/43"
+          }
+        },
+        {
+          "threshold": 0.8,
+          "weapon_images_found": "5/127",
+          "recall": 0.039,
+          "false_flags": "0/581",
+          "false_flag_rate": 0.0,
+          "found_per_class": {
+            "pistol": "4/99",
+            "knife": "0/7",
+            "rifle": "1/43"
+          }
+        }
+      ],
+      "ucf_val": [
+        {
+          "threshold": 0.05,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "55/478",
+          "false_flag_rate": 0.1151,
+          "found_per_class": {},
+          "videos_flagged": "19/60"
+        },
+        {
+          "threshold": 0.1,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "34/478",
+          "false_flag_rate": 0.0711,
+          "found_per_class": {},
+          "videos_flagged": "14/60"
+        },
+        {
+          "threshold": 0.15,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "26/478",
+          "false_flag_rate": 0.0544,
+          "found_per_class": {},
+          "videos_flagged": "12/60"
+        },
+        {
+          "threshold": 0.2,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "21/478",
+          "false_flag_rate": 0.0439,
+          "found_per_class": {},
+          "videos_flagged": "10/60"
+        },
+        {
+          "threshold": 0.25,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "16/478",
+          "false_flag_rate": 0.0335,
+          "found_per_class": {},
+          "videos_flagged": "6/60"
+        },
+        {
+          "threshold": 0.3,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "10/478",
+          "false_flag_rate": 0.0209,
+          "found_per_class": {},
+          "videos_flagged": "5/60"
+        },
+        {
+          "threshold": 0.35,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "7/478",
+          "false_flag_rate": 0.0146,
+          "found_per_class": {},
+          "videos_flagged": "5/60"
+        },
+        {
+          "threshold": 0.4,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "7/478",
+          "false_flag_rate": 0.0146,
+          "found_per_class": {},
+          "videos_flagged": "5/60"
+        },
+        {
+          "threshold": 0.45,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "5/478",
+          "false_flag_rate": 0.0105,
+          "found_per_class": {},
+          "videos_flagged": "4/60"
+        },
+        {
+          "threshold": 0.5,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "3/478",
+          "false_flag_rate": 0.0063,
+          "found_per_class": {},
+          "videos_flagged": "3/60"
+        },
+        {
+          "threshold": 0.55,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "3/478",
+          "false_flag_rate": 0.0063,
+          "found_per_class": {},
+          "videos_flagged": "3/60"
+        },
+        {
+          "threshold": 0.6,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "3/478",
+          "false_flag_rate": 0.0063,
+          "found_per_class": {},
+          "videos_flagged": "3/60"
+        },
+        {
+          "threshold": 0.65,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "1/478",
+          "false_flag_rate": 0.0021,
+          "found_per_class": {},
+          "videos_flagged": "1/60"
+        },
+        {
+          "threshold": 0.7,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "0/478",
+          "false_flag_rate": 0.0,
+          "found_per_class": {},
+          "videos_flagged": "0/60"
+        },
+        {
+          "threshold": 0.75,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "0/478",
+          "false_flag_rate": 0.0,
+          "found_per_class": {},
+          "videos_flagged": "0/60"
+        },
+        {
+          "threshold": 0.8,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "0/478",
+          "false_flag_rate": 0.0,
+          "found_per_class": {},
+          "videos_flagged": "0/60"
+        }
+      ],
+      "cctv_test": [
+        {
+          "threshold": 0.05,
+          "weapon_images_found": "329/815",
+          "recall": 0.404,
+          "false_flags": "175/216",
+          "false_flag_rate": 0.8102,
+          "found_per_class": {
+            "pistol": "237/626",
+            "knife": "15/173",
+            "rifle": "102/345"
+          }
+        },
+        {
+          "threshold": 0.1,
+          "weapon_images_found": "278/815",
+          "recall": 0.341,
+          "false_flags": "27/216",
+          "false_flag_rate": 0.125,
+          "found_per_class": {
+            "pistol": "199/626",
+            "knife": "12/173",
+            "rifle": "86/345"
+          }
+        },
+        {
+          "threshold": 0.15,
+          "weapon_images_found": "245/815",
+          "recall": 0.301,
+          "false_flags": "11/216",
+          "false_flag_rate": 0.0509,
+          "found_per_class": {
+            "pistol": "175/626",
+            "knife": "9/173",
+            "rifle": "76/345"
+          }
+        },
+        {
+          "threshold": 0.2,
+          "weapon_images_found": "214/815",
+          "recall": 0.263,
+          "false_flags": "7/216",
+          "false_flag_rate": 0.0324,
+          "found_per_class": {
+            "pistol": "150/626",
+            "knife": "9/173",
+            "rifle": "66/345"
+          }
+        },
+        {
+          "threshold": 0.25,
+          "weapon_images_found": "192/815",
+          "recall": 0.236,
+          "false_flags": "6/216",
+          "false_flag_rate": 0.0278,
+          "found_per_class": {
+            "pistol": "134/626",
+            "knife": "6/173",
+            "rifle": "61/345"
+          }
+        },
+        {
+          "threshold": 0.3,
+          "weapon_images_found": "175/815",
+          "recall": 0.215,
+          "false_flags": "6/216",
+          "false_flag_rate": 0.0278,
+          "found_per_class": {
+            "pistol": "123/626",
+            "knife": "6/173",
+            "rifle": "55/345"
+          }
+        },
+        {
+          "threshold": 0.35,
+          "weapon_images_found": "157/815",
+          "recall": 0.193,
+          "false_flags": "5/216",
+          "false_flag_rate": 0.0231,
+          "found_per_class": {
+            "pistol": "111/626",
+            "knife": "4/173",
+            "rifle": "49/345"
+          }
+        },
+        {
+          "threshold": 0.4,
+          "weapon_images_found": "139/815",
+          "recall": 0.171,
+          "false_flags": "4/216",
+          "false_flag_rate": 0.0185,
+          "found_per_class": {
+            "pistol": "103/626",
+            "knife": "4/173",
+            "rifle": "37/345"
+          }
+        },
+        {
+          "threshold": 0.45,
+          "weapon_images_found": "118/815",
+          "recall": 0.145,
+          "false_flags": "3/216",
+          "false_flag_rate": 0.0139,
+          "found_per_class": {
+            "pistol": "86/626",
+            "knife": "3/173",
+            "rifle": "32/345"
+          }
+        },
+        {
+          "threshold": 0.5,
+          "weapon_images_found": "94/815",
+          "recall": 0.115,
+          "false_flags": "2/216",
+          "false_flag_rate": 0.0093,
+          "found_per_class": {
+            "pistol": "69/626",
+            "knife": "1/173",
+            "rifle": "25/345"
+          }
+        },
+        {
+          "threshold": 0.55,
+          "weapon_images_found": "72/815",
+          "recall": 0.088,
+          "false_flags": "2/216",
+          "false_flag_rate": 0.0093,
+          "found_per_class": {
+            "pistol": "55/626",
+            "knife": "1/173",
+            "rifle": "17/345"
+          }
+        },
+        {
+          "threshold": 0.6,
+          "weapon_images_found": "53/815",
+          "recall": 0.065,
+          "false_flags": "1/216",
+          "false_flag_rate": 0.0046,
+          "found_per_class": {
+            "pistol": "45/626",
+            "knife": "0/173",
+            "rifle": "8/345"
+          }
+        },
+        {
+          "threshold": 0.65,
+          "weapon_images_found": "44/815",
+          "recall": 0.054,
+          "false_flags": "1/216",
+          "false_flag_rate": 0.0046,
+          "found_per_class": {
+            "pistol": "38/626",
+            "knife": "0/173",
+            "rifle": "6/345"
+          }
+        },
+        {
+          "threshold": 0.7,
+          "weapon_images_found": "29/815",
+          "recall": 0.036,
+          "false_flags": "0/216",
+          "false_flag_rate": 0.0,
+          "found_per_class": {
+            "pistol": "27/626",
+            "knife": "0/173",
+            "rifle": "2/345"
+          }
+        },
+        {
+          "threshold": 0.75,
+          "weapon_images_found": "11/815",
+          "recall": 0.013,
+          "false_flags": "0/216",
+          "false_flag_rate": 0.0,
+          "found_per_class": {
+            "pistol": "11/626",
+            "knife": "0/173",
+            "rifle": "0/345"
+          }
+        },
+        {
+          "threshold": 0.8,
+          "weapon_images_found": "1/815",
+          "recall": 0.001,
+          "false_flags": "0/216",
+          "false_flag_rate": 0.0,
+          "found_per_class": {
+            "pistol": "1/626",
+            "knife": "0/173",
+            "rifle": "0/345"
+          }
+        }
+      ],
+      "ucf_test": [
+        {
+          "threshold": 0.05,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "178/1200",
+          "false_flag_rate": 0.1483,
+          "found_per_class": {},
+          "videos_flagged": "56/150"
+        },
+        {
+          "threshold": 0.1,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "91/1200",
+          "false_flag_rate": 0.0758,
+          "found_per_class": {},
+          "videos_flagged": "37/150"
+        },
+        {
+          "threshold": 0.15,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "56/1200",
+          "false_flag_rate": 0.0467,
+          "found_per_class": {},
+          "videos_flagged": "23/150"
+        },
+        {
+          "threshold": 0.2,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "40/1200",
+          "false_flag_rate": 0.0333,
+          "found_per_class": {},
+          "videos_flagged": "14/150"
+        },
+        {
+          "threshold": 0.25,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "35/1200",
+          "false_flag_rate": 0.0292,
+          "found_per_class": {},
+          "videos_flagged": "13/150"
+        },
+        {
+          "threshold": 0.3,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "31/1200",
+          "false_flag_rate": 0.0258,
+          "found_per_class": {},
+          "videos_flagged": "11/150"
+        },
+        {
+          "threshold": 0.35,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "22/1200",
+          "false_flag_rate": 0.0183,
+          "found_per_class": {},
+          "videos_flagged": "10/150"
+        },
+        {
+          "threshold": 0.4,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "14/1200",
+          "false_flag_rate": 0.0117,
+          "found_per_class": {},
+          "videos_flagged": "8/150"
+        },
+        {
+          "threshold": 0.45,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "8/1200",
+          "false_flag_rate": 0.0067,
+          "found_per_class": {},
+          "videos_flagged": "6/150"
+        },
+        {
+          "threshold": 0.5,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "3/1200",
+          "false_flag_rate": 0.0025,
+          "found_per_class": {},
+          "videos_flagged": "2/150"
+        },
+        {
+          "threshold": 0.55,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "2/1200",
+          "false_flag_rate": 0.0017,
+          "found_per_class": {},
+          "videos_flagged": "2/150"
+        },
+        {
+          "threshold": 0.6,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "1/1200",
+          "false_flag_rate": 0.0008,
+          "found_per_class": {},
+          "videos_flagged": "1/150"
+        },
+        {
+          "threshold": 0.65,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "0/1200",
+          "false_flag_rate": 0.0,
+          "found_per_class": {},
+          "videos_flagged": "0/150"
+        },
+        {
+          "threshold": 0.7,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "0/1200",
+          "false_flag_rate": 0.0,
+          "found_per_class": {},
+          "videos_flagged": "0/150"
+        },
+        {
+          "threshold": 0.75,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "0/1200",
+          "false_flag_rate": 0.0,
+          "found_per_class": {},
+          "videos_flagged": "0/150"
+        },
+        {
+          "threshold": 0.8,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "0/1200",
+          "false_flag_rate": 0.0,
+          "found_per_class": {},
+          "videos_flagged": "0/150"
+        }
+      ],
+      "sohas_test": [
+        {
+          "threshold": 0.05,
+          "weapon_images_found": "510/537",
+          "recall": 0.95,
+          "false_flags": "122/320",
+          "false_flag_rate": 0.3812,
+          "found_per_class": {
+            "pistol": "77/85",
+            "knife": "433/452"
+          }
+        },
+        {
+          "threshold": 0.1,
+          "weapon_images_found": "504/537",
+          "recall": 0.939,
+          "false_flags": "86/320",
+          "false_flag_rate": 0.2687,
+          "found_per_class": {
+            "pistol": "77/85",
+            "knife": "427/452"
+          }
+        },
+        {
+          "threshold": 0.15,
+          "weapon_images_found": "495/537",
+          "recall": 0.922,
+          "false_flags": "69/320",
+          "false_flag_rate": 0.2156,
+          "found_per_class": {
+            "pistol": "76/85",
+            "knife": "419/452"
+          }
+        },
+        {
+          "threshold": 0.2,
+          "weapon_images_found": "489/537",
+          "recall": 0.911,
+          "false_flags": "55/320",
+          "false_flag_rate": 0.1719,
+          "found_per_class": {
+            "pistol": "76/85",
+            "knife": "413/452"
+          }
+        },
+        {
+          "threshold": 0.25,
+          "weapon_images_found": "482/537",
+          "recall": 0.898,
+          "false_flags": "41/320",
+          "false_flag_rate": 0.1281,
+          "found_per_class": {
+            "pistol": "74/85",
+            "knife": "408/452"
+          }
+        },
+        {
+          "threshold": 0.3,
+          "weapon_images_found": "474/537",
+          "recall": 0.883,
+          "false_flags": "31/320",
+          "false_flag_rate": 0.0969,
+          "found_per_class": {
+            "pistol": "72/85",
+            "knife": "402/452"
+          }
+        },
+        {
+          "threshold": 0.35,
+          "weapon_images_found": "463/537",
+          "recall": 0.862,
+          "false_flags": "25/320",
+          "false_flag_rate": 0.0781,
+          "found_per_class": {
+            "pistol": "69/85",
+            "knife": "394/452"
+          }
+        },
+        {
+          "threshold": 0.4,
+          "weapon_images_found": "455/537",
+          "recall": 0.847,
+          "false_flags": "18/320",
+          "false_flag_rate": 0.0563,
+          "found_per_class": {
+            "pistol": "68/85",
+            "knife": "387/452"
+          }
+        },
+        {
+          "threshold": 0.45,
+          "weapon_images_found": "443/537",
+          "recall": 0.825,
+          "false_flags": "14/320",
+          "false_flag_rate": 0.0437,
+          "found_per_class": {
+            "pistol": "67/85",
+            "knife": "376/452"
+          }
+        },
+        {
+          "threshold": 0.5,
+          "weapon_images_found": "432/537",
+          "recall": 0.804,
+          "false_flags": "9/320",
+          "false_flag_rate": 0.0281,
+          "found_per_class": {
+            "pistol": "64/85",
+            "knife": "368/452"
+          }
+        },
+        {
+          "threshold": 0.55,
+          "weapon_images_found": "413/537",
+          "recall": 0.769,
+          "false_flags": "7/320",
+          "false_flag_rate": 0.0219,
+          "found_per_class": {
+            "pistol": "61/85",
+            "knife": "352/452"
+          }
+        },
+        {
+          "threshold": 0.6,
+          "weapon_images_found": "380/537",
+          "recall": 0.708,
+          "false_flags": "3/320",
+          "false_flag_rate": 0.0094,
+          "found_per_class": {
+            "pistol": "48/85",
+            "knife": "332/452"
+          }
+        },
+        {
+          "threshold": 0.65,
+          "weapon_images_found": "354/537",
+          "recall": 0.659,
+          "false_flags": "1/320",
+          "false_flag_rate": 0.0031,
+          "found_per_class": {
+            "pistol": "45/85",
+            "knife": "309/452"
+          }
+        },
+        {
+          "threshold": 0.7,
+          "weapon_images_found": "302/537",
+          "recall": 0.562,
+          "false_flags": "0/320",
+          "false_flag_rate": 0.0,
+          "found_per_class": {
+            "pistol": "34/85",
+            "knife": "268/452"
+          }
+        },
+        {
+          "threshold": 0.75,
+          "weapon_images_found": "220/537",
+          "recall": 0.41,
+          "false_flags": "0/320",
+          "false_flag_rate": 0.0,
+          "found_per_class": {
+            "pistol": "21/85",
+            "knife": "199/452"
+          }
+        },
+        {
+          "threshold": 0.8,
+          "weapon_images_found": "123/537",
+          "recall": 0.229,
+          "false_flags": "0/320",
+          "false_flag_rate": 0.0,
+          "found_per_class": {
+            "pistol": "10/85",
+            "knife": "113/452"
+          }
+        }
+      ]
+    },
+    "crops": {
+      "cctv_val": [
+        {
+          "threshold": 0.05,
+          "weapon_images_found": "103/127",
+          "recall": 0.811,
+          "false_flags": "356/581",
+          "false_flag_rate": 0.6127,
+          "found_per_class": {
+            "pistol": "73/99",
+            "knife": "5/7",
+            "rifle": "37/43"
+          }
+        },
+        {
+          "threshold": 0.1,
+          "weapon_images_found": "96/127",
+          "recall": 0.756,
+          "false_flags": "270/581",
+          "false_flag_rate": 0.4647,
+          "found_per_class": {
+            "pistol": "67/99",
+            "knife": "5/7",
+            "rifle": "35/43"
+          }
+        },
+        {
+          "threshold": 0.15,
+          "weapon_images_found": "92/127",
+          "recall": 0.724,
+          "false_flags": "209/581",
+          "false_flag_rate": 0.3597,
+          "found_per_class": {
+            "pistol": "62/99",
+            "knife": "5/7",
+            "rifle": "35/43"
+          }
+        },
+        {
+          "threshold": 0.2,
+          "weapon_images_found": "90/127",
+          "recall": 0.709,
+          "false_flags": "160/581",
+          "false_flag_rate": 0.2754,
+          "found_per_class": {
+            "pistol": "60/99",
+            "knife": "5/7",
+            "rifle": "35/43"
+          }
+        },
+        {
+          "threshold": 0.25,
+          "weapon_images_found": "84/127",
+          "recall": 0.661,
+          "false_flags": "114/581",
+          "false_flag_rate": 0.1962,
+          "found_per_class": {
+            "pistol": "55/99",
+            "knife": "5/7",
+            "rifle": "34/43"
+          }
+        },
+        {
+          "threshold": 0.3,
+          "weapon_images_found": "79/127",
+          "recall": 0.622,
+          "false_flags": "90/581",
+          "false_flag_rate": 0.1549,
+          "found_per_class": {
+            "pistol": "51/99",
+            "knife": "5/7",
+            "rifle": "33/43"
+          }
+        },
+        {
+          "threshold": 0.35,
+          "weapon_images_found": "75/127",
+          "recall": 0.591,
+          "false_flags": "73/581",
+          "false_flag_rate": 0.1256,
+          "found_per_class": {
+            "pistol": "51/99",
+            "knife": "5/7",
+            "rifle": "29/43"
+          }
+        },
+        {
+          "threshold": 0.4,
+          "weapon_images_found": "73/127",
+          "recall": 0.575,
+          "false_flags": "53/581",
+          "false_flag_rate": 0.0912,
+          "found_per_class": {
+            "pistol": "48/99",
+            "knife": "5/7",
+            "rifle": "28/43"
+          }
+        },
+        {
+          "threshold": 0.45,
+          "weapon_images_found": "71/127",
+          "recall": 0.559,
+          "false_flags": "37/581",
+          "false_flag_rate": 0.0637,
+          "found_per_class": {
+            "pistol": "48/99",
+            "knife": "5/7",
+            "rifle": "26/43"
+          }
+        },
+        {
+          "threshold": 0.5,
+          "weapon_images_found": "70/127",
+          "recall": 0.551,
+          "false_flags": "22/581",
+          "false_flag_rate": 0.0379,
+          "found_per_class": {
+            "pistol": "47/99",
+            "knife": "5/7",
+            "rifle": "25/43"
+          }
+        },
+        {
+          "threshold": 0.55,
+          "weapon_images_found": "60/127",
+          "recall": 0.472,
+          "false_flags": "9/581",
+          "false_flag_rate": 0.0155,
+          "found_per_class": {
+            "pistol": "44/99",
+            "knife": "4/7",
+            "rifle": "18/43"
+          }
+        },
+        {
+          "threshold": 0.6,
+          "weapon_images_found": "52/127",
+          "recall": 0.409,
+          "false_flags": "6/581",
+          "false_flag_rate": 0.0103,
+          "found_per_class": {
+            "pistol": "38/99",
+            "knife": "4/7",
+            "rifle": "14/43"
+          }
+        },
+        {
+          "threshold": 0.65,
+          "weapon_images_found": "45/127",
+          "recall": 0.354,
+          "false_flags": "3/581",
+          "false_flag_rate": 0.0052,
+          "found_per_class": {
+            "pistol": "35/99",
+            "knife": "2/7",
+            "rifle": "11/43"
+          }
+        },
+        {
+          "threshold": 0.7,
+          "weapon_images_found": "33/127",
+          "recall": 0.26,
+          "false_flags": "1/581",
+          "false_flag_rate": 0.0017,
+          "found_per_class": {
+            "pistol": "27/99",
+            "knife": "0/7",
+            "rifle": "6/43"
+          }
+        },
+        {
+          "threshold": 0.75,
+          "weapon_images_found": "19/127",
+          "recall": 0.15,
+          "false_flags": "0/581",
+          "false_flag_rate": 0.0,
+          "found_per_class": {
+            "pistol": "16/99",
+            "knife": "0/7",
+            "rifle": "3/43"
+          }
+        },
+        {
+          "threshold": 0.8,
+          "weapon_images_found": "5/127",
+          "recall": 0.039,
+          "false_flags": "0/581",
+          "false_flag_rate": 0.0,
+          "found_per_class": {
+            "pistol": "4/99",
+            "knife": "0/7",
+            "rifle": "1/43"
+          }
+        }
+      ],
+      "ucf_val": [
+        {
+          "threshold": 0.05,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "206/478",
+          "false_flag_rate": 0.431,
+          "found_per_class": {},
+          "videos_flagged": "50/60"
+        },
+        {
+          "threshold": 0.1,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "149/478",
+          "false_flag_rate": 0.3117,
+          "found_per_class": {},
+          "videos_flagged": "43/60"
+        },
+        {
+          "threshold": 0.15,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "109/478",
+          "false_flag_rate": 0.228,
+          "found_per_class": {},
+          "videos_flagged": "39/60"
+        },
+        {
+          "threshold": 0.2,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "77/478",
+          "false_flag_rate": 0.1611,
+          "found_per_class": {},
+          "videos_flagged": "34/60"
+        },
+        {
+          "threshold": 0.25,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "56/478",
+          "false_flag_rate": 0.1172,
+          "found_per_class": {},
+          "videos_flagged": "28/60"
+        },
+        {
+          "threshold": 0.3,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "44/478",
+          "false_flag_rate": 0.0921,
+          "found_per_class": {},
+          "videos_flagged": "23/60"
+        },
+        {
+          "threshold": 0.35,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "31/478",
+          "false_flag_rate": 0.0649,
+          "found_per_class": {},
+          "videos_flagged": "20/60"
+        },
+        {
+          "threshold": 0.4,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "25/478",
+          "false_flag_rate": 0.0523,
+          "found_per_class": {},
+          "videos_flagged": "19/60"
+        },
+        {
+          "threshold": 0.45,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "16/478",
+          "false_flag_rate": 0.0335,
+          "found_per_class": {},
+          "videos_flagged": "14/60"
+        },
+        {
+          "threshold": 0.5,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "9/478",
+          "false_flag_rate": 0.0188,
+          "found_per_class": {},
+          "videos_flagged": "9/60"
+        },
+        {
+          "threshold": 0.55,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "7/478",
+          "false_flag_rate": 0.0146,
+          "found_per_class": {},
+          "videos_flagged": "7/60"
+        },
+        {
+          "threshold": 0.6,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "6/478",
+          "false_flag_rate": 0.0126,
+          "found_per_class": {},
+          "videos_flagged": "6/60"
+        },
+        {
+          "threshold": 0.65,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "3/478",
+          "false_flag_rate": 0.0063,
+          "found_per_class": {},
+          "videos_flagged": "3/60"
+        },
+        {
+          "threshold": 0.7,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "2/478",
+          "false_flag_rate": 0.0042,
+          "found_per_class": {},
+          "videos_flagged": "2/60"
+        },
+        {
+          "threshold": 0.75,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "1/478",
+          "false_flag_rate": 0.0021,
+          "found_per_class": {},
+          "videos_flagged": "1/60"
+        },
+        {
+          "threshold": 0.8,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "0/478",
+          "false_flag_rate": 0.0,
+          "found_per_class": {},
+          "videos_flagged": "0/60"
+        }
+      ],
+      "cctv_test": [
+        {
+          "threshold": 0.05,
+          "weapon_images_found": "537/815",
+          "recall": 0.659,
+          "false_flags": "181/216",
+          "false_flag_rate": 0.838,
+          "found_per_class": {
+            "pistol": "364/626",
+            "knife": "72/173",
+            "rifle": "187/345"
+          }
+        },
+        {
+          "threshold": 0.1,
+          "weapon_images_found": "490/815",
+          "recall": 0.601,
+          "false_flags": "54/216",
+          "false_flag_rate": 0.25,
+          "found_per_class": {
+            "pistol": "332/626",
+            "knife": "60/173",
+            "rifle": "168/345"
+          }
+        },
+        {
+          "threshold": 0.15,
+          "weapon_images_found": "447/815",
+          "recall": 0.548,
+          "false_flags": "32/216",
+          "false_flag_rate": 0.1481,
+          "found_per_class": {
+            "pistol": "309/626",
+            "knife": "49/173",
+            "rifle": "151/345"
+          }
+        },
+        {
+          "threshold": 0.2,
+          "weapon_images_found": "417/815",
+          "recall": 0.512,
+          "false_flags": "22/216",
+          "false_flag_rate": 0.1019,
+          "found_per_class": {
+            "pistol": "285/626",
+            "knife": "45/173",
+            "rifle": "138/345"
+          }
+        },
+        {
+          "threshold": 0.25,
+          "weapon_images_found": "383/815",
+          "recall": 0.47,
+          "false_flags": "16/216",
+          "false_flag_rate": 0.0741,
+          "found_per_class": {
+            "pistol": "269/626",
+            "knife": "37/173",
+            "rifle": "119/345"
+          }
+        },
+        {
+          "threshold": 0.3,
+          "weapon_images_found": "361/815",
+          "recall": 0.443,
+          "false_flags": "14/216",
+          "false_flag_rate": 0.0648,
+          "found_per_class": {
+            "pistol": "257/626",
+            "knife": "30/173",
+            "rifle": "109/345"
+          }
+        },
+        {
+          "threshold": 0.35,
+          "weapon_images_found": "326/815",
+          "recall": 0.4,
+          "false_flags": "10/216",
+          "false_flag_rate": 0.0463,
+          "found_per_class": {
+            "pistol": "233/626",
+            "knife": "25/173",
+            "rifle": "96/345"
+          }
+        },
+        {
+          "threshold": 0.4,
+          "weapon_images_found": "301/815",
+          "recall": 0.369,
+          "false_flags": "7/216",
+          "false_flag_rate": 0.0324,
+          "found_per_class": {
+            "pistol": "220/626",
+            "knife": "23/173",
+            "rifle": "82/345"
+          }
+        },
+        {
+          "threshold": 0.45,
+          "weapon_images_found": "262/815",
+          "recall": 0.321,
+          "false_flags": "6/216",
+          "false_flag_rate": 0.0278,
+          "found_per_class": {
+            "pistol": "197/626",
+            "knife": "19/173",
+            "rifle": "66/345"
+          }
+        },
+        {
+          "threshold": 0.5,
+          "weapon_images_found": "216/815",
+          "recall": 0.265,
+          "false_flags": "3/216",
+          "false_flag_rate": 0.0139,
+          "found_per_class": {
+            "pistol": "167/626",
+            "knife": "12/173",
+            "rifle": "50/345"
+          }
+        },
+        {
+          "threshold": 0.55,
+          "weapon_images_found": "169/815",
+          "recall": 0.207,
+          "false_flags": "2/216",
+          "false_flag_rate": 0.0093,
+          "found_per_class": {
+            "pistol": "137/626",
+            "knife": "7/173",
+            "rifle": "29/345"
+          }
+        },
+        {
+          "threshold": 0.6,
+          "weapon_images_found": "131/815",
+          "recall": 0.161,
+          "false_flags": "1/216",
+          "false_flag_rate": 0.0046,
+          "found_per_class": {
+            "pistol": "111/626",
+            "knife": "7/173",
+            "rifle": "16/345"
+          }
+        },
+        {
+          "threshold": 0.65,
+          "weapon_images_found": "98/815",
+          "recall": 0.12,
+          "false_flags": "1/216",
+          "false_flag_rate": 0.0046,
+          "found_per_class": {
+            "pistol": "85/626",
+            "knife": "3/173",
+            "rifle": "11/345"
+          }
+        },
+        {
+          "threshold": 0.7,
+          "weapon_images_found": "57/815",
+          "recall": 0.07,
+          "false_flags": "0/216",
+          "false_flag_rate": 0.0,
+          "found_per_class": {
+            "pistol": "51/626",
+            "knife": "2/173",
+            "rifle": "4/345"
+          }
+        },
+        {
+          "threshold": 0.75,
+          "weapon_images_found": "16/815",
+          "recall": 0.02,
+          "false_flags": "0/216",
+          "false_flag_rate": 0.0,
+          "found_per_class": {
+            "pistol": "15/626",
+            "knife": "1/173",
+            "rifle": "0/345"
+          }
+        },
+        {
+          "threshold": 0.8,
+          "weapon_images_found": "1/815",
+          "recall": 0.001,
+          "false_flags": "0/216",
+          "false_flag_rate": 0.0,
+          "found_per_class": {
+            "pistol": "1/626",
+            "knife": "0/173",
+            "rifle": "0/345"
+          }
+        }
+      ],
+      "ucf_test": [
+        {
+          "threshold": 0.05,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "568/1200",
+          "false_flag_rate": 0.4733,
+          "found_per_class": {},
+          "videos_flagged": "121/150"
+        },
+        {
+          "threshold": 0.1,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "400/1200",
+          "false_flag_rate": 0.3333,
+          "found_per_class": {},
+          "videos_flagged": "108/150"
+        },
+        {
+          "threshold": 0.15,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "302/1200",
+          "false_flag_rate": 0.2517,
+          "found_per_class": {},
+          "videos_flagged": "101/150"
+        },
+        {
+          "threshold": 0.2,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "232/1200",
+          "false_flag_rate": 0.1933,
+          "found_per_class": {},
+          "videos_flagged": "86/150"
+        },
+        {
+          "threshold": 0.25,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "177/1200",
+          "false_flag_rate": 0.1475,
+          "found_per_class": {},
+          "videos_flagged": "75/150"
+        },
+        {
+          "threshold": 0.3,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "140/1200",
+          "false_flag_rate": 0.1167,
+          "found_per_class": {},
+          "videos_flagged": "66/150"
+        },
+        {
+          "threshold": 0.35,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "98/1200",
+          "false_flag_rate": 0.0817,
+          "found_per_class": {},
+          "videos_flagged": "54/150"
+        },
+        {
+          "threshold": 0.4,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "65/1200",
+          "false_flag_rate": 0.0542,
+          "found_per_class": {},
+          "videos_flagged": "42/150"
+        },
+        {
+          "threshold": 0.45,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "43/1200",
+          "false_flag_rate": 0.0358,
+          "found_per_class": {},
+          "videos_flagged": "32/150"
+        },
+        {
+          "threshold": 0.5,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "23/1200",
+          "false_flag_rate": 0.0192,
+          "found_per_class": {},
+          "videos_flagged": "18/150"
+        },
+        {
+          "threshold": 0.55,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "15/1200",
+          "false_flag_rate": 0.0125,
+          "found_per_class": {},
+          "videos_flagged": "13/150"
+        },
+        {
+          "threshold": 0.6,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "11/1200",
+          "false_flag_rate": 0.0092,
+          "found_per_class": {},
+          "videos_flagged": "10/150"
+        },
+        {
+          "threshold": 0.65,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "7/1200",
+          "false_flag_rate": 0.0058,
+          "found_per_class": {},
+          "videos_flagged": "6/150"
+        },
+        {
+          "threshold": 0.7,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "4/1200",
+          "false_flag_rate": 0.0033,
+          "found_per_class": {},
+          "videos_flagged": "3/150"
+        },
+        {
+          "threshold": 0.75,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "2/1200",
+          "false_flag_rate": 0.0017,
+          "found_per_class": {},
+          "videos_flagged": "2/150"
+        },
+        {
+          "threshold": 0.8,
+          "weapon_images_found": "0/0",
+          "recall": null,
+          "false_flags": "1/1200",
+          "false_flag_rate": 0.0008,
+          "found_per_class": {},
+          "videos_flagged": "1/150"
+        }
+      ],
+      "sohas_test": [
+        {
+          "threshold": 0.05,
+          "weapon_images_found": "515/537",
+          "recall": 0.959,
+          "false_flags": "144/320",
+          "false_flag_rate": 0.45,
+          "found_per_class": {
+            "pistol": "80/85",
+            "knife": "435/452"
+          }
+        },
+        {
+          "threshold": 0.1,
+          "weapon_images_found": "508/537",
+          "recall": 0.946,
+          "false_flags": "105/320",
+          "false_flag_rate": 0.3281,
+          "found_per_class": {
+            "pistol": "79/85",
+            "knife": "429/452"
+          }
+        },
+        {
+          "threshold": 0.15,
+          "weapon_images_found": "502/537",
+          "recall": 0.935,
+          "false_flags": "85/320",
+          "false_flag_rate": 0.2656,
+          "found_per_class": {
+            "pistol": "78/85",
+            "knife": "424/452"
+          }
+        },
+        {
+          "threshold": 0.2,
+          "weapon_images_found": "496/537",
+          "recall": 0.924,
+          "false_flags": "69/320",
+          "false_flag_rate": 0.2156,
+          "found_per_class": {
+            "pistol": "78/85",
+            "knife": "418/452"
+          }
+        },
+        {
+          "threshold": 0.25,
+          "weapon_images_found": "490/537",
+          "recall": 0.912,
+          "false_flags": "54/320",
+          "false_flag_rate": 0.1688,
+          "found_per_class": {
+            "pistol": "77/85",
+            "knife": "413/452"
+          }
+        },
+        {
+          "threshold": 0.3,
+          "weapon_images_found": "485/537",
+          "recall": 0.903,
+          "false_flags": "43/320",
+          "false_flag_rate": 0.1344,
+          "found_per_class": {
+            "pistol": "77/85",
+            "knife": "408/452"
+          }
+        },
+        {
+          "threshold": 0.35,
+          "weapon_images_found": "477/537",
+          "recall": 0.888,
+          "false_flags": "34/320",
+          "false_flag_rate": 0.1062,
+          "found_per_class": {
+            "pistol": "76/85",
+            "knife": "401/452"
+          }
+        },
+        {
+          "threshold": 0.4,
+          "weapon_images_found": "468/537",
+          "recall": 0.872,
+          "false_flags": "27/320",
+          "false_flag_rate": 0.0844,
+          "found_per_class": {
+            "pistol": "74/85",
+            "knife": "394/452"
+          }
+        },
+        {
+          "threshold": 0.45,
+          "weapon_images_found": "456/537",
+          "recall": 0.849,
+          "false_flags": "21/320",
+          "false_flag_rate": 0.0656,
+          "found_per_class": {
+            "pistol": "73/85",
+            "knife": "383/452"
+          }
+        },
+        {
+          "threshold": 0.5,
+          "weapon_images_found": "443/537",
+          "recall": 0.825,
+          "false_flags": "15/320",
+          "false_flag_rate": 0.0469,
+          "found_per_class": {
+            "pistol": "70/85",
+            "knife": "373/452"
+          }
+        },
+        {
+          "threshold": 0.55,
+          "weapon_images_found": "424/537",
+          "recall": 0.79,
+          "false_flags": "12/320",
+          "false_flag_rate": 0.0375,
+          "found_per_class": {
+            "pistol": "66/85",
+            "knife": "358/452"
+          }
+        },
+        {
+          "threshold": 0.6,
+          "weapon_images_found": "391/537",
+          "recall": 0.728,
+          "false_flags": "6/320",
+          "false_flag_rate": 0.0187,
+          "found_per_class": {
+            "pistol": "54/85",
+            "knife": "337/452"
+          }
+        },
+        {
+          "threshold": 0.65,
+          "weapon_images_found": "363/537",
+          "recall": 0.676,
+          "false_flags": "4/320",
+          "false_flag_rate": 0.0125,
+          "found_per_class": {
+            "pistol": "50/85",
+            "knife": "313/452"
+          }
+        },
+        {
+          "threshold": 0.7,
+          "weapon_images_found": "312/537",
+          "recall": 0.581,
+          "false_flags": "1/320",
+          "false_flag_rate": 0.0031,
+          "found_per_class": {
+            "pistol": "39/85",
+            "knife": "273/452"
+          }
+        },
+        {
+          "threshold": 0.75,
+          "weapon_images_found": "237/537",
+          "recall": 0.441,
+          "false_flags": "1/320",
+          "false_flag_rate": 0.0031,
+          "found_per_class": {
+            "pistol": "26/85",
+            "knife": "211/452"
+          }
+        },
+        {
+          "threshold": 0.8,
+          "weapon_images_found": "137/537",
+          "recall": 0.255,
+          "false_flags": "0/320",
+          "false_flag_rate": 0.0,
+          "found_per_class": {
+            "pistol": "14/85",
+            "knife": "123/452"
+          }
+        }
+      ]
+    }
+  },
+  "stretch_on_cctv_test": {
+    "threshold": 0.5,
+    "weapon_images_found": "78/815",
+    "recall": 0.096,
+    "false_flags": "191/216",
+    "false_flag_rate": 0.8843,
+    "found_per_class": {
+      "pistol": "60/626",
+      "knife": "1/173",
+      "rifle": "17/345"
+    }
+  },
+  "held_out_camera_details": {
+    "recall_by_weapon_size": {
+      "under 16 px": "0/112",
+      "16 to 32 px": "59/1166",
+      "over 32 px": "38/408"
+    },
+    "recall_95_interval": [0.081, 0.165],
+    "events_validation": {
+      "weapon_segments_alerted": "4/5",
+      "weapon_free_segments_alerted": "0/0",
+      "rule": "3 of 5 consecutive frames"
+    },
+    "events_test": {
+      "weapon_segments_alerted": "6/7",
+      "weapon_free_segments_alerted": "0/0",
+      "rule": "3 of 5 consecutive frames"
+    }
+  },
+  "ucf_videos": {
+    "ucf_val": [
+      "normalvideos001x264",
+      "normalvideos008x264",
+      "normalvideos017x264",
+      "normalvideos021x264",
+      "normalvideos045x264",
+      "normalvideos082x264",
+      "normalvideos086x264",
+      "normalvideos094x264",
+      "normalvideos095x264",
+      "normalvideos118x264",
+      "normalvideos130x264",
+      "normalvideos135x264",
+      "normalvideos145x264",
+      "normalvideos159x264",
+      "normalvideos160x264",
+      "normalvideos183x264",
+      "normalvideos186x264",
+      "normalvideos207x264",
+      "normalvideos212x264",
+      "normalvideos231x264",
+      "normalvideos236x264",
+      "normalvideos279x264",
+      "normalvideos295x264",
+      "normalvideos313x264",
+      "normalvideos329x264",
+      "normalvideos331x264",
+      "normalvideos373x264",
+      "normalvideos393x264",
+      "normalvideos472x264",
+      "normalvideos480x264",
+      "normalvideos488x264",
+      "normalvideos491x264",
+      "normalvideos493x264",
+      "normalvideos497x264",
+      "normalvideos507x264",
+      "normalvideos522x264",
+      "normalvideos525x264",
+      "normalvideos543x264",
+      "normalvideos573x264",
+      "normalvideos579x264",
+      "normalvideos581x264",
+      "normalvideos586x264",
+      "normalvideos591x264",
+      "normalvideos635x264",
+      "normalvideos640x264",
+      "normalvideos650x264",
+      "normalvideos659x264",
+      "normalvideos671x264",
+      "normalvideos674x264",
+      "normalvideos694x264",
+      "normalvideos751x264",
+      "normalvideos762x264",
+      "normalvideos808x264",
+      "normalvideos824x264",
+      "normalvideos827x264",
+      "normalvideos840x264",
+      "normalvideos842x264",
+      "normalvideos846x264",
+      "normalvideos853x264",
+      "normalvideos918x264"
+    ],
+    "ucf_train": [
+      "normalvideos004x264",
+      "normalvideos009x264",
+      "normalvideos012x264",
+      "normalvideos013x264",
+      "normalvideos026x264",
+      "normalvideos053x264",
+      "normalvideos055x264",
+      "normalvideos060x264",
+      "normalvideos065x264",
+      "normalvideos069x264",
+      "normalvideos071x264",
+      "normalvideos077x264",
+      "normalvideos079x264",
+      "normalvideos089x264",
+      "normalvideos091x264",
+      "normalvideos096x264",
+      "normalvideos097x264",
+      "normalvideos098x264",
+      "normalvideos102x264",
+      "normalvideos106x264",
+      "normalvideos108x264",
+      "normalvideos109x264",
+      "normalvideos111x264",
+      "normalvideos114x264",
+      "normalvideos115x264",
+      "normalvideos116x264",
+      "normalvideos119x264",
+      "normalvideos123x264",
+      "normalvideos124x264",
+      "normalvideos132x264",
+      "normalvideos133x264",
+      "normalvideos136x264",
+      "normalvideos137x264",
+      "normalvideos141x264",
+      "normalvideos143x264",
+      "normalvideos146x264",
+      "normalvideos148x264",
+      "normalvideos152x264",
+      "normalvideos154x264",
+      "normalvideos155x264",
+      "normalvideos158x264",
+      "normalvideos163x264",
+      "normalvideos165x264",
+      "normalvideos171x264",
+      "normalvideos187x264",
+      "normalvideos192x264",
+      "normalvideos193x264",
+      "normalvideos197x264",
+      "normalvideos200x264",
+      "normalvideos205x264",
+      "normalvideos213x264",
+      "normalvideos215x264",
+      "normalvideos216x264",
+      "normalvideos219x264",
+      "normalvideos223x264",
+      "normalvideos227x264",
+      "normalvideos229x264",
+      "normalvideos233x264",
+      "normalvideos238x264",
+      "normalvideos240x264",
+      "normalvideos242x264",
+      "normalvideos244x264",
+      "normalvideos245x264",
+      "normalvideos249x264",
+      "normalvideos254x264",
+      "normalvideos255x264",
+      "normalvideos256x264",
+      "normalvideos258x264",
+      "normalvideos259x264",
+      "normalvideos260x264",
+      "normalvideos261x264",
+      "normalvideos263x264",
+      "normalvideos264x264",
+      "normalvideos266x264",
+      "normalvideos273x264",
+      "normalvideos278x264",
+      "normalvideos281x264",
+      "normalvideos285x264",
+      "normalvideos293x264",
+      "normalvideos294x264",
+      "normalvideos303x264",
+      "normalvideos308x264",
+      "normalvideos318x264",
+      "normalvideos321x264",
+      "normalvideos324x264",
+      "normalvideos328x264",
+      "normalvideos330x264",
+      "normalvideos334x264",
+      "normalvideos335x264",
+      "normalvideos340x264",
+      "normalvideos342x264",
+      "normalvideos344x264",
+      "normalvideos346x264",
+      "normalvideos347x264",
+      "normalvideos349x264",
+      "normalvideos355x264",
+      "normalvideos361x264",
+      "normalvideos362x264",
+      "normalvideos363x264",
+      "normalvideos364x264",
+      "normalvideos366x264",
+      "normalvideos367x264",
+      "normalvideos369x264",
+      "normalvideos374x264",
+      "normalvideos375x264",
+      "normalvideos377x264",
+      "normalvideos379x264",
+      "normalvideos380x264",
+      "normalvideos387x264",
+      "normalvideos391x264",
+      "normalvideos397x264",
+      "normalvideos399x264",
+      "normalvideos400x264",
+      "normalvideos404x264",
+      "normalvideos405x264",
+      "normalvideos406x264",
+      "normalvideos412x264",
+      "normalvideos413x264",
+      "normalvideos414x264",
+      "normalvideos416x264",
+      "normalvideos421x264",
+      "normalvideos422x264",
+      "normalvideos423x264",
+      "normalvideos428x264",
+      "normalvideos429x264",
+      "normalvideos430x264",
+      "normalvideos432x264",
+      "normalvideos440x264",
+      "normalvideos446x264",
+      "normalvideos454x264",
+      "normalvideos455x264",
+      "normalvideos458x264",
+      "normalvideos461x264",
+      "normalvideos463x264",
+      "normalvideos465x264",
+      "normalvideos466x264",
+      "normalvideos470x264",
+      "normalvideos476x264",
+      "normalvideos477x264",
+      "normalvideos482x264",
+      "normalvideos483x264",
+      "normalvideos486x264",
+      "normalvideos489x264",
+      "normalvideos490x264",
+      "normalvideos492x264",
+      "normalvideos494x264",
+      "normalvideos496x264",
+      "normalvideos499x264",
+      "normalvideos501x264",
+      "normalvideos503x264",
+      "normalvideos505x264",
+      "normalvideos512x264",
+      "normalvideos516x264",
+      "normalvideos517x264",
+      "normalvideos519x264",
+      "normalvideos524x264",
+      "normalvideos530x264",
+      "normalvideos531x264",
+      "normalvideos533x264",
+      "normalvideos536x264",
+      "normalvideos537x264",
+      "normalvideos546x264",
+      "normalvideos553x264",
+      "normalvideos559x264",
+      "normalvideos563x264",
+      "normalvideos566x264",
+      "normalvideos567x264",
+      "normalvideos569x264",
+      "normalvideos575x264",
+      "normalvideos580x264",
+      "normalvideos583x264",
+      "normalvideos585x264",
+      "normalvideos588x264",
+      "normalvideos589x264",
+      "normalvideos590x264",
+      "normalvideos593x264",
+      "normalvideos600x264",
+      "normalvideos607x264",
+      "normalvideos613x264",
+      "normalvideos615x264",
+      "normalvideos624x264",
+      "normalvideos631x264",
+      "normalvideos633x264",
+      "normalvideos637x264",
+      "normalvideos638x264",
+      "normalvideos642x264",
+      "normalvideos644x264",
+      "normalvideos646x264",
+      "normalvideos647x264",
+      "normalvideos648x264",
+      "normalvideos651x264",
+      "normalvideos653x264",
+      "normalvideos658x264",
+      "normalvideos661x264",
+      "normalvideos668x264",
+      "normalvideos675x264",
+      "normalvideos678x264",
+      "normalvideos679x264",
+      "normalvideos680x264",
+      "normalvideos683x264",
+      "normalvideos684x264",
+      "normalvideos685x264",
+      "normalvideos688x264",
+      "normalvideos695x264",
+      "normalvideos703x264",
+      "normalvideos705x264",
+      "normalvideos712x264",
+      "normalvideos714x264",
+      "normalvideos716x264",
+      "normalvideos718x264",
+      "normalvideos721x264",
+      "normalvideos724x264",
+      "normalvideos736x264",
+      "normalvideos740x264",
+      "normalvideos742x264",
+      "normalvideos750x264",
+      "normalvideos755x264",
+      "normalvideos760x264",
+      "normalvideos766x264",
+      "normalvideos768x264",
+      "normalvideos769x264",
+      "normalvideos774x264",
+      "normalvideos779x264",
+      "normalvideos785x264",
+      "normalvideos788x264",
+      "normalvideos790x264",
+      "normalvideos792x264",
+      "normalvideos794x264",
+      "normalvideos799x264",
+      "normalvideos805x264",
+      "normalvideos810x264",
+      "normalvideos817x264",
+      "normalvideos818x264",
+      "normalvideos822x264",
+      "normalvideos833x264",
+      "normalvideos835x264",
+      "normalvideos839x264",
+      "normalvideos841x264",
+      "normalvideos843x264",
+      "normalvideos844x264",
+      "normalvideos848x264",
+      "normalvideos850x264",
+      "normalvideos858x264",
+      "normalvideos859x264",
+      "normalvideos864x264",
+      "normalvideos865x264",
+      "normalvideos921x264",
+      "normalvideos922x264",
+      "normalvideos946x264",
+      "normalvideos950x264"
+    ],
+    "ucf_test": [
+      "normalvideos003x264",
+      "normalvideos006x264",
+      "normalvideos010x264",
+      "normalvideos014x264",
+      "normalvideos015x264",
+      "normalvideos018x264",
+      "normalvideos019x264",
+      "normalvideos024x264",
+      "normalvideos025x264",
+      "normalvideos027x264",
+      "normalvideos033x264",
+      "normalvideos034x264",
+      "normalvideos041x264",
+      "normalvideos042x264",
+      "normalvideos048x264",
+      "normalvideos050x264",
+      "normalvideos051x264",
+      "normalvideos056x264",
+      "normalvideos059x264",
+      "normalvideos063x264",
+      "normalvideos067x264",
+      "normalvideos070x264",
+      "normalvideos100x264",
+      "normalvideos129x264",
+      "normalvideos150x264",
+      "normalvideos168x264",
+      "normalvideos175x264",
+      "normalvideos182x264",
+      "normalvideos189x264",
+      "normalvideos196x264",
+      "normalvideos203x264",
+      "normalvideos210x264",
+      "normalvideos217x264",
+      "normalvideos224x264",
+      "normalvideos246x264",
+      "normalvideos247x264",
+      "normalvideos248x264",
+      "normalvideos251x264",
+      "normalvideos289x264",
+      "normalvideos310x264",
+      "normalvideos312x264",
+      "normalvideos317x264",
+      "normalvideos345x264",
+      "normalvideos352x264",
+      "normalvideos360x264",
+      "normalvideos365x264",
+      "normalvideos401x264",
+      "normalvideos417x264",
+      "normalvideos439x264",
+      "normalvideos452x264",
+      "normalvideos453x264",
+      "normalvideos478x264",
+      "normalvideos576x264",
+      "normalvideos597x264",
+      "normalvideos603x264",
+      "normalvideos606x264",
+      "normalvideos621x264",
+      "normalvideos634x264",
+      "normalvideos641x264",
+      "normalvideos656x264",
+      "normalvideos686x264",
+      "normalvideos696x264",
+      "normalvideos702x264",
+      "normalvideos704x264",
+      "normalvideos710x264",
+      "normalvideos717x264",
+      "normalvideos722x264",
+      "normalvideos725x264",
+      "normalvideos745x264",
+      "normalvideos758x264",
+      "normalvideos778x264",
+      "normalvideos780x264",
+      "normalvideos781x264",
+      "normalvideos782x264",
+      "normalvideos783x264",
+      "normalvideos798x264",
+      "normalvideos801x264",
+      "normalvideos828x264",
+      "normalvideos831x264",
+      "normalvideos866x264",
+      "normalvideos867x264",
+      "normalvideos868x264",
+      "normalvideos869x264",
+      "normalvideos870x264",
+      "normalvideos871x264",
+      "normalvideos872x264",
+      "normalvideos873x264",
+      "normalvideos874x264",
+      "normalvideos875x264",
+      "normalvideos876x264",
+      "normalvideos877x264",
+      "normalvideos878x264",
+      "normalvideos879x264",
+      "normalvideos880x264",
+      "normalvideos881x264",
+      "normalvideos882x264",
+      "normalvideos883x264",
+      "normalvideos884x264",
+      "normalvideos885x264",
+      "normalvideos886x264",
+      "normalvideos887x264",
+      "normalvideos888x264",
+      "normalvideos889x264",
+      "normalvideos890x264",
+      "normalvideos891x264",
+      "normalvideos892x264",
+      "normalvideos893x264",
+      "normalvideos894x264",
+      "normalvideos895x264",
+      "normalvideos896x264",
+      "normalvideos897x264",
+      "normalvideos898x264",
+      "normalvideos899x264",
+      "normalvideos900x264",
+      "normalvideos901x264",
+      "normalvideos902x264",
+      "normalvideos903x264",
+      "normalvideos904x264",
+      "normalvideos905x264",
+      "normalvideos906x264",
+      "normalvideos907x264",
+      "normalvideos908x264",
+      "normalvideos909x264",
+      "normalvideos910x264",
+      "normalvideos911x264",
+      "normalvideos912x264",
+      "normalvideos913x264",
+      "normalvideos914x264",
+      "normalvideos915x264",
+      "normalvideos923x264",
+      "normalvideos924x264",
+      "normalvideos925x264",
+      "normalvideos926x264",
+      "normalvideos927x264",
+      "normalvideos928x264",
+      "normalvideos929x264",
+      "normalvideos930x264",
+      "normalvideos931x264",
+      "normalvideos932x264",
+      "normalvideos933x264",
+      "normalvideos934x264",
+      "normalvideos935x264",
+      "normalvideos936x264",
+      "normalvideos937x264",
+      "normalvideos938x264",
+      "normalvideos939x264",
+      "normalvideos940x264",
+      "normalvideos941x264",
+      "normalvideos943x264",
+      "normalvideos944x264"
+    ]
+  },
+  "pass_mark": {
+    "cctv_recall_needed": 0.2,
+    "normal_false_rate_allowed": 0.01,
+    "cctv_recall": 0.115,
+    "normal_false_rate": 0.0025,
+    "passed": false
+  }
+}

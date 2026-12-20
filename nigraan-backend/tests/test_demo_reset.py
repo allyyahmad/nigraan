@@ -85,3 +85,51 @@ def test_missed_reports_are_past_by_operators_on_the_estates_cameras():
         assert NOW - timedelta(days=90) < at < NOW
         assert at.astimezone(PKT).hour == hour
         assert reporter in operators and camera in cameras and later > 0
+
+
+# ── The recorded demo's estate (`--real`) ────────────────────────────────────
+
+import pytest  # noqa: E402
+
+from app.demo_reset import REAL_FOLD, REAL_FOOTAGE, _estate, fold, real_cameras  # noqa: E402
+
+TWO = {
+    "DEMO_CAMERA_1_URL": "rtsp://10.0.0.5:8080/h264_ulaw.sdp",
+    "DEMO_CAMERA_2_URL": "rtsp://10.0.0.6:8080/h264_ulaw.sdp",
+    "DEMO_CAMERA_2_NAME": "Park gate",
+}
+
+
+def test_the_real_cameras_come_from_the_environment_with_names_by_default():
+    gate, park = real_cameras(TWO)
+    assert (gate.key, gate.name, gate.url) == ("cam-01", "Main gate", TWO["DEMO_CAMERA_1_URL"])
+    assert (park.key, park.name) == ("cam-05", "Park gate")
+
+
+def test_the_first_camera_is_required_and_only_rtsp_is_accepted():
+    with pytest.raises(SystemExit, match="DEMO_CAMERA_1_URL"):
+        real_cameras({})
+    with pytest.raises(SystemExit, match="rtsp://"):
+        real_cameras({"DEMO_CAMERA_1_URL": "http://10.0.0.5:8080/video"})
+
+
+def test_every_history_camera_folds_onto_the_recorded_estate():
+    two = real_cameras(TWO)
+    assert {fold(key, two) for key, *_ in CAMERAS} == {"cam-01", "cam-05", REAL_FOOTAGE[0]}
+    # With one real camera, the park's history goes to the gate instead.
+    one = real_cameras({"DEMO_CAMERA_1_URL": TWO["DEMO_CAMERA_1_URL"]})
+    assert {fold(key, one) for key, *_ in CAMERAS} == {"cam-01", REAL_FOOTAGE[0]}
+    assert set(REAL_FOLD) == {key for key, *_ in CAMERAS}
+
+
+def test_the_footage_camera_starts_switched_off_and_the_real_ones_live():
+    rows = {row[0]: row for row in _estate(real_cameras(TWO))}
+    assert set(rows) == {"cam-01", "cam-05", REAL_FOOTAGE[0]}
+    assert rows["cam-01"][5] == TWO["DEMO_CAMERA_1_URL"] and rows["cam-01"][6] is True
+    assert rows[REAL_FOOTAGE[0]][1] == "Recorded footage" and rows[REAL_FOOTAGE[0]][6] is False
+
+
+def test_the_simulator_estate_is_unchanged_without_real_cameras():
+    rows = _estate(None)
+    assert [row[0] for row in rows] == [key for key, *_ in CAMERAS]
+    assert all(row[6] for row in rows), "the six simulator cameras are all live"

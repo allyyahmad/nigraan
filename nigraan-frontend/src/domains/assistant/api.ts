@@ -6,6 +6,7 @@ export type Answer = S["AnswerOut"];
 export type Narration = S["NarrationOut"];
 export type Briefing = S["BriefingOut"];
 export type Usage = S["UsageOut"];
+export type Report = S["ReportOut"];
 
 /**
  * The assistant (M12; F5): questions answered from fixed, read-only templates,
@@ -34,8 +35,27 @@ export const assistantApi = baseApi.injectEndpoints({
     briefing: builder.query<Briefing, void>({
       query: () => "/assistant/briefing",
     }),
+
+    /** Reports: chosen from a list, so they always answer; they do not count against the hour's questions. */
+    dayReport: builder.query<Report, string>({
+      query: (day) => ({ url: "/assistant/reports/day", params: { day } }),
+    }),
+    cameraReport: builder.query<Report, { camera_id: string; start: string; end: string }>({
+      query: (params) => ({ url: "/assistant/reports/camera", params }),
+    }),
+    incidentReport: builder.query<Report, string>({
+      query: (incidentId) => `/assistant/reports/incident/${incidentId}`,
+    }),
   }),
 });
 
-export const { useCapabilitiesQuery, useUsageQuery, useAskMutation, useNarrateMutation, useBriefingQuery } =
-  assistantApi;
+export const {
+  useCapabilitiesQuery,
+  useUsageQuery,
+  useAskMutation,
+  useNarrateMutation,
+  useBriefingQuery,
+  useLazyDayReportQuery,
+  useLazyCameraReportQuery,
+  useLazyIncidentReportQuery,
+} = assistantApi;

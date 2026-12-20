@@ -17,14 +17,15 @@ from __future__ import annotations
 import logging
 import re
 import uuid
+from datetime import date
 from typing import Annotated
 
 import redis.asyncio as aioredis
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.assistant import service
+from app.assistant import reports, service
 from app.assistant.intent import KeywordResolver, Resolution, Skill
 from app.assistant.local_model import (
     FALLBACK_LIMITATION,
@@ -46,6 +47,7 @@ from app.schemas.assistant import (
     CapabilitiesOut,
     GenerationInfo,
     NarrationOut,
+    ReportOut,
     UsageOut,
 )
 from app.utils.redis_client import get_redis
@@ -284,3 +286,56 @@ async def briefing(
         scheduled=False,
         generation=_generation_info(),
     )
+
+
+# ── Reports: chosen from a list, so they always answer ────────────────────────
+
+
+@router.get("/reports/day", response_model=ReportOut)
+async def report_day(
+    _user: Annotated[User, Depends(require_role(*_ASKERS))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    day: date = Query(..., description="The day, on the estate's clock (Pakistan time)."),
+) -> ReportOut:
+    """One day, midnight to midnight: what was raised, decided and answered, and by whom."""
+    return await reports.day_report(db, day)
+
+
+@router.get("/reports/camera", response_model=ReportOut)
+async def report_camera(
+    _user: Annotated[User, Depends(require_role(*_ASKERS))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    camera_id: uuid.UUID,
+    start: date,
+    end: date,
+) -> ReportOut:
+    """One camera over a span of days (at most a month)."""
+    if end < start:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "The last day comes before the first."
+        )
+    if (end - start).days + 1 > reports.MAX_CAMERA_DAYS:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            f"Choose {reports.MAX_CAMERA_DAYS} days or fewer.",
+        )
+    camera = await db.get(Camera, camera_id)
+    if camera is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such camera.")
+    return await reports.camera_report(db, camera_id, camera.name, start, end)
+
+
+@router.get("/reports/incident/{incident_id}", response_model=ReportOut)
+async def report_incident(
+    incident_id: uuid.UUID,
+    _user: Annotated[User, Depends(require_role(*_ASKERS))],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> ReportOut:
+    """One incident: the narration, the figures, and every step with who took it."""
+    payload = await narration_payload(db, incident_id)
+    if payload is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such incident.")
+    report = await reports.incident_report(db, incident_id, _narrator.narrate(payload))
+    if report is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such incident.")
+    return report

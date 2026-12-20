@@ -79,11 +79,12 @@ class AIConfig(Base):
 
     #: Task 5.4. Tier-1's own score threshold, distinct from the gatekeeper's.
     #:
-    #: **0.10 — the trained v3 model's calibrated operating point**, from its
-    #: `preprocessing.json`: the highest threshold reaching recall >= 0.95 on
-    #: validation (FR-M03-13). It was 0.50, a placeholder from before any model
-    #: existed, at which v3's recall is 0.80. Migration 024 moved the seeded row.
-    tier1_confidence: Mapped[float] = mapped_column(Float, default=0.10, nullable=False)
+    #: **0.23 — Tier-1 v4's calibrated operating point**, from its
+    #: `preprocessing.json`: the highest threshold keeping 95 % of reachable
+    #: CCTV-validation events with K=3 of N=5 (FR-M03-13). It was 0.50, a
+    #: placeholder from before any model existed (migration 024 moved it to v3's
+    #: 0.10), and migration 029 moved v3's 0.10 to v4's 0.23.
+    tier1_confidence: Mapped[float] = mapped_column(Float, default=0.23, nullable=False)
     #: Task 5.5, FR-M03-05: escalate to Tier-2 when K of the last N sampled
     #: frames are anomalous, over a 15-second per-camera window.
     #:
@@ -221,7 +222,7 @@ def default_row() -> dict[str, object]:
         "motion_max_ratio": 0.60,
         "person_conf_threshold": 0.25,
         "chaos_threshold": 0.08,
-        "tier1_confidence": 0.10,
+        "tier1_confidence": 0.23,
         "aggregator_k": 3,
         "aggregator_n": 5,
         "weapon_detector_stride": 3,

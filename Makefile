@@ -26,11 +26,14 @@
 #     bar; do not try to align these with quotes.
 
 COMPOSE := docker compose
+# Demo mode (docker-compose.demo.yml): the same stack as deployed. `.env.demo`
+# holds what only the demo uses, real email first; development never reads it.
+DEMO_COMPOSE := docker compose --env-file .env --env-file .env.demo -f docker-compose.yml -f docker-compose.demo.yml --profile public
 
 .DEFAULT_GOAL := help
 
 .PHONY: help lock openapi openapi-schema demo up down stop restart ps logs migrate downgrade revision \
-        keys seed reseed demo-reset unlock locked reset-password reset-totp empty-estate test test-changed lint shell psql redis ping urls clean nuke
+        demo-up dev-up demo-reset-real demo-cameras keys seed reseed demo-reset unlock locked reset-password reset-totp empty-estate test test-changed lint shell psql redis ping urls clean nuke
 
 # ── Everyday ──────────────────────────────────────────────────────────────────
 
@@ -44,6 +47,10 @@ help:
 	@echo ps        show service status and health
 	@echo logs      follow logs from all services
 	@echo restart   restart just api and worker, after a config change
+	@echo demo-up   demo mode: built console on :8080, no reload, DEBUG off, real email from .env.demo
+	@echo dev-up    back to development: reload, DEBUG on, Mailpit
+	@echo demo-reset-real  the recorded demo's estate: the real cameras in .env.demo, history, an empty queue
+	@echo demo-cameras  only update the real cameras' addresses from .env.demo
 	@echo ------------------------------------------------------------------
 	@echo DATABASE
 	@echo migrate   alembic upgrade head
@@ -82,6 +89,42 @@ up:
 
 down:
 	$(COMPOSE) down
+
+# Demo mode, for recording and presenting. Builds the console, then lays
+# docker-compose.demo.yml over the stack: no reload, DEBUG off, the built console
+# served on :8080, and real email from .env.demo. `make dev-up` undoes it.
+# Waits for the services the consoles need, not for the pipeline: it reports
+# healthy only while a camera streams, and a phone camera not yet started would
+# make every start look like a failure.
+demo-up:
+	pnpm -C nigraan-frontend build
+	$(DEMO_COMPOSE) up -d
+	$(DEMO_COMPOSE) up -d --wait api worker triage web
+	@echo ------------------------------------------------------------------
+	@echo Demo mode is up. Console: http://localhost:8080
+	@echo Then: make demo-reset for a clean estate.
+
+# The recorded demo's estate: the real cameras named in .env.demo
+# (DEMO_CAMERA_1_URL, DEMO_CAMERA_2_URL), a switched-off camera for recorded
+# footage, ninety days of closed history, and an empty queue.
+# The pipeline and triage stop first: running, they publish a last detection
+# for a camera the reset has just replaced, and it lands in the empty queue.
+demo-reset-real:
+	$(DEMO_COMPOSE) stop pipeline triage
+	$(DEMO_COMPOSE) run --rm api python -m app.demo_reset --yes --real
+	$(DEMO_COMPOSE) up -d
+	@echo The pipeline reports healthy once a real camera streams: start IP Webcam on the phones.
+
+# A phone's address changed: rewrite the real cameras' addresses, nothing else.
+demo-cameras:
+	$(DEMO_COMPOSE) up -d api
+	$(DEMO_COMPOSE) run --rm api python -m app.demo_reset --cameras
+
+dev-up:
+	$(COMPOSE) --profile public stop web
+	$(COMPOSE) up -d
+	$(COMPOSE) up -d --wait api worker triage
+	@echo Development mode is up. Console: http://127.0.0.1:5173 with pnpm -C nigraan-frontend dev
 
 stop:
 	$(COMPOSE) stop
