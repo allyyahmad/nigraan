@@ -35,7 +35,7 @@ LAN_ADDRESS := python scripts/lan_address.py --write .env.lan
 .DEFAULT_GOAL := help
 
 .PHONY: help lock openapi openapi-schema demo up down stop restart ps logs migrate downgrade revision \
-        demo-up dev-up demo-reset-real demo-cameras keys seed reseed demo-reset unlock locked reset-password reset-totp empty-estate test test-changed lint shell psql redis ping urls clean nuke
+        demo-up dev-up demo-reset-real demo-cameras demo-check demo-run keys seed reseed demo-reset unlock locked reset-password reset-totp empty-estate test test-changed lint shell psql redis ping urls clean nuke
 
 # ── Everyday ──────────────────────────────────────────────────────────────────
 
@@ -53,6 +53,8 @@ help:
 	@echo dev-up    back to development: reload, DEBUG on, Mailpit
 	@echo demo-reset-real  the recorded demo's estate: the real cameras in .env.demo, history, an empty queue
 	@echo demo-cameras  only update the real cameras' addresses from .env.demo
+	@echo demo-check  the pre-flight check: services, cameras, phones' address, guards, email, load
+	@echo demo-run    the demo's chapters one by one, checking each worked - scripts/demo_run.py
 	@echo ------------------------------------------------------------------
 	@echo DATABASE
 	@echo migrate   alembic upgrade head
@@ -125,6 +127,14 @@ demo-cameras:
 	$(LAN_ADDRESS)
 	$(DEMO_COMPOSE) up -d api
 	$(DEMO_COMPOSE) run --rm api python -m app.demo_reset --cameras
+
+# The demo's conductor (scripts/demo_run.py). Standard-library Python, so
+# `python scripts/demo_run.py` works the same without make.
+demo-check:
+	python scripts/demo_run.py --check
+
+demo-run:
+	python scripts/demo_run.py
 
 dev-up:
 	$(COMPOSE) --profile public stop web

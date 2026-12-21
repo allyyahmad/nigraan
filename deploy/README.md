@@ -138,6 +138,24 @@ make demo-up
 The first line switches the email redirects off for the run, or every panic in
 the journeys emails a real inbox; `make demo-up` puts them back.
 
+### Running the demo: `make demo-run`
+
+```
+make demo-check   # before every session: a green or red line per item
+make demo-run     # the chapters one by one
+```
+
+`scripts/demo_run.py` runs in a terminal beside the console and the phones. The
+pre-flight check covers the services, the console, demo mode, the phones'
+address, each camera's health, the Recorded footage camera, the guards on duty,
+an empty queue, real email and how fast the API answers. Then, chapter by chapter
+(setup, intrusion, response, detection, panic, a camera lost, review), it says
+what to show and what to say, waits for Enter, and reports what the system did
+and how long it took. It switches the **Recorded footage** camera on for the
+detection chapter and off after it; everything else is the presenter's, and it
+only reads the API. `--chapters 4,5` runs some of them. Standard-library Python,
+so `python scripts/demo_run.py` works without `make`.
+
 ### The recorded demo's estate: real cameras
 
 ```
