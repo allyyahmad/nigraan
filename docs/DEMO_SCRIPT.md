@@ -1,8 +1,8 @@
 # Nigraan — Standing Demo Script
 
-> **Version:** 1.10
-> **Date:** 2026-10-18
-> **Status:** CURRENT — sections 0 to 10 and 1.5 are runnable today. Everything below them is scheduled, not available.
+> **Version:** 1.11
+> **Date:** 2026-12-21
+> **Status:** CURRENT. **For the presentation, use [The live demo](#the-live-demo-real-cameras-and-make-demo-run)**: the whole story with real cameras in about 12 minutes, run and checked by `make demo-run`. Sections 0 to 10 and 1.5 are the detailed reference for each capability, each written from a run of it.
 > **Source-of-truth chain:** `IDEA.md` → `SCOPE_v2.md` → `SRS_v2.md` → `MODULES_v2.md` → `WORKFLOW_v2.md`
 > **Governed by:** `IMPLEMENTATION_PLAN.md` §2.1 (demo-always) and §6 (this document's structure)
 
@@ -30,6 +30,7 @@ the feature being shown. This is a phase exit criterion, not a courtesy
 
 | § | Section | Available from | Length | The point it makes |
 |---|---|---|---|---|
+| **Live** | **[The live demo: real cameras](#the-live-demo-real-cameras-and-make-demo-run)** | **Final demo ✅** | **12 min** | **The whole system, end to end, on phones as cameras and a guard's phone** |
 | 0 | One-command startup | **Phase 1 ✅** | 1 min | It runs anywhere, from scratch |
 | 1 | Login, roles and the audited lifecycle | **Phase 1 ✅** | 3 min | Five roles; a state machine that refuses illegal moves and records who tried |
 | 1.5 | **Set up the estate from empty** | **Frontend F2 ✅** | 5 min | An administrator creates the accounts, adds the cameras and draws the zones on screen, and every later section runs on what they create |
@@ -58,6 +59,78 @@ frontend phase exits only once its section here is written from a run of it.
 
 ---
 
+# The live demo: real cameras and `make demo-run`
+
+**Time:** about 12 minutes · **Runs on:** the demo laptop in demo mode, two
+Android phones running IP Webcam as cameras, one phone with the guard app, all
+on one Wi-Fi or hotspot
+
+**The claim:** this is the real system, end to end. Real cameras, the real
+models, a guard's real phone; nothing is pre-recorded except the footage of a
+crime, because real fights do not happen on cue.
+
+`make demo-run` is the conductor. For each chapter it prints what to show and
+what to say, waits for Enter, then **watches the system and reports whether the
+step worked**, with timings. Any chapter can be retried or skipped, and
+`--chapters 2,3,5` runs only those. It never acts for you: every alert in the
+chapters is caused by what happens in the room. The one exception is
+chapter 4, where it switches the Recorded footage camera on and off.
+
+## Before the audience arrives (30 minutes before)
+
+| Step | Do | Expect |
+|---|---|---|
+| 1 | Laptop on mains power; close every other app | |
+| 2 | `make demo-up` | "Demo mode is up", and the phones' address, e.g. `192.168.1.7:8080` |
+| 3 | On each camera phone: IP Webcam, video 640x480, quality about 50%, **Start server**. Its RTSP address goes in `.env.demo` (`DEMO_CAMERA_1_URL`, `DEMO_CAMERA_2_URL`) | The phone shows its address |
+| 4 | `make demo-reset-real` | The estate: the two cameras, 90 days of history on them, an empty queue, the Recorded footage camera switched off |
+| 5 | Guard's phone: the Nigraan app, *Server* = the address from step 2, sign in as `guard@nigraan.example`, **Go on duty** | On duty |
+| 6 | Laptop: <http://localhost:8080> as `operator@nigraan.example`; a second browser profile for `command@nigraan.example` | The camera wall live |
+| 7 | **Wait two minutes** for the pipeline to settle, then `make demo-check` | Every line `[ OK ]` |
+
+If a phone camera's address changed, update `.env.demo` and run
+`make demo-cameras`; nothing else needs restarting.
+
+## The chapters
+
+| # | Who | Show | Say | `demo-run` checks |
+|---|---|---|---|---|
+| 1 | Admin | Sign in with the code. Accounts: add a person with a real email. Cameras: Add camera, paste a phone's RTSP address, Test connection, Save. Zones: a new zone on the floor in front of that camera, hours that include now, Restricted, HIGH | "The people who run the estate set it up themselves, from day one." | An account added; a zone drawn |
+| 2 | Someone in the room | Walk into the zone; then around its edge | "Person, place and time: a fixed rule, more accurate and explainable than AI for trespass." | An Intrusion alert, and how long after Enter |
+| 3 | Operator, then guard | Verify (two steps); Dispatch to the nearest guard. On the phone: the assignment (a push if the phone is locked), Accept, On scene, Resolve with an outcome | "From the alert to a guard on the way in seconds; every step is timed and recorded." | Each status, with seconds since the alert |
+| 4 | Operator | The Recorded footage camera comes on; the alert, full size; the keyframes with blurred faces; a dismissal with a reason and the 10-second Undo | "Real fights are not on cue, so this camera replays staged footage as a camera stream; the same models decide, live." | A named detection (class, priority, confidence); the camera switched off again afterwards |
+| 5 | Guard | Hold *Press to raise the alarm* on the guard's phone; the CRITICAL dialog on both consoles; the nearest other guard dispatched by the system; the alert email | "A guard in trouble reaches everyone at once, with no one deciding first." | A CRITICAL panic, and that the system sent a guard |
+| 6 | Someone in the room | Stop IP Webcam on a camera phone; the Camera offline alert; start it again | "Losing sight of a place is a security event, not a maintenance ticket." | The alert, and the camera healthy again |
+| 7 | Command or manager | Analytics (headline figures, Print summary); Assistant, Reports: a Day report and a Camera report, Print or save as PDF; one question under Ask; the Audit log in words; Status | "Every action is on the record, in plain words, and reports print in one click." | Today's report |
+
+At the end, `demo-run` prints a summary line per chapter.
+
+## What has been run, and how
+
+| Chapter | Run on 21 December 2026 | Result |
+|---|---|---|
+| Pre-flight | On the demo laptop, real stack | Every check worked; a camera not streaming is reported with its fix |
+| 4 | **Real models** on the Recorded footage camera | MEDIUM Fighting at 81% confidence, 18 s after switching on |
+| 2, 3, 5, 6, 7 | Real stack, with the people's actions sent through the API | Intrusion 7 s after Enter; guard on scene 21 s after the alert, resolved at 24 s; panic raised in 3 s and a guard sent; Camera offline in 6 s; Day report produced |
+| 1 | What `demo-run` reads was checked against the API | Not yet run with a person at the console |
+
+**Still to do before the presentation, by the rehearsal rule above:** one full
+run with the phones and people in the room, by someone who did not build it.
+
+## If something goes wrong
+
+| Symptom | Do |
+|---|---|
+| `demo-check` says a camera is not streaming | Restart IP Webcam's server on that phone; if its address changed, `.env.demo` then `make demo-cameras` |
+| No Intrusion alert | The person's feet must be inside the zone, in its hours, in view; walk further in. `[r]etry` |
+| The guard's phone gets nothing | It must be on duty and on the same Wi-Fi as the laptop; reopen the app. The operator can still show the dispatch on the command map |
+| No detection on Recorded footage within a minute | The laptop is at its limit: wait, it reports up to 7 minutes. Otherwise `[s]kip` and show an earlier incident from the queue, saying so |
+| Panic raised but no guard sent | No other guard on duty: say what the system would do, and show the CRITICAL dialog |
+| Camera does not come back | Restart IP Webcam's server; `[s]kip` meanwhile |
+| Anything else | Carry on with the next chapter. Every chapter stands alone |
+
+---
+
 # Section 0 — One-command startup
 
 **Time:** 1 minute · **Available since:** Phase 1 · **Runs on:** any machine with Docker and GNU Make
@@ -67,9 +140,12 @@ hand, no "first run this notebook". A clean clone reaches a working system with
 one command.
 
 ```bash
-git clone <repo> && cd nigraan
-make demo
+git clone https://github.com/allyyahmad/nigraan.git && cd nigraan
+python scripts/setup.py          # or, with the models already in models/: make demo
 ```
+
+`setup.py` first checks the tools and restores the AI models from the team's
+zip, checking each one's checksum, then does what `make demo` does.
 
 That builds the image, starts the whole stack — Postgres 15, Redis 7 (AOF on),
 MinIO, the API, the Celery worker, the Triage consumer, the escalation clock and
@@ -99,8 +175,8 @@ works."*
 docker compose exec api alembic current
 ```
 
-**Expected: `004 (head)`.** Migrations are real and ordered — four of them,
-applied in sequence on every boot. Nobody hand-edits a schema.
+**Expected: `029 (head)`.** Migrations are real and ordered, twenty-nine of
+them, applied in sequence. Nobody hand-edits a schema.
 
 ```bash
 docker compose exec postgres psql -U nigraan -d nigraan \
@@ -112,9 +188,9 @@ across all eight lifecycle statuses, plus 8 cameras, 3 zones and 5 users, one pe
 role. Seeding is idempotent, so `make demo` is safe to re-run; `make reseed`
 wipes and reloads.
 
-> **If it fails:** the only realistic cause is a port collision on 5432, 6379,
-> 8000 or 9000. Copy `.env.example` to `.env` and change the published port.
-> That is the sole reason a `.env` exists.
+> **If it fails:** `python scripts/setup.py --check` names what is missing. The
+> usual cause is a port collision on 5432, 6379, 8000 or 9000: set a different
+> published port in `.env`.
 
 ---
 

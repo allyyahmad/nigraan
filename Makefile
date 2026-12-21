@@ -28,12 +28,14 @@
 COMPOSE := docker compose
 # Demo mode (docker-compose.demo.yml): the same stack as deployed. `.env.demo`
 # holds what only the demo uses, real email first; development never reads it.
-DEMO_COMPOSE := docker compose --env-file .env --env-file .env.demo -f docker-compose.yml -f docker-compose.demo.yml --profile public
+DEMO_COMPOSE := docker compose --env-file .env --env-file .env.demo --env-file .env.lan -f docker-compose.yml -f docker-compose.demo.yml --profile public
+# The laptop's Wi-Fi address, found again on every start (scripts/lan_address.py).
+LAN_ADDRESS := python scripts/lan_address.py --write .env.lan
 
 .DEFAULT_GOAL := help
 
-.PHONY: help lock openapi openapi-schema demo up down stop restart ps logs migrate downgrade revision \
-        demo-up dev-up demo-reset-real demo-cameras keys seed reseed demo-reset unlock locked reset-password reset-totp empty-estate test test-changed lint shell psql redis ping urls clean nuke
+.PHONY: help setup lock openapi openapi-schema demo up down stop restart ps logs migrate downgrade revision \
+        demo-up dev-up demo-reset-real demo-cameras demo-check demo-run keys seed reseed demo-reset unlock locked reset-password reset-totp empty-estate test test-changed lint shell psql redis ping urls clean nuke
 
 # ── Everyday ──────────────────────────────────────────────────────────────────
 
@@ -41,6 +43,7 @@ help:
 	@echo Nigraan - make targets
 	@echo ------------------------------------------------------------------
 	@echo EVERYDAY
+	@echo setup     set up this machine in one step - python scripts/setup.py works without make
 	@echo demo      start the stack, run migrations, print URLs
 	@echo up        build and start everything, wait until healthy
 	@echo down      stop and remove containers, keep the data
@@ -51,6 +54,8 @@ help:
 	@echo dev-up    back to development: reload, DEBUG on, Mailpit
 	@echo demo-reset-real  the recorded demo's estate: the real cameras in .env.demo, history, an empty queue
 	@echo demo-cameras  only update the real cameras' addresses from .env.demo
+	@echo demo-check  the pre-flight check: services, cameras, phones' address, guards, email, load
+	@echo demo-run    the demo's chapters one by one, checking each worked - scripts/demo_run.py
 	@echo ------------------------------------------------------------------
 	@echo DATABASE
 	@echo migrate   alembic upgrade head
@@ -82,6 +87,11 @@ help:
 	@echo ------------------------------------------------------------------
 	@echo JavaScript packages are not containerised. Use pnpm run verify.
 
+# One step on a new machine: tools checked, models restored from the team's zip
+# and checked, settings, packages, the stack. scripts/setup.py --help for more.
+setup:
+	python scripts/setup.py
+
 demo: up migrate seed urls
 
 up:
@@ -98,10 +108,12 @@ down:
 # make every start look like a failure.
 demo-up:
 	pnpm -C nigraan-frontend build
+	$(LAN_ADDRESS)
 	$(DEMO_COMPOSE) up -d
 	$(DEMO_COMPOSE) up -d --wait api worker triage web
 	@echo ------------------------------------------------------------------
-	@echo Demo mode is up. Console: http://localhost:8080
+	@echo Demo mode is up. Console on this laptop: http://localhost:8080
+	@python scripts/lan_address.py
 	@echo Then: make demo-reset for a clean estate.
 
 # The recorded demo's estate: the real cameras named in .env.demo
@@ -110,6 +122,7 @@ demo-up:
 # The pipeline and triage stop first: running, they publish a last detection
 # for a camera the reset has just replaced, and it lands in the empty queue.
 demo-reset-real:
+	$(LAN_ADDRESS)
 	$(DEMO_COMPOSE) stop pipeline triage
 	$(DEMO_COMPOSE) run --rm api python -m app.demo_reset --yes --real
 	$(DEMO_COMPOSE) up -d
@@ -117,8 +130,17 @@ demo-reset-real:
 
 # A phone's address changed: rewrite the real cameras' addresses, nothing else.
 demo-cameras:
+	$(LAN_ADDRESS)
 	$(DEMO_COMPOSE) up -d api
 	$(DEMO_COMPOSE) run --rm api python -m app.demo_reset --cameras
+
+# The demo's conductor (scripts/demo_run.py). Standard-library Python, so
+# `python scripts/demo_run.py` works the same without make.
+demo-check:
+	python scripts/demo_run.py --check
+
+demo-run:
+	python scripts/demo_run.py
 
 dev-up:
 	$(COMPOSE) --profile public stop web
@@ -299,8 +321,8 @@ urls:
 	@echo Nigraan is up.
 	@echo API docs        http://localhost:8000/docs
 	@echo API health      http://localhost:8000/health
-	@echo MinIO console   http://localhost:9001   minioadmin / minioadmin
-	@echo Postgres        localhost:5432          nigraan / nigraan
+	@echo MinIO console   http://localhost:9001   MINIO_ACCESS_KEY / MINIO_SECRET_KEY in .env (default minioadmin)
+	@echo Postgres        localhost:5432          POSTGRES_USER / POSTGRES_PASSWORD in .env (default nigraan)
 	@echo Redis           localhost:6379
 	@echo ------------------------------------------------------------------
 	@echo Sign in as operator@nigraan.example  password nigraan-dev-1234

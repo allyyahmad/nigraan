@@ -143,7 +143,7 @@ tracked person. On a high alert the operator sees who was in frame, picks the su
 | Training | PyTorch, Hugging Face, Ultralytics on Kaggle GPUs | The only GPU use in the project |
 | Web app | React 19, TypeScript, Vite, Leaflet | Operator, command, admin, assistant pages; free OpenStreetMap maps |
 | Mobile app | Expo (React Native) | One code base for Android and iOS; Urdu and offline |
-| Deployment | Docker Compose, MediaMTX and FFmpeg (camera simulator) | One command starts everything; demos need no real cameras |
+| Deployment | Docker Compose, Caddy, MediaMTX and FFmpeg | One command sets a machine up (`python scripts/setup.py`); any RTSP camera works, phones included, and a simulator stands in when there are none |
 | Testing | PyTest, Vitest, Playwright, GitHub Actions | Backend, web and browser tests run on every change |
 
 ---
@@ -221,31 +221,42 @@ tracked person. On a high alert the operator sees who was in frame, picks the su
 | 60 s / 90 s | escalation timers |
 | 3 of 5 | K-of-N window |
 | 0.65 / 0.85 | alert and HIGH confidence thresholds |
-| 28 | database migrations |
-| 1,457 | backend tests in the main run (1,442 passed, 2 environmental failures, 13 skipped) |
-| 86 | web tests, all passing |
+| 29 | database migrations |
+| 1,846 | backend tests, all passing (December 2026) |
+| 175 | web tests, all passing |
 | 4 | cameras the demo laptop sustains live |
 | 30 days / 1 year | original and case-folder retention |
 
 ---
 
-## 10. Suggested demo flow (about 8 to 10 minutes)
+## 10. The demo (about 12 minutes)
 
-Start the stack first and check it before you present (`make demo`, then the web app). The laptop is limited, so close other apps.
+The live demo runs on **real cameras**: two Android phones running IP Webcam, plus a guard's phone with the Nigraan app,
+all on one Wi-Fi with the laptop. `make demo-run` walks through seven chapters: it tells you what to show and say, then
+checks that each step worked and how long it took. Setup, timings and fallbacks are in `docs/DEMO_SCRIPT.md`, "The live
+demo".
 
-1. **Sign in as operator.** Show the camera wall (2x2, 3x3, 4x4) and the alert queue. Mention priority icons and text, not colour alone.
-2. **Wait for or trigger a HIGH alert.** The camera opens full size, the chime sounds, and a card shows class, camera and confidence.
-3. **Open the incident.** Show the instant preview, then the full clip replacing it, the three keyframes, and "who was in frame".
-4. **Verify in two clicks.** Mention the 10-second undo for dismissals and the five bounded dismissal reasons.
-5. **Follow a person.** Pick one from the frame and show the trail and route on the map.
-6. **Sign in as command** (authenticator code). Show the map, dispatch with the nearest guard pre-selected.
-7. **Guard app.** Show the assignment arriving, acknowledge, on scene, resolve with outcome. Show the Urdu interface and the panic button.
-8. **Zone editor.** Draw a zone on a camera and show an Intrusion alert fire.
-9. **Assistant, review page, status page, admin audit log** as quick closers.
-10. **Say the outage story:** "If the internet drops, all of this still works on the local network."
+**30 minutes before:** laptop on mains power, other apps closed. Run `make demo-up`, start IP Webcam on both phones,
+then `make demo-reset-real`. Put the guard's phone on duty. **Wait two minutes**, then `make demo-check`, which must show
+every line OK.
 
-If a live detection does not fire (the demo laptop is limited), use the replay clips, and say honestly that the demo runs
-on recorded clips served as camera streams. Test the whole flow once before the panel.
+1. **Setting up the estate (admin).** Add a person, add a phone as a camera with *Test connection*, draw a zone in front
+   of it. "The people who run the estate set it up themselves."
+2. **Intrusion, a rule.** Someone walks into the zone; the HIGH alert arrives in seconds. "Person, place and time: a
+   rule is more accurate and explainable than AI for trespass."
+3. **Response on the guard's phone.** Verify in two clicks, dispatch the nearest guard; on the phone: the assignment,
+   Accept, On scene, Resolve with an outcome. Every step is timed.
+4. **The AI detecting crimes.** The Recorded footage camera comes on and the real models name the crime live. Show the
+   keyframes with blurred faces, and a dismissal with its 10-second Undo. Say plainly: "real fights are not on cue, so
+   this camera replays staged footage as a camera stream; the same models decide."
+5. **A guard's panic.** Hold the panic button; CRITICAL on both consoles, the nearest other guard sent by the system.
+6. **A camera lost.** Stop IP Webcam on a phone: a Camera offline alert. "Losing sight of a place is a security event."
+7. **Review.** Analytics, the Day report printed as a PDF, one question to the assistant, the audit log in plain words.
+
+Close with the outage story: "If the internet drops, all of this keeps working on the local network."
+
+If a chapter does not work, `demo-run` offers retry or skip; every chapter stands on its own. Rehearse the whole run
+once with the phones, ideally led by someone who did not build it.
 
 ---
 
@@ -285,7 +296,7 @@ Capacity is CPU-bound. The demo laptop (4 cores, 8 GB) runs 4 cameras; a site se
 The combination: a CPU cascade that fits an edge box, scene-grouped held-out evaluation with fixed pass marks, a correction found by measurement (Tier-1 redesign), rules where rules are better, instant evidence, operator-chosen Re-ID, partition-tolerant dispatch, and privacy by construction.
 
 **Did you test it?**
-Over 1,450 automated backend tests in the main run (decision-table tests for the business rules, exhaustive state-machine tests, integration tests with a killed consumer, replay tests), 86 web tests, browser journeys, and model tests for shortcuts, held-out evaluation and parity between training and the live pipeline.
+Over 1,800 automated backend tests, all passing (decision-table tests for the business rules, exhaustive state-machine tests, integration tests with a killed consumer, replay tests), 175 web tests, browser journeys with accessibility checks, and model tests for shortcuts, held-out evaluation and parity between training and the live pipeline.
 
 **What are the limitations?**
 Training data is public and blurry, weapon recognition is limited at CCTV distance, the demo laptop caps live cameras at four, one site per deployment, phones off the site Wi-Fi need a VPN, and fixed cameras only (no PTZ). All of these are in the report with the plan to address them.

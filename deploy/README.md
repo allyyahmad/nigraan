@@ -102,6 +102,22 @@ cannot email a real inbox.
 containers it touches back into development settings. Use `make demo-up` again,
 or `make dev-up` on purpose.
 
+**One port to the Wi-Fi: 8080.** In demo mode the web server on 8080 is the only
+thing reachable from the network; it serves the console, the API, the live
+socket and the evidence. Postgres, Redis, MinIO, the API's own port, the camera
+streams and Mailpit answer on this laptop only. The guard app's server is the
+laptop's Wi-Fi address with `:8080`, which `make demo-up` prints:
+
+```
+Phones, Settings > Server: 192.168.1.5:8080
+```
+
+A hotspot gives the laptop a new address each time it connects: run
+`make demo-up` again after reconnecting, so the evidence links are signed for
+the new one (`.env.lan`, written on every start), and update the phones. Keep
+`CLIENT_IP_HEADER` unset in demo mode: it is for a tunnel, and with 8080 open to
+the Wi-Fi anyone on it could set that header.
+
 **Open the console at `http://localhost:8080`, not `127.0.0.1`.** The session
 cookies are Secure, and over plain http only `localhost` is treated as a secure
 origin everywhere; it is also the origin the live socket accepts (`PUBLIC_URL`).
@@ -121,6 +137,24 @@ make demo-up
 
 The first line switches the email redirects off for the run, or every panic in
 the journeys emails a real inbox; `make demo-up` puts them back.
+
+### Running the demo: `make demo-run`
+
+```
+make demo-check   # before every session: a green or red line per item
+make demo-run     # the chapters one by one
+```
+
+`scripts/demo_run.py` runs in a terminal beside the console and the phones. The
+pre-flight check covers the services, the console, demo mode, the phones'
+address, each camera's health, the Recorded footage camera, the guards on duty,
+an empty queue, real email and how fast the API answers. Then, chapter by chapter
+(setup, intrusion, response, detection, panic, a camera lost, review), it says
+what to show and what to say, waits for Enter, and reports what the system did
+and how long it took. It switches the **Recorded footage** camera on for the
+detection chapter and off after it; everything else is the presenter's, and it
+only reads the API. `--chapters 4,5` runs some of them. Standard-library Python,
+so `python scripts/demo_run.py` works without `make`.
 
 ### The recorded demo's estate: real cameras
 

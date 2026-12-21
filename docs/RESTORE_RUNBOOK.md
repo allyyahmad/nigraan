@@ -142,10 +142,12 @@ docker compose exec postgres psql -U nigraan -d postgres \
   -c 'CREATE DATABASE nigraan'
 
 # 3. Restore. --no-owner because the dump was taken that way; role warnings on
-#    stderr are about provenance, not about whether the data arrived.
-docker compose exec worker pg_restore --no-owner --no-acl \
-  --dbname "postgresql://nigraan:nigraan@postgres:5432/nigraan" \
-  /backups/<YYYY-MM-DD>/nigraan.dump
+#    stderr are about provenance, not about whether the data arrived. The owner
+#    login comes from the worker's own settings, so this works whatever
+#    password .env gave the database.
+docker compose exec worker sh -c 'pg_restore --no-owner --no-acl \
+  --dbname "$(echo "$OWNER_DATABASE_URL" | sed s/+asyncpg//)" \
+  /backups/<YYYY-MM-DD>/nigraan.dump'
 
 # 4. Confirm before starting anything.
 docker compose exec postgres psql -U nigraan -d nigraan \
@@ -160,13 +162,11 @@ if the code is newer than the dump.
 ### 4.2 Evidence
 
 ```bash
-# mc is not in this image; the mirror is plain files, so the bucket can be
-# refilled with the MinIO client from a throwaway container.
-docker run --rm --network nigraan_default \
-  -v nigraan_backups:/backups:ro \
-  --entrypoint sh minio/mc -c '
-    mc alias set local http://minio:9000 minioadmin minioadmin &&
-    mc mirror --overwrite /backups/objects local/nigraan'
+# mc is not in the backend image; the mirror is plain files, so the bucket is
+# refilled with the MinIO client in a throwaway minio-init container, which
+# already has MinIO's credentials (from .env) and the bucket's name.
+docker compose run --rm --no-deps -v nigraan_backups:/backups:ro \
+  --entrypoint sh minio-init -c 'mc mirror --overwrite /backups/objects "local/$BUCKET"'
 ```
 
 Then verify a clip end to end rather than trusting the count: open an incident
