@@ -102,6 +102,22 @@ cannot email a real inbox.
 containers it touches back into development settings. Use `make demo-up` again,
 or `make dev-up` on purpose.
 
+**One port to the Wi-Fi: 8080.** In demo mode the web server on 8080 is the only
+thing reachable from the network; it serves the console, the API, the live
+socket and the evidence. Postgres, Redis, MinIO, the API's own port, the camera
+streams and Mailpit answer on this laptop only. The guard app's server is the
+laptop's Wi-Fi address with `:8080`, which `make demo-up` prints:
+
+```
+Phones, Settings > Server: 192.168.1.5:8080
+```
+
+A hotspot gives the laptop a new address each time it connects: run
+`make demo-up` again after reconnecting, so the evidence links are signed for
+the new one (`.env.lan`, written on every start), and update the phones. Keep
+`CLIENT_IP_HEADER` unset in demo mode: it is for a tunnel, and with 8080 open to
+the Wi-Fi anyone on it could set that header.
+
 **Open the console at `http://localhost:8080`, not `127.0.0.1`.** The session
 cookies are Secure, and over plain http only `localhost` is treated as a secure
 origin everywhere; it is also the origin the live socket accepts (`PUBLIC_URL`).

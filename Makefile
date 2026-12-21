@@ -28,7 +28,9 @@
 COMPOSE := docker compose
 # Demo mode (docker-compose.demo.yml): the same stack as deployed. `.env.demo`
 # holds what only the demo uses, real email first; development never reads it.
-DEMO_COMPOSE := docker compose --env-file .env --env-file .env.demo -f docker-compose.yml -f docker-compose.demo.yml --profile public
+DEMO_COMPOSE := docker compose --env-file .env --env-file .env.demo --env-file .env.lan -f docker-compose.yml -f docker-compose.demo.yml --profile public
+# The laptop's Wi-Fi address, found again on every start (scripts/lan_address.py).
+LAN_ADDRESS := python scripts/lan_address.py --write .env.lan
 
 .DEFAULT_GOAL := help
 
@@ -98,10 +100,12 @@ down:
 # make every start look like a failure.
 demo-up:
 	pnpm -C nigraan-frontend build
+	$(LAN_ADDRESS)
 	$(DEMO_COMPOSE) up -d
 	$(DEMO_COMPOSE) up -d --wait api worker triage web
 	@echo ------------------------------------------------------------------
-	@echo Demo mode is up. Console: http://localhost:8080
+	@echo Demo mode is up. Console on this laptop: http://localhost:8080
+	@python scripts/lan_address.py
 	@echo Then: make demo-reset for a clean estate.
 
 # The recorded demo's estate: the real cameras named in .env.demo
@@ -110,6 +114,7 @@ demo-up:
 # The pipeline and triage stop first: running, they publish a last detection
 # for a camera the reset has just replaced, and it lands in the empty queue.
 demo-reset-real:
+	$(LAN_ADDRESS)
 	$(DEMO_COMPOSE) stop pipeline triage
 	$(DEMO_COMPOSE) run --rm api python -m app.demo_reset --yes --real
 	$(DEMO_COMPOSE) up -d
@@ -117,6 +122,7 @@ demo-reset-real:
 
 # A phone's address changed: rewrite the real cameras' addresses, nothing else.
 demo-cameras:
+	$(LAN_ADDRESS)
 	$(DEMO_COMPOSE) up -d api
 	$(DEMO_COMPOSE) run --rm api python -m app.demo_reset --cameras
 

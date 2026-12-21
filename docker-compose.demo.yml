@@ -19,13 +19,43 @@
 #   `localhost`, not 127.0.0.1: the session cookies are Secure, and over plain
 #   http only `localhost` counts as a secure origin everywhere (the test
 #   runner's client dropped them on 127.0.0.1 and every request was a 401).
+# - **One door to the Wi-Fi: the web server on 8080.** It already serves the
+#   console, the API, the live socket and the evidence on one address, so the
+#   phones need nothing else. Every other port answers on this laptop only: on a
+#   shared network, Postgres (development password), Redis (no password) and
+#   MinIO would otherwise be open to anyone on it. Evidence links are signed for
+#   `DEMO_LAN_ADDRESS`, the laptop's Wi-Fi address, which `make demo-up` finds
+#   and writes to `.env.lan` on every start (a hotspot gives a new one each time).
+#   `CLIENT_IP_HEADER` must stay unset here: behind a tunnel it trusts a header
+#   that anyone on the Wi-Fi could now send to 8080 themselves.
 services:
+  postgres:
+    ports: !override
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+  redis:
+    ports: !override
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+  minio:
+    ports: !override
+      - "127.0.0.1:${MINIO_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+  rtsp:
+    ports: !override
+      - "127.0.0.1:${RTSP_PORT:-8554}:8554"
+      - "127.0.0.1:${HLS_PORT:-8888}:8888"
+  web:
+    ports: !override
+      - "${WEB_PORT:-8080}:80"
   api:
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    ports: !override
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     environment:
       DEBUG: "false"
       WATCHFILES_FORCE_POLLING: "false"
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
+      # Evidence links, for the phones as well as this laptop's browser.
+      MINIO_PUBLIC_ENDPOINT: http://${DEMO_LAN_ADDRESS:-localhost}:8080
       # The recorded demo's real cameras (make demo-reset-real, make demo-cameras).
       DEMO_CAMERA_1_URL: ${DEMO_CAMERA_1_URL:-}
       DEMO_CAMERA_1_NAME: ${DEMO_CAMERA_1_NAME:-}
