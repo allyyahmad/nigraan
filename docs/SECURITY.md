@@ -248,9 +248,14 @@ In priority order, and none of these are code:
 
 1. **Terminate TLS** in front of the API and MediaMTX with an internal CA
    (NFR-SEC-7).
-2. **Change every default credential.** `docker-compose.yml` ships
-   `minioadmin`/`minioadmin` and `nigraan`/`nigraan` for development. The
-   seeded accounts share one development password.
+2. **Change every default credential.** `docker-compose.yml` defaults to
+   `minioadmin`/`minioadmin` and `nigraan`/`nigraan` for development.
+   `python scripts/setup.py` on a brand-new machine writes random ones for the
+   database owner, both service roles and MinIO into `.env`; on any other,
+   set them in `.env` **before the first start**, because Postgres keeps the
+   password it was created with. The seeded accounts share one development
+   password and a published authenticator key: replace those accounts with
+   real ones (`make empty-estate` keeps only the administrator).
 3. **Bind `backups:` to a different physical device**, ideally off-site, and
    encrypt it (O-15, O-16).
 4. **Set `DEBUG=false`**, which gates `/docs` (NFR-SEC-13).

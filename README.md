@@ -1,240 +1,318 @@
 # Nigraan
 
-Edge-AI CCTV surveillance for Pakistani gated housing societies. Turns an existing camera install into an active decision-support system that detects incidents, triages them, and gets a guard to the right place — **running on a commodity mini-PC with no GPU on site and no cloud dependency for any core function**.
+**On-premises AI video surveillance and guard dispatch for gated communities.**
 
-Final Year Project · BS Data Science · COMSATS University Islamabad.
+Nigraan turns the CCTV cameras a housing society already has into an active
+security system. It watches every camera at once, recognises a fight, robbery,
+shooting or trespass within seconds, shows the operator the evidence, and sends
+the nearest guard to the scene with a phone app. It runs on **one computer on
+the premises, on CPU only, with no cloud**: it keeps working when the internet
+is down, and video never leaves the site.
+
+*Nigraan* is Urdu for "one who keeps watch". Final Year Project, BS Data
+Science, COMSATS University Islamabad.
+
+- [Why it exists](#why-it-exists)
+- [What it does](#what-it-does)
+- [Architecture](#architecture)
+- [Quick start](#quick-start)
+- [Running a demonstration](#running-a-demonstration)
+- [Configuration](#configuration)
+- [Operations](#operations)
+- [Security and privacy](#security-and-privacy)
+- [The AI models](#the-ai-models)
+- [Repository](#repository)
+- [Documentation](#documentation)
 
 ---
 
-## Repository layout
+## Why it exists
 
+A society has 20 to 80 cameras and one to three guards at night. Nobody can
+watch that many screens, so CCTV is usually reviewed after a crime rather than
+during one. Commercial video analytics is priced per camera per year and runs
+in the cloud, which needs upload bandwidth the site does not have and stops
+detecting when the connection drops. Nigraan puts the computation next to the
+cameras, keeps a person in charge of every decision that matters, and uses the
+network only to coordinate people.
+
+## What it does
+
+| For | Capability |
+|---|---|
+| **Operator** | A live camera wall and an alert queue ordered by priority. Each alert opens with stills at once, a blurred preview clip within seconds and the full clip after; verify or dismiss in two clicks; dispatch the nearest guard. Draws the zones and hours in which presence is trespass |
+| **Security command** | A map of the estate with cameras, guards and open incidents; dispatch and reassignment; escalations that nobody answered |
+| **Guard** (Android app) | Assignments with location and evidence; acknowledge, on scene, resolve; a panic button that raises a CRITICAL alert and sends help; English and Urdu; keeps working offline and replays its actions without duplicates |
+| **Society manager** | A day report and a morning shift briefing, incident trends, a heatmap, and a security assistant that answers questions about past incidents in plain language |
+| **Administrator** | Accounts and roles with a second factor, cameras, zones, AI thresholds, system health, backups and an append-only audit log |
+
+**Detection.** Five cheap filters (frame skip, low-light correction, motion,
+person, movement) discard most frames before any model runs. A small CNN
+(Tier-1) screens what is left; a video transformer (Tier-2) names the crime
+only when Tier-1 escalates. Trespass is a rule over zones and schedules, not a
+model, so it is exact and repeatable. A suspect can be followed from camera to
+camera by appearance (clothing and build), never by face.
+
+**Nothing waits unattended.** An unacknowledged alert escalates after 60
+seconds; a verified one with no guard is assigned automatically after 90.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    cams["IP cameras<br/>(RTSP)"]
+
+    subgraph site["On-site server · Docker Compose"]
+        pipe["pipeline<br/>filters · Tier-1 · Tier-2<br/>zone rules · Re-ID"]
+        gw["rtsp<br/>MediaMTX video gateway"]
+        redis[("Redis 7<br/>detection stream · queues")]
+        triage["triage<br/>priority · routing"]
+        pg[("PostgreSQL 15")]
+        api["api<br/>FastAPI · Socket.IO"]
+        work["worker + beat<br/>evidence · timers<br/>email · push"]
+        minio[("MinIO<br/>evidence")]
+        web["web<br/>Caddy · port 8080"]
+    end
+
+    cams --> pipe
+    cams --> gw
+    pipe -- detections --> redis
+    redis --> triage --> pg
+    api <--> pg
+    api <--> redis
+    work <--> redis
+    work --> minio
+    gw --> api
+    web --> api
+    web --> console["Web console<br/>operator · command<br/>manager · admin"]
+    web --> phone["Guard app<br/>Android"]
 ```
-nigraan/
-├── docs/                 The document chain — the source of truth (start here)
-├── archive/              Superseded v1 documents + the source SDS. Frozen.
-│
-├── nigraan-backend/      FastAPI · PostgreSQL · Redis · MinIO · Celery
-├── nigraan-ai/           Research, training, model export → .onnx
-├── nigraan-frontend/     React + Vite — operator, command, analytics, admin
-└── nigraan-mobile/       React Native + Expo — the guard app
-```
 
-Each package has its own README covering setup, layout and status. Read that one before working in it.
+| Service | Role |
+|---|---|
+| `pipeline` | Reads every camera, runs the filters and models, publishes detections to a Redis stream |
+| `triage` | Consumes the stream through a consumer group: one incident per detection, prioritised and routed, even across a crash |
+| `api` | REST and Socket.IO for the console and the app; the same role checks on both |
+| `worker`, `beat` | Evidence (clips, face blur), notifications (email, push), escalation timers, retention |
+| `postgres`, `redis`, `minio` | Records, the event stream and durable queues, evidence storage |
+| `rtsp` | MediaMTX: serves each camera to the browser's live wall, and simulates cameras for development |
+| `web` | Caddy: the console, API, live socket and evidence on one address, the only port the phones need |
+| `mailpit` | Catches every email in development, at <http://localhost:8025> |
 
-| Package | What it is | Language |
+**Stack.** Python 3.11, FastAPI, SQLAlchemy and Alembic, Celery, ONNX Runtime
+on CPU, OpenCV, YOLOv8n, YuNet, OSNet, VideoMAE · React 19, TypeScript, Vite,
+Leaflet · Expo (React Native) · Docker Compose, Caddy, MediaMTX, FFmpeg ·
+PyTorch on Kaggle GPUs for training only.
+
+## Quick start
+
+### What you need
+
+| | Minimum (as demonstrated) | Recommended for a site |
 |---|---|---|
-| [`nigraan-backend/`](nigraan-backend/README.md) | API, incident lifecycle, and (from plan Phase 2) the detection pipeline | Python 3.11 |
-| [`nigraan-ai/`](nigraan-ai/README.md) | Notebooks and training scripts. **Produces `.onnx`; runs nothing in production** | Python 3.11 |
-| [`nigraan-frontend/`](nigraan-frontend/README.md) | Web surfaces behind role-gated routes | TypeScript · React 19 |
-| [`nigraan-mobile/`](nigraan-mobile/README.md) | Field guard app | TypeScript · Expo |
+| CPU | 4 cores (Intel i5-8265U), no GPU | 6 to 8 cores |
+| Memory | 8 GB, with 4 GB given to Docker | 16 GB |
+| Cameras live | 2 to 4 | 8 or more |
+| Software | Docker Desktop (Compose 2.24+), Python 3.10+, Node 20+, pnpm 10 | |
+
+Windows, macOS and Linux all work. On Windows, Docker Desktop needs WSL2; see
+[`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#toolchain) for giving it enough memory.
+
+The AI models are not in git. Put the team's `nigraan-unpushed-files.zip` in
+your Downloads folder (or pass `--models-zip PATH`); setup restores the models
+from it and verifies each one's checksum.
+
+### Install
+
+```bash
+git clone https://github.com/allyyahmad/nigraan.git
+cd nigraan
+python scripts/setup.py --demo
+```
+
+One command, safe to run again. It checks the tools and says how to install
+anything missing; restores and verifies the models; creates the settings files,
+asking for the email login and camera addresses (Enter skips any); installs the
+JavaScript packages; builds, starts, migrates and seeds the stack; and starts
+demo mode. The first run takes a while to build; after that, a few minutes.
+
+| Option | Effect |
+|---|---|
+| *(none)* | Set up for development instead of demo mode |
+| `--check` | Report what is missing; change nothing |
+| `--yes` | Ask nothing; leave email and cameras blank |
+| `--rebuild` | Rebuild every image, after a dependency change |
+
+`make setup` does the same for anyone who prefers `make`.
+
+### Sign in
+
+Open <http://localhost:8080>. Every seeded account's password is
+`nigraan-dev-1234`.
+
+| Account | Role | Second factor |
+|---|---|---|
+| `operator@nigraan.example` | Operator | |
+| `command@nigraan.example` | Security command | Authenticator |
+| `guard@nigraan.example` | Field guard (use the app) | |
+| `manager@nigraan.example` | Society manager | |
+| `admin@nigraan.example` | Administrator | Authenticator |
+
+For the two accounts with a second factor, add the development key
+`NIGRAANDEVSEEDTOTPKEY234567ABCDE` to any authenticator app (Google
+Authenticator, Microsoft Authenticator, 1Password). These credentials are
+published on purpose and are for demonstration only.
+
+**The guard app.** Install the APK on an Android phone on the same Wi-Fi. On its
+sign-in screen, *Server* is the address setup printed, for example
+`192.168.1.7:8080`.
+
+## Running a demonstration
+
+| Demo | What it shows | Guide |
+|---|---|---|
+| **Live, with real cameras** | Two phones running IP Webcam as cameras, real detection, the guard app on a phone; a guided run that checks each step worked | [`deploy/README.md`](deploy/README.md#demo-mode-recording-and-presenting) |
+| Recorded clips on real models | Measured UCF-Crime clips served as cameras through the real pipeline | [`demo/real/README.md`](demo/real/README.md) |
+| Scripted recording | Acted footage with crimes raised at fixed moments, for the presentation video; everything after detection is real | [`demo/README.md`](demo/README.md) |
+
+For the live demo:
+
+```bash
+make demo-reset-real   # the demo estate: the cameras in .env.demo, 90 days of history, an empty queue
+make demo-check        # pre-flight: services, cameras, the phones' address, guards on duty, email
+make demo-run          # the demo's chapters, one at a time, checking each worked
+```
+
+The talk track, timings and fallbacks are in
+[`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md); the pitch, numbers and panel
+questions in [`docs/PRESENTATION_GUIDE.md`](docs/PRESENTATION_GUIDE.md).
+
+## Configuration
+
+Settings live in three files at the root, all ignored by git:
+
+| File | Holds | Written by |
+|---|---|---|
+| `.env` | Internal passwords (database, MinIO) and any port or model override; every value has a default in `docker-compose.yml` | `setup.py`. On a brand-new machine it generates random internal passwords |
+| `.env.demo` | Demo mode only: the real email relay (Gmail), where seeded logins' email goes, the phone cameras' addresses | `setup.py`, from [`.env.demo.example`](.env.demo.example) |
+| `.env.lan` | This laptop's Wi-Fi address, which changes per network | `make demo-up`, on every start |
+
+[`.env.example`](.env.example) documents every setting.
+[`deploy/README.md`](deploy/README.md) covers public access through a
+Cloudflare Tunnel, real email through Gmail or Brevo, and push to the guard app.
+
+> **Never change the internal passwords once data exists.** Postgres keeps the
+> password it was created with, and every service would be locked out. They are
+> not anyone's sign-in password; those live in the database.
+
+## Operations
+
+| Task | Command |
+|---|---|
+| Status and health of every service | `make ps` |
+| Follow the logs | `make logs` |
+| Switch to demo mode / back to development | `make demo-up` / `make dev-up` |
+| Stop (data kept) | `make down` |
+| Update the phone cameras' addresses | edit `.env.demo`, then `make demo-cameras` |
+| Unlock an account / reset a password or authenticator | `make unlock EMAIL=…` / `make reset-password EMAIL=…` / `make reset-totp EMAIL=…` |
+| Back up and restore | Automatic every night at 04:00; restoring is [`docs/RESTORE_RUNBOOK.md`](docs/RESTORE_RUNBOOK.md) |
+
+`make help` lists everything. The console's **System** page shows each
+service's health, camera streams, the latest backup and the evidence store.
+
+**Resilience built in.** Every service restarts by itself and has a real health
+check. Detections survive a crash of the consumer (none lost, none duplicated).
+After a power cut, Redis checks its log and repairs a damaged end before
+starting, keeping a copy of the original. Messages that need the internet wait
+in a durable queue and replay without duplicates when it returns.
+
+### Troubleshooting
+
+| Symptom | Likely cause and fix |
+|---|---|
+| Setup stops at the tools step | It names what is missing and how to install it |
+| A port is busy | Another program holds 5432, 6379, 8000, 8080 or 9000. Stop it, or set a different port in `.env` |
+| A camera shows Offline | The phone's IP Webcam server stopped or its address changed. Restart it; if the address changed, update `.env.demo` and run `make demo-cameras`. `make demo-check` names the camera and what to check |
+| The pipeline reports unhealthy | No camera is streaming. It becomes healthy when the first frames arrive |
+| Phones cannot reach the server | Laptop and phone on different networks, or the laptop's address changed. `make demo-up` prints the current one |
+| An email does not arrive | In development every email goes to Mailpit, <http://localhost:8025>. In demo mode check the Gmail settings in `.env.demo` |
+| Sign-in fails with a valid authenticator code | Each code is accepted once; wait for the next one |
+
+## Security and privacy
+
+- **Accounts:** bcrypt passwords; RS256 tokens with 15-minute lifetime and
+  rotating refresh tokens in HttpOnly cookies with CSRF protection; an
+  authenticator code for administrators and security command; rate limiting
+  before lockout, so an attacker cannot lock the control room out.
+- **Authorisation:** five roles, checked on every API call and every socket
+  event; a guard sees only their own incidents; row-level security in Postgres;
+  services connect as least-privilege database roles.
+- **Audit:** every sign-in, refusal, state change, evidence unmask and admin
+  action goes to an append-only table (UPDATE and DELETE revoked).
+- **Privacy:** faces blurred in stored evidence; unblurred originals expire
+  after 30 days and need a written reason and a five-minute link; no facial
+  recognition anywhere; video never leaves the site.
+- **Network:** in demo mode only port 8080 is reachable from the Wi-Fi;
+  camera addresses are encrypted at rest.
+- **The assistant** never writes SQL: it fills a pre-written, parameterised
+  query, so injection has nowhere to go.
+
+The full model, threats and the steps before a real deployment are in
+[`docs/SECURITY.md`](docs/SECURITY.md).
+
+## The AI models
+
+| Model | Job | Measured |
+|---|---|---|
+| Tier-1 v4, EfficientNet-B0 on motion stacks | "Is this worth a closer look?" | 79.6% of held-out events detected; about 9 ms per input on CPU |
+| Tier-2 v5, VideoMAE, INT8 | Fight, robbery, shooting or normal | 61 to 63% correct class on held-out UCF-Crime events; 1% of normal windows would alert, none HIGH |
+| YOLOv8n, YuNet, OSNet | Person, face (for blurring), appearance (for Re-ID) | Pretrained |
+
+All figures come from a held-out split that neither model trained on, with
+pass marks fixed before training. Weak points are reported, not hidden: a
+trained weapon detector failed its own test and is not installed, so weapons
+can only raise an existing alert's priority. Details, datasets and method:
+[`models/README.md`](models/README.md) and
+[`docs/PRESENTATION_GUIDE.md`](docs/PRESENTATION_GUIDE.md#6-the-models-how-they-were-made-and-the-honest-results).
+
+## Repository
+
+```text
+nigraan/
+├── nigraan-backend/     FastAPI API, pipeline, triage, workers, migrations, tests
+├── nigraan-frontend/    React console: operator, command, manager, admin
+├── nigraan-mobile/      Expo guard app (Android)
+├── nigraan-ai/          Research and training; produces the .onnx models, runs nothing in production
+├── models/              The deployed models (not in git) and how each was made
+├── deploy/              Caddy, tunnel and demo-mode guide
+├── demo/                The recorded and scripted demonstrations
+├── rtsp/                Camera simulator configuration and fixture clips
+├── scripts/             setup.py, demo_run.py and other tools
+├── docs/                Specification, plans, security, runbooks, report
+├── docker-compose.yml   The whole stack; docker-compose.demo.yml lays demo mode over it
+└── Makefile             Shortcuts: make help
+```
+
+Each package has its own README for working in it.
 
 ## Documentation
 
-`docs/` is the contract. Code that disagrees with it is a defect in the code.
-
-| Document | What it answers |
+| Document | For |
 |---|---|
-| `IDEA.md` | What we are building and why · team split · datasets · risks |
-| `SCOPE_v2.md` | Scope boundaries · business objectives · module index · success criteria |
-| `SRS_v2.md` | Functional requirements · ERD · NFRs · **decision records (Appendices A–B)** |
-| `MODULES_v2.md` | Per-module deep specs — APIs, schemas, internal classes, effort |
-| `WORKFLOW_v2.md` | Behavioural workflows — sequence, activity, state |
-| `TECH_STACK_REVIEW.md` | Every technology choice, and the alternatives rejected |
-| `IMPLEMENTATION_PLAN.md` | **Current state, drift register, phased plan** — read before writing code |
-| `DEMO_SCRIPT.md` | The rehearsed walkthrough. **Only steps that have been run go in** |
-| `SDS_UPDATE_PLAN.md` | Change list for the Word SDS deliverable |
-| `../deploy/README.md` | **Reaching the system from outside** (Cloudflare Tunnel), **email** (Mailpit, Brevo) and **push** to the guard app (Expo, Firebase): every setting, and the steps once the domain is bought |
+| [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) | Engineers: toolchain, commands, tests, CI, conventions, design rules |
+| [`deploy/README.md`](deploy/README.md) | Demo mode, public access, email, push |
+| [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) | The demonstration, step by step |
+| [`docs/PRESENTATION_GUIDE.md`](docs/PRESENTATION_GUIDE.md) | The pitch, the numbers, the panel's likely questions |
+| [`docs/SECURITY.md`](docs/SECURITY.md) | Security model and deployment checklist |
+| [`docs/RESTORE_RUNBOOK.md`](docs/RESTORE_RUNBOOK.md) | Restoring from a backup |
+| [`docs/SCOPE_v2.md`](docs/SCOPE_v2.md), [`docs/SRS_v2.md`](docs/SRS_v2.md), [`docs/MODULES_v2.md`](docs/MODULES_v2.md), [`docs/WORKFLOW_v2.md`](docs/WORKFLOW_v2.md) | The specification: scope, requirements and decision records, module designs, workflows |
+| [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) | How it was built, phase by phase, and where code and specification diverged |
+| `docs/Nigraan_Final_Report.pdf` | The final report |
 
-**If you need to change a contract, change the document first.** The decision records in `SRS_v2.md` Appendix B exist so that "why is it built this way?" has an answer that outlives the conversation.
+## Team
 
-## Getting started
-
-Prerequisites: **Docker** (running), **GNU Make**, **Node 20+** (CI builds on 24), **pnpm 10**, and **Python 3.11** if you want to run the backend outside a container.
-
-On Windows: `winget install ezwinports.make`, then open a new terminal. Docker Desktop needs WSL2 — `wsl --install --no-distribution` from an elevated prompt, then reboot.
-
-### The backend stack — one command
-
-```bash
-git clone <repo> && cd nigraan
-make demo
-```
-
-That builds the image, starts the whole stack — Postgres 15, Redis 7 (AOF on),
-MinIO, the API, the Celery worker, the Triage consumer, the escalation clock and
-the RTSP simulator — waits until **every service reports healthy**, runs the
-migrations and prints the URLs.
-
-*(The count is deliberately not written down here: it has changed twice in one
-phase, and a stale number is worse than none.)* No `.env` needed — every value is already defaulted. Copy
-`.env.example` to `.env` only to resolve a port collision.
-
-```bash
-make help        # every target, grouped
-make ps          # service status and health
-make logs        # follow all services
-make migrate     # alembic upgrade head
-make reseed      # wipe demo data and reload it
-make test        # pytest inside the container
-make down        # stop, keep the data
-make nuke        # stop and DESTROY the volumes
-```
-
-Every email the system sends (invitations, password resets, alert emails)
-lands in **Mailpit**, a web inbox at <http://localhost:8025>, and nothing
-reaches a real mailbox.
-
-To try the console from a phone on mobile data, or anywhere off the LAN:
-
-```bash
-python scripts/public_access.py quick    # prints a https://….trycloudflare.com address
-python scripts/public_access.py stop
-```
-
-The permanent address, real email and push to the guard app are set up in
-`.env`; [`deploy/README.md`](deploy/README.md) has every step.
-
-It also loads demo data — 5 accounts (one per role), 8 cameras, 3 zones and 12 incidents
-covering every status. Sign in as `operator@nigraan.example` with password
-`nigraan-dev-1234`. Seeding is idempotent, so `make demo` is safe to re-run;
-`make reseed` wipes and reloads.
-
-### The JavaScript packages
-
-Not containerised; they run on the host against the API on `:8000`.
-
-```bash
-pnpm install                      # root tooling — installs the git hooks
-pnpm -C nigraan-frontend install && pnpm -C nigraan-frontend dev
-pnpm -C nigraan-mobile install && pnpm -C nigraan-mobile start
-```
-
-### The backend without Docker
-
-Occasionally useful for a debugger. Needs Postgres and Redis reachable at the
-defaults in `app/core/config.py` — `make up` provides both, since their ports
-are published.
-
-```bash
-cd nigraan-backend
-python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
-alembic upgrade head && uvicorn app.main:app --reload
-```
-
-## Working in this repo
-
-```bash
-pnpm run verify      # typecheck + lint + test across the JS packages
-pnpm run typecheck
-pnpm run test
-pnpm run format      # prettier
-```
-
-**Commits** follow [Conventional Commits](https://www.conventionalcommits.org/) — `feat(m03): add zone rule engine`. Types are enforced by a commit-msg hook; scopes are free-form (module ids like `m03`, or package names, are the useful convention).
-
-**Hooks**, installed by `pnpm install` at the root:
-
-| Hook | Runs |
-|---|---|
-| `pre-commit` | prettier + eslint on **staged files only** |
-| `commit-msg` | commitlint |
-| `pre-push` | typecheck + tests |
-
-Linting staged files only is deliberate: new and changed code must be clean, while pre-existing debt in files you did not open cannot block you.
-
-### Known lint debt
-
-**Three errors remain**, all predating this tooling. `pnpm run verify` does **not** run lint — it runs typecheck and tests, matching the `pre-push` hook. Use `pnpm run verify:full` to include lint.
-
-**CI does not run lint at all.** A check that can never pass trains everyone to ignore red, so rather than ship a permanently-failing job the debt is tracked here instead. Once the list below is empty, add `pnpm lint` as a step in the frontend CI job.
-
-| Rule | Where | Why it's still open |
-|---|---|---|
-| `react-hooks/set-state-in-effect` ×2 | `use-mobile`, `useHls` | React 19 rules flagging real cascading-render patterns. Each needs a behavioural fix, not a mechanical one — `useSyncExternalStore` for both, which is how `useLiveIncidents` was fixed |
-| `react-refresh/only-export-components` ×1 | `PreferencesContext` | Exports a hook beside a component. Fixing means splitting the file and updating imports |
-
-**Two were cleared during the Phase 2.5 rebuild**, because the pre-commit hook
-lints staged files and both were in the changeset — which is the policy working
-as intended. `DismissReasonSheet` reset its form with `setState` in an effect
-and now remounts on a `key`; `IncidentTimeline`'s helper moved to `timeline.ts`
-so the component file exports only components.
-
-These are worth doing properly rather than quickly. Fix them when you next touch those files, then add lint to CI as a blocking step.
-
-`src/components/ui/` is excluded from linting — those are shadcn primitives, regenerated rather than maintained.
-
-## Design decisions worth knowing before you write code
-
-These are the ones most often violated by accident. Each has a decision record in `SRS_v2.md` Appendix B.
-
-1. **Tier-1 is a binary screener.** It returns a probability — *"is this worth spending compute on?"* — never a crime class. (BDR-002)
-2. **Intrusion is not a model output.** It comes from a deterministic zone-and-schedule rule. The learned classifier has **four** classes. Read `Incident.source` to tell them apart. (BDR-003)
-3. **Detection events go over Redis Streams with a consumer group**, consumed by a dedicated process — not pub/sub inside a web worker. *(Config hot-reload is still correctly pub/sub.)* (BDR-004)
-4. **The assistant never composes SQL.** It picks a pre-written parameterised template and fills slots. (BDR-005)
-5. **A weapon signal never raises an alert alone** — it raises an existing alert's priority by one level. (BDR-007)
-6. **Client-originated state changes carry a `client_action_id`.** One id per logical action, reused across offline retries, so a lost response cannot apply a transition twice. (FR-M06-06)
-
-And one rule with no decision record, because it is a bug that already happened rather than a choice anyone made:
-
-> **Every `sa.Enum` column passes `values_callable=enum_values`.** SQLAlchemy persists enum *member names* by default, so `CrimeClass.FIGHTING = "Fighting"` is written as `'FIGHTING'` — into a Postgres type whose labels are the values. This made **every incident insert fail** until it was fixed. `CrimeClass` is the only enum where name and value differ today, so the rest pass by coincidence; the flag goes on all of them so the next display-cased enum cannot reintroduce it. Guarded by `nigraan-backend/tests/test_enum_persistence.py`.
-
-## Status
-
-Documentation is complete and internally consistent — **audited end to end on 2026-09-05**, the last pass before Phase 2. `SRS_v2.md` and `MODULES_v2.md` define an identical 183-requirement set with zero duplicates and zero dangling references; the two lineage tables agree; every version is stated once per document.
-
-Implementation is mid-flight: the backend has auth, incidents and cameras with the lifecycle enforced; the AI package has the first two gatekeeper stages; the mobile app is sound but wired to mocks, and the web client is rebuilt in Phase 2.5.
-
-**`IMPLEMENTATION_PLAN.md` §1.2 holds the drift register (D1–D34)** — places where code disagrees with the documents.
-
-**Phase 1 is complete.** `git clone && make demo` reaches a migrated, seeded,
-healthy stack with a working RS256 login — about two minutes cold, forty
-seconds warm. **470 tests pass in-container, none skipped.**
-
-Closed: **D1–D11, D13–D19 and D25–D32** — every schema item, and every
-behavioural item the codebase review found. Still open, each scheduled to a
-phase: **D12** Socket.IO, **D20** session revocation, **D21–D23** assistant
-locality / export privacy / evidence backup, **D24** six ERD tables, and
-**D33** the duty roster that auto-dispatch needs. **D34** — the web client's
-API base path omitted `/api/v1`, so no browser request could ever have reached
-the backend — is **fixed**; it went unseen because `VITE_USE_MOCKS` defaults to
-true, so the client had never once called the real API.
-
-**Nine defects surfaced during Phase 1, all of one species — code that had never
-been executed against a real dependency, database or request.** `001_initial`
-had never run; every incident insert failed on enum casing; every password hash
-raised; every seeded account was unable to log in; the "single" transitions
-endpoint was seven; idempotency keys were accepted and discarded; the state
-machine refused the operator dispatch its own spec grants; no transition was
-audited, against a rule the backend README called non-negotiable; and account
-lockout *was* the denial of service it was meant to prevent.
-
-None were catchable by reading. Each was found within minutes of the relevant
-thing becoming easy to run — which is the case for having ranked the
-one-command startup the biggest risk in the repository.
-
-**Phase 2 is complete.** The real-time spine is up: an authenticated
-Socket.IO server with role-gated rooms (2.1), the `detection` Redis Stream with
-a consumer group, and the Triage Agent running as its own process (2.2, 2.3).
-Publishing a detection creates a routed incident and lights up the operator
-socket, with no HTTP request in the path — and killing the consumer mid-flight
-loses nothing. The escalation timers run on Celery Beat, session revocation closes tokens
-and sockets inside five seconds, the GPU seam is in place behind two Protocols,
-and an RTSP simulator serves the seeded cameras so nothing needs a physical
-camera to develop against. **636 tests pass in-container.**
-
-The one piece deferred is the guard app holding a LAN socket through Android
-Doze (task 2.7b) — moved to 4.9, where it can be tested on a real handset.
-
-**Phase 2.5 is complete: the operator dashboard reads the API.** The mock layer
-is deleted rather than disabled, the domain types are **generated** from the live
-OpenAPI document (`pnpm types:api`) instead of hand-mirrored, and the socket
-keeps the incident queue live. Three client-side reimplementations of the
-priority rule were found and removed — one of them invented CRITICAL at 0.95
-confidence, which the server never does.
-
-**The guard app is next, at task 4.9.** It types against the ERD already and
-needs rewiring rather than rewriting.
+Ali Ahmad, Muhammad Hashir, Sarwat Irum Irfani. Supervised by Ms. Nusrat
+Shaheen, COMSATS University Islamabad.
 
 ## Licence
 
