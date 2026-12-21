@@ -34,7 +34,7 @@ LAN_ADDRESS := python scripts/lan_address.py --write .env.lan
 
 .DEFAULT_GOAL := help
 
-.PHONY: help lock openapi openapi-schema demo up down stop restart ps logs migrate downgrade revision \
+.PHONY: help setup lock openapi openapi-schema demo up down stop restart ps logs migrate downgrade revision \
         demo-up dev-up demo-reset-real demo-cameras demo-check demo-run keys seed reseed demo-reset unlock locked reset-password reset-totp empty-estate test test-changed lint shell psql redis ping urls clean nuke
 
 # ── Everyday ──────────────────────────────────────────────────────────────────
@@ -43,6 +43,7 @@ help:
 	@echo Nigraan - make targets
 	@echo ------------------------------------------------------------------
 	@echo EVERYDAY
+	@echo setup     set up this machine in one step - python scripts/setup.py works without make
 	@echo demo      start the stack, run migrations, print URLs
 	@echo up        build and start everything, wait until healthy
 	@echo down      stop and remove containers, keep the data
@@ -85,6 +86,11 @@ help:
 	@echo nuke      DESTROYS the database, evidence and Redis AOF
 	@echo ------------------------------------------------------------------
 	@echo JavaScript packages are not containerised. Use pnpm run verify.
+
+# One step on a new machine: tools checked, models restored from the team's zip
+# and checked, settings, packages, the stack. scripts/setup.py --help for more.
+setup:
+	python scripts/setup.py
 
 demo: up migrate seed urls
 
