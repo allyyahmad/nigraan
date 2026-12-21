@@ -8,7 +8,10 @@
 Windows, macOS and Linux alike: standard-library Python, no `make` needed.
 **Safe to run again.** Each step does nothing when its work is already done, and
 it never changes an account: every seeded account keeps the development password
-and the authenticator key it has.
+and the authenticator key it has. Only on a brand-new machine, with no Nigraan
+data in Docker yet, does it give the database and MinIO random internal
+passwords of their own (in `.env`); a machine already set up keeps the ones its
+data was made with.
 
 The steps, in order: the tools this needs; the AI models, restored from the
 team's zip and checked against known checksums; the settings files; the
@@ -24,6 +27,7 @@ import hashlib
 import io
 import os
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -270,14 +274,77 @@ DEMO_FIELDS = [
 ]
 
 
+#: What the services use to reach Postgres and MinIO; nobody signs in with them.
+#: A new machine gets its own; the people's passwords live in the database and
+#: are never touched.
+INTERNAL_SECRETS = (
+    "POSTGRES_PASSWORD",
+    "NIGRAAN_APP_PASSWORD",
+    "NIGRAAN_READONLY_PASSWORD",
+    "MINIO_SECRET_KEY",
+)
+#: Postgres keeps the password it was created with, so these existing means
+#: the passwords are already decided.
+DATA_VOLUMES = ("nigraan_pgdata", "nigraan_miniodata")
+ENV_HEADER = """\
+# Written by scripts/setup.py for this machine (git ignores it).
+# The internal passwords the services use to reach the database and MinIO: not
+# anyone's sign-in. Never change them while the data exists. Postgres keeps the
+# password it was created with, and every service would be locked out.
+"""
+
+
+def existing_data() -> set[str] | None:
+    """Which of Nigraan's data volumes Docker holds; None when Docker cannot say."""
+    path = tool("docker")
+    if not path:
+        return None
+    try:
+        done = subprocess.run(  # noqa: S603
+            [path, "volume", "ls", "-q"],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return set(done.stdout.split()) & set(DATA_VOLUMES) if done.returncode == 0 else None
+
+
+def create_env(env: Path) -> None:
+    """A brand-new machine gets random internal passwords; any other, the defaults."""
+    found = existing_data()
+    if found == set():
+        values = "".join(f"{key}={secrets.token_hex(16)}\n" for key in INTERNAL_SECRETS)
+        env.write_text(ENV_HEADER + values, encoding="utf-8", newline="\n")
+        line(OK, ".env created with new internal passwords for the database and MinIO")
+        return
+    env.write_text("", encoding="utf-8", newline="\n")
+    line(OK, ".env created (empty: every default applies)")
+    if found:
+        line(
+            WARN,
+            "this machine already has Nigraan data, so it keeps the passwords that data was "
+            "made with: if an earlier .env set its own, put that file back",
+        )
+
+
 def check_settings(change: bool, ask: bool) -> bool:
     say("\n3. SETTINGS")
     env = ROOT / ".env"
     if not env.exists() and change:
-        env.write_text("", encoding="utf-8", newline="\n")
-        line(OK, ".env created (empty: every default applies)")
+        create_env(env)
     else:
         line(OK if env.exists() else WARN, ".env" + ("" if env.exists() else " missing"))
+    if env.exists():
+        own = re.search(r"^POSTGRES_PASSWORD=(?!nigraan\s*$)\S", env.read_text("utf-8"), re.M)
+        line(
+            OK,
+            "internal passwords: "
+            + ("this machine's own" if own else "the development defaults (fine on one laptop)"),
+        )
 
     demo = ROOT / ".env.demo"
     template = ROOT / ".env.demo.example"

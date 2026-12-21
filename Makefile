@@ -321,8 +321,8 @@ urls:
 	@echo Nigraan is up.
 	@echo API docs        http://localhost:8000/docs
 	@echo API health      http://localhost:8000/health
-	@echo MinIO console   http://localhost:9001   minioadmin / minioadmin
-	@echo Postgres        localhost:5432          nigraan / nigraan
+	@echo MinIO console   http://localhost:9001   MINIO_ACCESS_KEY / MINIO_SECRET_KEY in .env (default minioadmin)
+	@echo Postgres        localhost:5432          POSTGRES_USER / POSTGRES_PASSWORD in .env (default nigraan)
 	@echo Redis           localhost:6379
 	@echo ------------------------------------------------------------------
 	@echo Sign in as operator@nigraan.example  password nigraan-dev-1234

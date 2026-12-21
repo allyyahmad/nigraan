@@ -12,9 +12,19 @@ $Py = "$B\.venv\Scripts\python.exe"
 $Compose = "docker compose -p nigraan -f docker-compose.yml -f demo/scripted/compose.demo.yml"
 foreach ($d in "keys", "logs", "quad", "exports", "backups") { New-Item -ItemType Directory -Force "$W\$d" | Out-Null }
 
-$env:DATABASE_URL = "postgresql+asyncpg://nigraan_app:nigraan_app@localhost:5432/nigraan"
-$env:OWNER_DATABASE_URL = "postgresql+asyncpg://nigraan:nigraan@localhost:5432/nigraan"
-$env:READONLY_DATABASE_URL = "postgresql+asyncpg://nigraan_readonly:nigraan_readonly@localhost:5432/nigraan"
+# The internal passwords: the root .env's when it sets them (setup.py writes random ones on a new machine).
+$Pw = @{ POSTGRES_PASSWORD = "nigraan"; NIGRAAN_APP_PASSWORD = "nigraan_app"; NIGRAAN_READONLY_PASSWORD = "nigraan_readonly"
+         MINIO_ACCESS_KEY = "minioadmin"; MINIO_SECRET_KEY = "minioadmin" }
+if (Test-Path "$R\.env") {
+    foreach ($l in Get-Content "$R\.env") { if ($l -match '^\s*([A-Z_]+)=(.+?)\s*$' -and $Pw.ContainsKey($Matches[1])) { $Pw[$Matches[1]] = $Matches[2] } }
+}
+$env:DATABASE_URL = "postgresql+asyncpg://nigraan_app:$($Pw.NIGRAAN_APP_PASSWORD)@localhost:5432/nigraan"
+$env:OWNER_DATABASE_URL = "postgresql+asyncpg://nigraan:$($Pw.POSTGRES_PASSWORD)@localhost:5432/nigraan"
+$env:READONLY_DATABASE_URL = "postgresql+asyncpg://nigraan_readonly:$($Pw.NIGRAAN_READONLY_PASSWORD)@localhost:5432/nigraan"
+$env:NIGRAAN_APP_PASSWORD = $Pw.NIGRAAN_APP_PASSWORD
+$env:NIGRAAN_READONLY_PASSWORD = $Pw.NIGRAAN_READONLY_PASSWORD
+$env:MINIO_ACCESS_KEY = $Pw.MINIO_ACCESS_KEY
+$env:MINIO_SECRET_KEY = $Pw.MINIO_SECRET_KEY
 $env:REDIS_URL = "redis://localhost:6379/0"
 $env:MINIO_ENDPOINT = "localhost:9000"
 $env:MINIO_PUBLIC_ENDPOINT = "localhost:9000"

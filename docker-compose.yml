@@ -35,9 +35,11 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nigraan}
       POSTGRES_DB: ${POSTGRES_DB:-nigraan}
     # Published so a GUI client can attach, and so the host venv can run
-    # alembic and pytest against the same database the containers use.
+    # alembic and pytest against the same database the containers use. To
+    # this machine only: nothing off it needs the database, and its owner
+    # login is a superuser.
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -63,17 +65,35 @@ services:
     #
     # noeviction, not allkeys-lru: silently evicting an unacked stream entry
     # would drop a detection. Better to fail a write loudly than lose an alert.
-    command: >
-      redis-server
-      --appendonly yes
-      --appendfsync everysec
-      --dir /data
-      --maxmemory 192mb
-      --maxmemory-policy noeviction
+    #
+    # **It repairs its own log after a power cut.** A cut can leave the end of
+    # the log zeroed or half-written, and Redis then refuses to start ("Bad file
+    # format reading the append only file") until someone runs redis-check-aof
+    # by hand. That happened on the demo laptop, and it took every service down
+    # with it. So the log is checked before every start, while nothing writes
+    # to it, and only when it is damaged: a copy is kept in
+    # appendonlydir.damaged (replacing the last one), then the log is cut back
+    # to its last whole command. What is lost is what follows the damage,
+    # normally the last second's writes. The image's own entrypoint then starts
+    # Redis as before, as the redis user.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        log=/data/appendonlydir/appendonly.aof.manifest
+        if [ -f "$$log" ] && ! redis-check-aof "$$log" > /dev/null 2>&1; then
+          echo "redis: the append-only log is damaged; keeping a copy in appendonlydir.damaged and repairing it"
+          rm -rf /data/appendonlydir.damaged
+          cp -a /data/appendonlydir /data/appendonlydir.damaged
+          echo y | redis-check-aof --fix "$$log"
+        fi
+        exec docker-entrypoint.sh redis-server --appendonly yes --appendfsync everysec --dir /data --maxmemory 192mb --maxmemory-policy noeviction
     volumes:
       - redisdata:/data
+    # This machine only: Redis has no password, and on a shared Wi-Fi anyone
+    # could otherwise read it or post a detection into it. The host's own tools
+    # still reach it at 127.0.0.1:6379.
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -101,7 +121,10 @@ services:
       timeout: 5s
       retries: 5
       start_period: 15s
-    mem_limit: 512m
+    # 768m, not 512m: measured at 479 MiB of 512 with two cameras recording
+    # evidence (about 250 of it its own, the rest file cache), so a burst of
+    # uploads had nowhere to go.
+    mem_limit: 768m
 
   # ── One-shot: create the evidence bucket ────────────────────────────────────
   # Without this the first evidence write fails on a missing bucket, which is a
@@ -170,6 +193,12 @@ services:
       # this is the defence-in-depth layer the requirement asks for, and it
       # only holds because `nigraan_readonly` is not a superuser.
       READONLY_DATABASE_URL: postgresql+asyncpg://${NIGRAAN_READONLY_USER:-nigraan_readonly}:${NIGRAAN_READONLY_PASSWORD:-nigraan_readonly}@postgres:5432/${POSTGRES_DB:-nigraan}
+      # Migration 017 sets the two roles' passwords from these every time it
+      # runs, and the test suite runs it on each database it makes. Without
+      # them here it falls back to the defaults, so on a machine whose .env
+      # sets its own, the first test run would lock every service out.
+      NIGRAAN_APP_PASSWORD: ${NIGRAAN_APP_PASSWORD:-nigraan_app}
+      NIGRAAN_READONLY_PASSWORD: ${NIGRAAN_READONLY_PASSWORD:-nigraan_readonly}
       REDIS_URL: redis://redis:6379/0
       MINIO_ENDPOINT: minio:9000
       # **Drift item D50, closed here.** The API reaches MinIO at `minio:9000`,
