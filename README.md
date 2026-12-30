@@ -2,6 +2,15 @@
 
 **On-premises AI video surveillance and guard dispatch for gated communities.**
 
+[![CI](https://github.com/allyyahmad/nigraan/actions/workflows/ci.yml/badge.svg)](https://github.com/allyyahmad/nigraan/actions/workflows/ci.yml)
+![Python 3.11](https://img.shields.io/badge/python-3.11-3776AB?logo=python&logoColor=white)
+![React 19](https://img.shields.io/badge/react-19-61DAFB?logo=react&logoColor=black)
+![Expo](https://img.shields.io/badge/expo-android-000020?logo=expo&logoColor=white)
+![ONNX Runtime CPU](https://img.shields.io/badge/ONNX_Runtime-CPU_only-005CED?logo=onnx&logoColor=white)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-green)](LICENSE)
+
+[![Nigraan: operator console and guard app](docs/media/nigraan-hero.jpg)](https://github.com/allyyahmad/nigraan/releases/tag/v1.0)
+
 Nigraan turns the CCTV cameras a housing society already has into an active
 security system. It watches every camera at once, recognises a fight, robbery,
 shooting or trespass within seconds, shows the operator the evidence, and sends
@@ -12,6 +21,7 @@ is down, and video never leaves the site.
 *Nigraan* is Urdu for "one who keeps watch". Final Year Project, BS Data
 Science, COMSATS University Islamabad.
 
+- [See it working](#see-it-working)
 - [Why it exists](#why-it-exists)
 - [What it does](#what-it-does)
 - [Architecture](#architecture)
@@ -25,6 +35,30 @@ Science, COMSATS University Islamabad.
 - [Documentation](#documentation)
 
 ---
+
+## See it working
+
+| Video | Length | |
+|---|---|---|
+| **Product walkthrough**, with subtitles: one fight alert from camera to resolved case | 4:35 | [MP4](https://github.com/allyyahmad/nigraan/releases/download/v1.0/Nigraan_Walkthrough.mp4) · [subtitles](https://github.com/allyyahmad/nigraan/releases/download/v1.0/Nigraan_Walkthrough.srt) |
+| **Live demo**: the running system, from the first alert to the case report | 4:35 | [MP4](https://github.com/allyyahmad/nigraan/releases/download/v1.0/Nigraan_Live_Demo.mp4) |
+| **Guard app**: sign-in, assignment, on the way, on scene, resolve, panic | 1:49 | [MP4](https://github.com/allyyahmad/nigraan/releases/download/v1.0/Nigraan_Guard_App.mp4) |
+| **Expo film**: the problem, the pipeline and the team (COMSATS Career Expo 2026) | 3:00 | [MP4](https://github.com/allyyahmad/nigraan/releases/download/v1.0/Nigraan_Expo_Film.mp4) |
+
+<table>
+<tr>
+<td width="74%"><img src="docs/media/walkthrough-storyboard.jpg" alt="Storyboard of the walkthrough: setup, low-light enhancement, person detection, camera wall, pending review, dispatch, guard app, offline queue, resolution, response log, report, assistant, audit log"></td>
+<td width="26%"><img src="docs/media/guard-app.gif" alt="Guard app: accepting and resolving an incident"></td>
+</tr>
+<tr>
+<td><sub>The walkthrough in 16 frames, one alert end to end</sub></td>
+<td><sub>The guard app (2× speed)</sub></td>
+</tr>
+</table>
+
+| Operator console | Security command |
+|---|---|
+| ![Operator console: camera wall and the alert queue](nigraan-frontend/public/project/console.png) | ![Security command: estate map with incidents and guards](nigraan-frontend/public/project/command.png) |
 
 ## Why it exists
 
@@ -307,7 +341,7 @@ Each package has its own README for working in it.
 | [`docs/RESTORE_RUNBOOK.md`](docs/RESTORE_RUNBOOK.md) | Restoring from a backup |
 | [`docs/SCOPE_v2.md`](docs/SCOPE_v2.md), [`docs/SRS_v2.md`](docs/SRS_v2.md), [`docs/MODULES_v2.md`](docs/MODULES_v2.md), [`docs/WORKFLOW_v2.md`](docs/WORKFLOW_v2.md) | The specification: scope, requirements and decision records, module designs, workflows |
 | [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) | How it was built, phase by phase, and where code and specification diverged |
-| `docs/Nigraan_Final_Report.pdf` | The final report |
+| [v1.0 release](https://github.com/allyyahmad/nigraan/releases/tag/v1.0) | The submitted deliverables (final report as PDF and Word, SRS, SDS, scope, the trial application), the demo videos and the earlier Tier-1 model export |
 
 ## Team
 
@@ -316,4 +350,9 @@ Shaheen, COMSATS University Islamabad.
 
 ## Licence
 
-Academic project. Not licensed for redistribution.
+The code is released under the [MIT Licence](LICENSE).
+
+Third-party models and data keep their own terms. The models are not in this repository, and setup restores them
+separately (see [`models/README.md`](models/README.md)). YOLOv8n is © Ultralytics under AGPL-3.0. UCF-Crime, used to
+train and evaluate Tier-1 and Tier-2, is licensed for research use only. Anyone deploying Nigraan commercially needs
+their own licence for those, or replacement models.

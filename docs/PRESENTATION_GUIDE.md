@@ -2,7 +2,7 @@
 
 Everything you need to explain the project: what it is, what we used, how each part was made, the numbers to remember,
 how to demo it, and answers to the questions a panel will ask. Numbers come from the project's own result files and the
-final report (`docs/Nigraan_Final_Report.docx`).
+final report (`Nigraan_Final_Report.pdf`, attached to the [v1.0 release](https://github.com/allyyahmad/nigraan/releases/tag/v1.0)).
 
 ---
 
