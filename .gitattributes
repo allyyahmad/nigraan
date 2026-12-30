@@ -33,8 +33,10 @@
 *.mkv binary
 *.avi binary
 
-# Notebooks: text, but diffs are noisy — review the rendered output, not the JSON
-*.ipynb text eol=lf
+# Notebooks: text, but diffs are noisy — review the rendered output, not the JSON.
+# They are training records, not the application, so keep them out of GitHub's
+# language statistics (otherwise the repo is labelled "Jupyter Notebook").
+*.ipynb text eol=lf linguist-documentation
 
 # Lockfiles: generated, collapse them in diffs
 pnpm-lock.yaml linguist-generated=true -diff
